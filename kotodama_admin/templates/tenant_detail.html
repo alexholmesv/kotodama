@@ -1,0 +1,108 @@
+{% extends 'base_admin.html' %}
+{% block title %}Vessel Registry{% endblock %}
+{% block header %}⬡ Vessel Registry{% endblock %}
+
+{% block content %}
+<div class="flex items-center justify-between mb-6">
+  <p class="text-xs text-gray-600 tracking-wider">{{ tenants | length }} vessel(s) bound to the registry</p>
+</div>
+
+{% if tenants %}
+<div class="space-y-4">
+  {% for t in tenants %}
+  <div class="rounded-lg overflow-hidden" style="background:rgba(10,0,20,0.6); border:1px solid #360b78;">
+    <div class="px-6 py-4 flex items-center justify-between" style="border-bottom:1px solid #360b78;">
+      <div class="flex items-center gap-4">
+        <div>
+          <p class="text-white font-semibold text-sm">{{ t.name }}</p>
+          <p class="text-gray-600 text-xs mt-0.5 font-mono">{{ t.vessel_slug }} · {{ t.elemental_affinity }}</p>
+        </div>
+        {% if t.status == 'active' %}
+          <span class="text-green-400 text-xs border border-green-900 bg-green-950/50 px-2 py-0.5 rounded">● attuned</span>
+        {% else %}
+          <span class="text-red-400 text-xs border border-red-900 bg-red-950/50 px-2 py-0.5 rounded">● {{ t.status }}</span>
+        {% endif %}
+      </div>
+      <div class="flex gap-2">
+        <a href="{{ url_for('admin.vessel_detail', slug=t.vessel_slug) }}"
+           class="text-xs px-3 py-1 rounded uppercase tracking-wider transition-colors text-sanctum-400 hover:text-sanctum-200"
+           style="border:1px solid #4a0ea0; background:rgba(112,17,238,0.1);">
+          View
+        </a>
+        {% if t.status == 'active' %}
+        <form method="POST" action="{{ url_for('admin.vessel_suspend', slug=t.vessel_slug) }}"
+              onsubmit="return confirm('Suspend vessel {{ t.vessel_slug }}?')">
+          <input type="hidden" name="reason" value="Suspended via Vessel Registry"/>
+          <button class="text-xs px-3 py-1 rounded border border-yellow-900 text-yellow-600
+                         hover:bg-yellow-950/50 transition-colors uppercase tracking-wider">
+            Suspend
+          </button>
+        </form>
+        {% else %}
+        <form method="POST" action="{{ url_for('admin.vessel_reactivate', slug=t.vessel_slug) }}">
+          <button class="text-xs px-3 py-1 rounded border border-green-900 text-green-600
+                         hover:bg-green-950/50 transition-colors uppercase tracking-wider">
+            Reactivate
+          </button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="px-6 py-4 grid grid-cols-4 gap-6 text-xs">
+      <div>
+        <p class="text-gray-700 uppercase tracking-widest mb-1">Subdomain</p>
+        <p class="text-gray-400 font-mono">{{ t.subdomain }}</p>
+      </div>
+      <div>
+        <p class="text-gray-700 uppercase tracking-widest mb-1">Custom Domain</p>
+        <p class="text-gray-400">{{ t.custom_domain or '—' }}</p>
+      </div>
+      <div>
+        <p class="text-gray-700 uppercase tracking-widest mb-1">Arcana Tier</p>
+        <p class="text-sanctum-500 font-mono">{{ t.arcana_tier }}</p>
+      </div>
+      <div>
+        <p class="text-gray-700 uppercase tracking-widest mb-1">Multi-Role Views</p>
+        {% if t._config.get('use_multirole_views') %}
+          <p class="text-sanctum-400">✦ Enabled</p>
+        {% else %}
+          <p class="text-gray-600">◌ Single View</p>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if t._config.get('features') %}
+    <div class="px-6 pb-4">
+      <p class="text-gray-700 uppercase tracking-widest text-xs mb-2">Active Runes</p>
+      <div class="flex flex-wrap gap-2">
+        {% for feat, state in t._config.features.items() %}
+        <span class="text-xs px-2 py-0.5 rounded tracking-wider
+                     {% if state %}text-sanctum-400
+                     {% else %}text-gray-700 line-through{% endif %}"
+              style="{% if state %}background:rgba(112,17,238,0.15); border:1px solid #4a0ea0;
+                     {% else %}background:rgba(30,30,30,0.4); border:1px solid #333;{% endif %}">
+          {{ feat }}
+        </span>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+
+    {% if t.suspension_reason %}
+    <div class="px-6 pb-4">
+      <p class="text-red-500 text-xs">⚠ Suspension reason: {{ t.suspension_reason }}</p>
+    </div>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="rounded-lg px-8 py-16 text-center"
+     style="background:rgba(10,0,20,0.6); border:1px dashed #360b78;">
+  <p class="text-3xl mb-4 opacity-10 select-none">᛭</p>
+  <p class="text-gray-600 text-sm tracking-wider">The Vessel Registry is empty.</p>
+  <p class="text-gray-700 text-xs mt-2 font-mono">Run: python scripts/provision_new_instance.py</p>
+</div>
+{% endif %}
+{% endblock %}

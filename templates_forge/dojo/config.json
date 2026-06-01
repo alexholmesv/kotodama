@@ -1,0 +1,38 @@
+{
+  "archetype": "dojo",
+  "display_name": "Dojo / Martial Arts",
+  "description": "DojoDesk blueprint — belt promotion system, member management, and martial arts MRR trackers. Supports conditional Multi-Role Views.",
+  "supports_multirole": true,
+  "identity_types": ["owner", "manager", "stage_manager", "teacher", "student"],
+  "default_config": {
+    "use_multirole_views": false,
+    "features": {
+      "financial_ledger": true,
+      "client_crud": true,
+      "class_scheduling": true,
+      "belt_system": true,
+      "email_notifications": true,
+      "google_drive_backup": false
+    }
+  },
+  "nav_items": {
+    "owner":         ["dashboard", "members", "belt_system", "schedule", "financials", "settings"],
+    "manager":       ["dashboard", "members", "belt_system", "schedule", "settings"],
+    "stage_manager": ["dashboard", "schedule"],
+    "teacher":       ["dashboard", "schedule"],
+    "student":       ["dashboard"]
+  },
+  "belt_ranks": [
+    {"rank": 1, "name": "White",  "color": "#f9fafb", "border": "#d1d5db"},
+    {"rank": 2, "name": "Yellow", "color": "#fef9c3", "border": "#eab308"},
+    {"rank": 3, "name": "Orange", "color": "#ffedd5", "border": "#f97316"},
+    {"rank": 4, "name": "Green",  "color": "#dcfce7", "border": "#22c55e"},
+    {"rank": 5, "name": "Blue",   "color": "#dbeafe", "border": "#3b82f6"},
+    {"rank": 6, "name": "Purple", "color": "#f3e8ff", "border": "#a855f7"},
+    {"rank": 7, "name": "Brown",  "color": "#fef3c7", "border": "#92400e"},
+    {"rank": 8, "name": "Red",    "color": "#fee2e2", "border": "#ef4444"},
+    {"rank": 9, "name": "Black",  "color": "#1f2937", "border": "#111827"}
+  ],
+  "color_primary": "red",
+  "version": "1.0.0"
+}

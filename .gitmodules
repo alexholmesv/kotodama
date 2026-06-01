@@ -1,0 +1,7 @@
+[submodule "instances/bigyes"]
+	path = instances/bigyes
+	url = https://github.com/alexholmesv/vessel-bigyes.git
+
+[submodule "instances/dojodesk"]
+	path = instances/dojodesk
+	url = https://github.com/alexholmesv/vessel-dojodesk.git

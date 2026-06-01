@@ -1,0 +1,212 @@
+"""
+Step 8 — Onboarding Automation
+Provision a new vessel instance from a templates_forge archetype.
+
+Usage:
+  python scripts/provision_new_instance.py \\
+      --slug bigyes \\
+      --name "BigYes Theater" \\
+      --subdomain bigyes.localhost \\
+      --archetype school \\
+      [--custom-domain bigyes.com] \\
+      [--no-git]
+
+What this does:
+  1. Validates inputs and checks uniqueness
+  2. Copies the archetype seed from templates_forge/ to instances/{slug}/
+  3. Runs `git init` inside the instance folder
+  4. Creates the initial commit
+  5. Registers the instance as a submodule in the parent repo (.gitmodules)
+  6. Initialises the tenant SQLite DB (all tables with schema prefix)
+  7. Creates the tenant record in the platform DB with encrypted default config
+  8. Prints a summary ready for KamiSama to use
+"""
+
+import os
+import sys
+import re
+import shutil
+import argparse
+import subprocess
+from pathlib import Path
+
+# Make sure project root is on sys.path when run directly
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from dotenv import load_dotenv
+load_dotenv()
+
+
+VALID_SLUG = re.compile(r'^[a-z0-9][a-z0-9\-]{1,48}[a-z0-9]$')
+ARCHETYPES = ('base', 'school', 'dojo', 'gym', 'retailer', 'producer')
+
+
+def _run(cmd: list[str], cwd: str, check: bool = True) -> subprocess.CompletedProcess:
+    return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, check=check)
+
+
+def _slug_to_prefix(slug: str) -> str:
+    return slug.replace('-', '_')
+
+
+def validate_inputs(slug: str, subdomain: str, archetype: str, instances_dir: str, forge_dir: str):
+    if not VALID_SLUG.match(slug):
+        raise ValueError(f"Invalid slug '{slug}'. Use lowercase letters, digits, hyphens (min 3 chars).")
+    if archetype not in ARCHETYPES:
+        raise ValueError(f"Unknown archetype '{archetype}'. Choose from: {', '.join(ARCHETYPES)}")
+
+    instance_path = os.path.join(instances_dir, slug)
+    if os.path.exists(instance_path):
+        raise FileExistsError(f"Instance directory already exists: {instance_path}")
+
+    forge_path = os.path.join(forge_dir, archetype)
+    if not os.path.isdir(forge_path):
+        raise FileNotFoundError(f"Archetype template not found: {forge_path}")
+
+    from database import open_platform_db
+    db = open_platform_db()
+    existing = db.execute("SELECT id FROM vessels WHERE vessel_slug = ? OR subdomain = ?",
+                          (slug, subdomain)).fetchone()
+    db.close()
+    if existing:
+        raise ValueError(f"Slug or subdomain already registered in platform DB.")
+
+
+def copy_archetype(slug: str, archetype: str, instances_dir: str, forge_dir: str) -> str:
+    src = os.path.join(forge_dir, archetype)
+    dst = os.path.join(instances_dir, slug)
+    shutil.copytree(src, dst)
+    # Remove the archetype .gitkeep if present at root
+    gitkeep = os.path.join(dst, '.gitkeep')
+    if os.path.exists(gitkeep):
+        os.remove(gitkeep)
+    print(f"  [copy]   {src} → {dst}")
+    return dst
+
+
+def git_init_instance(instance_path: str, slug: str) -> bool:
+    try:
+        _run(['git', 'init'], cwd=instance_path)
+        _run(['git', 'add', '-A'], cwd=instance_path)
+        _run(
+            ['git', 'commit', '-m', f'Initial seed: {slug} vessel provisioned by Kotodama'],
+            cwd=instance_path,
+        )
+        print(f"  [git]    Initialized repository and created initial commit in {instance_path}")
+        return True
+    except (subprocess.CalledProcessError, FileNotFoundError) as exc:
+        print(f"  [git]    WARNING: git init failed ({exc}). Skipping git setup.")
+        return False
+
+
+def register_submodule(project_root: str, instance_path: str, slug: str):
+    """
+    Register the instance as a submodule in the parent repo.
+    Skipped gracefully when the parent directory is not a git repository.
+    """
+    git_dir = os.path.join(project_root, '.git')
+    if not os.path.exists(git_dir):
+        print(f"  [submod] Parent directory is not a git repo — skipping submodule registration.")
+        print(f"           To register later: git submodule add ./{os.path.relpath(instance_path, project_root)}")
+        return
+
+    rel_path = os.path.relpath(instance_path, project_root)
+    try:
+        _run(['git', 'submodule', 'add', rel_path, rel_path], cwd=project_root, check=False)
+        _run(['git', 'add', '.gitmodules', rel_path], cwd=project_root, check=False)
+        print(f"  [submod] Registered instances/{slug} as a git submodule.")
+    except Exception as exc:
+        print(f"  [submod] WARNING: Could not register submodule ({exc}).")
+
+
+def provision(
+    slug: str,
+    name: str,
+    subdomain: str,
+    archetype: str,
+    custom_domain: str = None,
+    enable_git: bool = True,
+) -> dict:
+    project_root = str(Path(__file__).resolve().parent.parent)
+    instances_dir = os.path.join(project_root, os.environ.get('INSTANCES_DIR', 'instances'))
+    forge_dir = os.path.join(project_root, 'templates_forge')
+    schema_prefix = _slug_to_prefix(slug)
+
+    print(f"\n{'='*60}")
+    print(f"  Provisioning vessel: {name} ({slug})")
+    print(f"{'='*60}")
+
+    # 1. Validate
+    validate_inputs(slug, subdomain, archetype, instances_dir, forge_dir)
+    print(f"  [valid]  Inputs OK")
+
+    # 2. Copy archetype seed
+    instance_path = copy_archetype(slug, archetype, instances_dir, forge_dir)
+
+    # 3. Git init + initial commit
+    git_ok = False
+    if enable_git:
+        git_ok = git_init_instance(instance_path, slug)
+        if git_ok:
+            register_submodule(project_root, instance_path, slug)
+
+    # 4. Initialize tenant SQLite DB
+    from db_init import init_tenant_db
+    init_tenant_db(slug, schema_prefix)
+
+    # 5. Create tenant record in platform DB
+    from shared_backend.services.tenant_service import create_tenant
+    tenant_id = create_tenant(
+        slug=slug,
+        name=name,
+        subdomain=subdomain,
+        business_type=archetype,
+        schema_prefix=schema_prefix,
+        instance_path=instance_path,
+        custom_domain=custom_domain,
+    )
+
+    print(f"\n{'='*60}")
+    print(f"  Vessel provisioned successfully!")
+    print(f"  ID:       {tenant_id}")
+    print(f"  Slug:     {slug}")
+    print(f"  Name:     {name}")
+    print(f"  Archetype:{archetype}")
+    print(f"  Subdomain:{subdomain}")
+    print(f"  DB:       {instances_dir}/{slug}/{slug}.db")
+    print(f"  Git:      {'initialized' if git_ok else 'skipped'}")
+    print(f"\n  Next: summon the vessel owner from the admin panel:")
+    admin_path = os.environ.get('ADMIN_SECRET_PATH', 'admin')
+    print(f"  http://localhost:5004/{admin_path}/vessels/{slug}/summon-owner")
+    print(f"{'='*60}\n")
+
+    return {'tenant_id': tenant_id, 'slug': slug, 'instance_path': instance_path}
+
+
+def main():
+    parser = argparse.ArgumentParser(description='Provision a new Kotodama vessel instance.')
+    parser.add_argument('--slug', required=True, help='URL-safe identifier (e.g. bigyes)')
+    parser.add_argument('--name', required=True, help='Display name (e.g. "BigYes Theater")')
+    parser.add_argument('--subdomain', required=True, help='Subdomain (e.g. bigyes.localhost)')
+    parser.add_argument('--archetype', required=True, choices=ARCHETYPES,
+                        help='Template archetype to seed from')
+    parser.add_argument('--custom-domain', default=None, help='Optional custom domain')
+    parser.add_argument('--no-git', action='store_true', help='Skip git init and submodule setup')
+    args = parser.parse_args()
+
+    try:
+        provision(
+            slug=args.slug,
+            name=args.name,
+            subdomain=args.subdomain,
+            archetype=args.archetype,
+            custom_domain=args.custom_domain,
+            enable_git=not args.no_git,
+        )
+    except (ValueError, FileExistsError, FileNotFoundError) as exc:
+        print(f"\n[ERROR] {exc}")
+        sys.exit(1)
+
+
+if __name__ == '__main__':
+    main()

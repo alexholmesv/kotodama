@@ -1,0 +1,1138 @@
+import json
+import bcrypt
+from flask import (
+    Blueprint, request, session, redirect, url_for,
+    g, flash, abort, Response, jsonify
+)
+from extensions import limiter
+from database import fetch_one
+from shared_backend.auth.permissions import is_kamisama
+from shared_backend.services.tenant_service import get_tenant_config
+from vessel_engine.auth import require_vessel_auth, require_finance_access
+from vessel_engine.renderer import render_vessel_template
+from vessel_engine.db_helpers import (
+    get_clients, get_client, create_client, update_client,
+    get_classes, get_class, create_class, update_class,
+    get_schedule_by_day,
+    get_ledger, create_ledger_entry, get_financial_kpi,
+    get_dashboard_stats,
+    get_belt_promotions, record_promotion, get_belt_distribution,
+    get_shows, get_show_types,
+    get_shifts, assign_shift,
+    create_show, update_show, delete_show, delete_all_shows,
+    get_clients_as_users, update_client_extended,
+)
+
+vessel_bp = Blueprint('vessel', __name__)
+
+_STUDIO_SCHEDULE = [
+    {"id": "ss001", "days": "Mon & Wed", "time": "7–9 PM",  "level": "L1",
+     "title": "Foundations of Yes",     "room": "Annex Studio", "room_tag": "annex",
+     "instructor": "—", "enrolled": 0, "capacity": 16},
+    {"id": "ss002", "days": "Tue & Thu", "time": "7–9 PM",  "level": "L2",
+     "title": "Game of the Scene",      "room": "Loring Stage", "room_tag": "loring",
+     "instructor": "—", "enrolled": 0, "capacity": 14},
+]
+
+_BOX_OFFICE = {"cash_flow_24h": 0.0, "pipeline_total": 0.0, "overdue_invoices": 0, "shows": []}
+
+_SUPERADMIN_EMAILS = {'admin@bigyes.com', 'ella@bigyes.com', 'kiva@bigyes.com'}
+
+
+def _build_bigyes_context(tenant, **overrides) -> dict:
+    """Build the full context dict that admin.html needs (mirrors bigyes _sm_context)."""
+    from datetime import date as _date, timedelta as _td
+
+    all_users = get_clients_as_users(tenant, include_inactive=True)
+    all_classes = get_classes(tenant)
+    all_shows = get_shows(tenant)
+    all_shifts = get_shifts(tenant)
+    all_show_types = get_show_types(tenant)
+
+    today = _date.today()
+    week_start = today - _td(days=today.weekday())
+    week_end = week_start + _td(days=6)
+    _day_idx = {"Monday": 0, "Tuesday": 1, "Wednesday": 2, "Thursday": 3,
+                "Friday": 4, "Saturday": 5, "Sunday": 6}
+
+    week_days = [
+        {
+            "full":     (week_start + _td(days=i)).strftime("%A"),
+            "short":    (week_start + _td(days=i)).strftime("%a"),
+            "date":     (week_start + _td(days=i)).strftime("%-d %b"),
+            "iso":      (week_start + _td(days=i)).isoformat(),
+            "is_today": (week_start + _td(days=i)) == today,
+        }
+        for i in range(7)
+    ]
+
+    week_sessions = []
+    for cls in all_classes:
+        day = cls.get('schedule_day') or ''
+        if day not in _day_idx:
+            continue
+        cls_day = week_start + _td(days=_day_idx[day])
+        week_sessions.append({
+            "day":      day[:3],
+            "date":     cls_day.strftime("%-d %b"),
+            "time":     cls.get('schedule_time') or '—',
+            "title":    cls.get('name') or '',
+            "count":    0,
+            "is_today": cls_day == today,
+        })
+
+    roster = [
+        {
+            "id":                       u['id'],
+            "name":                     u['name'],
+            "level":                    u['level'],
+            "team":                     u['team'],
+            "status":                   u['status'],
+            "lastShow":                 u['lastShow'],
+            "points":                   u['points'],
+            "initials":                 u['initials'],
+            "tint":                     u['tint'],
+            "is_volunteer":             u['is_volunteer'],
+            "role_type":                u['role_type'],
+            "email":                    u['email'],
+            "bio":                      u['bio'],
+            "enrolled_classes":         u['enrolled_classes'],
+            "identity":                 u['identity'],
+            "can_view_finances":        u['can_view_finances'],
+            "is_active":                u['is_active'],
+            "joined_at":                u['joined_at'],
+            "must_change_password":     u['must_change_password'],
+            "password_change_requested": u['password_change_requested'],
+            "avatar":                   u['avatar'],
+        }
+        for u in all_users
+    ]
+
+    person = getattr(g, 'current_person', None)
+    person_email = (person['email'] if person else '') or ''
+    is_superadmin = person_email in _SUPERADMIN_EMAILS
+
+    ctx = {
+        "shows":                  all_shows,
+        "shifts":                 all_shifts,
+        "classes":                all_classes,
+        "users":                  all_users,
+        "performers":             all_users,
+        "students":               all_users,
+        "show_types":             all_show_types,
+        "roster_json":            json.dumps(roster),
+        "classes_json":           json.dumps([{"id": c["id"], "title": c["name"]} for c in all_classes]),
+        "show_types_json":        json.dumps([{"id": st["id"], "title": st["title"]} for st in all_show_types]),
+        "cast_performers_json":   json.dumps([
+            {"id": u["id"], "name": u["name"]}
+            for u in all_users
+            if u.get("role_type") in {"Company_Player", "Mocatriz"}
+        ]),
+        "is_superadmin":          is_superadmin,
+        "superadmin_email":       next(iter(_SUPERADMIN_EMAILS)),
+        "box_office_json":        json.dumps(_BOX_OFFICE),
+        "scene_library_json":     json.dumps([]),
+        "studio_schedule_json":   json.dumps(_STUDIO_SCHEDULE),
+        "custom_spont_pools_json": json.dumps([]),
+        "terms":                  [],
+        "terms_json":             json.dumps([]),
+        "today_label":            today.strftime("%A %-d %B"),
+        "week_days":              week_days,
+        "week_sessions":          week_sessions,
+        "student_count":          sum(1 for u in all_users if u['identity'] == 'student'),
+        "teacher_count":          sum(1 for u in all_users if u['identity'] == 'teacher'),
+    }
+    ctx.update(overrides)
+    return ctx
+
+
+@vessel_bp.before_request
+def require_active_vessel():
+    if not getattr(g, 'tenant', None):
+        abort(404)
+
+
+# ---------------------------------------------------------------------------
+# Auth
+# ---------------------------------------------------------------------------
+
+@vessel_bp.route('/login', methods=['GET', 'POST'])
+@limiter.limit("15 per minute")
+def login():
+    if (session.get('vessel_person_id')
+            and session.get('vessel_slug') == g.tenant['vessel_slug']):
+        return redirect(url_for('vessel.dashboard'))
+
+    error = None
+    if request.method == 'POST':
+        email = request.form.get('email', '').strip()
+        password = request.form.get('password', '')
+
+        person = fetch_one(
+            "SELECT * FROM persons WHERE email = ? AND is_active = 1 AND role != 'kotodama_admin'",
+            (email,)
+        )
+        if person and bcrypt.checkpw(password.encode(), person['password_hash'].encode()):
+            if is_kamisama(person):
+                error = 'Access denied.'
+            else:
+                identity = fetch_one(
+                    "SELECT * FROM identities WHERE person_id = ? AND tenant_slug = ?",
+                    (person['id'], g.tenant['vessel_slug'])
+                )
+                if identity:
+                    session.clear()
+                    session['vessel_person_id'] = person['id']
+                    session['vessel_slug'] = g.tenant['vessel_slug']
+                    next_url = request.args.get('next')
+                    return redirect(next_url if next_url and next_url.startswith('/') else url_for('vessel.dashboard'))
+                error = 'No access to this vessel.'
+        else:
+            error = 'Invalid credentials.'
+
+    return render_vessel_template('login.html', error=error, active_page='login')
+
+
+@vessel_bp.route('/logout')
+def logout():
+    session.pop('vessel_person_id', None)
+    session.pop('vessel_slug', None)
+    return redirect(url_for('vessel.login'))
+
+
+# ---------------------------------------------------------------------------
+# Dashboard — multi-role aware
+# ---------------------------------------------------------------------------
+
+def _has_instance_template(template_name: str) -> bool:
+    import os
+    from flask import current_app
+    slug = g.tenant.get('vessel_slug') or g.tenant.get('slug', '')
+    instances_dir = current_app.config.get('INSTANCES_DIR', 'instances')
+    path = os.path.join(current_app.root_path, instances_dir, slug, 'templates', template_name)
+    return os.path.isfile(path)
+
+
+@vessel_bp.route('/dashboard')
+@require_vessel_auth
+def dashboard():
+    config = get_tenant_config(g.tenant)
+    stats = get_dashboard_stats(g.tenant)
+    clients = get_clients(g.tenant)
+    classes = get_classes(g.tenant)
+
+    # Vessels with a custom admin.html use it as their main dashboard
+    if _has_instance_template('admin.html'):
+        ctx = _build_bigyes_context(
+            g.tenant,
+            show_roster=False,
+            show_section=None,
+            active_page='dashboard',
+        )
+        ctx['shows'] = get_shows(g.tenant, upcoming_only=True)
+        return render_vessel_template('admin.html', **ctx)
+
+    return render_vessel_template(
+        'dashboard.html',
+        stats=stats,
+        recent_students=clients[:6],
+        recent_members=clients[:6],
+        upcoming_classes=classes[:5],
+        my_classes=classes[:5],
+        todays_classes=classes[:3],
+        enrolled_classes=classes[:3],
+        active_page='dashboard',
+    )
+
+
+# ---------------------------------------------------------------------------
+# Clients / Students / Members
+# ---------------------------------------------------------------------------
+
+@vessel_bp.route('/students')
+@vessel_bp.route('/members')
+@vessel_bp.route('/clients')
+@require_vessel_auth
+def clients():
+    archetype = g.tenant['elemental_affinity']
+    template = 'members.html' if archetype == 'dojo' else 'students.html'
+    all_clients = get_clients(g.tenant, include_inactive=True)
+    return render_vessel_template(template, students=all_clients, members=all_clients, active_page='students')
+
+
+@vessel_bp.route('/students/new', methods=['GET', 'POST'])
+@vessel_bp.route('/members/new', methods=['GET', 'POST'])
+@vessel_bp.route('/clients/new', methods=['GET', 'POST'])
+@require_vessel_auth
+def client_new():
+    archetype = g.tenant['elemental_affinity']
+    form_template = 'members.html' if archetype == 'dojo' else 'students.html'
+
+    if request.method == 'POST':
+        full_name = request.form.get('full_name', '').strip()
+        email = request.form.get('email', '').strip() or None
+        phone = request.form.get('phone', '').strip() or None
+        notes = request.form.get('notes', '').strip() or None
+
+        if not full_name:
+            flash('Name is required.', 'error')
+            return render_vessel_template(form_template, students=[], members=[], active_page='students')
+
+        create_client(g.tenant, full_name, email, phone, notes)
+        flash(f'{"Member" if archetype == "dojo" else "Student"} "{full_name}" enrolled.', 'success')
+        return redirect(url_for('vessel.clients'))
+
+    return render_vessel_template(form_template, students=[], members=[], active_page='students', form_mode='new')
+
+
+@vessel_bp.route('/students/<client_id>', methods=['GET', 'POST'])
+@vessel_bp.route('/members/<client_id>', methods=['GET', 'POST'])
+@vessel_bp.route('/clients/<client_id>', methods=['GET', 'POST'])
+@require_vessel_auth
+def client_edit(client_id):
+    archetype = g.tenant['elemental_affinity']
+    template = 'members.html' if archetype == 'dojo' else 'students.html'
+    client = get_client(g.tenant, client_id)
+    if not client:
+        abort(404)
+
+    if request.method == 'POST':
+        fields = {
+            'full_name': request.form.get('full_name', '').strip(),
+            'email': request.form.get('email', '').strip() or None,
+            'phone': request.form.get('phone', '').strip() or None,
+            'notes': request.form.get('notes', '').strip() or None,
+        }
+        if 'deactivate' in request.form:
+            fields['is_active'] = 0
+        if fields['full_name']:
+            update_client(g.tenant, client_id, **fields)
+            flash('Record updated.', 'success')
+        return redirect(url_for('vessel.clients'))
+
+    return render_vessel_template(
+        template, students=[client], members=[client],
+        active_page='students', form_mode='edit', editing=client
+    )
+
+
+# ---------------------------------------------------------------------------
+# Classes / Schedule
+# ---------------------------------------------------------------------------
+
+@vessel_bp.route('/classes')
+@vessel_bp.route('/schedule')
+@require_vessel_auth
+def classes():
+    archetype = g.tenant['elemental_affinity']
+    template = 'schedule.html' if archetype == 'dojo' else 'classes.html'
+    all_classes = get_classes(g.tenant, include_inactive=True)
+    schedule = get_schedule_by_day(g.tenant)
+    return render_vessel_template(
+        template, classes=all_classes, schedule_by_day=schedule, active_page='classes'
+    )
+
+
+@vessel_bp.route('/classes/new', methods=['GET', 'POST'])
+@vessel_bp.route('/schedule/new', methods=['GET', 'POST'])
+@require_vessel_auth
+def class_new():
+    archetype = g.tenant['elemental_affinity']
+    template = 'schedule.html' if archetype == 'dojo' else 'classes.html'
+
+    if request.method == 'POST':
+        name = request.form.get('name', '').strip()
+        if not name:
+            flash('Class name is required.', 'error')
+            return redirect(url_for('vessel.classes'))
+
+        create_class(
+            g.tenant, name,
+            instructor=request.form.get('instructor', '').strip() or None,
+            schedule_day=request.form.get('schedule_day', '').strip() or None,
+            schedule_time=request.form.get('schedule_time', '').strip() or None,
+            capacity=request.form.get('capacity') or None,
+        )
+        flash(f'Class "{name}" scheduled.', 'success')
+        return redirect(url_for('vessel.classes'))
+
+    all_classes = get_classes(g.tenant)
+    schedule = get_schedule_by_day(g.tenant)
+    return render_vessel_template(
+        template, classes=all_classes, schedule_by_day=schedule,
+        active_page='classes', form_mode='new'
+    )
+
+
+@vessel_bp.route('/classes/<class_id>', methods=['GET', 'POST'])
+@vessel_bp.route('/schedule/<class_id>', methods=['GET', 'POST'])
+@require_vessel_auth
+def class_edit(class_id):
+    archetype = g.tenant['elemental_affinity']
+    template = 'schedule.html' if archetype == 'dojo' else 'classes.html'
+    cls = get_class(g.tenant, class_id)
+    if not cls:
+        abort(404)
+
+    if request.method == 'POST':
+        fields = {
+            'name': request.form.get('name', '').strip(),
+            'instructor': request.form.get('instructor', '').strip() or None,
+            'schedule_day': request.form.get('schedule_day', '').strip() or None,
+            'schedule_time': request.form.get('schedule_time', '').strip() or None,
+        }
+        if 'deactivate' in request.form:
+            fields['is_active'] = 0
+        if fields['name']:
+            update_class(g.tenant, class_id, **fields)
+            flash('Class updated.', 'success')
+        return redirect(url_for('vessel.classes'))
+
+    all_classes = get_classes(g.tenant)
+    schedule = get_schedule_by_day(g.tenant)
+    return render_vessel_template(
+        template, classes=all_classes, schedule_by_day=schedule,
+        active_page='classes', form_mode='edit', editing=cls
+    )
+
+
+# ---------------------------------------------------------------------------
+# Belt system (dojo archetype)
+# ---------------------------------------------------------------------------
+
+@vessel_bp.route('/belt_system')
+@require_vessel_auth
+def belt_system():
+    promotions = get_belt_promotions(g.tenant)
+    belt_counts = get_belt_distribution(g.tenant)
+    all_clients = get_clients(g.tenant)
+
+    belt_order = ['White', 'Yellow', 'Orange', 'Green', 'Blue', 'Purple', 'Brown', 'Red', 'Black']
+    belt_colors = {
+        'White': '#d1d5db', 'Yellow': '#eab308', 'Orange': '#f97316',
+        'Green': '#22c55e', 'Blue': '#3b82f6', 'Purple': '#a855f7',
+        'Brown': '#92400e', 'Red': '#ef4444', 'Black': '#1f2937',
+    }
+
+    return render_vessel_template(
+        'belt_system.html',
+        promotions=promotions,
+        belt_counts=belt_counts,
+        belt_colors=belt_colors,
+        members_by_belt={},
+        active_page='belt_system',
+    )
+
+
+@vessel_bp.route('/belt_system/promote', methods=['GET', 'POST'])
+@require_vessel_auth
+def belt_promote():
+    belt_borders = {
+        'White': '#d1d5db', 'Yellow': '#eab308', 'Orange': '#f97316',
+        'Green': '#22c55e', 'Blue': '#3b82f6', 'Purple': '#a855f7',
+        'Brown': '#92400e', 'Red': '#ef4444', 'Black': '#111827',
+    }
+    belt_colors = {
+        'White': '#f9fafb', 'Yellow': '#fef9c3', 'Orange': '#ffedd5',
+        'Green': '#dcfce7', 'Blue': '#dbeafe', 'Purple': '#f3e8ff',
+        'Brown': '#fef3c7', 'Red': '#fee2e2', 'Black': '#1f2937',
+    }
+
+    if request.method == 'POST':
+        client_id = request.form.get('client_id', '').strip()
+        to_belt = request.form.get('to_belt', '').strip()
+        instructor = request.form.get('instructor', '').strip() or None
+        notes = request.form.get('notes', '').strip() or None
+
+        if not client_id or not to_belt:
+            flash('Member and target belt are required.', 'error')
+        else:
+            record_promotion(
+                g.tenant, client_id, to_belt,
+                to_belt_color=belt_colors.get(to_belt),
+                to_belt_border=belt_borders.get(to_belt),
+                instructor=instructor,
+                notes=notes,
+            )
+            flash(f'Promotion to {to_belt} Belt recorded.', 'success')
+        return redirect(url_for('vessel.belt_system'))
+
+    members = get_clients(g.tenant)
+    return render_vessel_template(
+        'belt_system.html',
+        promotions=get_belt_promotions(g.tenant),
+        belt_counts=get_belt_distribution(g.tenant),
+        belt_colors=belt_colors,
+        members_by_belt={},
+        members=members,
+        active_page='belt_system',
+        form_mode='promote',
+    )
+
+
+# ---------------------------------------------------------------------------
+# Financials (owner + finance_access gated)
+# ---------------------------------------------------------------------------
+
+@vessel_bp.route('/financials')
+@require_finance_access
+def financials():
+    ledger = get_ledger(g.tenant)
+    kpi = get_financial_kpi(g.tenant)
+    return render_vessel_template(
+        'financials.html', ledger=ledger, kpi=kpi, active_page='financials'
+    )
+
+
+@vessel_bp.route('/financials/new', methods=['GET', 'POST'])
+@require_finance_access
+def financial_new():
+    if request.method == 'POST':
+        entry_type = request.form.get('entry_type', '').strip()
+        category = request.form.get('category', '').strip()
+        amount_str = request.form.get('amount', '').strip()
+        description = request.form.get('description', '').strip() or None
+
+        if entry_type not in ('revenue', 'expense'):
+            flash('Invalid entry type.', 'error')
+        elif category not in ('subscription', 'one_time', 'inventory', 'overhead'):
+            flash('Invalid category.', 'error')
+        else:
+            try:
+                amount = float(amount_str)
+                if amount <= 0:
+                    raise ValueError
+                create_ledger_entry(g.tenant, entry_type, category, amount, description)
+                flash(f'{"Revenue" if entry_type == "revenue" else "Expense"} of ${amount:.2f} recorded.', 'success')
+            except (ValueError, TypeError):
+                flash('Invalid amount.', 'error')
+        return redirect(url_for('vessel.financials'))
+
+    ledger = get_ledger(g.tenant)
+    kpi = get_financial_kpi(g.tenant)
+    return render_vessel_template(
+        'financials.html', ledger=ledger, kpi=kpi,
+        active_page='financials', form_mode='new'
+    )
+
+
+# ---------------------------------------------------------------------------
+# Role switching (owner-only)
+# ---------------------------------------------------------------------------
+
+VALID_ROLES = {'owner', 'stage_manager', 'teacher', 'student', 'manager'}
+
+ROLE_REDIRECT = {
+    'owner':         '/dashboard',
+    'manager':       '/dashboard',
+    'stage_manager': '/dashboard',
+    'teacher':       '/dashboard',
+    'student':       '/dashboard',
+}
+
+@vessel_bp.route('/switch-role/<role>')
+@require_vessel_auth
+def switch_role(role):
+    if role not in VALID_ROLES:
+        abort(404)
+    identity = g.current_identity
+    if not (identity.get('is_owner') or dict(identity).get('identity_type') == 'owner'):
+        abort(403)
+    if role == 'owner':
+        session.pop('vessel_active_role', None)
+    else:
+        session['vessel_active_role'] = role
+    return redirect(ROLE_REDIRECT.get(role, '/dashboard'))
+
+
+@vessel_bp.route('/switch-view/<role>')
+@require_vessel_auth
+def switch_view(role):
+    if role not in VALID_ROLES:
+        abort(404)
+    if not g.current_identity.get('is_owner'):
+        abort(403)
+    session['vessel_active_role'] = role
+    return redirect(ROLE_REDIRECT.get(role, '/dashboard'))
+
+
+# ---------------------------------------------------------------------------
+# BigYes backstage routes (stage manager view)
+# ---------------------------------------------------------------------------
+
+@vessel_bp.route('/backstage/callboard')
+@require_vessel_auth
+def backstage_callboard():
+    classes = get_classes(g.tenant)
+    return render_vessel_template(
+        'callboard.html',
+        classes=classes,
+        mail_logs=[],
+        preset_member=None,
+        active_page='callboard',
+    )
+
+
+@vessel_bp.route('/performers')
+@require_vessel_auth
+def performers():
+    ctx = _build_bigyes_context(
+        g.tenant,
+        show_roster=True,
+        show_section=None,
+        active_page='performers',
+    )
+    return render_vessel_template('admin.html', **ctx)
+
+
+@vessel_bp.route('/backstage/shows')
+@require_vessel_auth
+def backstage_shows():
+    ctx = _build_bigyes_context(
+        g.tenant,
+        show_roster=False,
+        show_section='shows_bookings',
+        active_page='shows',
+    )
+    return render_vessel_template('admin.html', **ctx)
+
+
+@vessel_bp.route('/backstage/scene-library')
+@require_vessel_auth
+def backstage_scene_library():
+    return render_vessel_template(
+        'scene_library.html',
+        scenes=[],
+        active_page='scene_library',
+    )
+
+
+@vessel_bp.route('/backstage/reports')
+@require_vessel_auth
+def backstage_reports():
+    return render_vessel_template(
+        'reports.html',
+        active_page='reports',
+    )
+
+
+@vessel_bp.route('/backstage/activity-log')
+@require_vessel_auth
+def backstage_activity_log():
+    return render_vessel_template(
+        'activity_log.html',
+        logs=[],
+        filter_role=None,
+        active_page='activity_log',
+    )
+
+
+@vessel_bp.route('/backstage/finances')
+@require_vessel_auth
+def backstage_finances():
+    ledger = get_ledger(g.tenant)
+    kpi = get_financial_kpi(g.tenant)
+    total_gross = sum(e['amount'] for e in ledger if e['entry_type'] == 'revenue')
+    total_expenses = sum(e['amount'] for e in ledger if e['entry_type'] == 'expense')
+    return render_vessel_template(
+        'finances.html',
+        ledger=ledger,
+        kpi=kpi,
+        total_gross=total_gross,
+        total_expenses=total_expenses,
+        net_balance=total_gross - total_expenses,
+        active_page='backstage_finances',
+    )
+
+
+# ---------------------------------------------------------------------------
+# Ensemble room (teacher view)
+# ---------------------------------------------------------------------------
+
+DAYS_ORDER = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+
+@vessel_bp.route('/ensemble-room')
+@require_vessel_auth
+def ensemble_room():
+    raw_classes = get_classes(g.tenant, include_inactive=True)
+    clients = get_clients(g.tenant)
+
+    # Transform to the shape ensemble_room.html expects
+    def _shape(c):
+        day = c['schedule_day'] or ''
+        time = c['schedule_time'] or ''
+        return {
+            'id': c['id'],
+            'title': c['name'],
+            'name': c['name'],
+            'schedule': f"{day} {time}".strip() or 'TBD',
+            'schedule_day': day,
+            'schedule_time': time,
+            'instructor': c['instructor'],
+            'capacity': c['capacity'],
+            'is_active': c['is_active'],
+            'students': [],
+        }
+
+    shaped = [_shape(c) for c in raw_classes]
+    active_classes = [c for c in shaped if c['is_active']]
+    past_classes = [c for c in shaped if not c['is_active']]
+
+    week_days = [
+        {'day': d, 'iso': d, 'classes': [c for c in active_classes if c['schedule_day'] == d]}
+        for d in DAYS_ORDER
+    ]
+
+    classes_json = json.dumps([
+        {'id': c['id'], 'title': c['title'], 'schedule': c['schedule'],
+         'day': c['schedule_day'], 'time': c['schedule_time'],
+         'instructor': c['instructor'] or '', 'students': []}
+        for c in shaped
+    ])
+
+    return render_vessel_template(
+        'ensemble_room.html',
+        classes=shaped,
+        active_classes=active_classes,
+        future_classes=[],
+        past_classes=past_classes,
+        week_days=week_days,
+        classes_json=classes_json,
+        students=clients,
+        active_page='ensemble_room',
+    )
+
+
+# ---------------------------------------------------------------------------
+# API — Backstage sync endpoints
+# ---------------------------------------------------------------------------
+
+def _scraper():
+    import sys, os
+    scripts_dir = os.path.join(os.path.dirname(__file__), '..', 'scripts')
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    import scrape_bigyes
+    return scrape_bigyes
+
+
+@vessel_bp.route('/api/backstage/shows')
+@require_vessel_auth
+def api_shows_list():
+    shows = get_shows(g.tenant)
+    return jsonify({"ok": True, "shows": [dict(s) for s in shows]})
+
+
+@vessel_bp.route('/api/backstage/sync-classes', methods=['POST'])
+@require_vessel_auth
+def api_sync_classes():
+    try:
+        result = _scraper().scrape_classes_into(g.tenant)
+        return jsonify(result)
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@vessel_bp.route('/api/backstage/box-office/sync', methods=['POST'])
+@require_vessel_auth
+def api_box_office_sync():
+    """Scrape new show listings from the live site."""
+    try:
+        result = _scraper().scrape_shows_into(g.tenant)
+        return jsonify(result)
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@vessel_bp.route('/api/shows/sync-booking', methods=['POST'])
+@require_vessel_auth
+def api_sync_booking_status():
+    """Scrape sold-out status for existing shows."""
+    try:
+        result = _scraper().sync_booking_status(g.tenant)
+        return jsonify(result)
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+# ---------------------------------------------------------------------------
+# API — Show management
+# ---------------------------------------------------------------------------
+
+@vessel_bp.route('/api/show/create', methods=['POST'])
+@require_vessel_auth
+def api_show_create():
+    data = request.get_json(silent=True) or {}
+    title = (data.get('title') or '').strip()
+    if not title:
+        return jsonify({"ok": False, "error": "Title is required."}), 400
+    show_id = create_show(
+        g.tenant,
+        title=title,
+        day=data.get('day') or None,
+        time=data.get('time') or None,
+        show_type_id=data.get('show_type_id') or None,
+        date=data.get('date') or None,
+        cost=data.get('cost') or None,
+        capacity=int(data['capacity']) if data.get('capacity') else 0,
+        cast_ids=data.get('cast_ids') or [],
+    )
+    return jsonify({"ok": True, "show_id": show_id})
+
+
+@vessel_bp.route('/api/show/update/<show_id>', methods=['POST'])
+@require_vessel_auth
+def api_show_update(show_id):
+    data = request.get_json(silent=True) or {}
+    fields = {k: v for k, v in data.items()
+              if k in {'title', 'day', 'time', 'show_type_id', 'date', 'cost',
+                       'capacity', 'tickets_sold', 'revenue_override'}}
+    if 'capacity' in fields and fields['capacity'] is not None:
+        fields['capacity'] = int(fields['capacity'])
+    if 'tickets_sold' in fields and fields['tickets_sold'] is not None:
+        fields['tickets_sold'] = int(fields['tickets_sold'])
+    update_show(g.tenant, show_id, **fields)
+    return jsonify({"ok": True})
+
+
+@vessel_bp.route('/api/show/delete/<show_id>', methods=['POST'])
+@require_vessel_auth
+def api_show_delete(show_id):
+    delete_show(g.tenant, show_id)
+    return jsonify({"ok": True})
+
+
+@vessel_bp.route('/api/shows/delete-all', methods=['POST'])
+@require_vessel_auth
+def api_shows_delete_all():
+    count = delete_all_shows(g.tenant)
+    return jsonify({"ok": True, "deleted": count})
+
+
+@vessel_bp.route('/api/show-types', methods=['GET'])
+@require_vessel_auth
+def api_show_types():
+    return jsonify(get_show_types(g.tenant))
+
+
+# ---------------------------------------------------------------------------
+# API — Volunteer pool & shift assignment
+# ---------------------------------------------------------------------------
+
+@vessel_bp.route('/api/volunteer/designate', methods=['POST'])
+@require_vessel_auth
+def api_volunteer_designate():
+    data = request.get_json(silent=True) or {}
+    student_id = (data.get('student_id') or '').strip()
+    if not student_id:
+        return jsonify({"ok": False, "error": "student_id required"}), 400
+    update_client_extended(g.tenant, student_id, is_volunteer=1)
+    return jsonify({"ok": True})
+
+
+@vessel_bp.route('/api/volunteer/remove', methods=['POST'])
+@require_vessel_auth
+def api_volunteer_remove():
+    data = request.get_json(silent=True) or {}
+    student_id = (data.get('student_id') or '').strip()
+    if not student_id:
+        return jsonify({"ok": False, "error": "student_id required"}), 400
+    update_client_extended(g.tenant, student_id, is_volunteer=0)
+    return jsonify({"ok": True})
+
+
+@vessel_bp.route('/api/shift/admin-assign', methods=['POST'])
+@require_vessel_auth
+def api_shift_admin_assign():
+    data = request.get_json(silent=True) or {}
+    shift_id = (data.get('shift_id') or '').strip()
+    student_id = (data.get('student_id') or '').strip() or None
+    if not shift_id:
+        return jsonify({"ok": False, "error": "shift_id required"}), 400
+    ok = assign_shift(g.tenant, shift_id, student_id)
+    if not ok:
+        return jsonify({"ok": False, "error": "Shift not found."}), 404
+    return jsonify({"ok": True})
+
+
+# ---------------------------------------------------------------------------
+# API — Person / Roster management
+# ---------------------------------------------------------------------------
+
+@vessel_bp.route('/api/person/create', methods=['POST'])
+@require_vessel_auth
+def api_person_create():
+    data = request.get_json(silent=True) or {}
+    name = (data.get('name') or '').strip()
+    if not name:
+        return jsonify({"ok": False, "error": "Name is required."}), 400
+    email = (data.get('email') or '').strip() or None
+    identity = data.get('identity') or 'student'
+    role_type = data.get('role_type') or 'Patron'
+    if identity not in {'student', 'teacher', 'stage_manager'}:
+        identity = 'student'
+    client_id = create_client(g.tenant, full_name=name, email=email)
+    update_client_extended(g.tenant, client_id, identity=identity, role_type=role_type)
+    user = next((u for u in get_clients_as_users(g.tenant, include_inactive=True)
+                 if u['id'] == client_id), None)
+    return jsonify({"ok": True, "user": user})
+
+
+@vessel_bp.route('/api/person/update-details', methods=['POST'])
+@require_vessel_auth
+def api_person_update_details():
+    data = request.get_json(silent=True) or {}
+    user_id = (data.get('user_id') or '').strip()
+    if not user_id:
+        return jsonify({"ok": False, "error": "user_id required"}), 400
+    fields = {}
+    if 'name' in data:
+        fields['full_name'] = (data['name'] or '').strip()
+    if 'bio' in data:
+        fields['bio'] = (data['bio'] or '').strip()
+    update_client_extended(g.tenant, user_id, **fields)
+    user = next((u for u in get_clients_as_users(g.tenant, include_inactive=True)
+                 if u['id'] == user_id), None)
+    return jsonify({"ok": True, "name": user['name'] if user else '', "bio": user['bio'] if user else ''})
+
+
+@vessel_bp.route('/api/person/set-role', methods=['POST'])
+@require_vessel_auth
+def api_person_set_role():
+    data = request.get_json(silent=True) or {}
+    user_id = (data.get('user_id') or '').strip()
+    identity = (data.get('identity') or '').strip()
+    role_type = (data.get('role_type') or '').strip()
+    if not user_id:
+        return jsonify({"ok": False, "error": "user_id required"}), 400
+    fields = {}
+    if identity in {'student', 'teacher', 'stage_manager'}:
+        fields['identity'] = identity
+    if role_type:
+        fields['role_type'] = role_type
+    if fields:
+        update_client_extended(g.tenant, user_id, **fields)
+    return jsonify({"ok": True})
+
+
+@vessel_bp.route('/api/person/set-active', methods=['POST'])
+@require_vessel_auth
+def api_person_set_active():
+    data = request.get_json(silent=True) or {}
+    user_id = (data.get('user_id') or '').strip()
+    if not user_id:
+        return jsonify({"ok": False, "error": "user_id required"}), 400
+    is_active = 1 if data.get('is_active') else 0
+    update_client_extended(g.tenant, user_id, is_active=is_active)
+    return jsonify({"ok": True})
+
+
+@vessel_bp.route('/api/person/set-financial-access', methods=['POST'])
+@require_vessel_auth
+def api_person_set_financial_access():
+    data = request.get_json(silent=True) or {}
+    user_id = (data.get('user_id') or '').strip()
+    if not user_id:
+        return jsonify({"ok": False, "error": "user_id required"}), 400
+    can_view = 1 if data.get('can_view_finances') else 0
+    update_client_extended(g.tenant, user_id, can_view_finances=can_view)
+    return jsonify({"ok": True})
+
+
+@vessel_bp.route('/api/person/request-password-change', methods=['POST'])
+@require_vessel_auth
+def api_person_request_password_change():
+    data = request.get_json(silent=True) or {}
+    user_id = (data.get('user_id') or '').strip()
+    if not user_id:
+        return jsonify({"ok": False, "error": "user_id required"}), 400
+    update_client_extended(g.tenant, user_id, password_change_requested=1)
+    return jsonify({"ok": True})
+
+
+@vessel_bp.route('/api/person/bulk-upload', methods=['POST'])
+@require_vessel_auth
+def api_person_bulk_upload():
+    data = request.get_json(silent=True) or {}
+    people = data.get('people') or []
+    created = 0
+    for p in people:
+        name = (p.get('name') or '').strip()
+        if not name:
+            continue
+        client_id = create_client(g.tenant, full_name=name,
+                                  email=(p.get('email') or '').strip() or None)
+        update_client_extended(
+            g.tenant, client_id,
+            identity=p.get('identity') or 'student',
+            role_type=p.get('role_type') or 'Patron',
+        )
+        created += 1
+    return jsonify({"ok": True, "created": created})
+
+
+# ---------------------------------------------------------------------------
+# API — Profile (self)
+# ---------------------------------------------------------------------------
+
+@vessel_bp.route('/api/profile/update-self', methods=['POST'])
+@require_vessel_auth
+def api_profile_update_self():
+    data = request.get_json(silent=True) or {}
+    person = getattr(g, 'current_person', None)
+    if not person:
+        return jsonify({"ok": False, "error": "Not authenticated"}), 401
+    # Map platform person to a client record if one exists
+    client = next(
+        (c for c in get_clients(g.tenant, include_inactive=True)
+         if c.get('email') == person['email']),
+        None,
+    )
+    if client:
+        fields = {}
+        if 'name' in data:
+            fields['full_name'] = (data['name'] or '').strip()
+        if 'bio' in data:
+            fields['bio'] = (data['bio'] or '').strip()
+        if fields:
+            update_client_extended(g.tenant, client['id'], **fields)
+    return jsonify({"ok": True})
+
+
+@vessel_bp.route('/api/profile/change-password', methods=['POST'])
+@require_vessel_auth
+def api_profile_change_password():
+    # Password changes are handled at platform level via persons table
+    return jsonify({"ok": True, "message": "Password change handled via platform auth."})
+
+
+# ---------------------------------------------------------------------------
+# API — Classes
+# ---------------------------------------------------------------------------
+
+@vessel_bp.route('/api/classes', methods=['GET'])
+@require_vessel_auth
+def api_classes_list():
+    return jsonify([dict(c) for c in get_classes(g.tenant)])
+
+
+@vessel_bp.route('/api/class/create', methods=['POST'])
+@require_vessel_auth
+def api_class_create():
+    data = request.get_json(silent=True) or {}
+    name = (data.get('title') or data.get('name') or '').strip()
+    if not name:
+        return jsonify({"ok": False, "error": "Class name required."}), 400
+    class_id = create_class(
+        g.tenant, name,
+        instructor=data.get('instructor') or None,
+        schedule_day=data.get('schedule_day') or data.get('day') or None,
+        schedule_time=data.get('schedule_time') or data.get('time') or None,
+        capacity=int(data['capacity']) if data.get('capacity') else None,
+    )
+    return jsonify({"ok": True, "class_id": class_id})
+
+
+@vessel_bp.route('/api/class/enroll', methods=['POST'])
+@require_vessel_auth
+def api_class_enroll():
+    from vessel_engine.db_helpers import _p, _db, _table_exists, fetch_one as _f1, execute as _ex
+    data = request.get_json(silent=True) or {}
+    class_id = (data.get('class_id') or '').strip()
+    student_id = (data.get('student_id') or '').strip()
+    if not class_id or not student_id:
+        return jsonify({"ok": False, "error": "class_id and student_id required"}), 400
+    import uuid as _uuid
+    p, db = _p(g.tenant), _db(g.tenant)
+    tbl = f'{p}_enrollments'
+    if not _table_exists(db, tbl):
+        return jsonify({"ok": False, "error": "Enrollments table not available"}), 500
+    existing = _f1(f"SELECT id FROM {tbl} WHERE client_id = ? AND class_id = ?",
+                   (student_id, class_id), db=db)
+    if existing:
+        return jsonify({"ok": True, "already_enrolled": True})
+    enroll_id = str(_uuid.uuid4())
+    _ex(f"INSERT INTO {tbl} (id, client_id, class_id) VALUES (?, ?, ?)",
+        (enroll_id, student_id, class_id), db=db)
+    return jsonify({"ok": True})
+
+
+@vessel_bp.route('/api/class/delete/<class_id>', methods=['POST'])
+@require_vessel_auth
+def api_class_delete(class_id):
+    update_class(g.tenant, class_id, is_active=0)
+    return jsonify({"ok": True})
+
+
+# ---------------------------------------------------------------------------
+# API — Show finances & ticket tiers (stubs — returns empty data)
+# ---------------------------------------------------------------------------
+
+@vessel_bp.route('/api/show/<show_id>/finances', methods=['GET'])
+@require_vessel_auth
+def api_show_finances(show_id):
+    return jsonify({"ok": True, "entries": [], "total": 0})
+
+
+@vessel_bp.route('/api/show/<show_id>/finances/fee', methods=['POST'])
+@require_vessel_auth
+def api_show_finances_fee(show_id):
+    return jsonify({"ok": True})
+
+
+@vessel_bp.route('/api/show/<show_id>/ticket-tiers', methods=['GET'])
+@require_vessel_auth
+def api_show_ticket_tiers(show_id):
+    return jsonify({"ok": True, "tiers": []})
+
+
+@vessel_bp.route('/api/show/<show_id>/ticket-tiers/add', methods=['POST'])
+@require_vessel_auth
+def api_show_ticket_tiers_add(show_id):
+    return jsonify({"ok": True})
+
+
+@vessel_bp.route('/api/show/ticket-tier/<tier_id>/update', methods=['POST'])
+@require_vessel_auth
+def api_show_ticket_tier_update(tier_id):
+    return jsonify({"ok": True})
+
+
+@vessel_bp.route('/api/show/ticket-tier/<tier_id>/delete', methods=['POST'])
+@require_vessel_auth
+def api_show_ticket_tier_delete(tier_id):
+    return jsonify({"ok": True})
+
+
+@vessel_bp.route('/api/finances/fee/delete/<fee_id>', methods=['POST'])
+@require_vessel_auth
+def api_finances_fee_delete(fee_id):
+    return jsonify({"ok": True})
+
+
+# ---------------------------------------------------------------------------
+# API — Comms, Reports, Spontaneity (stubs)
+# ---------------------------------------------------------------------------
+
+@vessel_bp.route('/api/comms/send-blast', methods=['POST'])
+@require_vessel_auth
+def api_comms_send_blast():
+    return jsonify({"ok": True, "message": "Email blast queued (email service not configured)."})
+
+
+@vessel_bp.route('/api/backstage/reports/export', methods=['POST'])
+@require_vessel_auth
+def api_backstage_reports_export():
+    return jsonify({"ok": True, "url": None})
+
+
+@vessel_bp.route('/api/backstage/scenes/save', methods=['POST'])
+@require_vessel_auth
+def api_backstage_scenes_save():
+    return jsonify({"ok": True})
+
+
+@vessel_bp.route('/api/spontaneity/pool/add', methods=['POST'])
+@require_vessel_auth
+def api_spontaneity_pool_add():
+    return jsonify({"ok": True})

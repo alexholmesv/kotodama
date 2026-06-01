@@ -1,0 +1,143 @@
+import os
+import json
+from datetime import date
+from jinja2 import FileSystemLoader, ChoiceLoader
+from flask import current_app, g
+
+
+def render_vessel_template(template_name: str, **context) -> str:
+    """
+    Render a Jinja2 template with instance-aware priority resolution.
+
+    Search order (first match wins):
+      1. instances/{slug}/templates/   — instance-specific overrides
+      2. templates_forge/{archetype}/templates/   — archetype seed
+      3. templates_forge/base/templates/   — universal fallback
+    """
+    slug = g.tenant.get('vessel_slug') or g.tenant['slug']
+    archetype = g.tenant.get('elemental_affinity') or g.tenant['business_type']
+    root = current_app.root_path
+    instances_dir = current_app.config.get('INSTANCES_DIR', 'instances')
+
+    candidates = [
+        os.path.join(root, instances_dir, slug, 'templates'),
+        os.path.join(root, 'templates_forge', archetype, 'templates'),
+        os.path.join(root, 'templates_forge', 'base', 'templates'),
+    ]
+    loaders = [FileSystemLoader(p) for p in candidates if os.path.isdir(p)]
+
+    if not loaders:
+        raise RuntimeError(
+            f"No template directory found for vessel '{slug}' (archetype: {archetype})"
+        )
+
+    env = current_app.jinja_env.overlay(loader=ChoiceLoader(loaders))
+
+    from shared_backend.services.tenant_service import get_tenant_config
+    try:
+        config = get_tenant_config(g.tenant)
+    except Exception:
+        config = {}
+
+    context.setdefault('tenant', g.tenant)
+    context.setdefault('config', config)
+    person = getattr(g, 'current_person', None)
+    identity = getattr(g, 'current_identity', None)
+    context.setdefault('current_person', person)
+    context.setdefault('current_identity', identity)
+
+    # ── User identity defaults ──────────────────────────────────────────────
+    full_name = (person['full_name'] if person else '') or ''
+    parts = full_name.split()
+    initials = (
+        (parts[0][0] + parts[-1][0]).upper() if len(parts) >= 2
+        else (parts[0][:2].upper() if parts else '')
+    )
+    raw_avatar = (identity['avatar'] if identity else None) or ''
+    active_role = (identity['identity_type'] if identity else None) or ''
+
+    context.setdefault('current_user_name', full_name)
+    context.setdefault('current_user_initials', initials)
+    context.setdefault('current_user_email', (person['email'] if person else '') or '')
+    context.setdefault('current_user_avatar', raw_avatar)
+    context.setdefault('current_user_avatar_raw', raw_avatar)
+    context.setdefault('current_user_bio', (identity['bio'] if identity else None) or '')
+    context.setdefault('current_user_tint', ['#FFC629', '#E5A800'])
+    context.setdefault('current_user_tint_idx', 0)
+    is_owner = bool(identity and identity.get('is_owner'))
+    context.setdefault('current_user_identity', active_role)
+    context.setdefault('current_role', active_role)
+    context.setdefault('is_stage_manager', active_role == 'stage_manager')
+    # Owners can always switch between views, so show the scene switcher for them too
+    context.setdefault('is_sm_user', active_role == 'stage_manager' or is_owner)
+    context.setdefault('can_view_finances', bool(identity and identity.get('can_view_finances')))
+
+    # ── Permissions ─────────────────────────────────────────────────────────
+    context.setdefault('is_superadmin', False)
+    context.setdefault('superadmin_email', '')
+    context.setdefault('user', person)
+
+    # ── Vessel-wide data defaults (routes override with real data) ───────────
+    context.setdefault('shows', [])
+    context.setdefault('shifts', [])
+    context.setdefault('classes', [])
+    context.setdefault('users', [])
+    context.setdefault('performers', [])
+    context.setdefault('students', [])
+    context.setdefault('student_users', [])
+    context.setdefault('mail_logs', [])
+    context.setdefault('notifications', [])
+    context.setdefault('logs', [])
+    context.setdefault('active_classes', [])
+    context.setdefault('future_classes', [])
+    context.setdefault('past_classes', [])
+    context.setdefault('week_days', [])
+
+    # ── Stats defaults ───────────────────────────────────────────────────────
+    context.setdefault('student_count', 0)
+    context.setdefault('teacher_count', 0)
+    context.setdefault('cast_cp', 0)
+    context.setdefault('cast_mo', 0)
+    context.setdefault('open_cnt', 0)
+    context.setdefault('total_enrolled', 0)
+
+    # ── Date/label defaults ──────────────────────────────────────────────────
+    today = date.today()
+    context.setdefault('today_label', today.strftime('%A, %B %-d'))
+    context.setdefault('week_label', '')
+    context.setdefault('month_label', today.strftime('%B %Y'))
+    context.setdefault('next_week', '')
+    context.setdefault('prev_week', '')
+    context.setdefault('next_month_start', '')
+    context.setdefault('prev_month_start', '')
+    context.setdefault('week_start_monday', '')
+
+    # ── View-state defaults ──────────────────────────────────────────────────
+    context.setdefault('show_roster', False)
+    context.setdefault('show_section', None)
+    context.setdefault('filter_role', None)
+    context.setdefault('filter_date_from', '')
+    context.setdefault('filter_date_to', '')
+    context.setdefault('filter_name', '')
+    context.setdefault('preset_member', None)
+    context.setdefault('terms', [])
+    context.setdefault('show_assigned_ids', [])
+
+    # ── Pre-serialised JSON blobs (used with | safe in templates) ────────────
+    context.setdefault('classes_json', json.dumps([]))
+    context.setdefault('shows_json', json.dumps([]))
+    context.setdefault('shows_with_cast_json', json.dumps([]))
+    context.setdefault('show_types_json', json.dumps([]))
+    context.setdefault('all_students_json', json.dumps([]))
+    context.setdefault('all_teachers_json', json.dumps([]))
+    context.setdefault('cast_performers_json', json.dumps([]))
+    context.setdefault('roster_json', json.dumps([]))
+    context.setdefault('box_office_json', json.dumps({"cash_flow_24h": 0, "pipeline_total": 0, "overdue_invoices": 0, "shows": []}))
+    context.setdefault('scene_library_json', json.dumps([]))
+    context.setdefault('studio_schedule_json', json.dumps([]))
+    context.setdefault('custom_spont_pools_json', json.dumps([]))
+    context.setdefault('terms_json', json.dumps([]))
+    context.setdefault('nav_tints_json', json.dumps([]))
+    context.setdefault('char_avatars_json', json.dumps([]))
+
+    return env.get_template(template_name).render(**context)

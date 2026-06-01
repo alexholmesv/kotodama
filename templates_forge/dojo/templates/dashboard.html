@@ -1,0 +1,216 @@
+{% extends 'base.html' %}
+{% block title %}Dashboard — {{ tenant.name }}{% endblock %}
+{% block header %}Dashboard{% endblock %}
+
+{% block header_actions %}
+{% if current_identity.identity_type in ['owner', 'manager'] %}
+<a href="/members/new"
+   class="inline-flex items-center gap-2 px-4 py-2 bg-dojo-700 hover:bg-dojo-600
+          text-white text-xs font-semibold rounded-lg transition-colors">
+  + Enroll Member
+</a>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+
+{% if config.get('use_multirole_views') %}
+
+  {# OWNER / MANAGER VIEW #}
+  {% if current_identity.identity_type in ['owner', 'manager'] %}
+
+  <div class="grid grid-cols-4 gap-4 mb-8">
+    {% for label, value, color in [
+      ('Active Members', stats.active_members | default(0), 'text-dojo-400'),
+      ('Classes This Week', stats.classes_this_week | default(0), 'text-blue-400'),
+      ('Promotions YTD', stats.promotions_ytd | default(0), 'text-yellow-400'),
+      ('Monthly Revenue', '$' ~ (stats.mrr | default(0) | round(2)), 'text-emerald-400'),
+    ] %}
+    <div class="bg-gray-900 rounded-xl border border-gray-800 p-5">
+      <p class="text-xs text-gray-500 uppercase tracking-wider mb-1">{{ label }}</p>
+      <p class="text-2xl font-bold {{ color }}">{{ value }}</p>
+    </div>
+    {% endfor %}
+  </div>
+
+  <div class="grid grid-cols-3 gap-5">
+    <div class="col-span-2 bg-gray-900 rounded-xl border border-gray-800 p-5">
+      <p class="text-sm font-semibold text-gray-200 mb-4">Recent Members</p>
+      {% if recent_members %}
+      <div class="space-y-3">
+        {% for m in recent_members[:6] %}
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <div class="w-8 h-8 rounded-full bg-dojo-950 border border-dojo-800 flex items-center
+                        justify-center text-dojo-400 text-xs font-bold">
+              {{ m.full_name[0] | upper }}
+            </div>
+            <span class="text-sm text-gray-300">{{ m.full_name }}</span>
+          </div>
+          <div class="flex items-center gap-3">
+            {% if m.belt %}
+            <span class="text-xs text-gray-500 border border-gray-700 px-2 py-0.5 rounded">
+              {{ m.belt }} Belt
+            </span>
+            {% endif %}
+            <span class="text-xs text-gray-600">{{ m.created_at[:10] if m.created_at else '' }}</span>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      <a href="/members" class="text-xs text-dojo-400 hover:text-dojo-300 mt-4 inline-block">
+        All members →
+      </a>
+      {% else %}
+      <p class="text-sm text-gray-500">No members enrolled yet.</p>
+      {% endif %}
+    </div>
+
+    <div class="bg-gray-900 rounded-xl border border-gray-800 p-5">
+      <p class="text-sm font-semibold text-gray-200 mb-4">Belt Distribution</p>
+      {% if belt_stats %}
+      <div class="space-y-2">
+        {% for belt in belt_stats %}
+        <div class="flex items-center gap-3">
+          <div class="w-3 h-3 rounded-sm shrink-0" style="background:{{ belt.color }};border:1px solid {{ belt.border }}"></div>
+          <span class="text-xs text-gray-400 flex-1">{{ belt.name }}</span>
+          <span class="text-xs text-gray-500">{{ belt.count }}</span>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="text-xs text-gray-600">No belt data yet.</p>
+      {% endif %}
+      <a href="/belt_system" class="text-xs text-dojo-400 hover:text-dojo-300 mt-4 inline-block">
+        Belt system →
+      </a>
+    </div>
+  </div>
+
+  {# TEACHER / STAGE MANAGER VIEW #}
+  {% elif current_identity.identity_type in ['teacher', 'stage_manager'] %}
+
+  <div class="bg-gray-900 rounded-xl border border-gray-800 p-5 mb-5">
+    <p class="text-sm font-semibold text-gray-200 mb-4">Today's Schedule</p>
+    {% if todays_classes %}
+    <div class="space-y-3">
+      {% for c in todays_classes %}
+      <div class="flex items-center justify-between py-3 border-b border-gray-800 last:border-0">
+        <div>
+          <p class="text-sm text-gray-200 font-medium">{{ c.name }}</p>
+          <p class="text-xs text-gray-500 mt-0.5">{{ c.schedule_time | default('Time TBD') }}</p>
+        </div>
+        <span class="text-xs text-gray-600 border border-gray-700 px-2 py-0.5 rounded">
+          {{ c.enrolled_count | default(0) }} students
+        </span>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="text-sm text-gray-500">No classes scheduled for today.</p>
+    {% endif %}
+  </div>
+  <a href="/schedule" class="text-xs text-dojo-400 hover:text-dojo-300 uppercase tracking-wider">
+    Full Schedule →
+  </a>
+
+  {# STUDENT VIEW #}
+  {% elif current_identity.identity_type == 'student' %}
+
+  <div class="bg-gray-900 rounded-xl border border-gray-800 p-6">
+    <p class="text-lg font-semibold text-gray-100 mb-1">
+      Welcome, {{ current_person.full_name.split()[0] }}
+    </p>
+    <p class="text-sm text-gray-500">Your training summary at {{ tenant.name }}.</p>
+    <div class="mt-6 border-t border-gray-800 pt-5 grid grid-cols-2 gap-5">
+      <div>
+        <p class="text-xs text-gray-500 uppercase tracking-wider mb-2">Your Belt</p>
+        {% if current_identity.belt %}
+        <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border text-sm font-medium"
+             style="border-color:{{ current_identity.belt_border | default('#374151') }}">
+          {{ current_identity.belt }} Belt
+        </div>
+        {% else %}
+        <p class="text-sm text-gray-600">Not yet assigned</p>
+        {% endif %}
+      </div>
+      <div>
+        <p class="text-xs text-gray-500 uppercase tracking-wider mb-2">Sessions Attended</p>
+        <p class="text-2xl font-bold text-dojo-400">{{ current_identity.points | default(0) }}</p>
+      </div>
+    </div>
+  </div>
+
+  {% endif %}
+
+{% else %}
+{# ── Single unified view ─────────────────────────────────────── #}
+
+  <div class="grid grid-cols-4 gap-4 mb-8">
+    {% for label, value, color in [
+      ('Members', stats.active_members | default(0), 'text-dojo-400'),
+      ('Classes Scheduled', stats.active_classes | default(0), 'text-blue-400'),
+      ('Promotions YTD', stats.promotions_ytd | default(0), 'text-yellow-400'),
+      ('MRR', '$' ~ (stats.mrr | default(0) | round(2)), 'text-emerald-400'),
+    ] %}
+    <div class="bg-gray-900 rounded-xl border border-gray-800 p-5">
+      <p class="text-xs text-gray-500 uppercase tracking-wider mb-1">{{ label }}</p>
+      <p class="text-2xl font-bold {{ color }}">{{ value }}</p>
+    </div>
+    {% endfor %}
+  </div>
+
+  <div class="grid grid-cols-2 gap-5">
+    <div class="bg-gray-900 rounded-xl border border-gray-800 p-5">
+      <div class="flex items-center justify-between mb-4">
+        <p class="text-sm font-semibold text-gray-200">Members</p>
+        <a href="/members/new" class="text-xs text-dojo-400 hover:text-dojo-300">+ Enroll</a>
+      </div>
+      {% if recent_members %}
+      <div class="space-y-2">
+        {% for m in recent_members[:5] %}
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <div class="w-6 h-6 rounded-full bg-dojo-950 border border-dojo-900 flex items-center
+                        justify-center text-dojo-400 text-xs font-bold">
+              {{ m.full_name[0] | upper }}
+            </div>
+            <span class="text-sm text-gray-300">{{ m.full_name }}</span>
+          </div>
+          {% if m.belt %}
+          <span class="text-xs text-gray-600">{{ m.belt }}</span>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      <a href="/members" class="text-xs text-dojo-400 mt-3 inline-block">All members →</a>
+      {% else %}
+      <p class="text-sm text-gray-500">No members yet.</p>
+      {% endif %}
+    </div>
+
+    <div class="bg-gray-900 rounded-xl border border-gray-800 p-5">
+      <div class="flex items-center justify-between mb-4">
+        <p class="text-sm font-semibold text-gray-200">Schedule</p>
+        <a href="/schedule/new" class="text-xs text-dojo-400 hover:text-dojo-300">+ Add</a>
+      </div>
+      {% if upcoming_classes %}
+      <div class="space-y-2">
+        {% for c in upcoming_classes[:5] %}
+        <div class="flex items-center justify-between">
+          <span class="text-sm text-gray-300">{{ c.name }}</span>
+          <span class="text-xs text-gray-600 border border-gray-800 px-2 py-0.5 rounded">
+            {{ c.schedule_day | default('TBD') }}
+          </span>
+        </div>
+        {% endfor %}
+      </div>
+      <a href="/schedule" class="text-xs text-dojo-400 mt-3 inline-block">Full schedule →</a>
+      {% else %}
+      <p class="text-sm text-gray-500">No classes yet.</p>
+      {% endif %}
+    </div>
+  </div>
+
+{% endif %}
+{% endblock %}

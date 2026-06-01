@@ -1,0 +1,100 @@
+{% extends 'base.html' %}
+{% block title %}Schedule — {{ tenant.name }}{% endblock %}
+{% block header %}📅 Schedule{% endblock %}
+
+{% block header_actions %}
+{% if current_identity.identity_type in ['owner', 'manager'] %}
+<a href="/schedule/new"
+   class="inline-flex items-center gap-2 px-4 py-2 bg-dojo-700 hover:bg-dojo-600
+          text-white text-xs font-semibold rounded-lg transition-colors">
+  + Add Class
+</a>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<!-- Week view grid -->
+<div class="grid grid-cols-7 gap-3 mb-8">
+  {% set days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] %}
+  {% set schedule_by_day = schedule_by_day | default({}) %}
+  {% for day in days %}
+  <div class="bg-gray-900 rounded-xl border border-gray-800">
+    <div class="px-3 py-2 border-b border-gray-800">
+      <p class="text-xs font-medium text-gray-400 uppercase tracking-wider">{{ day[:3] }}</p>
+    </div>
+    <div class="p-2 space-y-2 min-h-24">
+      {% for cls in schedule_by_day.get(day, []) %}
+      <div class="bg-dojo-950 border border-dojo-900 rounded-lg px-2 py-2 hover:border-dojo-700
+                  transition-colors cursor-pointer" onclick="location.href='/schedule/{{ cls.id }}'">
+        <p class="text-xs font-medium text-dojo-300 leading-tight">{{ cls.name }}</p>
+        {% if cls.schedule_time %}
+        <p class="text-xs text-gray-500 mt-0.5">{{ cls.schedule_time }}</p>
+        {% endif %}
+        <p class="text-xs text-gray-600 mt-0.5">{{ cls.enrolled_count | default(0) }} students</p>
+      </div>
+      {% else %}
+      <p class="text-xs text-gray-700 px-1 pt-2">—</p>
+      {% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+<!-- All classes list -->
+<div class="bg-gray-900 rounded-xl border border-gray-800 overflow-hidden">
+  <div class="px-5 py-4 border-b border-gray-800 flex items-center justify-between">
+    <p class="text-sm font-semibold text-gray-200">All Classes</p>
+    <span class="text-xs text-gray-600">{{ classes | length }} classes</span>
+  </div>
+  {% if classes %}
+  <table class="w-full text-sm">
+    <thead class="border-b border-gray-800">
+      <tr class="text-xs text-gray-500 uppercase tracking-wider">
+        <th class="text-left px-5 py-3">Class</th>
+        <th class="text-left px-5 py-3">Day</th>
+        <th class="text-left px-5 py-3">Time</th>
+        <th class="text-left px-5 py-3">Instructor</th>
+        <th class="text-left px-5 py-3">Enrolled</th>
+        <th class="text-left px-5 py-3">Status</th>
+        <th class="text-right px-5 py-3"></th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-gray-800">
+      {% for c in classes %}
+      <tr class="hover:bg-gray-800/40">
+        <td class="px-5 py-3 font-medium text-gray-200">{{ c.name }}</td>
+        <td class="px-5 py-3 text-gray-400">{{ c.schedule_day | default('—') }}</td>
+        <td class="px-5 py-3 text-gray-400">{{ c.schedule_time | default('—') }}</td>
+        <td class="px-5 py-3 text-gray-500">{{ c.instructor | default('—') }}</td>
+        <td class="px-5 py-3 text-gray-500">
+          {{ c.enrolled_count | default(0) }}
+          {% if c.capacity %}<span class="text-gray-700">/ {{ c.capacity }}</span>{% endif %}
+        </td>
+        <td class="px-5 py-3">
+          {% if c.is_active %}
+            <span class="text-xs text-green-400">● Active</span>
+          {% else %}
+            <span class="text-xs text-gray-600">● Inactive</span>
+          {% endif %}
+        </td>
+        <td class="px-5 py-3 text-right">
+          <a href="/schedule/{{ c.id }}"
+             class="text-xs text-dojo-400 hover:text-dojo-300 font-medium">Edit</a>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="px-5 py-12 text-center">
+    <p class="text-gray-500 text-sm">No classes scheduled yet.</p>
+    {% if current_identity.identity_type in ['owner', 'manager'] %}
+    <a href="/schedule/new"
+       class="inline-block mt-3 text-xs text-dojo-400 hover:text-dojo-300">
+      Add first class →
+    </a>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

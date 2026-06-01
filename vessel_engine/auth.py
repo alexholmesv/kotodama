@@ -1,0 +1,75 @@
+from functools import wraps
+from flask import session, g, redirect, url_for, request, abort
+from database import fetch_one
+from shared_backend.auth.permissions import is_kamisama
+
+
+def require_vessel_auth(f):
+    """
+    Gate vessel routes: verify vessel_person_id session belongs to an active
+    identity in the current tenant. Blocks KamiSama from vessel-level access.
+    """
+    @wraps(f)
+    def decorated(*args, **kwargs):
+        if not g.tenant:
+            abort(404)
+
+        person_id = session.get('vessel_person_id')
+        vessel_slug = session.get('vessel_slug')
+
+        if not person_id or vessel_slug != g.tenant['vessel_slug']:
+            session.pop('vessel_person_id', None)
+            session.pop('vessel_slug', None)
+            return redirect(url_for('vessel.login', next=request.path))
+
+        person = fetch_one(
+            "SELECT * FROM persons WHERE id = ? AND is_active = 1",
+            (person_id,)
+        )
+        if not person:
+            session.pop('vessel_person_id', None)
+            session.pop('vessel_slug', None)
+            return redirect(url_for('vessel.login'))
+
+        # KamiSama is completely invisible to vessel-level code
+        if is_kamisama(person):
+            abort(403)
+
+        identity = fetch_one(
+            "SELECT * FROM identities WHERE person_id = ? AND tenant_slug = ?",
+            (person_id, g.tenant['vessel_slug'])
+        )
+        if not identity:
+            abort(403)
+
+        identity = dict(identity)
+        active_role = session.get('vessel_active_role')
+        if active_role and identity.get('is_owner'):
+            identity['identity_type'] = active_role
+
+        g.current_person = person
+        g.current_identity = identity
+        return f(*args, **kwargs)
+    return decorated
+
+
+def require_owner_access(f):
+    """Additional gate for owner-only routes (finances, settings)."""
+    @wraps(f)
+    @require_vessel_auth
+    def decorated(*args, **kwargs):
+        if not g.current_identity.get('is_owner'):
+            abort(403)
+        return f(*args, **kwargs)
+    return decorated
+
+
+def require_finance_access(f):
+    @wraps(f)
+    @require_vessel_auth
+    def decorated(*args, **kwargs):
+        identity = g.current_identity
+        if not (identity.get('is_owner') and identity.get('can_view_finances')):
+            abort(403)
+        return f(*args, **kwargs)
+    return decorated

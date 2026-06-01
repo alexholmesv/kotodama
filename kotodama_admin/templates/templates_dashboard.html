@@ -1,0 +1,36 @@
+{% extends 'base_admin.html' %}
+{% block title %}The Template Forge{% endblock %}
+{% block header %}⚿ The Template Forge{% endblock %}
+
+{% block content %}
+<p class="text-xs text-gray-500 tracking-wider mb-6">
+  Baseline archetypes stored in <span class="font-mono text-gray-400">templates_forge/</span>.
+  Each is a deployable seed — cloned when a new vessel is summoned.
+</p>
+
+<div class="grid grid-cols-3 gap-4">
+  {% for archetype in archetypes %}
+  <div class="bg-gray-900 border border-gray-800 rounded-lg p-5 hover:border-sanctum-800 transition-colors">
+    <div class="flex items-center justify-between mb-3">
+      <h3 class="text-white text-sm font-semibold capitalize">{{ archetype }}</h3>
+      <span class="text-xs text-sanctum-500 border border-sanctum-900 px-2 py-0.5 rounded uppercase tracking-wider">
+        archetype
+      </span>
+    </div>
+    <p class="text-xs text-gray-600 font-mono mb-4">templates_forge/{{ archetype }}/</p>
+    <div class="flex gap-2">
+      <span class="text-xs text-gray-600 border border-gray-800 px-2 py-1 rounded cursor-not-allowed">
+        Edit (Step 7)
+      </span>
+      <span class="text-xs text-gray-600 border border-gray-800 px-2 py-1 rounded cursor-not-allowed">
+        Capture Echo (Step 10)
+      </span>
+    </div>
+  </div>
+  {% else %}
+  <div class="col-span-3 bg-gray-900 border border-dashed border-gray-800 rounded-lg px-8 py-16 text-center">
+    <p class="text-gray-600 text-sm">No archetype directories found in templates_forge/.</p>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>{% block title %}{{ tenant.name }}{% endblock %}</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            dojo: {
+              50:"#fff1f2", 100:"#ffe4e6", 200:"#fecdd3", 300:"#fda4af",
+              400:"#fb7185", 500:"#f43f5e", 600:"#e11d48", 700:"#be123c",
+              800:"#9f1239", 900:"#881337", 950:"#4c0519"
+            }
+          }
+        }
+      }
+    }
+  </script>
+  {% block extra_head %}{% endblock %}
+</head>
+<body class="bg-gray-950 text-gray-100 min-h-screen flex font-sans">
+
+{% if current_identity is defined and current_identity %}
+<!-- ── Sidebar ──────────────────────────────────────────────────── -->
+<aside class="w-60 bg-gray-900 border-r border-gray-800 flex flex-col min-h-screen shrink-0">
+  <div class="px-5 py-5 border-b border-gray-800">
+    <p class="text-dojo-400 font-bold text-base leading-tight tracking-wide">{{ tenant.name }}</p>
+    <p class="text-gray-500 text-xs mt-0.5 capitalize">{{ current_identity.identity_type }}</p>
+  </div>
+
+  <nav class="flex-1 px-3 py-4 space-y-0.5">
+    {% set nav = config.nav_items.get(current_identity.identity_type, ['dashboard']) if config.nav_items is defined else ['dashboard'] %}
+
+    {% macro nav_link(page, label, icon) %}
+    <a href="/{{ page if page != 'dashboard' else '' }}"
+       class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors
+              {{ 'bg-dojo-950 text-dojo-400 border border-dojo-900' if active_page == page
+                 else 'text-gray-500 hover:bg-gray-800 hover:text-gray-200' }}">
+      <span>{{ icon }}</span>
+      <span>{{ label }}</span>
+    </a>
+    {% endmacro %}
+
+    {% if 'dashboard' in nav %}{{ nav_link('dashboard', 'Dashboard', '◈') }}{% endif %}
+    {% if 'members' in nav %}{{ nav_link('members', 'Members', '⚔') }}{% endif %}
+    {% if 'belt_system' in nav %}{{ nav_link('belt_system', 'Belt System', '🥋') }}{% endif %}
+    {% if 'schedule' in nav %}{{ nav_link('schedule', 'Schedule', '📅') }}{% endif %}
+    {% if 'financials' in nav and current_identity.can_view_finances and current_identity.is_owner %}
+      {{ nav_link('financials', 'Financials', '💰') }}
+    {% endif %}
+    {% if 'settings' in nav %}{{ nav_link('settings', 'Settings', '⚙') }}{% endif %}
+  </nav>
+
+  <div class="px-4 py-4 border-t border-gray-800">
+    <div class="flex items-center gap-3 mb-3">
+      <div class="w-8 h-8 rounded-full bg-dojo-950 border border-dojo-800 flex items-center justify-center
+                  text-dojo-400 text-sm font-bold shrink-0">
+        {{ current_person.full_name[0] | upper }}
+      </div>
+      <div class="flex-1 min-w-0">
+        <p class="text-xs font-medium text-gray-200 truncate">{{ current_person.full_name }}</p>
+        <p class="text-xs text-gray-600 truncate">{{ current_person.email }}</p>
+      </div>
+    </div>
+    <a href="/logout" class="text-xs text-gray-600 hover:text-dojo-400 transition-colors">Sign out</a>
+  </div>
+</aside>
+{% endif %}
+
+<!-- ── Main ─────────────────────────────────────────────────────── -->
+<main class="flex-1 flex flex-col min-h-screen overflow-hidden">
+
+  {% if current_identity is defined and current_identity %}
+  <header class="bg-gray-900 border-b border-gray-800 px-8 py-4 flex items-center justify-between shrink-0">
+    <h1 class="text-sm font-semibold text-gray-200 tracking-wide">{% block header %}{% endblock %}</h1>
+    <div class="flex items-center gap-3">{% block header_actions %}{% endblock %}</div>
+  </header>
+  {% endif %}
+
+  {% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+  <div class="px-8 pt-4 space-y-2">
+    {% for category, message in messages %}
+    <div class="px-4 py-3 rounded-lg border text-sm
+                {% if category == 'success' %}bg-green-950 border-green-800 text-green-400
+                {% elif category == 'error' %}bg-red-950 border-red-900 text-red-400
+                {% else %}bg-dojo-950 border-dojo-900 text-dojo-300{% endif %}">
+      {{ message }}
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% endwith %}
+
+  <div class="flex-1 px-8 py-6 overflow-auto">
+    {% block content %}{% endblock %}
+  </div>
+
+</main>
+</body>
+</html>

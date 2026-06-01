@@ -1,0 +1,322 @@
+================================================================================
+PROJECT ARCHITECTURE BLUEPRINT: KOTODAMA (言霊) — SYSTEMIC SUPREMACY EDITION
+================================================================================
+
+PROJECT METADATA:
+- Name: Kotodama (言霊)
+- Framework: Flask 3.x (Python-based Micro-framework)
+- Port: 5004 (local development) — NEVER change this
+- Python: 3.11.x
+- Database: SQLite (Development & Local Isolation) / PostgreSQL (Production Core via Render)
+- CSS & UI Layer: Tailwind CSS (Utility-first frontend builds per vessel instance)
+- Communication Services: Resend API (Transactional Email, Welcome sequences, System notifications)
+- Deployment: Render.com with Gunicorn
+- Auth: Session-based with bcrypt password hashing
+- Frontend: Each vessel has COMPLETELY SEPARATE CSS/JS/LAYOUTS
+- Design Philosophy: Magickal / Occult / Tarot / Mystical aesthetic for the Scrying Pool; clients get THEIR own design
+
+## The Sacred Vernacular (Core Domain Glossary)
+
+This glossary defines the canonical naming layer for all Kotodama domain concepts.
+Use these terms in all documentation, UI copy, and internal discourse.
+
+| Mundane Term              | Sacred Vernacular              | Notes                                                                 |
+|---------------------------|-------------------------------|-----------------------------------------------------------------------|
+| Tenant / Client Instance  | **Vessel**                    | An isolated, self-contained instance summoned by KamiSama             |
+| Configuration Settings    | **Runes**                     | Encrypted per-vessel parameters; inscribed via the "Inscribe Runes" panel |
+| Business Type             | **Elemental Affinity**        | The archetypal nature of a vessel's practice (see affinities below)   |
+| Pricing Plan / Plan Tier  | **Arcana Tier**               | Minor Arcana (single-view) or Major Arcana (multi-role matrix)        |
+| Admin Dashboard           | **The Scrying Pool**          | KamiSama's private control panel; entirely invisible to vessel users  |
+| Financial Ledger          | **The Wealth Tapestry**       | Isolated per-vessel ledger weaving together Manifestations & Sacrifices |
+| Revenue / Income Entry    | **Manifestation**             | A Wealth Tapestry entry of type `revenue`                             |
+| Expense / Cost Entry      | **Sacrifice**                 | A Wealth Tapestry entry of type `expense`                             |
+
+**Elemental Affinities (Business Types):**
+- **Air / Mind** — Schools, academies, performing arts studios (archetype: `school`)
+- **Earth / Body** — Dojos, gyms, martial arts and movement practices (archetypes: `dojo`, `gym`)
+- **Fire / Will** — Retailers, product-driven commerce, inventory operations (archetype: `retailer`)
+- **Water / Flow** — Production companies, creative studios, contract-driven workflows (archetype: `producer`)
+
+**Arcana Tiers (Plan Levels):**
+- **Minor Arcana** — Single unified dashboard; `use_multirole_views = False`
+- **Major Arcana** — Full multi-role matrix; `use_multirole_views = True`; unlocked via the Inscribe Runes panel
+
+================================================================================
+
+CORE ARCHITECTURE PRINCIPLES:
+1. Clients NEVER see Kotodama — they see THEIR app on THEIR subdomain with THEIR design.
+2. Each vessel has COMPLETELY SEPARATE frontend setups (CSS, JS, layouts, templates).
+3. Shared functionality handles backend services, database pooling, and core auth, but NEVER shared frontend components.
+4. The Scrying Pool is YOUR private command mirror — invisible to all vessel users.
+5. When summoning a new vessel, you provide a "seed design" — Claude Design then evolves it independently.
+6. Each vessel's design lives in its own directory, never shared or inherited after creation.
+7. Upon adding a new feature to the engine, KamiSama must be able to view it in the Scrying Pool's feature library.
+8. Each vessel's Runes must be able to easily activate/deactivate (cast/dispel) particular functionalities EXCEPT for core functionalities.
+9. By default all functionalities are on.
+
+VESSEL ISOLATION VIA GIT SUBMODULES:
+- **Airlocked Repositories**: To allow cosmetic and template updates to a single vessel in production without forcing a full Git redeployment or server restart of the entire Kotodama engine, the `instances/` directory acts as a container for detached Git Submodules.
+- **Main Engine Cleanliness**: The main Kotodama Git repository tracks the core codebase, the Scrying Pool, backend engines, and `templates_forge/`. It ignores individual vessel directory updates, keeping tracking footprints completely pristine.
+- **Automated Provisioning Workflow**: When a new vessel is summoned, the onboarding automation script (`scripts/provision_new_instance.py`) must clone the targeted archetype from `templates_forge/`, initialize a brand-new Git repository inside that vessel's folder, link it to a newly generated private remote GitHub repository for that specific client, and register it as a submodule within the parent ecosystem.
+
+CENTRALIZED KAMI-SAMA AUTHORITY & OWNER PROVISIONING:
+- **Immutable Platform Authority**: Local vessel user management modules are strictly blocked from revoking, editing, or locking out any account flagged as **KamiSama** by the Kotodama core system.
+- **Complete Shadow Isolation**: **KamiSama** accounts must be entirely excluded from vessel-facing databases, user tables, and administrative directories, rendering them completely invisible to standard vessel users.
+- **System Masked Audit Trail**: Any state-changing actions or data modifications executed within a vessel by **KamiSama** must be intercepted and written to the local audit logs under the system actor identity `Kotodama Admin`.
+- **Root Bootstrapping Lifecycle**: **KamiSama** serves as the foundational, omnipotent genesis identity for every new vessel, operating via global auth to provision the client's local owner accounts and configure their internal permission matrices from within the application context.
+- Local vessels manage their own regular staff, student, client, and basic manager accounts locally within the boundaries of each individual vessel.
+
+DYNAMIC ROLE-VIEW SCALING (ARCANA TIER EVOLUTION):
+- **Arcana-Tier-Driven View Complexity**: Every vessel archetype is capable of running in either Minor Arcana (single-dashboard) or Major Arcana (multi-role matrix) mode. This configuration is governed dynamically by the `use_multirole_views` boolean Rune stored inside the vessel's encrypted Runes string (`config`).
+- **On-The-Fly Tier Ascension**: To easily upgrade a vessel that started on Minor Arcana (e.g., a scaling school or studio ascending to Major Arcana), **KamiSama** can flip `use_multirole_views` to `True` at any point via the Inscribe Runes panel.
+- **Runtime Layout Splitting**: When `use_multirole_views` evaluates to `True`, the vessel's base controllers immediately activate the multi-role layout matrix, dynamically serving specialized sub-dashboards and restricted view scopes based on the user's `identities.identity_type` (e.g., `teacher`, `stage_manager`, `student`, `member`).
+- **Graceful Fallback**: If `use_multirole_views` is `False` (Minor Arcana), all active sub-dashboards are bypassed, routing all authorized local managers cleanly through a singular, unified administrative control panel.
+
+UNIVERSAL WEALTH TAPESTRY ENGINE & KPI CORE:
+Every archetype natively includes an isolated Wealth Tapestry table `{prefix}_financial_ledger` and an executive reporting interface accessible exclusively by accounts where `can_view_finances == 1` and `is_owner == 1`.
+- Basic Tracking: Manifestations vs. Sacrifices, Cash Flow Streams, and Client Lifetime Value (CLV).
+- Advanced KPI Trackers: MRR/ARR for subscription vessels (Air/Mind schools, Earth/Body dojos and gyms); Inventory Turnover & Margin Protections for Fire/Will retail and Water/Flow production archetypes.
+- Universal Lockout: Regardless of whether a vessel operates under Minor or Major Arcana, the Wealth Tapestry is completely airlocked from standard workers, instructors, or students.
+
+ENVIRONMENT-AWARE DYNAMIC SUBDOMAIN ROUTING:
+The `manifest_vessel_url(vessel_subdomain)` helper is registered as a Jinja2 context processor in `app.py`
+and is available in all admin templates. It resolves a vessel's public URL based on the `ENV` environment
+variable, avoiding hardcoded hostnames across dev and production environments.
+
+URL Matrix:
+
+| Environment      | ENV value     | Formula                                    | Example output                        |
+|------------------|---------------|--------------------------------------------|---------------------------------------|
+| Local dev        | `development` | `http://{slug}.lvh.me:{PORT}`              | `http://bigyes.lvh.me:5004`           |
+| Production       | `production`  | `https://{slug}.{BASE_DOMAIN}`             | `https://bigyes.yourdomain.com`       |
+
+- `{slug}` is extracted as the first segment of the stored `subdomain` value (e.g. `bigyes` from `bigyes.localhost`).
+- `lvh.me` is a public wildcard DNS service that resolves any `*.lvh.me` to `127.0.0.1`, enabling true
+  subdomain routing locally without editing `/etc/hosts`.
+- In production, set `ENV=production` and `BASE_DOMAIN=yourdomain.com` in the environment.
+- Port is sourced from the `PORT` env var (default `5004`); it is omitted in production URLs.
+
+The helper is wired to all "Peer Through the Veil" action buttons in the Scrying Pool:
+- `base_admin.html` (vessel registry table row)
+- `vessel_detail.html` (vessel detail status bar)
+
+Edge cases handled:
+- Empty / null subdomain returns `#` (safe no-op link).
+- Trailing slashes are not appended (Flask handles routing without them).
+- Protocol is enforced (`http` in dev, `https` in prod); never mixed.
+
+Configuration variables (`.env`):
+- `ENV` — `development` (default) or `production`
+- `BASE_DOMAIN` — production root domain (e.g. `yourdomain.com`); unused in dev
+- `PORT` — local dev port (default `5004`)
+
+FORTIFIED SECURITY ROUTINES:
+1. AT-REST ENCRYPTION: Every payload written to `tenants.config` (the vessel's Runes) is symmetrically encrypted using AES-256 (Fernet). Key (`KOTODAMA_SECRET_RUNES`) resides purely in environment variables.
+2. HIDDEN SCRYING PATH: The Scrying Pool path is decoupled from `/admin` and mapped dynamically via environment variable (`ADMIN_SECRET_PATH`).
+3. AIRTIGHT ISOLATION: Multi-vessel middleware flushes and rebuilds `g.tenant` on every request. Direct parameterized positional arrays exclusively prevent SQL injection vectors.
+
+COMPLETE DIRECTORY STRUCTURE:
+
+kotodama/
+├── app.py                          # Flask factory + Dynamic Hidden Scrying Pool Context Middleware
+├── database.py                     # Vessel-aware parameterized query layer
+├── db_init.py                      # Schema creation + seed data
+├── requirements.txt                # ALL dependencies pinned
+│
+├── kotodama_admin/                 # YOUR private Scrying Pool (invisible to vessel clients)
+│   ├── __init__.py
+│   ├── routes.py                   # Vessels, Inscribe Runes panel, and KamiSama structural overrides
+│   └── templates/
+│       ├── base_admin.html         # Scrying Pool base (dark, mystical, tarot-themed)
+│       ├── tenant_detail.html      # Vessel control mirror, "Inscribe Runes" form, and "Summon Owner" panel
+│       └── templates_dashboard.html # View/Config/Edit active boilerplate blueprints and templates
+│
+├── templates_forge/                # COMPLETED BASELINE TEMPLATES (COPIED TO NEW VESSELS)
+│   # All subdirectories below automatically include Wealth Tapestry wrappers, basic controls, and conditional multi-role splits
+│   ├── base/                       # Pure universal Client CRUD + Wealth Tapestry + Owner Dashboard
+│   ├── school/                     # Air/Mind — BigYes boilerplate layout + Class scheduling + Subscription MRR trackers (Supports conditional Major Arcana)
+│   ├── dojo/                       # Earth/Body — DojoDesk blueprint + Belt system + Martial Arts MRR trackers (Supports conditional Major Arcana)
+│   ├── gym/                        # Earth/Body — Gym setup + capacity UI modules + Recurring billing metrics
+│   ├── retailer/                   # Fire/Will — Retail asset lists + inventory turnover & margin analysis panels
+│   └── producer/                   # Water/Flow — Production workflow + contract value realization tracking
+│
+├── instances/                      # CONTAINER FOR ISOLATED VESSEL GIT SUBMODULES
+│   ├── .gitkeep
+│   ├── bigyes/                     # Active BigYes Theatre vessel (Air/Mind — managed as a trackable submodule repo)
+│   ├── dojodesk/                   # Active DojoDesk vessel (Earth/Body — managed as a trackable submodule repo)
+│   └── ... 
+│
+├── shared_backend/                 # SHARED FUNCTIONALITY ONLY (NO FRONTEND SHARING)
+│   ├── auth/
+│   │   ├── crypto.py               # Fernet AES-256 symmetrical Runes encryptor/decryptor
+│   │   └── permissions.py          # KamiSama enforcement (Blocks local modifications to top-down overrides)
+│   └── services/
+│       ├── tenant_service.py       # Vessel provisioning via templates_forge selection, Runes injection
+│       └── superuser_service.py    # Master context management handled by KamiSama
+│
+└── tests/
+    ├── test_tenant_isolation.py  
+    ├── test_financials.py          # Verifies cross-vessel Wealth Tapestry lockouts and evaluates KPI calculations accuracy
+    └── test_superuser_privileges.py # Validates that local vessels cannot mutate or delete KamiSama records
+
+DATABASE SCHEMA (db_init.py):
+-- Note: table names use conventional identifiers; domain names follow the Sacred Vernacular above.
+-- `tenants` = Vessels | `config` = Runes | `business_type` = Elemental Affinity | `financial_ledger` = Wealth Tapestry
+
+CREATE TABLE tenants (
+    id TEXT PRIMARY KEY,
+    slug TEXT UNIQUE NOT NULL,
+    name TEXT NOT NULL,
+    subdomain TEXT UNIQUE NOT NULL,
+    status TEXT NOT NULL DEFAULT 'active',
+    business_type TEXT NOT NULL,   -- Elemental Affinity: 'school' (Air/Mind), 'dojo'/'gym' (Earth/Body), 'retailer' (Fire/Will), 'producer' (Water/Flow)
+    schema_prefix TEXT NOT NULL,
+    instance_path TEXT NOT NULL,
+    custom_domain TEXT,         
+    config TEXT,                   -- Runes: AES-256 encrypted JSON storing Arcana Tier flags (use_multirole_views) and enabled core features
+    suspension_reason TEXT,
+    suspended_at TIMESTAMP,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP
+);
+
+-- Platform audit (Kotodama / Scrying Pool only)
+CREATE TABLE platform_audit_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    actor_email TEXT NOT NULL,
+    action TEXT NOT NULL,
+    tenant_slug TEXT,
+    details TEXT,
+    ip_address TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Persons (users across all vessels)
+CREATE TABLE persons (
+    id TEXT PRIMARY KEY,
+    email TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL,
+    full_name TEXT NOT NULL,
+    role TEXT NOT NULL CHECK (role IN ('kotodama_admin', 'tenant_admin', 'tenant_user')),
+    is_active INTEGER NOT NULL DEFAULT 1,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Identities (per-vessel user access)
+CREATE TABLE identities (
+    id TEXT PRIMARY KEY,
+    person_id TEXT NOT NULL REFERENCES persons(id),
+    tenant_slug TEXT NOT NULL,
+    identity_type TEXT NOT NULL,   -- 'owner', 'manager', 'teacher', 'stage_manager', 'student', etc.
+    can_view_finances INTEGER NOT NULL DEFAULT 0,
+    is_owner INTEGER NOT NULL DEFAULT 0,
+    department TEXT,
+    points INTEGER DEFAULT 0,
+    bio TEXT,
+    avatar TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(person_id, tenant_slug, identity_type)
+);
+
+-- Dynamic instantiation script maps per-vessel:
+-- CREATE TABLE {prefix}_clients (
+--     id TEXT PRIMARY KEY,
+--     full_name TEXT NOT NULL,
+--     email TEXT,
+--     phone TEXT,
+--     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+-- );
+--
+-- Wealth Tapestry — per-vessel Manifestations (revenue) and Sacrifices (expenses):
+-- CREATE TABLE {prefix}_financial_ledger (
+--     id TEXT PRIMARY KEY,
+--     entry_type TEXT NOT NULL CHECK (entry_type IN ('revenue', 'expense')),  -- 'revenue' = Manifestation, 'expense' = Sacrifice
+--     category TEXT NOT NULL, -- 'subscription', 'one_time', 'inventory', 'overhead'
+--     amount REAL NOT NULL,
+--     client_id TEXT REFERENCES {prefix}_clients(id),
+--     recorded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+-- );
+
+EXTERNAL SERVICES INTEGRATIONS Matrix:
+- Transactional Outbound Email: Resend API integration (Handles programmatic auth invites, Arcana Tier notifications, custom domain sender hooks).
+- External Dynamic File Backup: Google Drive API v3 (For shipping automated `.7z` multi-vessel snapshot archives).
+- Frontend Styling Compile Engine: Tailwind CSS CDN standalone engine (local development mode) and Tailwind CLI pipeline deployment automation scripts inside `instances/`.
+
+INTEGRATION DEPENDENCIES (requirements.txt Core Pinned Scopes):
+Flask==3.0.3                      # Core WSGI web engine framework
+Jinja2==3.1.3                     # Server-side HTML template rendering logic
+Werkzeug==3.0.1                   # WSGI utility handling security routers and contexts
+psycopg2-binary==2.9.9            # Production PostgreSQL engine adapter for Render environments
+bcrypt==4.1.3                     # Secure irreversible hashing parameters for local passwords
+alembic==1.13.1                   # Structural database schema migration tools
+gunicorn==21.2.0                  # Production WSGI HTTP server mapping
+python-dotenv==1.0.1              # Environmental variable lookup engine parsing system configurations
+cryptography==42.0.5              # AES-256 Fernet block package for at-rest Runes encryption
+flask-limiter==3.5.0              # Advanced rate-throttling middleware for routing endpoints
+py7zr==0.21.1                     # High-compression backup module packaging vessel states
+resend==0.8.0                     # Official Resend Python SDK integration for programmatic transactional emails
+google-api-python-client==2.128.0 # Remote storage communication engine handling automated pushes
+google-auth-oauthlib==1.2.0       # Automated API authentication processing frameworks
+requests==2.31.0                  # Standard HTTP client handling API verification webhooks
+
+THE SCRYING POOL (YOUR PRIVATE COMMAND MIRROR):
+- Terminology: "Templates Dashboard" -> "The Template Forge", "Freeze Vessel to Template" -> "Capture Echo", "App Config Editor" -> "Inscribe Runes"
+
+Scrying Pool routes (kotodama_admin/routes.py routing controlled dynamically via environment strings):
+- GET /<ADMIN_SECRET_PATH>/templates - Lists active template blueprints, file scopes, and structural defaults
+- POST /<ADMIN_SECRET_PATH>/templates/<id>/edit - Updates view options or metadata configurations for a blueprint archetype
+- POST /<ADMIN_SECRET_PATH>/vessels/capture - "Capture Echo" protocol takes an existing customized vessel slug and copies its exact configuration structure back into a fresh template folder within `templates_forge/` for later deployments.
+
+BUILD ORDER (EXECUTE EXACTLY):
+1. Foundation - Complete workspace layouts, setup files, pinning requirements
+2. Database Layer - Parameterized abstraction adapters with core shared client schemas
+3. Cryptography Engine - Symmetric Fernet wrappers securing Runes (vessel configs) at rest
+4. Communications Module - Resend SDK interface utility implementation (`shared_backend/services/email_service.py`)
+5. Template Forge Assembly - Constructing the underlying `templates_forge/` directory with standalone Tailwind configuration elements for all 6 core Elemental Affinity archetypes: Base, School (Air/Mind), Dojo (Earth/Body), Gym (Earth/Body), Retailer (Fire/Will), Producer (Water/Flow).
+6. Routing Middleware Framework - Multi-vessel context extraction and hidden Scrying Pool pathway gatekeepers
+7. Scrying Pool Portal - Execution modules including the Inscribe Runes panel (featuring the Arcana Tier toggle for Major/Minor ascension) and Template Forge workflow controls
+8. Onboarding Automation - Scripting vessel summoning using dynamic blueprint cloning and automated Git Submodule workspace registrations (`scripts/provision_new_instance.py`)
+9. Vessel Content Engines - Template render bindings handling Client CRUD out of the box per archetype, honoring the runtime Arcana Tier state of the multi-role views switch
+10. Custom Extension Utilities - Implementation of `scripts/extract_to_template.py` to support "Capture Echo" conversions
+11. Vessel Migrations - System importers handling processing pipelines for legacy data arrays
+12. Security Hardening - Verification of bcrypt parameters, strict multi-gate banishment verifications, circuit limit thresholds
+13. Validation Harness - Run testing libraries confirming archetype structural integrity, operational CRUD isolation, vessel backup rules, and Runes encryption safety blocks.
+================================================================================
+
+LOCAL DEVELOPMENT VESSEL BASELINE STATE (as of 2026-06-01):
+================================================================================
+
+All mock and seed data has been purged from both active local development vessel
+databases. All transactional ledgers start from zero. Admin and platform login
+records are fully intact.
+
+PLATFORM DATABASE (kotodama.db):
+- Table `vessels`: 2 registered active vessels (bigyes, dojodesk)
+- Table `persons`: 1 KamiSama admin — alex@kotodamaapp.com (role: kotodama_admin)
+- Table `identities`: 0 rows (no vessel-scoped identity assignments yet)
+- Table `platform_audit_log`: tracking begins at zero
+- Table `wealth_tapestry`: tracking begins at zero
+
+BIGYES THEATRE VESSEL (instances/bigyes/bigyes.db):
+- Vessel slug: bigyes | Elemental Affinity: school (Air/Mind) | Arcana tier prefix: by
+- Table `by_clients`:          0 rows — clean baseline
+- Table `by_classes`:          0 rows — clean baseline
+- Table `by_enrollments`:      0 rows — clean baseline
+- Table `by_belt_promotions`:  0 rows — clean baseline
+- Table `by_financial_ledger`: 0 rows — Wealth Tapestry tracking begins at zero
+- Note: tables use UUID (TEXT) primary keys; no sqlite_sequence resets needed
+
+DOJODESK VESSEL (instances/dojodesk/dojodesk.db):
+- Vessel slug: dojodesk | Elemental Affinity: dojo (Earth/Body) | Arcana tier prefix: dd
+- Table `dd_clients`:          0 rows — clean baseline
+- Table `dd_classes`:          0 rows — clean baseline
+- Table `dd_enrollments`:      0 rows — clean baseline
+- Table `dd_belt_promotions`:  0 rows — clean baseline
+- Table `dd_financial_ledger`: 0 rows — Wealth Tapestry tracking begins at zero
+- Note: tables use UUID (TEXT) primary keys; no sqlite_sequence resets needed
+
+SAFEGUARDS CONFIRMED:
+- No auth tables exist in vessel-level DBs (persons/identities live exclusively in kotodama.db)
+- KamiSama admin record untouched; login credentials remain operational at port 5004
+- Both vessels report status=active in the platform registry
+================================================================================

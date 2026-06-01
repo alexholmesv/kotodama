@@ -1,0 +1,105 @@
+{% extends 'base_admin.html' %}
+{% block title %}Summon Owner — {{ tenant.name }}{% endblock %}
+{% block header %}✦ Summon Owner — {{ tenant.name }}{% endblock %}
+
+{% block content %}
+<div class="mb-6 flex items-center gap-3">
+  <a href="{{ url_for('admin.vessel_detail', slug=tenant.vessel_slug) }}"
+     class="text-xs text-gray-500 hover:text-white uppercase tracking-wider">← {{ tenant.name }}</a>
+  <span class="text-gray-700">/</span>
+  <span class="text-xs text-gray-400 uppercase tracking-wider">Summon Owner</span>
+</div>
+
+{% if temp_password %}
+<!-- One-time password display -->
+<div class="bg-yellow-950 border border-yellow-800 rounded-lg p-6 mb-6">
+  <p class="text-yellow-400 text-xs font-bold uppercase tracking-wider mb-3">⚠ One-Time Credential — Copy Now</p>
+  <p class="text-yellow-200 text-xs mb-4">
+    This temporary password will not be shown again. Copy it before navigating away.
+  </p>
+  <div class="bg-gray-950 border border-yellow-900 rounded px-4 py-3 flex items-center justify-between">
+    <code class="text-yellow-300 text-sm font-mono tracking-wider">{{ temp_password }}</code>
+    <button onclick="navigator.clipboard.writeText('{{ temp_password }}')"
+            class="text-xs text-yellow-600 hover:text-yellow-400 ml-4 uppercase tracking-wider">
+      Copy
+    </button>
+  </div>
+  <p class="text-yellow-700 text-xs mt-3">Owner must change this on first login.</p>
+</div>
+{% endif %}
+
+{% if error %}
+<div class="bg-red-950 border border-red-800 rounded-lg px-5 py-3 mb-6">
+  <p class="text-red-400 text-xs">{{ error }}</p>
+</div>
+{% endif %}
+
+<div class="grid grid-cols-2 gap-6">
+  <!-- Form -->
+  <div class="bg-gray-900 border border-gray-800 rounded-lg p-6">
+    <p class="text-xs text-gray-500 uppercase tracking-wider mb-5">Provision New Owner</p>
+
+    <form method="POST" class="space-y-4">
+      <div>
+        <label class="block text-xs text-gray-500 uppercase tracking-wider mb-1.5">Full Name</label>
+        <input type="text" name="full_name" required
+               class="w-full bg-gray-800 border border-gray-700 text-white text-sm rounded px-3 py-2
+                      focus:outline-none focus:border-sanctum-600 placeholder-gray-600"
+               placeholder="Owner's full name"/>
+      </div>
+      <div>
+        <label class="block text-xs text-gray-500 uppercase tracking-wider mb-1.5">Email Address</label>
+        <input type="email" name="email" required
+               class="w-full bg-gray-800 border border-gray-700 text-white text-sm rounded px-3 py-2
+                      focus:outline-none focus:border-sanctum-600 placeholder-gray-600"
+               placeholder="owner@example.com"/>
+      </div>
+      <div class="pt-2">
+        <button type="submit"
+                class="w-full py-2 bg-sanctum-700 hover:bg-sanctum-600 text-white text-xs font-semibold
+                       rounded uppercase tracking-widest transition-colors">
+          ✦ Summon Owner
+        </button>
+      </div>
+    </form>
+
+    <p class="text-gray-700 text-xs mt-4">
+      A temporary password will be generated. An invitation email will be dispatched via Resend if configured.
+    </p>
+  </div>
+
+  <!-- Info -->
+  <div class="bg-gray-900 border border-gray-800 rounded-lg p-6">
+    <p class="text-xs text-gray-500 uppercase tracking-wider mb-4">What This Does</p>
+    <ul class="space-y-3 text-xs text-gray-400">
+      <li class="flex gap-2">
+        <span class="text-sanctum-500 shrink-0">①</span>
+        Creates a <span class="text-white">persons</span> record with role <code class="text-sanctum-400">tenant_admin</code>
+      </li>
+      <li class="flex gap-2">
+        <span class="text-sanctum-500 shrink-0">②</span>
+        Creates an <span class="text-white">identity</span> in <code class="text-sanctum-400">{{ tenant.vessel_slug }}</code>
+        with <code class="text-sanctum-400">is_owner=1</code> and <code class="text-sanctum-400">can_view_finances=1</code>
+      </li>
+      <li class="flex gap-2">
+        <span class="text-sanctum-500 shrink-0">③</span>
+        Generates a one-time temporary password (bcrypt-hashed)
+      </li>
+      <li class="flex gap-2">
+        <span class="text-sanctum-500 shrink-0">④</span>
+        Dispatches an owner invite email with login credentials
+      </li>
+      <li class="flex gap-2">
+        <span class="text-sanctum-500 shrink-0">⑤</span>
+        Logs the action to the platform audit trail as <code class="text-sanctum-400">Kotodama Admin</code>
+      </li>
+    </ul>
+
+    <div class="mt-5 pt-5 border-t border-gray-800">
+      <p class="text-xs text-gray-600 uppercase tracking-wider mb-2">Vessel</p>
+      <p class="text-xs text-gray-300">{{ tenant.name }}</p>
+      <p class="text-xs text-gray-600 font-mono mt-1">{{ tenant.vessel_slug }} · {{ tenant.subdomain }}</p>
+    </div>
+  </div>
+</div>
+{% endblock %}

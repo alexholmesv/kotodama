@@ -1,0 +1,96 @@
+{% extends 'base.html' %}
+{% block title %}Classes — {{ tenant.name }}{% endblock %}
+{% block header %}Classes{% endblock %}
+
+{% block header_actions %}
+{% if current_identity.identity_type in ['owner', 'manager'] %}
+<a href="/classes/new"
+   class="inline-flex items-center gap-2 px-4 py-2 bg-primary-600 hover:bg-primary-700
+          text-white text-xs font-semibold rounded-lg transition-colors">
+  + Schedule Class
+</a>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<!-- Day filter tabs -->
+<div class="flex gap-2 mb-6 flex-wrap">
+  {% for day in ['All', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] %}
+  <button onclick="filterDay('{{ day }}')"
+          class="day-filter px-4 py-1.5 rounded-full text-xs font-medium border transition-colors
+                 {{ 'bg-primary-600 text-white border-primary-600' if loop.first
+                    else 'border-gray-300 text-gray-600 hover:border-primary-400 hover:text-primary-600' }}">
+    {{ day }}
+  </button>
+  {% endfor %}
+</div>
+
+{% if classes %}
+<div class="grid grid-cols-2 xl:grid-cols-3 gap-4" id="class-grid">
+  {% for c in classes %}
+  <div class="bg-white rounded-xl border border-gray-200 p-5 shadow-sm hover:border-primary-300
+              transition-colors class-card" data-day="{{ c.schedule_day | default('') }}">
+    <div class="flex items-start justify-between mb-3">
+      <div>
+        <p class="font-semibold text-gray-800 text-sm">{{ c.name }}</p>
+        {% if c.schedule_day %}
+        <p class="text-xs text-primary-600 mt-0.5">{{ c.schedule_day }}
+          {% if c.schedule_time %} · {{ c.schedule_time }}{% endif %}
+        </p>
+        {% endif %}
+      </div>
+      <span class="text-xs {{ 'text-green-600 bg-green-50 border border-green-200' if c.is_active else 'text-gray-400 bg-gray-50 border border-gray-200' }}
+                   px-2 py-0.5 rounded-full font-medium">
+        {{ 'Active' if c.is_active else 'Inactive' }}
+      </span>
+    </div>
+
+    {% if c.instructor %}
+    <div class="flex items-center gap-2 mb-3">
+      <div class="w-5 h-5 rounded-full bg-primary-100 flex items-center justify-center
+                  text-primary-700 text-xs font-bold">
+        {{ c.instructor[0] | upper }}
+      </div>
+      <span class="text-xs text-gray-500">{{ c.instructor }}</span>
+    </div>
+    {% endif %}
+
+    <div class="flex items-center justify-between pt-3 border-t border-gray-100">
+      <span class="text-xs text-gray-400">
+        {{ c.enrolled_count | default(0) }} enrolled
+        {% if c.capacity %} / {{ c.capacity }} capacity{% endif %}
+      </span>
+      <a href="/classes/{{ c.id }}"
+         class="text-xs text-primary-600 hover:text-primary-800 font-medium">Manage →</a>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="bg-white rounded-xl border border-dashed border-gray-300 p-16 text-center shadow-sm">
+  <p class="text-gray-400 mb-2">No classes scheduled yet.</p>
+  {% if current_identity.identity_type in ['owner', 'manager'] %}
+  <a href="/classes/new"
+     class="inline-block mt-2 px-4 py-2 bg-primary-600 text-white text-sm
+            rounded-lg hover:bg-primary-700 transition-colors">
+    Schedule First Class
+  </a>
+  {% endif %}
+</div>
+{% endif %}
+
+<script>
+function filterDay(day) {
+  document.querySelectorAll('.day-filter').forEach(btn => {
+    btn.classList.toggle('bg-primary-600', btn.textContent.trim() === day);
+    btn.classList.toggle('text-white', btn.textContent.trim() === day);
+    btn.classList.toggle('border-primary-600', btn.textContent.trim() === day);
+    btn.classList.toggle('border-gray-300', btn.textContent.trim() !== day);
+    btn.classList.toggle('text-gray-600', btn.textContent.trim() !== day);
+  });
+  document.querySelectorAll('.class-card').forEach(card => {
+    card.style.display = (day === 'All' || card.dataset.day === day) ? '' : 'none';
+  });
+}
+</script>
+{% endblock %}

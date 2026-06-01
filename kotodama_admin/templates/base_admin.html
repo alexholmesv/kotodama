@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="en" class="bg-gray-950">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>言霊 — {% block title %}The Scrying Pool{% endblock %}</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            sanctum: { 50:'#f5f0ff', 100:'#ede0ff', 200:'#d8c0ff', 300:'#c09aff',
+                        400:'#a366ff', 500:'#8833ff', 600:'#7011ee', 700:'#5c0dc4',
+                        800:'#4a0ea0', 900:'#360b78', 950:'#1e054a' },
+            grimoire: { 50:'#fdf8f0', 100:'#f7e8c8', 200:'#eecf8f', 300:'#e0b055',
+                         400:'#c8882a', 500:'#a86010', 600:'#8a4a08', 700:'#6e3806',
+                         800:'#541e03', 900:'#3a1002', 950:'#1e0601' },
+          },
+          fontFamily: {
+            mono: ['"Courier New"', 'Courier', 'monospace'],
+          },
+          backgroundImage: {
+            'rune-gradient': 'radial-gradient(ellipse at top, #1e054a 0%, #0a0014 60%, #000000 100%)',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    @keyframes runeFlicker { 0%,100%{opacity:1} 50%{opacity:.6} 92%{opacity:.8} }
+    .rune-flicker { animation: runeFlicker 4s ease-in-out infinite; }
+    @keyframes shimmer { 0%{background-position:-200% 0} 100%{background-position:200% 0} }
+    .grimoire-border {
+      border-image: linear-gradient(135deg, #7011ee, #360b78, #a366ff, #5c0dc4) 1;
+    }
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: #0a0014; }
+    ::-webkit-scrollbar-thumb { background: #360b78; border-radius: 3px; }
+    .conjure-btn:hover { background:rgba(200,136,42,0.25) !important; box-shadow:0 0 14px rgba(200,136,42,0.35); color:#f0c865 !important; }
+    .veil-btn:hover { background:rgba(160,96,16,0.25) !important; box-shadow:0 0 10px rgba(200,136,42,0.3); color:#d49030 !important; }
+    .rune-btn:hover { background:rgba(112,17,238,0.25) !important; box-shadow:0 0 10px rgba(112,17,238,0.4); color:#c09aff !important; }
+  </style>
+</head>
+<body class="min-h-screen text-gray-200 font-mono flex" style="background: radial-gradient(ellipse at top, #1e054a 0%, #0a0014 60%, #000000 100%);">
+
+  <!-- Sidebar -->
+  <aside class="w-60 flex flex-col min-h-screen shrink-0"
+         style="background: linear-gradient(180deg, #100025 0%, #06000f 100%); border-right: 1px solid #360b78;">
+
+    <!-- Sigil header -->
+    <div class="px-5 py-7" style="border-bottom: 1px solid #360b78;">
+      <div class="flex items-center gap-3 mb-2">
+        <span class="text-2xl rune-flicker" style="color: #a366ff;">᛭</span>
+        <div>
+          <p class="text-sanctum-400 text-xs tracking-[0.5em] uppercase font-bold">言霊</p>
+          <p class="text-white font-bold tracking-widest text-sm">KOTODAMA</p>
+        </div>
+      </div>
+      <p class="text-xs tracking-widest mt-1" style="color: #5c0dc4;">✦ KamiSama Grimoire ✦</p>
+    </div>
+
+    <nav class="flex-1 px-3 py-5 space-y-1">
+      {% set admin_path = config.get('ADMIN_SECRET_PATH', 'admin') %}
+      {% macro nav_link(endpoint, label, icon) %}
+        <a href="{{ url_for('admin.' + endpoint) }}"
+           class="flex items-center gap-3 px-3 py-2.5 rounded text-xs tracking-wider uppercase transition-all duration-150
+                  {% if section == endpoint %}
+                    text-sanctum-300 font-bold
+                  {% else %}
+                    text-gray-500 hover:text-sanctum-300 hover:bg-sanctum-950/40
+                  {% endif %}"
+           {% if section == endpoint %}
+             style="background: linear-gradient(90deg, rgba(112,17,238,0.25) 0%, rgba(112,17,238,0.05) 100%); border-left: 2px solid #7011ee;"
+           {% else %}
+             style="border-left: 2px solid transparent;"
+           {% endif %}>
+          <span class="text-base">{{ icon }}</span>
+          <span>{{ label }}</span>
+        </a>
+      {% endmacro %}
+
+      {{ nav_link('scrying_pool', 'The Scrying Pool', '◈') }}
+      {{ nav_link('vessels', 'Vessel Registry', '⬡') }}
+      {{ nav_link('templates_forge', 'Template Forge', '⚿') }}
+      {{ nav_link('audit_log', 'Audit Runes', '⊛') }}
+    </nav>
+
+    <div class="px-5 py-5" style="border-top: 1px solid #360b78;">
+      <div class="mb-3">
+        <p class="text-xs text-gray-600 uppercase tracking-wider">Attuned Sigil</p>
+        <p class="text-xs text-sanctum-500 mt-0.5 tracking-wider">KamiSama ✦ Active</p>
+      </div>
+      <a href="{{ url_for('admin.logout') }}"
+         class="flex items-center gap-2 text-xs text-gray-700 hover:text-red-400 tracking-wider uppercase transition-colors">
+        <span>⏻</span> Banish Session
+      </a>
+    </div>
+  </aside>
+
+  <!-- Main content -->
+  <main class="flex-1 flex flex-col min-h-screen">
+
+    <!-- Header -->
+    <header class="px-8 py-4 flex items-center justify-between"
+            style="background: rgba(16,0,37,0.8); border-bottom: 1px solid #360b78; backdrop-filter: blur(8px);">
+      <div class="flex items-center gap-3">
+        <span class="text-sanctum-600">◈</span>
+        <h1 class="text-sm font-bold tracking-widest uppercase text-gray-300">
+          {% block header %}The Scrying Pool{% endblock %}
+        </h1>
+      </div>
+      <div class="flex items-center gap-4">
+        <span class="text-xs text-gray-700 tracking-wider">᛭ Kotodama Engine v∞</span>
+        <span class="text-xs text-sanctum-600 tracking-wider border border-sanctum-900 bg-sanctum-950/50 px-2 py-0.5 rounded">
+          KamiSama ✦ Attuned
+        </span>
+      </div>
+    </header>
+
+    <!-- Flash messages -->
+    {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+    <div class="px-8 pt-4">
+      {% for category, msg in messages %}
+      <div class="mb-2 px-4 py-2.5 rounded text-xs tracking-wide flex items-center gap-2
+                  {% if category == 'success' %}border text-green-400
+                  {% elif category == 'warning' %}border text-yellow-400
+                  {% else %}border text-red-400{% endif %}"
+           style="{% if category == 'success' %}background:rgba(0,30,10,0.6);border-color:#14532d;
+                  {% elif category == 'warning' %}background:rgba(30,20,0,0.6);border-color:#713f12;
+                  {% else %}background:rgba(30,0,0,0.6);border-color:#7f1d1d;{% endif %}">
+        <span>{% if category == 'success' %}✦{% elif category == 'warning' %}⚠{% else %}✕{% endif %}</span>
+        {{ msg }}
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+    {% endwith %}
+
+    <div class="flex-1 px-8 py-6">
+      {% block content %}
+
+      <!-- ═══════════════════════════════════════════════════════ -->
+      <!-- The Scrying Pool — default dashboard                    -->
+      <!-- ═══════════════════════════════════════════════════════ -->
+
+      <!-- Grimoire header banner -->
+      <div class="mb-8 px-6 py-5 rounded-lg relative overflow-hidden"
+           style="background: linear-gradient(135deg, rgba(112,17,238,0.15) 0%, rgba(30,5,74,0.4) 100%); border: 1px solid #360b78;">
+        <div class="absolute top-3 right-5 text-4xl opacity-10 select-none">᛭</div>
+        <p class="text-xs text-sanctum-500 uppercase tracking-[0.4em] mb-1">言霊 · Kotodama Engine</p>
+        <h2 class="text-lg font-bold text-white tracking-widest">THE SCRYING POOL</h2>
+        <p class="text-xs text-gray-600 mt-1 tracking-wider">KamiSama has peered into the etheric realm. All vessels accounted for.</p>
+      </div>
+
+      <!-- Stats -->
+      <div class="grid grid-cols-3 gap-4 mb-8">
+        <div class="rounded-lg p-5 relative overflow-hidden"
+             style="background: rgba(16,0,37,0.8); border: 1px solid #360b78;">
+          <p class="text-xs text-gray-600 uppercase tracking-widest mb-2">⬡ Active Vessels</p>
+          <p class="text-3xl font-bold text-sanctum-400">
+            {{ tenants | selectattr('status', 'equalto', 'active') | list | length }}
+          </p>
+          <div class="absolute bottom-2 right-3 text-2xl opacity-5 select-none">⬡</div>
+        </div>
+        <div class="rounded-lg p-5 relative overflow-hidden"
+             style="background: rgba(16,0,37,0.8); border: 1px solid #2d1a00;">
+          <p class="text-xs text-gray-600 uppercase tracking-widest mb-2">᛭ Total Vessels</p>
+          <p class="text-3xl font-bold" style="color:#e0b055;">{{ tenants | length }}</p>
+          <div class="absolute bottom-2 right-3 text-2xl opacity-5 select-none">᛭</div>
+        </div>
+        <div class="rounded-lg p-5 relative overflow-hidden"
+             style="background: rgba(16,0,37,0.8); border: 1px solid #3b0a0a;">
+          <p class="text-xs text-gray-600 uppercase tracking-widest mb-2">✕ Suspended</p>
+          <p class="text-3xl font-bold text-red-600">
+            {{ tenants | rejectattr('status', 'equalto', 'active') | list | length }}
+          </p>
+          <div class="absolute bottom-2 right-3 text-2xl opacity-5 select-none">✕</div>
+        </div>
+      </div>
+
+      <!-- Vessel Registry -->
+      <div class="mb-8">
+        <div class="flex items-center gap-3 mb-4">
+          <span class="text-sanctum-600 text-xs">⬡</span>
+          <h2 class="text-xs uppercase tracking-[0.4em] text-gray-500">Vessel Registry</h2>
+          <div class="flex-1 h-px" style="background: linear-gradient(90deg, #360b78, transparent);"></div>
+          <button onclick="openModal('conjure-modal')"
+                  class="conjure-btn text-xs px-4 py-2 rounded uppercase tracking-widest font-bold transition-all shrink-0"
+                  style="border:1px solid #8a6a10; background:rgba(200,136,42,0.1); color:#e0b055;">
+            ✦ Conjure New Vessel
+          </button>
+        </div>
+        {% if tenants %}
+        <div class="rounded-lg overflow-hidden" style="background:rgba(10,0,20,0.6); border:1px solid #360b78;">
+          <table class="w-full text-xs">
+            <thead style="border-bottom:1px solid #360b78;">
+              <tr class="text-gray-600 uppercase tracking-widest">
+                <th class="text-left px-5 py-3">Vessel</th>
+                <th class="text-left px-5 py-3">Affinity</th>
+                <th class="text-left px-5 py-3">Subdomain</th>
+                <th class="text-left px-5 py-3">Status</th>
+                <th class="text-left px-5 py-3">Summoned</th>
+                <th class="text-left px-5 py-3">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for t in tenants[:10] %}
+              <tr class="transition-colors" style="border-bottom:1px solid #1a0030;"
+                  onmouseover="this.style.background='rgba(112,17,238,0.07)'"
+                  onmouseout="this.style.background=''">
+                <td class="px-5 py-3 text-white font-semibold">
+                  <a href="{{ url_for('admin.vessel_detail', slug=t.vessel_slug) }}"
+                     class="hover:text-sanctum-300 transition-colors">{{ t.name }}</a>
+                </td>
+                <td class="px-5 py-3 text-gray-500">{{ t.elemental_affinity }}</td>
+                <td class="px-5 py-3 text-gray-600 font-mono">{{ t.subdomain }}</td>
+                <td class="px-5 py-3">
+                  {% if t.status == 'active' %}
+                    <span class="text-green-400 text-xs border border-green-900 bg-green-950/50 px-2 py-0.5 rounded">● attuned</span>
+                  {% else %}
+                    <span class="text-red-400 text-xs border border-red-900 bg-red-950/50 px-2 py-0.5 rounded">● {{ t.status }}</span>
+                  {% endif %}
+                </td>
+                <td class="px-5 py-3 text-gray-700">{{ t.created_at[:10] if t.created_at else '—' }}</td>
+                <td class="px-5 py-3">
+                  <div class="flex items-center gap-2">
+                    <a href="{{ manifest_vessel_url(t.subdomain) }}" target="_blank" rel="noopener"
+                       class="veil-btn text-xs px-2.5 py-1 rounded uppercase tracking-wider transition-all whitespace-nowrap"
+                       style="border:1px solid #5c3808; background:rgba(160,96,16,0.1); color:#c8882a;"
+                       title="Peer Through the Veil — open vessel in new tab">
+                      ◈ Veil
+                    </a>
+                    <button onclick="openModal('inscribe-modal-{{ t.vessel_slug }}')"
+                            class="rune-btn text-xs px-2.5 py-1 rounded uppercase tracking-wider transition-all whitespace-nowrap"
+                            style="border:1px solid #4a0ea0; background:rgba(112,17,238,0.1); color:#a366ff;"
+                            title="Inscribe Runes — edit vessel configuration">
+                      ⚿ Runes
+                    </button>
+                  </div>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}
+        <div class="rounded-lg px-8 py-14 text-center"
+             style="background:rgba(10,0,20,0.6); border:1px dashed #360b78;">
+          <p class="text-3xl mb-4 opacity-20 select-none">᛭</p>
+          <p class="text-gray-600 text-sm tracking-wider">The Vessel Registry is empty.</p>
+          <p class="text-gray-700 text-xs mt-2 font-mono">python scripts/provision_new_instance.py</p>
+          <button onclick="openModal('conjure-modal')"
+                  class="conjure-btn mt-5 text-xs px-5 py-2 rounded uppercase tracking-widest font-bold transition-all"
+                  style="border:1px solid #8a6a10; background:rgba(200,136,42,0.1); color:#e0b055;">
+            ✦ Conjure First Vessel
+          </button>
+        </div>
+        {% endif %}
+      </div>
+
+      <!-- Recent Audit Runes -->
+      {% if audit %}
+      <div>
+        <div class="flex items-center gap-3 mb-4">
+          <span class="text-sanctum-600 text-xs">⊛</span>
+          <h2 class="text-xs uppercase tracking-[0.4em] text-gray-500">Recent Audit Runes</h2>
+          <div class="flex-1 h-px" style="background: linear-gradient(90deg, #360b78, transparent);"></div>
+        </div>
+        <div class="rounded-lg overflow-hidden" style="background:rgba(10,0,20,0.6); border:1px solid #360b78;">
+          <table class="w-full text-xs">
+            <thead style="border-bottom:1px solid #360b78;">
+              <tr class="text-gray-600 uppercase tracking-widest">
+                <th class="text-left px-5 py-3">Actor</th>
+                <th class="text-left px-5 py-3">Rune Cast</th>
+                <th class="text-left px-5 py-3">Vessel</th>
+                <th class="text-left px-5 py-3">Time</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for entry in audit %}
+              <tr class="transition-colors" style="border-bottom:1px solid #1a0030;"
+                  onmouseover="this.style.background='rgba(112,17,238,0.07)'"
+                  onmouseout="this.style.background=''">
+                <td class="px-5 py-3 text-sanctum-500">{{ entry.actor_email }}</td>
+                <td class="px-5 py-3 text-gray-300 font-mono">{{ entry.action }}</td>
+                <td class="px-5 py-3 text-gray-600">{{ entry.tenant_slug or '—' }}</td>
+                <td class="px-5 py-3 text-gray-700">{{ entry.created_at[:19] if entry.created_at else '—' }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      {% endif %}
+
+      <!-- ═══════════════════════════════════════════════════════ -->
+      <!-- Modals (Scrying Pool only)                              -->
+      <!-- ═══════════════════════════════════════════════════════ -->
+      {% if section == 'scrying_pool' %}
+
+      <!-- ── Conjure New Vessel Modal ── -->
+      <div id="conjure-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center"
+           style="background:rgba(0,0,0,0.75); backdrop-filter:blur(4px);">
+        <div class="relative w-full max-w-lg mx-4 rounded-xl overflow-hidden"
+             style="background:linear-gradient(135deg,#0e0022 0%,#06000f 100%);
+                    border:1px solid #6b4c08;
+                    box-shadow:0 0 40px rgba(200,136,42,0.2), 0 0 80px rgba(112,17,238,0.08);">
+          <div class="px-6 py-5 flex items-center justify-between"
+               style="border-bottom:1px solid #3a1a00; background:rgba(160,96,16,0.06);">
+            <div>
+              <p class="text-xs tracking-[0.35em] uppercase mb-0.5" style="color:#a86010;">⚗ The Conjuring Ritual</p>
+              <h3 class="text-white font-bold tracking-widest text-sm">Conjure New Vessel</h3>
+            </div>
+            <button onclick="closeModal('conjure-modal')"
+                    class="text-gray-600 hover:text-white text-lg transition-colors leading-none">✕</button>
+          </div>
+          <form method="POST" action="{{ url_for('admin.conjure_vessel') }}" class="px-6 py-5 space-y-4">
+            <div class="grid grid-cols-2 gap-4">
+              <div>
+                <label class="block text-xs text-gray-600 uppercase tracking-widest mb-1.5">Vessel Slug *</label>
+                <input type="text" name="slug" id="conjure-slug" required placeholder="e.g. bigyes"
+                       oninput="syncSubdomain(this.value)"
+                       class="w-full text-white text-xs rounded px-3 py-2 focus:outline-none"
+                       style="background:rgba(20,0,40,0.6); border:1px solid #360b78;"
+                       onfocus="this.style.borderColor='#7011ee'" onblur="this.style.borderColor='#360b78'"/>
+                <p class="text-gray-700 text-xs mt-1">Lowercase, hyphens only</p>
+              </div>
+              <div>
+                <label class="block text-xs text-gray-600 uppercase tracking-widest mb-1.5">Display Name *</label>
+                <input type="text" name="name" required placeholder="e.g. BigYes Theater"
+                       class="w-full text-white text-xs rounded px-3 py-2 focus:outline-none"
+                       style="background:rgba(20,0,40,0.6); border:1px solid #360b78;"
+                       onfocus="this.style.borderColor='#7011ee'" onblur="this.style.borderColor='#360b78'"/>
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-4">
+              <div>
+                <label class="block text-xs text-gray-600 uppercase tracking-widest mb-1.5">Subdomain *</label>
+                <input type="text" name="subdomain" id="conjure-subdomain" required placeholder="e.g. bigyes.localhost"
+                       class="w-full text-white text-xs rounded px-3 py-2 focus:outline-none"
+                       style="background:rgba(20,0,40,0.6); border:1px solid #360b78;"
+                       onfocus="this.style.borderColor='#7011ee'" onblur="this.style.borderColor='#360b78'"/>
+              </div>
+              <div>
+                <label class="block text-xs text-gray-600 uppercase tracking-widest mb-1.5">Elemental Affinity *</label>
+                <select name="archetype" required
+                        class="w-full text-white text-xs rounded px-3 py-2 focus:outline-none appearance-none"
+                        style="background:rgba(20,0,40,0.6); border:1px solid #360b78;"
+                        onfocus="this.style.borderColor='#7011ee'" onblur="this.style.borderColor='#360b78'">
+                  <option value="" disabled selected>Choose archetype…</option>
+                  <option value="base">base</option>
+                  <option value="school">school</option>
+                  <option value="dojo">dojo</option>
+                  <option value="gym">gym</option>
+                  <option value="retailer">retailer</option>
+                  <option value="producer">producer</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs text-gray-600 uppercase tracking-widest mb-1.5">Custom Domain</label>
+              <input type="text" name="custom_domain" placeholder="e.g. bigyes.com (optional)"
+                     class="w-full text-white text-xs rounded px-3 py-2 focus:outline-none"
+                     style="background:rgba(20,0,40,0.6); border:1px solid #360b78;"
+                     onfocus="this.style.borderColor='#7011ee'" onblur="this.style.borderColor='#360b78'"/>
+            </div>
+            <div class="flex items-center gap-3">
+              <input type="checkbox" name="enable_git" id="conjure-git" value="1" checked
+                     class="w-4 h-4 rounded" style="accent-color:#7011ee;">
+              <label for="conjure-git" class="text-xs text-gray-400 cursor-pointer select-none">
+                Initialize git repository &amp; register submodule
+              </label>
+            </div>
+            <div class="flex items-center justify-between pt-3" style="border-top:1px solid #1a0030;">
+              <button type="button" onclick="closeModal('conjure-modal')"
+                      class="text-xs text-gray-600 hover:text-gray-400 uppercase tracking-wider transition-colors">
+                Cancel
+              </button>
+              <button type="submit"
+                      class="conjure-btn text-xs px-6 py-2 rounded uppercase tracking-widest font-bold transition-all"
+                      style="border:1px solid #8a6a10; background:rgba(200,136,42,0.15); color:#e0b055;">
+                ✦ Begin the Ritual
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <!-- ── Per-vessel Inscribe Runes Modals ── -->
+      {% for t in tenants %}
+      <div id="inscribe-modal-{{ t.vessel_slug }}" class="hidden fixed inset-0 z-50 flex items-center justify-center"
+           style="background:rgba(0,0,0,0.75); backdrop-filter:blur(4px);">
+        <div class="relative w-full max-w-md mx-4 rounded-xl overflow-hidden"
+             style="background:linear-gradient(135deg,#0e0022 0%,#06000f 100%);
+                    border:1px solid #4a0ea0;
+                    box-shadow:0 0 40px rgba(112,17,238,0.2);">
+          <div class="px-6 py-4 flex items-center justify-between"
+               style="border-bottom:1px solid #2a0060; background:rgba(112,17,238,0.06);">
+            <div>
+              <p class="text-xs text-sanctum-700 uppercase tracking-[0.35em] mb-0.5">⚿ Inscribe Runes</p>
+              <h3 class="text-white font-bold tracking-widest text-sm">{{ t.name }}</h3>
+              <p class="text-gray-600 text-xs font-mono">{{ t.vessel_slug }}</p>
+            </div>
+            <button onclick="closeModal('inscribe-modal-{{ t.vessel_slug }}')"
+                    class="text-gray-600 hover:text-white text-lg transition-colors leading-none">✕</button>
+          </div>
+          <form method="POST" action="{{ url_for('admin.inscribe_runes', slug=t.vessel_slug) }}"
+                class="px-6 py-5 space-y-4">
+            <!-- Multi-Role Views -->
+            <div class="flex items-center justify-between p-4 rounded-lg"
+                 style="background:rgba(10,0,20,0.5); border:1px solid #2a0060;">
+              <div>
+                <p class="text-sm text-white font-medium">Multi-Role View Matrix</p>
+                <p class="text-xs text-gray-600 mt-0.5">Route users to specialized dashboards by identity type</p>
+              </div>
+              <label class="relative inline-flex items-center cursor-pointer ml-4 shrink-0">
+                <input type="checkbox" name="use_multirole_views" value="1"
+                       {% if t._config.get('use_multirole_views') %}checked{% endif %}
+                       class="sr-only peer">
+                <div class="w-11 h-6 bg-gray-800 rounded-full peer
+                            peer-checked:bg-sanctum-700
+                            after:content-[''] after:absolute after:top-[2px] after:left-[2px]
+                            after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all
+                            peer-checked:after:translate-x-full"></div>
+              </label>
+            </div>
+            <!-- Feature Flags -->
+            {% if t._config.get('features') %}
+            <div>
+              <p class="text-xs text-gray-600 uppercase tracking-widest mb-2">Feature Runes</p>
+              {% set core_features = ['wealth_tapestry', 'client_crud'] %}
+              {% for feat, state in t._config.features.items() %}
+              <div class="flex items-center justify-between py-2.5" style="border-bottom:1px solid #1a0030;">
+                <span class="text-xs {% if feat in core_features %}text-gray-600{% else %}text-gray-400{% endif %}">
+                  {{ feat | replace('_', ' ') | title }}
+                  {% if feat in core_features %}<span class="text-gray-700 ml-1">· core</span>{% endif %}
+                </span>
+                <label class="relative inline-flex items-center cursor-pointer shrink-0
+                              {% if feat in core_features %}opacity-40 pointer-events-none{% endif %}">
+                  <input type="checkbox" name="feature_{{ feat }}" value="1"
+                         {% if state %}checked{% endif %}
+                         {% if feat in core_features %}disabled{% endif %}
+                         class="sr-only peer">
+                  <div class="w-9 h-5 bg-gray-800 rounded-full peer
+                              peer-checked:bg-green-800
+                              after:content-[''] after:absolute after:top-[2px] after:left-[2px]
+                              after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all
+                              peer-checked:after:translate-x-full"></div>
+                </label>
+              </div>
+              {% endfor %}
+            </div>
+            {% endif %}
+            <div class="flex items-center justify-between pt-2" style="border-top:1px solid #1a0030;">
+              <button type="button" onclick="closeModal('inscribe-modal-{{ t.vessel_slug }}')"
+                      class="text-xs text-gray-600 hover:text-gray-400 uppercase tracking-wider transition-colors">
+                Cancel
+              </button>
+              <button type="submit"
+                      class="rune-btn text-xs px-5 py-2 rounded uppercase tracking-widest font-semibold transition-all"
+                      style="border:1px solid #4a0ea0; background:rgba(112,17,238,0.2); color:#a366ff;">
+                ⚿ Save Runes
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+      {% endfor %}
+
+      {% endif %}{# end scrying_pool modals #}
+
+      {% endblock %}
+    </div>
+
+    <!-- Footer -->
+    <footer class="px-8 py-3 flex items-center justify-between text-xs text-gray-800"
+            style="border-top:1px solid #1a0030;">
+      <span class="tracking-wider">言霊 Kotodama · Sacred Vernacular Engine</span>
+      <span class="tracking-wider rune-flicker">᛭</span>
+    </footer>
+  </main>
+
+<script>
+  function openModal(id) {
+    var el = document.getElementById(id);
+    if (el) { el.classList.remove('hidden'); document.body.style.overflow = 'hidden'; }
+  }
+  function closeModal(id) {
+    var el = document.getElementById(id);
+    if (el) { el.classList.add('hidden'); document.body.style.overflow = ''; }
+  }
+  // Close on backdrop click
+  document.addEventListener('click', function(e) {
+    if (e.target.id && e.target.id.includes('-modal') && e.target.classList.contains('fixed')) {
+      e.target.classList.add('hidden');
+      document.body.style.overflow = '';
+    }
+  });
+  // Auto-sync subdomain from slug (conjure modal)
+  function syncSubdomain(slug) {
+    var sub = document.getElementById('conjure-subdomain');
+    if (sub && !sub._manual) sub.value = slug ? slug + '.localhost' : '';
+  }
+  document.addEventListener('DOMContentLoaded', function() {
+    var sub = document.getElementById('conjure-subdomain');
+    if (sub) sub.addEventListener('input', function() { sub._manual = true; });
+  });
+</script>
+</body>
+</html>
