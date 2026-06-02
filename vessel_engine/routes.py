@@ -851,31 +851,52 @@ def backstage_finances():
     total_expenses = sum(e['amount'] for e in ledger if e['entry_type'] == 'expense')
 
     # Summarise revenue by class (using class name to match ledger descriptions)
-    class_balances = [
-        {
-            'id': c['id'],
-            'title': c['name'],
-            'enrolled': 0,
-            'gross': 0.0,
-            'fees': 0.0,
-            'net': 0.0,
-        }
-        for c in all_classes
-    ]
+    # Build enrollment counts per class
+    all_users_fin = get_clients_as_users(g.tenant)
+    enroll_map_fin: dict = {}
+    for u in all_users_fin:
+        for ec in u.get('enrolled_classes', []):
+            enroll_map_fin[ec['id']] = enroll_map_fin.get(ec['id'], 0) + 1
+
+    class_balances = []
+    for c in all_classes:
+        enrolled = enroll_map_fin.get(c['id'], 0)
+        fee_str = c.get('fee') or ''
+        try:
+            fee_val = float(fee_str.replace('€', '').replace(',', '').strip())
+        except (ValueError, AttributeError):
+            fee_val = 0.0
+        gross = fee_val * enrolled
+        class_balances.append({
+            'id':         c['id'],
+            'title':      c['name'],
+            'enrolled':   enrolled,
+            'per_student': fee_val,
+            'gross':      gross,
+            'fees':       0.0,
+            'net':        gross,
+        })
 
     # Summarise revenue by show
-    show_balances = [
-        {
-            'id': s['id'],
-            'title': s['title'],
-            'date': s.get('date') or '',
-            'gross': float(s.get('revenue_override') or 0),
-            'tickets': s.get('tickets_sold') or 0,
-            'fees': 0.0,
-            'net': float(s.get('revenue_override') or 0),
-        }
-        for s in all_shows
-    ]
+    show_balances = []
+    for s in all_shows:
+        tickets = s.get('tickets_sold') or 0
+        gross = float(s.get('revenue_override') or 0)
+        cost_str = s.get('cost') or ''
+        try:
+            ticket_price = float(cost_str.replace('€', '').replace(',', '').strip())
+        except (ValueError, AttributeError):
+            ticket_price = 0.0
+        show_balances.append({
+            'id':           s['id'],
+            'title':        s['title'],
+            'date':         s.get('date') or '',
+            'tickets':      tickets,
+            'ticket_price': ticket_price,
+            'gross':        gross if gross else ticket_price * tickets,
+            'fees':         0.0,
+            'net':          gross if gross else ticket_price * tickets,
+        })
 
     return render_vessel_template(
         'finances.html',
