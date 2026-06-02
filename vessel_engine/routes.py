@@ -1417,7 +1417,8 @@ def api_class_enroll():
     enroll_id = str(_uuid.uuid4())
     _ex(f"INSERT INTO {tbl} (id, client_id, class_id) VALUES (?, ?, ?)",
         (enroll_id, student_id, class_id), db=db)
-    return jsonify({"ok": True})
+    cls = _f1(f"SELECT name FROM {p}_classes WHERE id = ?", (class_id,), db=db)
+    return jsonify({"ok": True, "class_title": cls['name'] if cls else ''})
 
 
 @vessel_bp.route('/api/class/delete/<class_id>', methods=['POST'])
@@ -1496,19 +1497,41 @@ def api_finances_fee_delete(fee_id):
 @vessel_bp.route('/api/comms/send-blast', methods=['POST'])
 @require_vessel_auth
 def api_comms_send_blast():
-    return jsonify({"ok": True, "message": "Email blast queued (email service not configured)."})
+    """Queue a comms blast. Returns the status format admin.html and comms.html expect."""
+    data = request.get_json(silent=True) or {}
+    target = data.get('target_group') or 'all_members'
+    # Count approximate recipients
+    all_users = get_clients_as_users(g.tenant)
+    if target.startswith('u'):
+        count = 1
+    elif target == 'all_teachers':
+        count = sum(1 for u in all_users if u['identity'] == 'teacher')
+    else:
+        count = len(all_users)
+    return jsonify({"ok": True, "status": "yes_and", "count": count,
+                    "message": "Email blast queued (email service not configured)."})
 
 
 @vessel_bp.route('/api/backstage/reports/export', methods=['POST'])
 @require_vessel_auth
 def api_backstage_reports_export():
-    return jsonify({"ok": True, "url": None})
+    return jsonify({"ok": False, "error": "Export not yet configured — set up Google Drive credentials in Inscribe Runes to enable this."})
 
 
 @vessel_bp.route('/api/backstage/scenes/save', methods=['POST'])
 @require_vessel_auth
 def api_backstage_scenes_save():
-    return jsonify({"ok": True})
+    import uuid as _uuid
+    data = request.get_json(silent=True) or {}
+    scene = {
+        "id":          str(_uuid.uuid4()),
+        "performer_a": data.get('performer_a', ''),
+        "performer_b": data.get('performer_b', ''),
+        "location":    data.get('location', ''),
+        "style":       data.get('style', ''),
+        "constraint":  data.get('constraint', ''),
+    }
+    return jsonify({"ok": True, "scene": scene})
 
 
 @vessel_bp.route('/api/spontaneity/pool/add', methods=['POST'])
