@@ -946,10 +946,22 @@ def ensemble_room():
     active_classes = [c for c in shaped if c.get('is_active') in (1, '1', True)]
     past_classes = [c for c in shaped if c.get('is_active') in (0, '0', False, None)]
 
-    week_days = [
-        {'day': d, 'iso': d, 'classes': [c for c in active_classes if c['schedule_day'] == d]}
-        for d in DAYS_ORDER
-    ]
+    from datetime import date as _date, timedelta as _td
+    _today = _date.today()
+    _week_start = _today - _td(days=_today.weekday())
+    _day_idx_er = {d: i for i, d in enumerate(DAYS_ORDER)}
+    week_days = []
+    for d in DAYS_ORDER:
+        day_date = _week_start + _td(days=_day_idx_er[d])
+        week_days.append({
+            'day':      d,
+            'short':    day_date.strftime('%a'),
+            'date':     day_date.strftime('%-d %b'),
+            'date_num': day_date.strftime('%-d'),
+            'iso':      day_date.isoformat(),
+            'is_today': day_date == _today,
+            'classes':  [c for c in active_classes if c['schedule_day'] == d],
+        })
 
     classes_json = json.dumps([
         {'id': c['id'], 'title': c['title'], 'schedule': c['schedule'],
@@ -1018,12 +1030,41 @@ def profile():
                 'end_date': '',
             })
 
+    # Build shows + shifts for volunteer section
+    all_shows = get_shows(g.tenant)
+    all_shifts = get_shifts(g.tenant)
+    shifts_by_show: dict = {}
+    for shift in all_shifts:
+        shifts_by_show.setdefault(shift['show_id'], []).append(shift)
+
+    shows_with_slots = []
+    for show in all_shows:
+        slots = shifts_by_show.get(show['id'], [])
+        shows_with_slots.append({
+            'id':    show['id'],
+            'title': show['title'],
+            'day':   show.get('day') or show.get('date') or '',
+            'time':  show.get('time') or '',
+            'date':  show.get('date') or '',
+            'slots': [
+                {
+                    'id':         s['id'],
+                    'role':       s.get('role') or 'Volunteer',
+                    'student_id': s.get('student_id'),
+                    'who':        '',
+                    'initials':   '',
+                }
+                for s in slots
+            ],
+        })
+
     return render_vessel_template(
         'profile.html',
         user=user,
         student_id=student_id,
         mock_preview=False,
         classes=shaped_classes,
+        shows_json=json.dumps(shows_with_slots),
         active_page='profile',
     )
 
