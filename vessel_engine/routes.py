@@ -1752,7 +1752,7 @@ def api_classes_unenroll():
         f"DELETE FROM {p}_enrollments WHERE client_id = ? AND class_id = ?",
         (user_id, class_id), db=db
     )
-    return jsonify({"ok": True})
+    return jsonify({"ok": True, "warnings": []})
 
 
 @vessel_bp.route('/api/class/<class_id>/finances', methods=['GET'])
@@ -1828,8 +1828,16 @@ def api_challenge_pending():
 @vessel_bp.route('/api/challenge/accept', methods=['POST'])
 @require_vessel_auth
 def api_challenge_accept():
-    """Accept a challenge (stub)."""
-    return jsonify({"ok": True})
+    """Accept a challenge — return enough data for profile.html to start the timer."""
+    import uuid as _uuid
+    data = request.get_json(silent=True) or {}
+    return jsonify({
+        "ok": True,
+        "challenge_id":  (data.get('challenge_id') or str(_uuid.uuid4())),
+        "prompt":        data.get('prompt') or "Perform a two-minute scene.",
+        "difficulty":    data.get('difficulty') or "medium",
+        "seconds_left":  120,
+    })
 
 
 @vessel_bp.route('/api/challenge/deploy', methods=['POST'])
@@ -1853,8 +1861,10 @@ def api_challenge_submit():
 @vessel_bp.route('/api/teacher/message', methods=['POST'])
 @require_vessel_auth
 def api_teacher_message():
-    """Send a direct message to a teacher (stub — email service integration pending)."""
-    return jsonify({"ok": True, "message": "Message queued."})
+    """Send a message to selected targets (stub — email service integration pending)."""
+    data = request.get_json(silent=True) or {}
+    targets = data.get('targets') or []
+    return jsonify({"ok": True, "sent": len(targets), "targets": len(targets), "message": "Message queued."})
 
 
 @vessel_bp.route('/api/terms/update', methods=['POST'])
