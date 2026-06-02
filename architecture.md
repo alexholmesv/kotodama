@@ -456,3 +456,15 @@ BIGYES SEED (scripts/seed_bigyes.py — re-runnable, skips existing):
   instances/bigyes/bigyes.db (by_clients).
 
 ================================================================================
+
+================================================================================
+MESSAGING SYSTEM EXPANSION (2026-06-02 — Class Roster Message All):
+================================================================================
+
+- Inside instances/bigyes/templates/ensemble_room.html:
+  - Implemented cmMsgAll to clear previous selections, add all students in the class to _msgSelected, close the class roster modal, and open the message drawer.
+  - Implemented cmMsgOne to clear selections, add a single student to _msgSelected, close the class roster modal, and open the message drawer.
+  - Modified openMsgModal to prevent auto-selecting the active class ID if recipients have already been populated.
+
+================================================================================
+
