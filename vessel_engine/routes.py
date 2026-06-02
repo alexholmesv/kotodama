@@ -1690,7 +1690,14 @@ def api_backstage_scenes_save():
 @vessel_bp.route('/api/spontaneity/pool/add', methods=['POST'])
 @require_vessel_auth
 def api_spontaneity_pool_add():
-    return jsonify({"ok": True})
+    import uuid as _uuid
+    data = request.get_json(silent=True) or {}
+    item = {
+        "id":        str(_uuid.uuid4()),
+        "content":   (data.get('content') or '').strip(),
+        "pool_type": data.get('pool_type') or 'locations',
+    }
+    return jsonify({"ok": True, "item": item})
 
 
 # ---------------------------------------------------------------------------
