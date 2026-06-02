@@ -1617,8 +1617,8 @@ def api_attendance_mark():
 @vessel_bp.route('/api/inbox/messages', methods=['GET'])
 @require_vessel_auth
 def api_inbox_messages():
-    """Return inbox messages for the current user (stub — no DB table yet)."""
-    return jsonify({"ok": True, "messages": []})
+    """Return inbox notifications for the current user (stub — no DB table yet)."""
+    return jsonify({"ok": True, "notifications": [], "messages": []})
 
 
 @vessel_bp.route('/api/inbox/reply', methods=['POST'])
