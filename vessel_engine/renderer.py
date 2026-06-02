@@ -72,6 +72,7 @@ def render_vessel_template(template_name: str, **context) -> str:
     is_sm_admin = is_owner or original_type == 'stage_manager'
     context.setdefault('current_user_identity', active_role)
     context.setdefault('current_role', active_role)
+    context.setdefault('is_owner', is_owner)
     context.setdefault('is_stage_manager', active_role == 'stage_manager')
     # Owners and stage managers can switch views; preserve that flag while previewing
     context.setdefault('is_sm_user', active_role == 'stage_manager' or is_sm_admin)
@@ -123,6 +124,7 @@ def render_vessel_template(template_name: str, **context) -> str:
 
     # ── Date/label defaults ──────────────────────────────────────────────────
     today = date.today()
+    context.setdefault('today', today)              # date object — templates can call .isoformat()
     context.setdefault('today_label', today.strftime('%A, %B %-d'))
     context.setdefault('week_label', '')
     context.setdefault('month_label', today.strftime('%B %Y'))
