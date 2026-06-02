@@ -3,6 +3,7 @@ import json
 from datetime import date
 from jinja2 import FileSystemLoader, ChoiceLoader
 from flask import current_app, g
+from database import fetch_one
 
 
 def render_vessel_template(template_name: str, **context) -> str:
@@ -71,6 +72,21 @@ def render_vessel_template(template_name: str, **context) -> str:
     # Owners can always switch between views, so show the scene switcher for them too
     context.setdefault('is_sm_user', active_role == 'stage_manager' or is_owner)
     context.setdefault('can_view_finances', bool(identity and identity.get('can_view_finances')))
+
+    # ── Forced password change flag (reads from vessel client record by email) ─
+    must_change = False
+    if person and 'must_change_password' not in context:
+        try:
+            from vessel_engine.db_helpers import _p, _db  # local to avoid circular import
+            p_prefix, vdb = _p(g.tenant), _db(g.tenant)
+            client_row = fetch_one(
+                f"SELECT must_change_password FROM {p_prefix}_clients WHERE email = ?",
+                (person['email'],), db=vdb
+            )
+            must_change = bool(client_row and client_row.get('must_change_password'))
+        except Exception:
+            pass
+    context.setdefault('must_change_password', must_change)
 
     # ── Permissions ─────────────────────────────────────────────────────────
     context.setdefault('is_superadmin', False)

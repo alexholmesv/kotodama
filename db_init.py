@@ -91,6 +91,7 @@ CREATE TABLE IF NOT EXISTS {prefix}_clients (
     email TEXT,
     phone TEXT,
     notes TEXT,
+    trainer_id TEXT,
     identity TEXT DEFAULT 'student',
     role_type TEXT DEFAULT 'Patron',
     is_volunteer INTEGER DEFAULT 0,

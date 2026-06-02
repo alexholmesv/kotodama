@@ -123,7 +123,7 @@ def _build_bigyes_context(tenant, **overrides) -> dict:
         "students":               all_users,
         "show_types":             all_show_types,
         "roster_json":            json.dumps(roster),
-        "classes_json":           json.dumps([{"id": c["id"], "title": c["name"]} for c in all_classes]),
+        "classes_json":           json.dumps([dict(c) for c in all_classes]),
         "show_types_json":        json.dumps([{"id": st["id"], "title": st["title"]} for st in all_show_types]),
         "cast_performers_json":   json.dumps([
             {"id": u["id"], "name": u["name"]}
@@ -476,8 +476,14 @@ def class_new():
 
     all_classes = get_classes(g.tenant)
     schedule = get_schedule_by_day(g.tenant)
+    all_users = get_clients_as_users(g.tenant)
+    all_students = [u for u in all_users if u['identity'] in ('student', 'teacher', 'stage_manager')]
+    all_teachers = [u for u in all_users if u['identity'] == 'teacher']
     return render_vessel_template(
         template, classes=all_classes, schedule_by_day=schedule,
+        all_students_json=json.dumps([{'id': u['id'], 'name': u['name'], 'identity': u['identity']} for u in all_students]),
+        all_teachers_json=json.dumps([{'id': u['id'], 'name': u['name']} for u in all_teachers]),
+        total_enrolled=sum(len(u.get('enrolled_classes', [])) for u in all_users),
         active_page='classes', form_mode='new'
     )
 
@@ -508,8 +514,14 @@ def class_edit(class_id):
 
     all_classes = get_classes(g.tenant)
     schedule = get_schedule_by_day(g.tenant)
+    all_users = get_clients_as_users(g.tenant)
+    all_students = [u for u in all_users if u['identity'] in ('student', 'teacher', 'stage_manager')]
+    all_teachers = [u for u in all_users if u['identity'] == 'teacher']
     return render_vessel_template(
         template, classes=all_classes, schedule_by_day=schedule,
+        all_students_json=json.dumps([{'id': u['id'], 'name': u['name'], 'identity': u['identity']} for u in all_students]),
+        all_teachers_json=json.dumps([{'id': u['id'], 'name': u['name']} for u in all_teachers]),
+        total_enrolled=sum(len(u.get('enrolled_classes', [])) for u in all_users),
         active_page='classes', form_mode='edit', editing=cls
     )
 
@@ -879,8 +891,8 @@ def ensemble_room():
         }
 
     shaped = [_shape(c) for c in raw_classes]
-    active_classes = [c for c in shaped if c['is_active']]
-    past_classes = [c for c in shaped if not c['is_active']]
+    active_classes = [c for c in shaped if c.get('is_active') in (1, '1', True)]
+    past_classes = [c for c in shaped if c.get('is_active') in (0, '0', False, None)]
 
     week_days = [
         {'day': d, 'iso': d, 'classes': [c for c in active_classes if c['schedule_day'] == d]}
