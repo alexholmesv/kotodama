@@ -144,12 +144,74 @@ def seed():
 
     platform_db.commit()
     vessel_db.commit()
+
+    # ── Seed enrollments ─────────────────────────────────────────────────────
+    _seed_enrollments(vessel_db)
+
     platform_db.close()
     vessel_db.close()
 
     print(f"\n✓ Done — {added} new users added, {len(SEED_USERS) - added} already existed.")
     print(f"  Password for all: {DEFAULT_PW}")
     print(f"  All have must_change_password=1")
+
+
+def _seed_enrollments(vessel_db):
+    """Assign students (and teachers) to classes so the UI has real data.
+
+    Strategy: fetch all classes and all non-SM clients, then distribute
+    students across classes with some overlap (each student enrolled in 1–3
+    classes, each class gets 3–10 students).
+    """
+    classes = vessel_db.execute(
+        f"SELECT id, name FROM {PREFIX}_classes WHERE is_active = 1"
+    ).fetchall()
+    clients = vessel_db.execute(
+        f"SELECT id, identity FROM {PREFIX}_clients WHERE is_active = 1 AND identity != 'stage_manager'"
+    ).fetchall()
+
+    if not classes or not clients:
+        print("  [enrollments] no classes or clients — skipping")
+        return
+
+    existing = set()
+    for row in vessel_db.execute(f"SELECT client_id || ':' || class_id FROM {PREFIX}_enrollments"):
+        existing.add(row[0])
+
+    students = [c for c in clients if c[1] == 'student']
+    teachers = [c for c in clients if c[1] == 'teacher']
+    added_e = 0
+
+    import random
+    random.seed(42)  # reproducible
+
+    # Assign each teacher to 1–2 classes as lead (enrolled)
+    for i, teacher in enumerate(teachers):
+        for cls in random.sample(classes, min(2, len(classes))):
+            key = f"{teacher[0]}:{cls[0]}"
+            if key not in existing:
+                vessel_db.execute(
+                    f"INSERT OR IGNORE INTO {PREFIX}_enrollments (id, client_id, class_id) VALUES (?, ?, ?)",
+                    (str(uuid.uuid4()), teacher[0], cls[0])
+                )
+                existing.add(key)
+                added_e += 1
+
+    # Assign each student to 1–3 classes
+    for student in students:
+        count = random.randint(1, 3)
+        for cls in random.sample(classes, min(count, len(classes))):
+            key = f"{student[0]}:{cls[0]}"
+            if key not in existing:
+                vessel_db.execute(
+                    f"INSERT OR IGNORE INTO {PREFIX}_enrollments (id, client_id, class_id) VALUES (?, ?, ?)",
+                    (str(uuid.uuid4()), student[0], cls[0])
+                )
+                existing.add(key)
+                added_e += 1
+
+    vessel_db.commit()
+    print(f"  [enrollments] {added_e} new enrollment(s) seeded across {len(classes)} classes")
 
 
 if __name__ == '__main__':

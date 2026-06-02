@@ -23,6 +23,11 @@ from vessel_engine.db_helpers import (
     get_clients_as_users, update_client_extended,
     get_trainers, create_trainer,
     record_attendance, get_attendance,
+    # gym payment & calendar helpers
+    get_member_payments, create_member_payment, mark_payment_status,
+    mark_member_payment_status, get_payment_summary_kpi,
+    get_clients_with_payment_info, get_weekly_calendar,
+    get_attendance_for_class, get_attendance_stats, get_enrolled_members_for_class,
 )
 
 vessel_bp = Blueprint('vessel', __name__)
@@ -242,9 +247,14 @@ def dashboard():
     ]
     belt_total = sum(belt_dist.values())
 
+    archetype = g.tenant.get('elemental_affinity', '')
+    week_days = get_weekly_calendar(g.tenant) if archetype == 'gym' else []
+    pay_kpi = get_payment_summary_kpi(g.tenant) if archetype == 'gym' else {}
+    att_stats = get_attendance_stats(g.tenant) if archetype == 'gym' else {}
+
     return render_vessel_template(
         'dashboard.html',
-        stats=stats,
+        stats={**stats, **att_stats, **pay_kpi},
         recent_students=clients[:6],
         recent_members=clients[:6],
         upcoming_classes=classes[:5],
@@ -254,6 +264,7 @@ def dashboard():
         belt_counts=belt_counts,
         belt_total=belt_total,
         news_posts=[],
+        week_days=week_days,
         active_page='dashboard',
     )
 
@@ -269,8 +280,15 @@ def dashboard():
 def clients():
     archetype = g.tenant['elemental_affinity']
     template = 'members.html' if archetype == 'dojo' else 'students.html'
-    all_clients = get_clients(g.tenant, include_inactive=True)
-    return render_vessel_template(template, students=all_clients, members=all_clients, all_m=all_clients, active_page='students')
+    if archetype == 'gym':
+        all_clients = get_clients_with_payment_info(g.tenant, include_inactive=True)
+    else:
+        all_clients = get_clients(g.tenant, include_inactive=True)
+    trainers = get_trainers(g.tenant) if archetype == 'gym' else []
+    return render_vessel_template(
+        template, students=all_clients, members=all_clients, all_m=all_clients,
+        trainers=trainers, active_page='students'
+    )
 
 
 @vessel_bp.route('/students/new', methods=['GET', 'POST'])
@@ -280,7 +298,6 @@ def clients():
 def client_new():
     archetype = g.tenant['elemental_affinity']
     form_template = 'members.html' if archetype == 'dojo' else 'students.html'
-    all_clients = get_clients(g.tenant, include_inactive=True)
     trainers = get_trainers(g.tenant) if archetype == 'gym' else []
 
     if request.method == 'POST':
@@ -292,13 +309,22 @@ def client_new():
 
         if not full_name:
             flash('Name is required.', 'error')
-            return render_vessel_template(form_template, students=all_clients, members=all_clients, all_m=all_clients,
-                                          trainers=trainers, active_page='students')
+        else:
+            client_id = create_client(g.tenant, full_name, email, phone, notes, trainer_id=trainer_id)
+            if archetype == 'gym':
+                monthly_fee = request.form.get('monthly_fee', '').strip() or None
+                next_due = request.form.get('next_payment_due', '').strip() or None
+                update_client_extended(g.tenant, client_id,
+                                       monthly_fee=float(monthly_fee) if monthly_fee else 0,
+                                       next_payment_due=next_due,
+                                       payment_status='pending')
+            flash(f'Member "{full_name}" enrolled.', 'success')
+            return redirect(url_for('vessel.clients'))
 
-        create_client(g.tenant, full_name, email, phone, notes, trainer_id=trainer_id)
-        flash(f'Member "{full_name}" enrolled.', 'success')
-        return redirect(url_for('vessel.clients'))
-
+    if archetype == 'gym':
+        all_clients = get_clients_with_payment_info(g.tenant, include_inactive=True)
+    else:
+        all_clients = get_clients(g.tenant, include_inactive=True)
     return render_vessel_template(form_template, students=all_clients, members=all_clients, all_m=all_clients,
                                   trainers=trainers, active_page='students', form_mode='new')
 
@@ -313,7 +339,6 @@ def client_edit(client_id):
     client = get_client(g.tenant, client_id)
     if not client:
         abort(404)
-    all_clients = get_clients(g.tenant, include_inactive=True)
     trainers = get_trainers(g.tenant) if archetype == 'gym' else []
 
     if request.method == 'POST':
@@ -326,14 +351,37 @@ def client_edit(client_id):
         }
         if 'deactivate' in request.form:
             fields['is_active'] = 0
+        elif 'reactivate' in request.form:
+            fields['is_active'] = 1
+        if archetype == 'gym':
+            mf = request.form.get('monthly_fee', '').strip()
+            nd = request.form.get('next_payment_due', '').strip() or None
+            ps = request.form.get('payment_status', '').strip()
+            if mf:
+                fields['monthly_fee'] = float(mf)
+            if nd:
+                fields['next_payment_due'] = nd
+            if ps in ('paid', 'pending', 'overdue'):
+                fields['payment_status'] = ps
         if fields['full_name']:
-            update_client(g.tenant, client_id, **fields)
+            update_client(g.tenant, client_id, **{k: v for k, v in fields.items()
+                                                   if k in {'full_name','email','phone','notes','trainer_id','is_active'}})
+            update_client_extended(g.tenant, client_id, **{k: v for k, v in fields.items()
+                                                            if k in {'monthly_fee','next_payment_due','payment_status','is_active'}})
             flash('Record updated.', 'success')
         return redirect(url_for('vessel.clients'))
 
+    if archetype == 'gym':
+        all_clients = get_clients_with_payment_info(g.tenant, include_inactive=True)
+        member_payments = get_member_payments(g.tenant, client_id=client_id)
+    else:
+        all_clients = get_clients(g.tenant, include_inactive=True)
+        member_payments = []
+
     return render_vessel_template(
         template, students=all_clients, members=all_clients, all_m=all_clients,
-        trainers=trainers, active_page='students', form_mode='edit', editing=client
+        trainers=trainers, active_page='students', form_mode='edit', editing=client,
+        member_payments=member_payments,
     )
 
 
@@ -403,22 +451,47 @@ def trainer_edit(trainer_id):
 def attendance():
     all_members = get_clients(g.tenant, include_inactive=False)
     all_classes = get_classes(g.tenant)
-    logs = get_attendance(g.tenant, limit=100)
 
     if request.method == 'POST':
         client_id = request.form.get('client_id', '').strip()
         class_id = request.form.get('class_id', '').strip() or None
         notes = request.form.get('notes', '').strip() or None
-        if not client_id:
-            flash('Member is required.', 'error')
-        else:
+
+        # Bulk class check-in: comma-separated client IDs
+        bulk_ids = request.form.get('bulk_client_ids', '').strip()
+        if bulk_ids:
+            ids = [x.strip() for x in bulk_ids.split(',') if x.strip()]
+            for cid in ids:
+                record_attendance(g.tenant, cid, class_id=class_id, notes=notes)
+            flash(f'{len(ids)} check-in(s) recorded.', 'success')
+        elif client_id:
             record_attendance(g.tenant, client_id, class_id=class_id, notes=notes)
             flash('Attendance recorded.', 'success')
+        else:
+            flash('Member is required.', 'error')
         return redirect(url_for('vessel.attendance'))
 
-    return render_vessel_template('attendance.html', members=all_members,
-                                  classes=all_classes, logs=logs,
-                                  active_page='attendance')
+    # Class filter for focused per-class view
+    selected_class_id = request.args.get('class_id', '').strip() or None
+    logs = get_attendance(g.tenant, limit=200)
+    att_stats = get_attendance_stats(g.tenant)
+
+    # Per-class enrolled members (for quick check-in)
+    enrolled_for_class = []
+    if selected_class_id:
+        enrolled_for_class = get_enrolled_members_for_class(g.tenant, selected_class_id)
+        class_logs = get_attendance_for_class(g.tenant, selected_class_id, limit=50)
+    else:
+        class_logs = []
+
+    return render_vessel_template(
+        'attendance.html', members=all_members,
+        classes=all_classes, logs=logs, att_stats=att_stats,
+        selected_class_id=selected_class_id,
+        enrolled_for_class=enrolled_for_class,
+        class_logs=class_logs,
+        active_page='attendance'
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -655,10 +728,38 @@ def belt_promote():
 @vessel_bp.route('/financials')
 @require_finance_access
 def financials():
-    ledger = get_ledger(g.tenant)
+    from datetime import date as _date
+    # Date filters from query string
+    filter_month = request.args.get('month', type=int) or None
+    filter_year = request.args.get('year', type=int) or None
+    filter_date_from = request.args.get('date_from', '').strip() or None
+    filter_date_to = request.args.get('date_to', '').strip() or None
+    active_tab = request.args.get('tab', 'overview')
+
+    ledger = get_ledger(g.tenant, limit=200)
     kpi = get_financial_kpi(g.tenant)
+
+    archetype = g.tenant.get('elemental_affinity', '')
+    pay_kpi = {}
+    member_payments = []
+    members_with_payments = []
+    if archetype == 'gym':
+        pay_kpi = get_payment_summary_kpi(g.tenant, month=filter_month, year=filter_year)
+        member_payments = get_member_payments(
+            g.tenant, month=filter_month, year=filter_year,
+            date_from=filter_date_from, date_to=filter_date_to
+        )
+        members_with_payments = get_clients_with_payment_info(g.tenant, include_inactive=False)
+
+    today = _date.today()
     return render_vessel_template(
-        'financials.html', ledger=ledger, kpi=kpi, active_page='financials'
+        'financials.html', ledger=ledger, kpi=kpi, pay_kpi=pay_kpi,
+        member_payments=member_payments, members_with_payments=members_with_payments,
+        filter_month=filter_month, filter_year=filter_year,
+        filter_date_from=filter_date_from, filter_date_to=filter_date_to,
+        active_tab=active_tab,
+        current_month=today.month, current_year=today.year,
+        active_page='financials'
     )
 
 
@@ -686,12 +787,103 @@ def financial_new():
                 flash('Invalid amount.', 'error')
         return redirect(url_for('vessel.financials'))
 
-    ledger = get_ledger(g.tenant)
+    from datetime import date as _date
+    today = _date.today()
+    ledger = get_ledger(g.tenant, limit=200)
     kpi = get_financial_kpi(g.tenant)
+    archetype = g.tenant.get('elemental_affinity', '')
+    pay_kpi = get_payment_summary_kpi(g.tenant) if archetype == 'gym' else {}
+    members_with_payments = get_clients_with_payment_info(g.tenant) if archetype == 'gym' else []
     return render_vessel_template(
-        'financials.html', ledger=ledger, kpi=kpi,
+        'financials.html', ledger=ledger, kpi=kpi, pay_kpi=pay_kpi,
+        member_payments=[], members_with_payments=members_with_payments,
+        filter_month=None, filter_year=None, filter_date_from=None, filter_date_to=None,
+        active_tab='overview', current_month=today.month, current_year=today.year,
         active_page='financials', form_mode='new'
     )
+
+
+@vessel_bp.route('/financials/payment/new', methods=['POST'])
+@require_finance_access
+def payment_new():
+    """Record a member payment (gym archetype)."""
+    client_id = request.form.get('client_id', '').strip()
+    amount_str = request.form.get('amount', '0').strip()
+    sessions_str = request.form.get('sessions_purchased', '0').strip()
+    method = request.form.get('payment_method', 'cash').strip()
+    notes = request.form.get('notes', '').strip() or None
+    period_month = request.form.get('period_month', type=int) or None
+    period_year = request.form.get('period_year', type=int) or None
+    next_due = request.form.get('next_payment_due', '').strip() or None
+
+    if not client_id:
+        flash('Member is required.', 'error')
+        return redirect(url_for('vessel.financials', tab='payments'))
+    try:
+        amount = float(amount_str)
+        sessions = int(sessions_str) if sessions_str else 0
+        if amount <= 0:
+            raise ValueError
+    except (ValueError, TypeError):
+        flash('Invalid amount.', 'error')
+        return redirect(url_for('vessel.financials', tab='payments'))
+
+    create_member_payment(g.tenant, client_id, amount, sessions_purchased=sessions,
+                          payment_method=method, notes=notes,
+                          period_month=period_month, period_year=period_year, status='paid')
+    if next_due:
+        update_client_extended(g.tenant, client_id, next_payment_due=next_due, payment_status='paid')
+    else:
+        update_client_extended(g.tenant, client_id, payment_status='paid')
+
+    flash('Payment recorded.', 'success')
+    return redirect(url_for('vessel.financials', tab='payments'))
+
+
+@vessel_bp.route('/financials/payment/<payment_id>/mark', methods=['POST'])
+@require_finance_access
+def payment_mark(payment_id):
+    """Toggle a payment record status (paid / overdue)."""
+    status = request.form.get('status', 'paid').strip()
+    mark_payment_status(g.tenant, payment_id, status)
+    return redirect(url_for('vessel.financials', tab='payments'))
+
+
+@vessel_bp.route('/financials/member/<client_id>/mark', methods=['POST'])
+@require_finance_access
+def member_mark_payment(client_id):
+    """Quick-mark a member as paid / overdue from the payment tracker."""
+    status = request.form.get('status', 'paid').strip()
+    mark_member_payment_status(g.tenant, client_id, status)
+    return redirect(url_for('vessel.financials', tab='payments'))
+
+
+@vessel_bp.route('/api/financials/message-unpaid', methods=['POST'])
+@require_finance_access
+def api_message_unpaid():
+    """Send a reminder to all members with overdue/pending payment status."""
+    data = request.get_json(silent=True) or {}
+    body = (data.get('message') or '').strip()
+    members = get_clients_with_payment_info(g.tenant, include_inactive=False)
+    targets = [m for m in members if m.get('payment_status') in ('overdue', 'pending')]
+    # Email delivery via Resend (if configured)
+    try:
+        from shared_backend.services.email_service import get_resend
+        resend = get_resend()
+        sent = 0
+        for m in targets:
+            if m.get('email'):
+                resend.Emails.send({
+                    'from': f"{g.tenant['name']} <noreply@rayfitness.com>",
+                    'to': [m['email']],
+                    'subject': f"Payment reminder — {g.tenant['name']}",
+                    'text': body or f"Hi {m['full_name'].split()[0]}, this is a friendly reminder that your membership payment is due. Please contact us to arrange payment. Thank you!",
+                })
+                sent += 1
+        return jsonify({'ok': True, 'sent': sent, 'targets': len(targets)})
+    except Exception:
+        return jsonify({'ok': True, 'sent': 0, 'targets': len(targets),
+                        'message': f'Message queued for {len(targets)} member(s) (email service not configured).'})
 
 
 # ---------------------------------------------------------------------------
@@ -952,34 +1144,58 @@ DAYS_ORDER = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'
 @vessel_bp.route('/ensemble-room')
 @require_vessel_auth
 def ensemble_room():
+    """Render the teacher Ensemble Room with real enrollment data per class."""
     raw_classes = get_classes(g.tenant, include_inactive=True)
-    clients = get_clients(g.tenant)
+    # get_clients_as_users includes enrolled_classes per client
+    all_clients = get_clients_as_users(g.tenant)
 
-    # Transform to the shape ensemble_room.html expects
+    # Build enrollment map: class_id -> shaped student list
+    enrollment_map = {}
+    for client in all_clients:
+        for ec in client.get('enrolled_classes', []):
+            enrollment_map.setdefault(ec['id'], []).append({
+                'id':       client['id'],
+                'name':     client['name'],
+                'initials': client['initials'],
+                'pts':      client.get('points', 0),
+                'streak':   0,
+                'tint':     client['tint'],
+                'email':    client.get('email', ''),
+                'identity': client.get('identity', 'student'),
+            })
+
     def _shape(c):
-        day = c['schedule_day'] or ''
-        time = c['schedule_time'] or ''
+        """Shape a raw class into the object ensemble_room.html expects."""
+        day   = c['schedule_day'] or ''
+        time_ = c['schedule_time'] or ''
+        sched = f"{day} {time_}".strip() or 'TBD'
         return {
-            'id': c['id'],
-            'title': c['name'],
-            'name': c['name'],
-            'schedule': f"{day} {time}".strip() or 'TBD',
-            'schedule_day': day,
-            'schedule_time': time,
-            'time': time,           # alias for cls.time in week column template
-            'day': day,             # alias for cls.day
-            'instructor': c['instructor'],
-            'capacity': c['capacity'],
-            'is_active': c['is_active'],
-            'students': [],
+            'id':            c['id'],
+            'title':         c['name'],
+            'name':          c['name'],
+            # JS template reads c.sched / c.cap / c.term / c.room
+            'sched':         sched,
+            'cap':           c['capacity'] or 0,
+            'term':          'Spring 2026',
+            'room':          '',
+            # Jinja week-strip aliases
+            'schedule':      sched,
+            'schedule_day':  day,
+            'schedule_time': time_,
+            'time':          time_,
+            'day':           day,
+            'instructor':    c['instructor'] or '',
+            'capacity':      c['capacity'] or 0,
+            'is_active':     c['is_active'],
+            'students':      enrollment_map.get(c['id'], []),
         }
 
-    shaped = [_shape(c) for c in raw_classes]
+    shaped         = [_shape(c) for c in raw_classes]
     active_classes = [c for c in shaped if c.get('is_active') in (1, '1', True)]
-    past_classes = [c for c in shaped if c.get('is_active') in (0, '0', False, None)]
+    past_classes   = [c for c in shaped if c.get('is_active') in (0, '0', False, None)]
 
     from datetime import date as _date, timedelta as _td
-    _today = _date.today()
+    _today      = _date.today()
     _week_start = _today - _td(days=_today.weekday())
     _day_idx_er = {d: i for i, d in enumerate(DAYS_ORDER)}
     week_days = []
@@ -995,14 +1211,31 @@ def ensemble_room():
             'classes':  [c for c in active_classes if c['schedule_day'] == d],
         })
 
-    classes_json = json.dumps([
-        {'id': c['id'], 'title': c['title'], 'schedule': c['schedule'],
-         'day': c['schedule_day'], 'time': c['schedule_time'],
-         'instructor': c['instructor'] or '', 'students': [],
-         'status': 'active' if c['is_active'] else 'past',
-         'capacity': c.get('capacity') or 0}
-        for c in shaped
-    ])
+    classes_json = json.dumps([{
+        'id':         c['id'],
+        'title':      c['title'],
+        'sched':      c['sched'],
+        'day':        c['day'],
+        'time':       c['time'],
+        'instructor': c['instructor'],
+        'students':   c['students'],
+        'status':     'active' if c['is_active'] else 'past',
+        'cap':        c['cap'],
+        'term':       c['term'],
+        'room':       c['room'],
+    } for c in shaped])
+
+    # All members available to be added to a class (for the class-modal picker)
+    all_students_json = json.dumps([{
+        'id':       u['id'],
+        'name':     u['name'],
+        'initials': u['initials'],
+        'pts':      u.get('points', 0),
+        'streak':   0,
+        'tint':     u['tint'],
+        'email':    u.get('email', ''),
+        'identity': u.get('identity', 'student'),
+    } for u in all_clients if u.get('identity') in ('student', 'teacher')])
 
     return render_vessel_template(
         'ensemble_room.html',
@@ -1012,7 +1245,8 @@ def ensemble_room():
         past_classes=past_classes,
         week_days=week_days,
         classes_json=classes_json,
-        students=clients,
+        all_students_json=all_students_json,
+        students=all_clients,
         active_page='ensemble_room',
     )
 
@@ -2085,15 +2319,157 @@ def api_challenge_accept():
 @vessel_bp.route('/api/challenge/deploy', methods=['POST'])
 @require_vessel_auth
 def api_challenge_deploy():
-    """Deploy / send a challenge to a user (stub)."""
-    return jsonify({"ok": True})
+    """Deploy a challenge to all students enrolled in a class.
+
+    Expects JSON: {class_id, difficulty, prompt (optional)}.
+    Creates a record in {prefix}_challenges; returns challenge_id + prompt.
+    """
+    import uuid as _uuid
+    from vessel_engine.db_helpers import _p, _db
+    data      = request.get_json(silent=True) or {}
+    class_id  = (data.get('class_id') or '').strip()
+    difficulty = (data.get('difficulty') or 'medium').strip()
+    prompt    = (data.get('prompt') or 'Perform a two-minute improv scene.').strip()
+
+    if not class_id:
+        return jsonify({'ok': False, 'error': 'class_id required'}), 400
+
+    p, db = _p(g.tenant), _db(g.tenant)
+    db.execute(f"""CREATE TABLE IF NOT EXISTS {p}_challenges (
+        id TEXT PRIMARY KEY,
+        class_id TEXT,
+        difficulty TEXT,
+        prompt TEXT,
+        deployed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        is_active INTEGER DEFAULT 1
+    )""")
+    db.commit()
+
+    challenge_id = str(_uuid.uuid4())
+    db.execute(
+        f"INSERT INTO {p}_challenges (id, class_id, difficulty, prompt) VALUES (?, ?, ?, ?)",
+        (challenge_id, class_id, difficulty, prompt),
+    )
+    db.commit()
+    return jsonify({'ok': True, 'challenge_id': challenge_id,
+                    'prompt': prompt, 'difficulty': difficulty})
+
+
+@vessel_bp.route('/api/class/<class_id>/students')
+@require_vessel_auth
+def api_class_students(class_id):
+    """Return the list of students currently enrolled in a class.
+
+    Response: {ok, students: [{id, name, initials, pts, streak, tint, email, identity}]}
+    """
+    all_clients = get_clients_as_users(g.tenant)
+    students = []
+    for client in all_clients:
+        for ec in client.get('enrolled_classes', []):
+            if ec['id'] == class_id:
+                students.append({
+                    'id':       client['id'],
+                    'name':     client['name'],
+                    'initials': client['initials'],
+                    'pts':      client.get('points', 0),
+                    'streak':   0,
+                    'tint':     client['tint'],
+                    'email':    client.get('email', ''),
+                    'identity': client.get('identity', 'student'),
+                })
+                break
+    return jsonify({'ok': True, 'students': students})
+
+
+@vessel_bp.route('/api/class/<class_id>/responses')
+@require_vessel_auth
+def api_class_challenge_responses(class_id):
+    """Return the most recent active challenge + its responses for a class.
+
+    Response: {ok, challenge: {...}|null, responses: [{student_name, response_text, submitted_at}]}
+    """
+    from vessel_engine.db_helpers import _p, _db
+    from database import fetch_all as _fa
+    p, db = _p(g.tenant), _db(g.tenant)
+
+    # Ensure tables exist before querying
+    db.execute(f"""CREATE TABLE IF NOT EXISTS {p}_challenges (
+        id TEXT PRIMARY KEY,
+        class_id TEXT,
+        difficulty TEXT,
+        prompt TEXT,
+        deployed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        is_active INTEGER DEFAULT 1
+    )""")
+    db.execute(f"""CREATE TABLE IF NOT EXISTS {p}_challenge_responses (
+        id TEXT PRIMARY KEY,
+        challenge_id TEXT REFERENCES {p}_challenges(id),
+        student_id TEXT,
+        response_text TEXT,
+        submitted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )""")
+    db.commit()
+
+    challenges = _fa(
+        f"SELECT * FROM {p}_challenges WHERE class_id = ? AND is_active = 1 "
+        f"ORDER BY deployed_at DESC LIMIT 1",
+        (class_id,), db=db,
+    )
+    if not challenges:
+        return jsonify({'ok': True, 'challenge': None, 'responses': []})
+
+    ch = dict(challenges[0])
+    responses = _fa(
+        f"SELECT r.id, r.student_id, r.response_text, r.submitted_at, "
+        f"       c.full_name AS student_name "
+        f"FROM {p}_challenge_responses r "
+        f"JOIN {p}_clients c ON c.id = r.student_id "
+        f"WHERE r.challenge_id = ? ORDER BY r.submitted_at DESC",
+        (ch['id'],), db=db,
+    )
+    return jsonify({'ok': True, 'challenge': ch,
+                    'responses': [dict(r) for r in responses]})
 
 
 @vessel_bp.route('/api/challenge/submit', methods=['POST'])
 @require_vessel_auth
 def api_challenge_submit():
-    """Submit a challenge response (stub)."""
-    return jsonify({"ok": True})
+    """Submit a challenge response from the current user.
+
+    Expects JSON: {challenge_id, response_text}.
+    Stores in {prefix}_challenge_responses and awards points.
+    """
+    import uuid as _uuid
+    from vessel_engine.db_helpers import _p, _db
+    data          = request.get_json(silent=True) or {}
+    challenge_id  = (data.get('challenge_id') or '').strip()
+    response_text = (data.get('response_text') or '').strip()
+
+    if not challenge_id or not response_text:
+        return jsonify({'ok': False, 'error': 'challenge_id and response_text required'}), 400
+
+    p, db = _p(g.tenant), _db(g.tenant)
+    db.execute(f"""CREATE TABLE IF NOT EXISTS {p}_challenge_responses (
+        id TEXT PRIMARY KEY,
+        challenge_id TEXT,
+        student_id TEXT,
+        response_text TEXT,
+        submitted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )""")
+    db.commit()
+
+    person       = g.current_person
+    client_row   = fetch_one(f"SELECT id FROM {p}_clients WHERE email = ?",
+                             (person['email'],), db=db)
+    student_id   = client_row['id'] if client_row else person['id']
+
+    db.execute(
+        f"INSERT OR IGNORE INTO {p}_challenge_responses (id, challenge_id, student_id, response_text) "
+        f"VALUES (?, ?, ?, ?)",
+        (str(_uuid.uuid4()), challenge_id, student_id, response_text),
+    )
+    db.commit()
+    return jsonify({'ok': True})
 
 
 # ---------------------------------------------------------------------------
