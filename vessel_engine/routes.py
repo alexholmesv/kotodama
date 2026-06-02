@@ -1404,7 +1404,21 @@ def api_profile_change_password():
 @vessel_bp.route('/api/classes', methods=['GET'])
 @require_vessel_auth
 def api_classes_list():
-    return jsonify([dict(c) for c in get_classes(g.tenant)])
+    """Return classes list in the shape callboard.html and classes.html expect."""
+    raw = get_classes(g.tenant, include_inactive=False)
+    classes = [
+        {
+            "id":       c["id"],
+            "title":    c["name"],
+            "name":     c["name"],
+            "schedule": f"{c.get('schedule_day','') or ''} {c.get('schedule_time','') or ''}".strip() or "TBD",
+            "instructor": c.get("instructor") or "",
+            "capacity": c.get("capacity") or 0,
+            "is_active": bool(c.get("is_active", 1)),
+        }
+        for c in raw
+    ]
+    return jsonify({"ok": True, "classes": classes})
 
 
 @vessel_bp.route('/api/class/create', methods=['POST'])
@@ -1536,7 +1550,9 @@ def api_comms_send_blast():
         count = sum(1 for u in all_users if u['identity'] == 'teacher')
     else:
         count = len(all_users)
+    import uuid as _uuid
     return jsonify({"ok": True, "status": "yes_and", "count": count,
+                    "log_id": str(_uuid.uuid4()),
                     "message": "Email blast queued (email service not configured)."})
 
 
@@ -1627,7 +1643,19 @@ def api_comms_mark_read():
 @require_vessel_auth
 def api_comms_log_detail(log_id):
     """Return a single comms log entry (stub — no DB table yet)."""
-    return jsonify({"ok": True, "log": None})
+    person = g.current_person
+    log = {
+        "id":             log_id,
+        "subject":        "—",
+        "body":           "(Log content not available — email service not configured.)",
+        "sender_name":    person.get('full_name', '') if person else '',
+        "recipient_name": None,
+        "recipient_group": "all_members",
+        "status":         "sent",
+        "created_at":     "",
+        "threads":        [],
+    }
+    return jsonify({"ok": True, "log": log})
 
 
 # ---------------------------------------------------------------------------
