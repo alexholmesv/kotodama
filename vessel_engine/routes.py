@@ -1185,7 +1185,8 @@ def api_person_create():
 @require_vessel_auth
 def api_person_update_details():
     data = request.get_json(silent=True) or {}
-    user_id = (data.get('user_id') or '').strip()
+    # Accept person_id (from admin.html) or user_id (legacy)
+    user_id = (data.get('user_id') or data.get('person_id') or '').strip()
     if not user_id:
         return jsonify({"ok": False, "error": "user_id required"}), 400
     fields = {}
@@ -1281,6 +1282,7 @@ def api_person_bulk_upload():
 @vessel_bp.route('/api/profile/update-self', methods=['POST'])
 @require_vessel_auth
 def api_profile_update_self():
+    from vessel_engine.db_helpers import _p, _db
     data = request.get_json(silent=True) or {}
     person = getattr(g, 'current_person', None)
     if not person:
@@ -1293,20 +1295,77 @@ def api_profile_update_self():
     )
     if client:
         fields = {}
-        if 'name' in data:
-            fields['full_name'] = (data['name'] or '').strip()
+        # Accept full_name, name (legacy), or first_name + last_name (user config modal)
+        if 'full_name' in data or 'name' in data:
+            name_val = data.get('full_name') or data.get('name') or ''
+            fields['full_name'] = name_val.strip()
+        elif 'first_name' in data or 'last_name' in data:
+            first = (data.get('first_name') or '').strip()
+            last = (data.get('last_name') or '').strip()
+            fields['full_name'] = f"{first} {last}".strip()
         if 'bio' in data:
             fields['bio'] = (data['bio'] or '').strip()
         if fields:
             update_client_extended(g.tenant, client['id'], **fields)
-    return jsonify({"ok": True})
+
+    # Update avatar/bio on the identity record (platform-level)
+    if 'avatar' in data or 'bio' in data:
+        from database import open_platform_db as _pdb
+        db = _pdb()
+        identity = g.current_identity
+        if identity:
+            updates, vals = [], []
+            if 'avatar' in data:
+                updates.append('avatar = ?'); vals.append((data['avatar'] or '').strip())
+            if 'bio' in data and not client:
+                updates.append('bio = ?'); vals.append((data['bio'] or '').strip())
+            if updates:
+                vals.append(identity['id'])
+                db.execute(f"UPDATE identities SET {', '.join(updates)} WHERE id = ?", vals)
+                db.commit()
+        db.close()
+
+    # Build the display name and initials for JS to update the UI
+    full_name = ''
+    if client:
+        updated = fetch_one(
+            f"SELECT full_name FROM {_p(g.tenant)}_clients WHERE id = ?",
+            (client['id'],), db=_db(g.tenant)
+        )
+        full_name = updated['full_name'] if updated else client.get('full_name', '')
+    if not full_name:
+        full_name = g.current_person.get('full_name', '') or ''
+    parts = full_name.split()
+    initials = (parts[0][0] + parts[-1][0]).upper() if len(parts) >= 2 else (full_name[:2].upper() if full_name else '')
+    return jsonify({"ok": True, "name": full_name, "initials": initials})
 
 
 @vessel_bp.route('/api/profile/change-password', methods=['POST'])
 @require_vessel_auth
 def api_profile_change_password():
-    # Password changes are handled at platform level via persons table
-    return jsonify({"ok": True, "message": "Password change handled via platform auth."})
+    """Verify current password and update to new password in the platform persons table."""
+    data = request.get_json(silent=True) or {}
+    current_pw = data.get('current_password') or data.get('current') or ''
+    new_pw = (data.get('new_password') or data.get('new') or '').strip()
+
+    if not current_pw or not new_pw:
+        return jsonify({"ok": False, "error": "Both current and new password are required."}), 400
+    if len(new_pw) < 8:
+        return jsonify({"ok": False, "error": "New password must be at least 8 characters."}), 400
+
+    person = g.current_person
+    if not bcrypt.checkpw(current_pw.encode(), person['password_hash'].encode()):
+        return jsonify({"ok": False, "error": "Current password is incorrect."}), 400
+
+    new_hash = bcrypt.hashpw(new_pw.encode(), bcrypt.gensalt(rounds=12)).decode()
+
+    from database import open_platform_db
+    db = open_platform_db()
+    db.execute("UPDATE persons SET password_hash = ? WHERE id = ?", (new_hash, person['id']))
+    db.commit()
+    db.close()
+
+    return jsonify({"ok": True})
 
 
 # ---------------------------------------------------------------------------
