@@ -1,57 +1,58 @@
 {% extends 'base_admin.html' %}
 {% block title %}Audit Runes{% endblock %}
-{% block header %}⊛ Platform Audit Runes{% endblock %}
+{% block header %}<i class="sigil" style="font-size:12px; vertical-align:middle; margin-right:6px;"></i>Platform Audit Runes{% endblock %}
 
 {% block content %}
-<div class="flex items-center justify-between mb-6">
-  <p class="text-xs text-gray-500 tracking-wider">
+<div class="flex items-center justify-between mb-5">
+  <p class="caption">
     {{ entries | length }} entries
-    {% if vessel_filter %}— filtered: <span class="text-gray-400">{{ vessel_filter }}</span>{% endif %}
+    {% if vessel_filter %}— filtered: <span style="color:var(--ink-0); font-family:var(--ff-mono); font-size:12px;">{{ vessel_filter }}</span>{% endif %}
   </p>
   {% if vessel_filter %}
-  <a href="{{ url_for('admin.audit_log') }}" class="text-xs text-gray-500 hover:text-white uppercase tracking-wider">
-    ✕ Clear filter
-  </a>
+  <a href="{{ url_for('admin.audit_log') }}" class="btn btn-sm btn-ghost">✕ Clear filter</a>
   {% endif %}
 </div>
 
 {% if entries %}
-<div class="bg-gray-900 border border-gray-800 rounded-lg overflow-hidden">
-  <table class="w-full text-xs">
-    <thead class="border-b border-gray-800 bg-gray-900/80">
-      <tr class="text-gray-500 uppercase tracking-wider">
-        <th class="text-left px-4 py-3">Actor</th>
-        <th class="text-left px-4 py-3">Action</th>
-        <th class="text-left px-4 py-3">Vessel</th>
-        <th class="text-left px-4 py-3">Details</th>
-        <th class="text-left px-4 py-3">IP</th>
-        <th class="text-left px-4 py-3">Timestamp</th>
+<div class="table-wrap">
+  <table class="kt">
+    <thead>
+      <tr>
+        <th>Actor</th>
+        <th>Action</th>
+        <th>Vessel</th>
+        <th>Details</th>
+        <th>IP</th>
+        <th>Timestamp</th>
       </tr>
     </thead>
-    <tbody class="divide-y divide-gray-800">
+    <tbody>
       {% for entry in entries %}
-      <tr class="hover:bg-gray-800/40 transition-colors">
-        <td class="px-4 py-3 text-sanctum-400">{{ entry.actor_email }}</td>
-        <td class="px-4 py-3 text-gray-300 font-mono">{{ entry.action }}</td>
-        <td class="px-4 py-3 text-gray-500">
+      <tr>
+        <td style="color:var(--accent-soft); font-family:var(--ff-mono); font-size:12px;">{{ entry.actor_email }}</td>
+        <td style="font-family:var(--ff-mono); font-size:12px;">{{ entry.action }}</td>
+        <td>
           {% if entry.tenant_slug %}
           <a href="{{ url_for('admin.audit_log', vessel=entry.tenant_slug) }}"
-             class="hover:text-white underline underline-offset-2">
+             style="font-family:var(--ff-mono); font-size:12px; color:var(--sky);">
             {{ entry.tenant_slug }}
           </a>
-          {% else %}—{% endif %}
+          {% else %}
+          <span style="color:var(--ink-lo);">—</span>
+          {% endif %}
         </td>
-        <td class="px-4 py-3 text-gray-600 max-w-xs truncate">{{ entry.details or '—' }}</td>
-        <td class="px-4 py-3 text-gray-700">{{ entry.ip_address or '—' }}</td>
-        <td class="px-4 py-3 text-gray-600">{{ entry.created_at[:19] if entry.created_at else '—' }}</td>
+        <td style="color:var(--ink-mid); font-size:13px; max-width:240px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ entry.details or '—' }}</td>
+        <td style="color:var(--ink-lo); font-family:var(--ff-mono); font-size:11px;">{{ entry.ip_address or '—' }}</td>
+        <td style="color:var(--ink-lo); font-family:var(--ff-mono); font-size:11px;">{{ entry.created_at[:19] if entry.created_at else '—' }}</td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
 </div>
 {% else %}
-<div class="bg-gray-900 border border-dashed border-gray-800 rounded-lg px-8 py-16 text-center">
-  <p class="text-gray-600 text-sm">No audit records found.</p>
+<div class="panel" style="padding:64px 32px; text-align:center; border-style:dashed;">
+  <i class="sigil" style="font-size:48px; opacity:.15; display:block; margin-bottom:14px;"></i>
+  <p class="caption">No audit records found.</p>
 </div>
 {% endif %}
 {% endblock %}

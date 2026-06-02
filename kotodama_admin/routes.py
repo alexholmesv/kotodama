@@ -345,7 +345,7 @@ def templates_forge():
             if os.path.isdir(tmpl_dir):
                 template_count = len([x for x in os.listdir(tmpl_dir) if x.endswith('.html')])
             archetypes.append({'name': name, 'meta': meta, 'template_count': template_count})
-    return render_template('templates_dashboard.html', archetypes=archetypes, section='templates')
+    return render_template('templates_dashboard.html', archetypes=archetypes, section='templates_forge')
 
 
 @admin_bp.route('/templates/<archetype>/edit', methods=['POST'])
@@ -388,4 +388,4 @@ def templates_edit(archetype):
 def audit_log():
     slug = request.args.get('vessel')
     entries = get_audit_log(limit=200, tenant_slug=slug)
-    return render_template('audit_log.html', entries=entries, vessel_filter=slug, section='audit')
+    return render_template('audit_log.html', entries=entries, vessel_filter=slug, section='audit_log')

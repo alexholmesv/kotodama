@@ -1,87 +1,94 @@
 {% extends 'base_admin.html' %}
 {% block title %}Vessel Registry{% endblock %}
-{% block header %}⬡ Vessel Registry{% endblock %}
+{% block header %}<i class="sigil" style="font-size:12px; vertical-align:middle; margin-right:6px;"></i>Vessel Registry{% endblock %}
 
 {% block content %}
-<div class="flex items-center justify-between mb-6">
-  <p class="text-xs text-gray-600 tracking-wider">{{ tenants | length }} vessel(s) bound to the registry</p>
+{% set el_map = {'school':'air','dojo':'earth','gym':'earth','retailer':'fire','producer':'water','base':'aether'} %}
+
+<div class="flex items-center justify-between mb-5">
+  <p class="caption">{{ tenants | length }} vessel(s) bound to the registry</p>
+  <button onclick="openModal('conjure-modal')" class="btn btn-primary">
+    ✦ Conjure New Vessel
+  </button>
 </div>
 
 {% if tenants %}
-<div class="space-y-4">
+<div style="display:flex; flex-direction:column; gap:14px;">
   {% for t in tenants %}
-  <div class="rounded-lg overflow-hidden" style="background:rgba(10,0,20,0.6); border:1px solid #360b78;">
-    <div class="px-6 py-4 flex items-center justify-between" style="border-bottom:1px solid #360b78;">
+  {% set t_el = el_map.get(t.elemental_affinity, 'aether') %}
+  <div class="inked" data-element="{{ t_el }}" style="position:relative; overflow:hidden;">
+    <div class="el-watermark" style="font-size:60px; right:10px; bottom:-8px; opacity:.06;"></div>
+
+    <!-- Header row -->
+    <div style="padding:16px 20px; display:flex; align-items:center; justify-content:space-between;
+                gap:12px; border-bottom:1px solid var(--line); flex-wrap:wrap;">
       <div class="flex items-center gap-4">
+        <div class="seal" style="width:38px; height:38px;">
+          <i class="sigil" style="font-size:14px;"></i>
+        </div>
         <div>
-          <p class="text-white font-semibold text-sm">{{ t.name }}</p>
-          <p class="text-gray-600 text-xs mt-0.5 font-mono">{{ t.vessel_slug }} · {{ t.elemental_affinity }}</p>
+          <p style="font-family:var(--ff-display); font-size:17px; color:var(--ink-0); margin-bottom:3px;">{{ t.name }}</p>
+          <p style="font-family:var(--ff-mono); font-size:11px; color:var(--ink-mid); letter-spacing:.08em;">
+            {{ t.vessel_slug }} · {{ t.elemental_affinity }}
+          </p>
         </div>
         {% if t.status == 'active' %}
-          <span class="text-green-400 text-xs border border-green-900 bg-green-950/50 px-2 py-0.5 rounded">● attuned</span>
+          <span class="badge live"><span class="dot live"></span> Attuned</span>
         {% else %}
-          <span class="text-red-400 text-xs border border-red-900 bg-red-950/50 px-2 py-0.5 rounded">● {{ t.status }}</span>
+          <span class="badge banished"><span class="dot banished"></span> {{ t.status }}</span>
         {% endif %}
       </div>
-      <div class="flex gap-2">
+
+      <div class="flex gap-2 flex-wrap">
         <a href="{{ url_for('admin.vessel_detail', slug=t.vessel_slug) }}"
-           class="text-xs px-3 py-1 rounded uppercase tracking-wider transition-colors text-sanctum-400 hover:text-sanctum-200"
-           style="border:1px solid #4a0ea0; background:rgba(112,17,238,0.1);">
-          View
-        </a>
+           class="btn btn-sm sigil-btn">View</a>
         {% if t.status == 'active' %}
         <form method="POST" action="{{ url_for('admin.vessel_suspend', slug=t.vessel_slug) }}"
               onsubmit="return confirm('Suspend vessel {{ t.vessel_slug }}?')">
           <input type="hidden" name="reason" value="Suspended via Vessel Registry"/>
-          <button class="text-xs px-3 py-1 rounded border border-yellow-900 text-yellow-600
-                         hover:bg-yellow-950/50 transition-colors uppercase tracking-wider">
-            Suspend
-          </button>
+          <button type="submit" class="btn btn-sm btn-danger">Suspend</button>
         </form>
         {% else %}
         <form method="POST" action="{{ url_for('admin.vessel_reactivate', slug=t.vessel_slug) }}">
-          <button class="text-xs px-3 py-1 rounded border border-green-900 text-green-600
-                         hover:bg-green-950/50 transition-colors uppercase tracking-wider">
-            Reactivate
-          </button>
+          <button type="submit" class="btn btn-sm"
+                  style="color:var(--teal); border-color:rgba(50,122,100,.5);">Reactivate</button>
         </form>
         {% endif %}
       </div>
     </div>
 
-    <div class="px-6 py-4 grid grid-cols-4 gap-6 text-xs">
+    <!-- Detail grid -->
+    <div style="padding:14px 20px; display:grid; grid-template-columns:repeat(4,1fr); gap:16px;">
       <div>
-        <p class="text-gray-700 uppercase tracking-widest mb-1">Subdomain</p>
-        <p class="text-gray-400 font-mono">{{ t.subdomain }}</p>
+        <p class="label" style="margin-bottom:4px;">Subdomain</p>
+        <p style="font-family:var(--ff-mono); font-size:12px; color:var(--ink-1);">{{ t.subdomain }}</p>
       </div>
       <div>
-        <p class="text-gray-700 uppercase tracking-widest mb-1">Custom Domain</p>
-        <p class="text-gray-400">{{ t.custom_domain or '—' }}</p>
+        <p class="label" style="margin-bottom:4px;">Custom Domain</p>
+        <p style="font-size:13px; color:var(--ink-1);">{{ t.custom_domain or '—' }}</p>
       </div>
       <div>
-        <p class="text-gray-700 uppercase tracking-widest mb-1">Arcana Tier</p>
-        <p class="text-sanctum-500 font-mono">{{ t.arcana_tier }}</p>
+        <p class="label" style="margin-bottom:4px;">Arcana Tier</p>
+        <p style="font-family:var(--ff-mono); font-size:12px; color:var(--accent-soft);">{{ t.arcana_tier }}</p>
       </div>
       <div>
-        <p class="text-gray-700 uppercase tracking-widest mb-1">Multi-Role Views</p>
+        <p class="label" style="margin-bottom:4px;">Multi-Role Views</p>
         {% if t._config.get('use_multirole_views') %}
-          <p class="text-sanctum-400">✦ Enabled</p>
+          <span class="badge live">✦ Enabled</span>
         {% else %}
-          <p class="text-gray-600">◌ Single View</p>
+          <span class="badge dormant">◌ Single View</span>
         {% endif %}
       </div>
     </div>
 
+    <!-- Feature runes -->
     {% if t._config.get('features') %}
-    <div class="px-6 pb-4">
-      <p class="text-gray-700 uppercase tracking-widest text-xs mb-2">Active Runes</p>
+    <div style="padding:0 20px 14px; border-top:1px solid var(--line);">
+      <p class="label" style="margin-bottom:8px; margin-top:12px;">Active Runes</p>
       <div class="flex flex-wrap gap-2">
         {% for feat, state in t._config.features.items() %}
-        <span class="text-xs px-2 py-0.5 rounded tracking-wider
-                     {% if state %}text-sanctum-400
-                     {% else %}text-gray-700 line-through{% endif %}"
-              style="{% if state %}background:rgba(112,17,238,0.15); border:1px solid #4a0ea0;
-                     {% else %}background:rgba(30,30,30,0.4); border:1px solid #333;{% endif %}">
+        <span class="badge {% if state %}live{% else %}dormant{% endif %}"
+              style="{% if not state %}text-decoration:line-through;{% endif %}">
           {{ feat }}
         </span>
         {% endfor %}
@@ -90,19 +97,90 @@
     {% endif %}
 
     {% if t.suspension_reason %}
-    <div class="px-6 pb-4">
-      <p class="text-red-500 text-xs">⚠ Suspension reason: {{ t.suspension_reason }}</p>
+    <div style="padding:8px 20px 12px;">
+      <p style="font-size:13px; color:var(--vermilion);">⚠ Suspension reason: {{ t.suspension_reason }}</p>
     </div>
     {% endif %}
   </div>
   {% endfor %}
 </div>
+
 {% else %}
-<div class="rounded-lg px-8 py-16 text-center"
-     style="background:rgba(10,0,20,0.6); border:1px dashed #360b78;">
-  <p class="text-3xl mb-4 opacity-10 select-none">᛭</p>
-  <p class="text-gray-600 text-sm tracking-wider">The Vessel Registry is empty.</p>
-  <p class="text-gray-700 text-xs mt-2 font-mono">Run: python scripts/provision_new_instance.py</p>
+<div class="panel" style="padding:56px 32px; text-align:center; border-style:dashed;">
+  <i class="sigil" style="font-size:48px; opacity:.15; display:block; margin-bottom:16px;"></i>
+  <p class="caption" style="margin-bottom:6px;">The Vessel Registry is empty.</p>
+  <p style="font-family:var(--ff-mono); font-size:11px; color:var(--ink-lo); margin-bottom:20px;">
+    python scripts/provision_new_instance.py
+  </p>
+  <button onclick="openModal('conjure-modal')" class="btn btn-primary">
+    ✦ Conjure First Vessel
+  </button>
 </div>
 {% endif %}
+
+<!-- Conjure modal (vessels page duplicate) -->
+<div id="conjure-modal" class="modal-scrim scrim" onclick="closeOnScrim(event,'conjure-modal')">
+  <div class="dialog" style="width:min(540px,100%);">
+    <div class="dialog-head">
+      <div>
+        <div class="label" style="color:var(--gold-deep); margin-bottom:6px;">⚗ The Conjuring Ritual</div>
+        <div class="dialog-title">Conjure New Vessel</div>
+      </div>
+      <button class="dialog-x" onclick="closeModal('conjure-modal')">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+          <path d="M1 1l12 12M13 1L1 13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>
+      </button>
+    </div>
+    <form method="POST" action="{{ url_for('admin.conjure_vessel') }}">
+      <div class="dialog-body">
+        <div class="grid grid-cols-2 gap-4">
+          <div class="field">
+            <label>Vessel Slug *</label>
+            <input type="text" name="slug" id="conjure-slug" required
+                   placeholder="e.g. bigyes" oninput="syncSubdomain(this.value)"/>
+            <div class="hint">Lowercase, hyphens only</div>
+          </div>
+          <div class="field">
+            <label>Display Name *</label>
+            <input type="text" name="name" required placeholder="e.g. BigYes Theatre"/>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-4">
+          <div class="field">
+            <label>Subdomain *</label>
+            <input type="text" name="subdomain" id="conjure-subdomain" required
+                   placeholder="e.g. bigyes.localhost"/>
+          </div>
+          <div class="field">
+            <label>Elemental Affinity *</label>
+            <select name="archetype" required>
+              <option value="" disabled selected>Choose archetype…</option>
+              <option value="base">base</option>
+              <option value="school">school (Air / Mind)</option>
+              <option value="dojo">dojo (Earth / Body)</option>
+              <option value="gym">gym (Earth / Body)</option>
+              <option value="retailer">retailer (Fire / Will)</option>
+              <option value="producer">producer (Water / Flow)</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label>Custom Domain</label>
+          <input type="text" name="custom_domain" placeholder="e.g. bigyes.com (optional)"/>
+        </div>
+        <label class="flex items-center gap-3" style="cursor:pointer; margin-top:4px;">
+          <input type="checkbox" name="enable_git" value="1" checked
+                 style="width:15px; height:15px; accent-color:var(--accent);">
+          <span class="caption">Initialize git repository &amp; register submodule</span>
+        </label>
+      </div>
+      <div class="dialog-foot">
+        <button type="button" onclick="closeModal('conjure-modal')" class="btn btn-ghost">Cancel</button>
+        <button type="submit" class="btn btn-primary">✦ Begin the Ritual</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 {% endblock %}

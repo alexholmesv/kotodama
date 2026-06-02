@@ -1,215 +1,195 @@
 {% extends 'base_admin.html' %}
 {% block title %}{{ tenant.name }}{% endblock %}
-{% block header %}⬡ {{ tenant.name }}{% endblock %}
+{% block header %}<i class="sigil" style="font-size:12px; vertical-align:middle; margin-right:6px;"></i>{{ tenant.name }}{% endblock %}
 
 {% block content %}
-<div class="mb-6 flex items-center gap-3">
-  <a href="{{ url_for('admin.vessels') }}"
-     class="text-xs text-gray-600 hover:text-sanctum-400 uppercase tracking-wider transition-colors">← Registry</a>
-  <span class="text-gray-700">/</span>
-  <span class="text-xs text-gray-500 uppercase tracking-wider font-mono">{{ tenant.vessel_slug }}</span>
-</div>
+{% set el_map = {'school':'air','dojo':'earth','gym':'earth','retailer':'fire','producer':'water','base':'aether'} %}
+{% set t_el = el_map.get(tenant.elemental_affinity, 'aether') %}
 
-<!-- Status bar -->
-<div class="rounded-lg px-6 py-5 flex items-center justify-between mb-6"
-     style="background:rgba(10,0,20,0.6); border:1px solid #360b78;">
-  <div class="flex items-center gap-5">
-    <div>
-      <p class="text-white font-semibold text-base">{{ tenant.name }}</p>
-      <p class="text-gray-600 text-xs mt-0.5 font-mono">{{ tenant.vessel_slug }} · {{ tenant.elemental_affinity }} · {{ tenant.subdomain }}</p>
-    </div>
-    {% if tenant.status == 'active' %}
-      <span class="text-green-400 text-xs border border-green-900 bg-green-950/50 px-2 py-1 rounded">● attuned</span>
-    {% else %}
-      <span class="text-red-400 text-xs border border-red-900 bg-red-950/50 px-2 py-1 rounded">● {{ tenant.status }}</span>
-    {% endif %}
-  </div>
-  <div class="flex gap-2">
-    <a href="{{ manifest_vessel_url(tenant.subdomain) }}" target="_blank" rel="noopener"
-       class="veil-btn text-xs px-4 py-2 rounded uppercase tracking-wider transition-all whitespace-nowrap"
-       style="border:1px solid #5c3808; background:rgba(160,96,16,0.1); color:#c8882a;"
-       title="Peer Through the Veil — open vessel in new tab">
-      ◈ Peer Through the Veil
-    </a>
-    <a href="{{ url_for('admin.inscribe_runes', slug=tenant.vessel_slug) }}"
-       class="text-xs px-4 py-2 rounded uppercase tracking-wider transition-colors text-sanctum-400 hover:text-sanctum-200"
-       style="border:1px solid #4a0ea0; background:rgba(112,17,238,0.15);">
-      ⚿ Inscribe Runes
-    </a>
-    <a href="{{ url_for('admin.summon_owner', slug=tenant.vessel_slug) }}"
-       class="text-xs px-4 py-2 rounded border border-gray-800 text-gray-500
-              hover:text-gray-300 hover:bg-gray-800/50 transition-colors uppercase tracking-wider">
-      ✦ Summon Owner
-    </a>
-  </div>
-</div>
+<div data-element="{{ t_el }}">
 
-<!-- Info + Config grid -->
-<div class="grid grid-cols-2 gap-5 mb-6">
-  <!-- Vessel info -->
-  <div class="rounded-lg p-5" style="background:rgba(10,0,20,0.6); border:1px solid #360b78;">
-    <p class="text-xs text-gray-600 uppercase tracking-widest mb-4">Vessel Details</p>
-    <dl class="space-y-2 text-xs">
-      {% for label, value in [
-          ('ID', tenant.id),
-          ('Arcana Tier', tenant.arcana_tier),
-          ('Instance Path', tenant.instance_path),
-          ('Custom Domain', tenant.custom_domain or '—'),
-          ('Summoned', tenant.created_at[:19] if tenant.created_at else '—'),
-          ('Last Updated', tenant.updated_at[:19] if tenant.updated_at else '—'),
-      ] %}
-      <div class="flex gap-4">
-        <dt class="text-gray-700 w-32 shrink-0">{{ label }}</dt>
-        <dd class="text-gray-400 font-mono break-all">{{ value }}</dd>
-      </div>
-      {% endfor %}
-    </dl>
+  <!-- Breadcrumb -->
+  <div class="flex items-center gap-2 mb-6" style="font-family:var(--ff-mono); font-size:11px; letter-spacing:.12em; text-transform:uppercase;">
+    <a href="{{ url_for('admin.vessels') }}" style="color:var(--ink-lo);">Registry</a>
+    <span style="color:var(--line-ink);">/</span>
+    <span style="color:var(--accent-soft);">{{ tenant.vessel_slug }}</span>
   </div>
 
-  <!-- Active runes -->
-  <div class="rounded-lg p-5" style="background:rgba(10,0,20,0.6); border:1px solid #360b78;">
-    <p class="text-xs text-gray-600 uppercase tracking-widest mb-4">Active Runes</p>
-    <div class="space-y-3">
-      <div class="flex items-center justify-between">
-        <span class="text-xs text-gray-500">Multi-Role Views</span>
-        {% if config.get('use_multirole_views') %}
-          <span class="text-sanctum-400 text-xs px-2 py-0.5 rounded tracking-wider"
-                style="border:1px solid #4a0ea0; background:rgba(112,17,238,0.15);">✦ Enabled</span>
-        {% else %}
-          <span class="text-gray-600 text-xs border border-gray-800 px-2 py-0.5 rounded">◌ Off</span>
-        {% endif %}
+  <!-- Status bar -->
+  <div class="inked" style="padding:18px 22px; margin-bottom:22px; display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap;">
+    <div class="flex items-center gap-4">
+      <div class="seal" style="width:44px; height:44px;">
+        <i class="sigil" style="font-size:16px;"></i>
       </div>
-      {% if config.get('features') %}
-      <div class="pt-3 space-y-2" style="border-top:1px solid #1a0030;">
-        {% for feat, state in config.features.items() %}
-        <div class="flex items-center justify-between">
-          <span class="text-xs text-gray-600">{{ feat }}</span>
-          {% if state %}
-            <span class="w-2 h-2 rounded-full bg-green-500 inline-block"></span>
-          {% else %}
-            <span class="w-2 h-2 rounded-full bg-gray-800 inline-block"></span>
-          {% endif %}
-        </div>
-        {% endfor %}
+      <div>
+        <p style="font-family:var(--ff-display); font-size:20px; color:var(--ink-0); margin-bottom:4px;">{{ tenant.name }}</p>
+        <p style="font-family:var(--ff-mono); font-size:11px; color:var(--ink-mid); letter-spacing:.08em;">
+          {{ tenant.vessel_slug }} · {{ tenant.elemental_affinity }} · {{ tenant.subdomain }}
+        </p>
       </div>
+      {% if tenant.status == 'active' %}
+        <span class="badge live"><span class="dot live"></span> Attuned</span>
+      {% else %}
+        <span class="badge banished"><span class="dot banished"></span> {{ tenant.status }}</span>
       {% endif %}
     </div>
-    <div class="mt-4 pt-4" style="border-top:1px solid #1a0030;">
+    <div class="flex gap-2 flex-wrap">
+      <a href="{{ manifest_vessel_url(tenant.subdomain) }}" target="_blank" rel="noopener"
+         class="btn btn-sm sigil-btn" title="Peer Through the Veil">Peer Through the Veil</a>
       <a href="{{ url_for('admin.inscribe_runes', slug=tenant.vessel_slug) }}"
-         class="text-xs text-sanctum-600 hover:text-sanctum-400 uppercase tracking-wider transition-colors">
-        Edit Runes →
-      </a>
+         class="btn btn-sm sigil-btn">Inscribe Runes</a>
+      <a href="{{ url_for('admin.summon_owner', slug=tenant.vessel_slug) }}"
+         class="btn btn-sm btn-ghost">✦ Summon Owner</a>
     </div>
   </div>
-</div>
 
-<!-- Owner accounts -->
-<div class="rounded-lg overflow-hidden mb-6" style="background:rgba(10,0,20,0.6); border:1px solid #360b78;">
-  <div class="px-5 py-4 flex items-center justify-between" style="border-bottom:1px solid #360b78;">
-    <p class="text-xs text-gray-600 uppercase tracking-widest">✦ Vessel Owners</p>
-    <a href="{{ url_for('admin.summon_owner', slug=tenant.vessel_slug) }}"
-       class="text-xs text-gray-600 hover:text-sanctum-400 uppercase tracking-wider transition-colors">+ Summon Owner</a>
-  </div>
-  {% if owners %}
-  <table class="w-full text-xs">
-    <thead style="border-bottom:1px solid #360b78;">
-      <tr class="text-gray-700 uppercase tracking-widest">
-        <th class="text-left px-5 py-3">Name</th>
-        <th class="text-left px-5 py-3">Email</th>
-        <th class="text-left px-5 py-3">Status</th>
-        <th class="text-left px-5 py-3">Provisioned</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for owner in owners %}
-      <tr style="border-bottom:1px solid #1a0030;">
-        <td class="px-5 py-3 text-white">{{ owner.full_name }}</td>
-        <td class="px-5 py-3 text-gray-500">{{ owner.email }}</td>
-        <td class="px-5 py-3">
-          {% if owner.is_active %}
-            <span class="text-green-500">● active</span>
+  <!-- Info + Active Runes grid -->
+  <div class="grid grid-cols-2 gap-5 mb-5">
+
+    <!-- Vessel details -->
+    <div class="panel" style="padding:20px;">
+      <p class="label" style="margin-bottom:16px;">Vessel Details</p>
+      <dl style="display:flex; flex-direction:column; gap:9px; font-size:13px;">
+        {% for lbl, val in [
+            ('ID',           tenant.id),
+            ('Arcana Tier',  tenant.arcana_tier),
+            ('Instance Path',tenant.instance_path),
+            ('Custom Domain',tenant.custom_domain or '—'),
+            ('Summoned',     tenant.created_at[:19] if tenant.created_at else '—'),
+            ('Last Updated', tenant.updated_at[:19] if tenant.updated_at else '—'),
+        ] %}
+        <div class="flex gap-4">
+          <dt style="color:var(--ink-lo); width:116px; flex-shrink:0; font-family:var(--ff-mono); font-size:11px; letter-spacing:.10em; text-transform:uppercase; padding-top:1px;">{{ lbl }}</dt>
+          <dd style="color:var(--ink-1); font-family:var(--ff-mono); font-size:12px; word-break:break-all;">{{ val }}</dd>
+        </div>
+        {% endfor %}
+      </dl>
+    </div>
+
+    <!-- Active Runes -->
+    <div class="panel" style="padding:20px;">
+      <p class="label" style="margin-bottom:16px;">Active Runes</p>
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        <div class="flex items-center justify-between">
+          <span style="font-size:13px; color:var(--ink-1);">Multi-Role Views</span>
+          {% if config.get('use_multirole_views') %}
+            <span class="badge live">✦ Enabled</span>
           {% else %}
-            <span class="text-red-500">● inactive</span>
+            <span class="badge dormant">◌ Off</span>
           {% endif %}
-        </td>
-        <td class="px-5 py-3 text-gray-700">{{ owner.created_at[:10] if owner.created_at else '—' }}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  {% else %}
-  <div class="px-5 py-10 text-center">
-    <p class="text-gray-600 text-sm">No owner has been summoned for this vessel.</p>
-    <a href="{{ url_for('admin.summon_owner', slug=tenant.vessel_slug) }}"
-       class="text-xs text-sanctum-600 hover:text-sanctum-400 mt-2 inline-block uppercase tracking-wider transition-colors">
-      Summon First Owner →
-    </a>
-  </div>
-  {% endif %}
-</div>
-
-<!-- Suspension controls -->
-<div class="rounded-lg p-5 mb-6" style="background:rgba(10,0,20,0.6); border:1px solid #360b78;">
-  <p class="text-xs text-gray-600 uppercase tracking-widest mb-4">Vessel Control</p>
-  {% if tenant.status == 'active' %}
-  <form method="POST" action="{{ url_for('admin.vessel_suspend', slug=tenant.vessel_slug) }}"
-        class="flex gap-3 items-end"
-        onsubmit="return confirm('Suspend vessel {{ tenant.vessel_slug }}?')">
-    <div class="flex-1">
-      <label class="block text-xs text-gray-700 uppercase tracking-widest mb-1">Suspension Reason</label>
-      <input type="text" name="reason" placeholder="Optional reason..."
-             class="w-full text-white text-xs rounded px-3 py-2 focus:outline-none"
-             style="background:rgba(30,0,60,0.4); border:1px solid #360b78;"
-             onfocus="this.style.borderColor='#7f1d1d'" onblur="this.style.borderColor='#360b78'"/>
+        </div>
+        {% if config.get('features') %}
+        <div style="padding-top:12px; border-top:1px solid var(--line); display:flex; flex-direction:column; gap:8px;">
+          {% for feat, state in config.features.items() %}
+          <div class="flex items-center justify-between">
+            <span style="font-size:12px; font-family:var(--ff-mono); color:var(--ink-mid); letter-spacing:.06em;">{{ feat }}</span>
+            <span class="dot {% if state %}live{% else %}dormant{% endif %}"></span>
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </div>
+      <div style="margin-top:16px; padding-top:14px; border-top:1px solid var(--line);">
+        <a href="{{ url_for('admin.inscribe_runes', slug=tenant.vessel_slug) }}"
+           class="btn btn-sm sigil-btn">Edit Runes</a>
+      </div>
     </div>
-    <button class="text-xs px-4 py-2 rounded border border-red-900 text-red-500
-                   hover:bg-red-950/50 transition-colors uppercase tracking-wider">
-      Suspend Vessel
-    </button>
-  </form>
-  {% else %}
-  <div class="flex items-center gap-4">
-    {% if tenant.suspension_reason %}
-    <p class="text-xs text-red-500 flex-1">Reason: {{ tenant.suspension_reason }}</p>
+  </div>
+
+  <!-- Owner accounts -->
+  <div class="table-wrap mb-5">
+    <div style="padding:12px 16px; display:flex; align-items:center; justify-content:space-between;
+                border-bottom:1.5px solid var(--line-ink); background:var(--paper-2);">
+      <p class="label">✦ Vessel Owners</p>
+      <a href="{{ url_for('admin.summon_owner', slug=tenant.vessel_slug) }}"
+         class="btn btn-sm btn-ghost">+ Summon Owner</a>
+    </div>
+    {% if owners %}
+    <table class="kt">
+      <thead>
+        <tr>
+          <th>Name</th><th>Email</th><th>Status</th><th>Provisioned</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for owner in owners %}
+        <tr>
+          <td class="lead">{{ owner.full_name }}</td>
+          <td style="font-family:var(--ff-mono); font-size:12px;">{{ owner.email }}</td>
+          <td>
+            {% if owner.is_active %}
+              <span class="badge live"><span class="dot live"></span> Active</span>
+            {% else %}
+              <span class="badge dormant"><span class="dot dormant"></span> Inactive</span>
+            {% endif %}
+          </td>
+          <td style="color:var(--ink-mid); font-size:13px;">{{ owner.created_at[:10] if owner.created_at else '—' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div style="padding:40px; text-align:center;">
+      <p class="caption" style="margin-bottom:12px;">No owner has been summoned for this vessel.</p>
+      <a href="{{ url_for('admin.summon_owner', slug=tenant.vessel_slug) }}"
+         class="btn btn-sm sigil-btn">Summon First Owner</a>
+    </div>
     {% endif %}
-    <form method="POST" action="{{ url_for('admin.vessel_reactivate', slug=tenant.vessel_slug) }}">
-      <button class="text-xs px-4 py-2 rounded border border-green-900 text-green-500
-                     hover:bg-green-950/50 transition-colors uppercase tracking-wider">
-        Reactivate Vessel
-      </button>
+  </div>
+
+  <!-- Vessel Control (suspend / reactivate) -->
+  <div class="panel" style="padding:20px; margin-bottom:20px;">
+    <p class="label" style="margin-bottom:16px;">Vessel Control</p>
+    {% if tenant.status == 'active' %}
+    <form method="POST" action="{{ url_for('admin.vessel_suspend', slug=tenant.vessel_slug) }}"
+          class="flex gap-3 items-end flex-wrap"
+          onsubmit="return confirm('Suspend vessel {{ tenant.vessel_slug }}? This will make it inaccessible.')">
+      <div class="field" style="flex:1; min-width:200px; margin-bottom:0;">
+        <label>Suspension Reason</label>
+        <input type="text" name="reason" placeholder="Optional reason…"/>
+      </div>
+      <button type="submit" class="btn btn-danger">Suspend Vessel</button>
     </form>
+    {% else %}
+    <div class="flex items-center gap-4 flex-wrap">
+      {% if tenant.suspension_reason %}
+      <p style="flex:1; font-size:13px; color:var(--vermilion);">Reason: {{ tenant.suspension_reason }}</p>
+      {% endif %}
+      <form method="POST" action="{{ url_for('admin.vessel_reactivate', slug=tenant.vessel_slug) }}">
+        <button type="submit" class="btn" style="color:var(--teal); border-color:rgba(50,122,100,.5);">
+          Reactivate Vessel
+        </button>
+      </form>
+    </div>
+    {% endif %}
+  </div>
+
+  <!-- Vessel audit log -->
+  {% if audit %}
+  <div class="table-wrap">
+    <div style="padding:12px 16px; display:flex; align-items:center; justify-content:space-between;
+                border-bottom:1.5px solid var(--line-ink); background:var(--paper-2);">
+      <p class="label">⊛ Vessel Audit (recent 30)</p>
+      <a href="{{ url_for('admin.audit_log', vessel=tenant.vessel_slug) }}"
+         class="btn btn-sm btn-ghost">View All →</a>
+    </div>
+    <table class="kt">
+      <thead>
+        <tr><th>Actor</th><th>Rune Cast</th><th>Details</th><th>Time</th></tr>
+      </thead>
+      <tbody>
+        {% for e in audit %}
+        <tr>
+          <td style="color:var(--accent-soft); font-family:var(--ff-mono); font-size:12px;">{{ e.actor_email }}</td>
+          <td style="font-family:var(--ff-mono); font-size:12px;">{{ e.action }}</td>
+          <td style="color:var(--ink-mid); font-size:13px; max-width:200px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ e.details or '—' }}</td>
+          <td style="color:var(--ink-lo); font-family:var(--ff-mono); font-size:11px;">{{ e.created_at[:16] if e.created_at else '—' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
   </div>
   {% endif %}
-</div>
 
-<!-- Vessel audit log -->
-{% if audit %}
-<div class="rounded-lg overflow-hidden" style="background:rgba(10,0,20,0.6); border:1px solid #360b78;">
-  <div class="px-5 py-4 flex items-center justify-between" style="border-bottom:1px solid #360b78;">
-    <p class="text-xs text-gray-600 uppercase tracking-widest">⊛ Vessel Audit (recent 30)</p>
-    <a href="{{ url_for('admin.audit_log', vessel=tenant.vessel_slug) }}"
-       class="text-xs text-gray-700 hover:text-sanctum-400 uppercase tracking-wider transition-colors">View all →</a>
-  </div>
-  <table class="w-full text-xs">
-    <thead style="border-bottom:1px solid #360b78;">
-      <tr class="text-gray-700 uppercase tracking-widest">
-        <th class="text-left px-5 py-3">Actor</th>
-        <th class="text-left px-5 py-3">Rune Cast</th>
-        <th class="text-left px-5 py-3">Details</th>
-        <th class="text-left px-5 py-3">Time</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for e in audit %}
-      <tr style="border-bottom:1px solid #1a0030;">
-        <td class="px-5 py-3 text-sanctum-500">{{ e.actor_email }}</td>
-        <td class="px-5 py-3 text-gray-400 font-mono">{{ e.action }}</td>
-        <td class="px-5 py-3 text-gray-600 max-w-xs truncate">{{ e.details or '—' }}</td>
-        <td class="px-5 py-3 text-gray-700">{{ e.created_at[:16] if e.created_at else '—' }}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-</div>
-{% endif %}
+</div>{# end data-element scope #}
 {% endblock %}

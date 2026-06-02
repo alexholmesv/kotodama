@@ -1,197 +1,192 @@
 {% extends 'base_admin.html' %}
 {% block title %}Inscribe Runes — {{ tenant.name }}{% endblock %}
-{% block header %}⚿ Inscribe Runes — {{ tenant.name }}{% endblock %}
+{% block header %}<i class="sigil" style="font-size:12px; vertical-align:middle; margin-right:6px;"></i>Inscribe Runes — {{ tenant.name }}{% endblock %}
 
 {% block content %}
-<div class="mb-6 flex items-center gap-3">
-  <a href="{{ url_for('admin.vessel_detail', slug=tenant.vessel_slug) }}"
-     class="text-xs text-gray-500 hover:text-white uppercase tracking-wider">← {{ tenant.name }}</a>
-  <span class="text-gray-700">/</span>
-  <span class="text-xs text-gray-400 uppercase tracking-wider">Inscribe Runes</span>
-</div>
+{% set el_map = {'school':'air','dojo':'earth','gym':'earth','retailer':'fire','producer':'water','base':'aether'} %}
+{% set t_el = el_map.get(tenant.elemental_affinity, 'aether') %}
 
-<form method="POST" class="space-y-6">
+<div data-element="{{ t_el }}">
 
-  <!-- Plan Configuration -->
-  <div class="bg-gray-900 border border-gray-800 rounded-lg p-6">
-    <p class="text-xs text-gray-500 uppercase tracking-wider mb-5">Plan Configuration</p>
-
-    <div class="flex items-center justify-between py-4 border-b border-gray-800">
-      <div>
-        <p class="text-sm text-white font-medium">Multi-Role View Matrix</p>
-        <p class="text-xs text-gray-500 mt-0.5">
-          When enabled, the vessel routes users to specialized dashboards based on their identity type
-          (owner, manager, teacher, student). When off, all roles share a single unified panel.
-        </p>
-      </div>
-      <label class="relative inline-flex items-center cursor-pointer ml-8 shrink-0">
-        <input type="checkbox" name="use_multirole_views" value="1"
-               {% if config.get('use_multirole_views') %}checked{% endif %}
-               class="sr-only peer">
-        <div class="w-11 h-6 bg-gray-700 rounded-full peer
-                    peer-checked:bg-sanctum-600
-                    after:content-[''] after:absolute after:top-[2px] after:left-[2px]
-                    after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all
-                    peer-checked:after:translate-x-full"></div>
-        <span class="ml-3 text-xs text-gray-400 peer-checked:text-sanctum-400 w-12">
-          <span class="peer-on">{{ 'ON' if config.get('use_multirole_views') else 'OFF' }}</span>
-        </span>
-      </label>
-    </div>
-
-    <div class="pt-4">
-      <p class="text-xs text-gray-600 uppercase tracking-wider mb-1">Current plan state</p>
-      {% if config.get('use_multirole_views') %}
-        <p class="text-xs text-sanctum-400">✦ Multi-role matrix active — vessel routes by identity_type</p>
-      {% else %}
-        <p class="text-xs text-gray-500">◌ Single unified panel — all roles see the same view</p>
-      {% endif %}
-    </div>
+  <!-- Breadcrumb -->
+  <div class="flex items-center gap-2 mb-6" style="font-family:var(--ff-mono); font-size:11px; letter-spacing:.12em; text-transform:uppercase;">
+    <a href="{{ url_for('admin.vessel_detail', slug=tenant.vessel_slug) }}" style="color:var(--ink-lo);">{{ tenant.name }}</a>
+    <span style="color:var(--line-ink);">/</span>
+    <span style="color:var(--accent-soft);">Inscribe Runes</span>
   </div>
 
-  <!-- Feature Flags -->
-  {% if config.get('features') %}
-  <div class="bg-gray-900 border border-gray-800 rounded-lg p-6">
-    <p class="text-xs text-gray-500 uppercase tracking-wider mb-5">
-      Feature Activation
-      <span class="text-gray-700 ml-2 normal-case">(core features cannot be dispelled)</span>
-    </p>
+  <form method="POST" style="display:flex; flex-direction:column; gap:20px;">
 
-    <div class="space-y-0 divide-y divide-gray-800">
-      {% set core_features = ['wealth_tapestry', 'client_crud'] %}
+    <!-- Plan Configuration -->
+    <div class="panel" style="padding:22px;">
+      <p class="label" style="margin-bottom:18px;">Plan Configuration</p>
+
+      <div class="flex items-center justify-between gap-6 py-4"
+           style="border-bottom:1px solid var(--line);">
+        <div style="flex:1;">
+          <p style="font-size:15px; font-weight:600; color:var(--ink-0); margin-bottom:5px;">Multi-Role View Matrix</p>
+          <p class="caption">
+            When enabled, routes users to specialized dashboards by identity type
+            (owner, manager, teacher, student). When off, all roles share a single unified panel.
+          </p>
+        </div>
+        <label class="switch-wrap shrink-0">
+          <input type="checkbox" name="use_multirole_views" value="1"
+                 {% if config.get('use_multirole_views') %}checked{% endif %}
+                 onchange="this.nextElementSibling.classList.toggle('on',this.checked)">
+          <span class="switch {% if config.get('use_multirole_views') %}on{% endif %}"></span>
+        </label>
+      </div>
+
+      <div style="padding-top:14px;">
+        <p class="label" style="margin-bottom:5px;">Current Plan State</p>
+        {% if config.get('use_multirole_views') %}
+          <p style="font-size:13px; color:var(--teal);">✦ Multi-role matrix active — vessel routes by identity_type</p>
+        {% else %}
+          <p style="font-size:13px; color:var(--ink-lo);">◌ Single unified panel — all roles see the same view</p>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Feature Flags -->
+    {% if config.get('features') %}
+    <div class="panel" style="padding:22px;">
+      <div class="flex items-center justify-between mb-5">
+        <p class="label">Feature Activation</p>
+        <p class="caption">(core features cannot be dispelled)</p>
+      </div>
+
+      {% set core_features = ['wealth_tapestry','client_crud'] %}
       {% for feature, active in config.features.items() %}
-      <div class="flex items-center justify-between py-4">
+      <div class="flex items-center justify-between py-4"
+           style="border-bottom:1px solid var(--line);">
         <div>
-          <p class="text-sm text-white">{{ feature | replace('_', ' ') | title }}</p>
+          <p style="font-size:15px; color:var(--ink-0);">{{ feature | replace('_',' ') | title }}</p>
           {% if feature in core_features %}
-          <p class="text-xs text-gray-600 mt-0.5">Core — always active</p>
+          <p class="caption">Core — always active</p>
           {% endif %}
         </div>
-        <label class="relative inline-flex items-center cursor-pointer ml-8 shrink-0
-                      {% if feature in core_features %}opacity-40 pointer-events-none{% endif %}">
+        <label class="switch-wrap shrink-0 {% if feature in core_features %}opacity-40 pointer-events-none{% endif %}">
           <input type="checkbox" name="feature_{{ feature }}" value="1"
                  {% if active %}checked{% endif %}
                  {% if feature in core_features %}disabled{% endif %}
-                 class="sr-only peer">
-          <div class="w-11 h-6 bg-gray-700 rounded-full peer
-                      peer-checked:bg-green-700
-                      after:content-[''] after:absolute after:top-[2px] after:left-[2px]
-                      after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all
-                      peer-checked:after:translate-x-full"></div>
+                 onchange="this.nextElementSibling.classList.toggle('on',this.checked)">
+          <span class="switch {% if active %}on{% endif %}"></span>
         </label>
       </div>
       {% endfor %}
     </div>
-  </div>
-  {% endif %}
+    {% endif %}
 
-  <!-- API Keys -->
-  <div class="bg-gray-900 border border-gray-800 rounded-lg p-6">
-    <p class="text-xs text-gray-500 uppercase tracking-wider mb-1">API Keys &amp; Integrations</p>
-    <p class="text-xs text-gray-700 mb-5">
-      Stored encrypted in vessel Runes. Leave blank to keep the existing value.
-      Check "Clear" to remove a key.
-    </p>
+    <!-- API Keys & Integrations -->
+    <div class="panel" style="padding:22px;">
+      <p class="label" style="margin-bottom:5px;">API Keys &amp; Integrations</p>
+      <p class="caption" style="margin-bottom:20px;">
+        Stored encrypted in vessel Runes. Leave blank to keep the existing value. Check "Clear" to remove a key.
+      </p>
 
-    <div class="space-y-4">
       {% set stored_keys = config.get('api_keys', {}) %}
       {% set known_ids = api_key_fields | map(attribute=0) | list %}
 
-      {# ── Named fields ── #}
+      {# Named fields #}
       {% for field_id, label, hint in api_key_fields %}
       {% set has_value = stored_keys.get(field_id) %}
-      <div class="border-b border-gray-800 pb-4">
+      <div style="padding-bottom:18px; margin-bottom:18px; border-bottom:1px solid var(--line);">
         <div class="flex items-start justify-between gap-4">
-          <div class="flex-1 min-w-0">
-            <label class="block text-xs text-white font-medium mb-1" for="api_key_{{ field_id }}">
-              {{ label }}
-              {% if has_value %}<span class="ml-2 text-green-500 text-[10px] uppercase tracking-wider">✓ set</span>{% endif %}
-            </label>
-            {% if hint %}<p class="text-xs text-gray-600 mb-2">{{ hint }}</p>{% endif %}
-            <input type="password" id="api_key_{{ field_id }}" name="api_key_{{ field_id }}"
-                   autocomplete="off"
-                   placeholder="{{ '••••••••  (leave blank to keep)' if has_value else 'Enter value…' }}"
-                   class="w-full bg-gray-800 border border-gray-700 rounded px-3 py-2 text-xs text-gray-300 font-mono placeholder-gray-600 focus:outline-none focus:border-sanctum-600">
+          <div style="flex:1; min-width:0;">
+            <div class="field" style="margin-bottom:0;">
+              <label>
+                {{ label }}
+                {% if has_value %}<span style="color:var(--teal); margin-left:8px;">✓ set</span>{% endif %}
+              </label>
+              {% if hint %}<p class="hint" style="margin-bottom:8px;">{{ hint }}</p>{% endif %}
+              <input type="password" id="api_key_{{ field_id }}" name="api_key_{{ field_id }}"
+                     autocomplete="off"
+                     placeholder="{{ '••••••••  (leave blank to keep)' if has_value else 'Enter value…' }}"
+                     class="rune" />
+            </div>
           </div>
           {% if has_value %}
-          <label class="flex items-center gap-1.5 text-xs text-gray-500 cursor-pointer hover:text-red-400 mt-6 shrink-0">
-            <input type="checkbox" name="api_key_{{ field_id }}_clear" value="1" class="accent-red-500"> Clear
+          <label class="flex items-center gap-2 mt-6 shrink-0" style="cursor:pointer; font-family:var(--ff-mono); font-size:10px; letter-spacing:.14em; text-transform:uppercase; color:var(--ink-lo);">
+            <input type="checkbox" name="api_key_{{ field_id }}_clear" value="1"
+                   style="accent-color:var(--vermilion);"> Clear
           </label>
           {% endif %}
         </div>
       </div>
       {% endfor %}
 
-      {# ── Custom keys already stored ── #}
+      {# Custom keys already stored #}
       {% for key, val in stored_keys.items() %}
       {% if key not in known_ids %}
-      <div class="border-b border-gray-800 pb-4">
+      <div style="padding-bottom:18px; margin-bottom:18px; border-bottom:1px solid var(--line);">
         <div class="flex items-start justify-between gap-4">
-          <div class="flex-1 min-w-0">
-            <label class="block text-xs text-white font-medium mb-1">
-              {{ key }} <span class="ml-2 text-green-500 text-[10px] uppercase tracking-wider">✓ set</span>
-            </label>
-            <input type="password" name="api_key_{{ key }}" autocomplete="off"
-                   placeholder="••••••••  (leave blank to keep)"
-                   class="w-full bg-gray-800 border border-gray-700 rounded px-3 py-2 text-xs text-gray-300 font-mono placeholder-gray-600 focus:outline-none focus:border-sanctum-600">
+          <div style="flex:1; min-width:0;">
+            <div class="field" style="margin-bottom:0;">
+              <label>{{ key }} <span style="color:var(--teal); margin-left:8px;">✓ set</span></label>
+              <input type="password" name="api_key_{{ key }}" autocomplete="off"
+                     placeholder="••••••••  (leave blank to keep)" class="rune"/>
+            </div>
           </div>
-          <label class="flex items-center gap-1.5 text-xs text-gray-500 cursor-pointer hover:text-red-400 mt-6 shrink-0">
-            <input type="checkbox" name="custom_clear_{{ key }}" value="1" class="accent-red-500"> Clear
+          <label class="flex items-center gap-2 mt-6 shrink-0" style="cursor:pointer; font-family:var(--ff-mono); font-size:10px; letter-spacing:.14em; text-transform:uppercase; color:var(--ink-lo);">
+            <input type="checkbox" name="custom_clear_{{ key }}" value="1"
+                   style="accent-color:var(--vermilion);"> Clear
           </label>
         </div>
       </div>
       {% endif %}
       {% endfor %}
 
-      {# ── Add a new custom key ── #}
-      <div class="pt-2">
-        <p class="text-xs text-gray-600 uppercase tracking-wider mb-3">Add Custom Key</p>
-        <div id="custom-key-rows" class="space-y-2"></div>
+      {# Add custom key #}
+      <div style="padding-top:6px;">
+        <p class="label" style="margin-bottom:12px;">Add Custom Key</p>
+        <div id="custom-key-rows" style="display:flex; flex-direction:column; gap:8px;"></div>
         <button type="button" onclick="addCustomKeyRow()"
-                class="mt-2 text-xs text-sanctum-500 hover:text-sanctum-300 uppercase tracking-wider">
-          + Add another key
-        </button>
-        <script>
-          function addCustomKeyRow() {
-            const row = document.createElement('div');
-            row.className = 'flex gap-2';
-            row.innerHTML = `
-              <input type="text" name="custom_key_name" placeholder="key_name"
-                     class="w-40 bg-gray-800 border border-gray-700 rounded px-2 py-1.5 text-xs text-gray-300 font-mono placeholder-gray-600 focus:outline-none focus:border-sanctum-600">
-              <input type="password" name="custom_key_value" placeholder="value"
-                     class="flex-1 bg-gray-800 border border-gray-700 rounded px-2 py-1.5 text-xs text-gray-300 font-mono placeholder-gray-600 focus:outline-none focus:border-sanctum-600">
-              <button type="button" onclick="this.parentElement.remove()"
-                      class="text-gray-600 hover:text-red-400 text-xs px-1">✕</button>`;
-            document.getElementById('custom-key-rows').appendChild(row);
-            row.querySelector('input[name="custom_key_name"]').focus();
-          }
-          // Show one blank row by default if no custom keys stored
-          {% if not stored_keys or stored_keys.keys() | list | reject('in', known_ids) | list | length == 0 %}
-          addCustomKeyRow();
-          {% endif %}
-        </script>
+                class="btn btn-sm sigil-btn" style="margin-top:10px;">+ Add Another Key</button>
       </div>
     </div>
-  </div>
 
-  <!-- Save -->
-  <div class="flex items-center justify-between">
-    <a href="{{ url_for('admin.vessel_detail', slug=tenant.vessel_slug) }}"
-       class="text-xs text-gray-500 hover:text-white uppercase tracking-wider">Cancel</a>
-    <button type="submit"
-            class="px-6 py-2 bg-sanctum-700 hover:bg-sanctum-600 text-white text-xs font-semibold
-                   rounded uppercase tracking-widest transition-colors">
-      ⚿ Save Runes
-    </button>
-  </div>
+    <!-- Save / Cancel -->
+    <div class="flex items-center justify-between">
+      <a href="{{ url_for('admin.vessel_detail', slug=tenant.vessel_slug) }}"
+         class="btn btn-ghost">Cancel</a>
+      <button type="submit" class="btn btn-primary">
+        <i class="sigil" style="font-size:12px;"></i> Save Runes
+      </button>
+    </div>
 
-</form>
+  </form>
 
-<!-- Current raw config (for debugging) -->
-<details class="mt-8">
-  <summary class="text-xs text-gray-700 cursor-pointer hover:text-gray-500 uppercase tracking-wider">
-    Raw Config Payload
-  </summary>
-  <pre class="mt-3 bg-gray-900 border border-gray-800 rounded p-4 text-xs text-gray-500 overflow-x-auto">{{ config | tojson(indent=2) }}</pre>
-</details>
+  <!-- Raw config debug -->
+  <details style="margin-top:28px;">
+    <summary class="label" style="cursor:pointer; color:var(--ink-lo);">Raw Config Payload</summary>
+    <pre class="panel" style="margin-top:10px; padding:16px; font-family:var(--ff-mono); font-size:12px;
+                               color:var(--ink-mid); overflow-x:auto; border-radius:var(--r-control);">{{ config | tojson(indent=2) }}</pre>
+  </details>
+
+</div>{# end data-element scope #}
 {% endblock %}
+
+<script>
+function addCustomKeyRow() {
+  const wrap = document.getElementById('custom-key-rows');
+  const row = document.createElement('div');
+  row.style.cssText = 'display:flex; gap:8px; align-items:center;';
+  row.innerHTML = `
+    <input type="text" name="custom_key_name" placeholder="key_name"
+           style="width:160px; background:var(--paper-1); border:1.5px solid var(--line-2);
+                  border-radius:var(--r-control); padding:9px 11px; font-family:var(--ff-mono);
+                  font-size:12px; color:var(--ink-0);">
+    <input type="password" name="custom_key_value" placeholder="value"
+           style="flex:1; background:var(--paper-1); border:1.5px solid var(--line-2);
+                  border-radius:var(--r-control); padding:9px 11px; font-family:var(--ff-mono);
+                  font-size:12px; color:var(--ink-0);">
+    <button type="button" onclick="this.parentElement.remove()"
+            class="btn btn-sm btn-danger" style="flex-shrink:0;">✕</button>`;
+  wrap.appendChild(row);
+  row.querySelector('input[name="custom_key_name"]').focus();
+}
+{% if not stored_keys or stored_keys.keys() | list | reject('in', known_ids) | list | length == 0 %}
+document.addEventListener('DOMContentLoaded', addCustomKeyRow);
+{% endif %}
+</script>

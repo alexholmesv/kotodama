@@ -139,5 +139,6 @@ def render_vessel_template(template_name: str, **context) -> str:
     context.setdefault('terms_json', json.dumps([]))
     context.setdefault('nav_tints_json', json.dumps([]))
     context.setdefault('char_avatars_json', json.dumps([]))
+    context.setdefault('char_avatars', [])
 
     return env.get_template(template_name).render(**context)

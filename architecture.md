@@ -283,6 +283,71 @@ BUILD ORDER (EXECUTE EXACTLY):
 13. Validation Harness - Run testing libraries confirming archetype structural integrity, operational CRUD isolation, vessel backup rules, and Runes encryption safety blocks.
 ================================================================================
 
+ROUTE EXPANSION LOG (2026-06-02 — Dead Link Resolution):
+================================================================================
+
+The following routes were added to vessel_engine/routes.py during a full dead-link
+audit and resolution pass. All routes validated with py_compile + 50-test suite.
+
+NEW PAGE ROUTES:
+- GET /profile           — Current user profile page (email → _clients lookup)
+- GET /settings          — Account settings page (new settings.html template)
+- GET /privacy           — Privacy policy page (public, no auth required)
+- GET /privacy-policy    — Legacy alias → redirect /privacy
+- GET /privacy-policy.html — Legacy alias → redirect /privacy
+- GET /profile/edit      — Legacy alias → redirect /settings
+- GET /backstage/comms   — Communications blast page
+
+NEW API ROUTES:
+- POST /api/attendance             — JSON attendance mark (ensemble_room.html)
+- GET  /api/inbox/messages         — Inbox messages (stub)
+- POST /api/inbox/reply            — Inbox reply (stub)
+- POST /api/comms/mark-read        — Mark inbox entry read (stub)
+- GET  /api/comms/log/<log_id>     — Comms log detail (stub)
+- POST /api/profile/forced-password-change — First-login forced PW (full impl)
+- GET  /api/reports/seasonal-trends        — Reports panel (stub)
+- GET  /api/reports/show-efficiency        — Reports panel (stub)
+- GET  /api/reports/top-spenders           — Reports panel (DB query)
+- GET  /api/reports/volunteer-metrics      — Reports panel (stub)
+- POST /api/shift/claim            — Volunteer shift claim (assign_shift impl)
+- POST /api/shift/drop             — Volunteer shift drop (assign_shift impl)
+- GET  /api/challenge/pending      — Challenge system (stub)
+- POST /api/challenge/accept       — Challenge system (stub)
+- POST /api/challenge/deploy       — Challenge system (stub)
+- POST /api/challenge/submit       — Challenge system (stub)
+- POST /api/class/assign-teacher   — Updates instructor on _classes (full impl)
+- POST /api/classes/unenroll       — Deletes enrollment row (full impl)
+- GET  /api/class/<id>/finances    — Class-level financials (stub)
+- POST /api/class/<id>/finances/fee — Class-level fee (stub, returns placeholder)
+- POST /api/teacher/message        — Teacher messaging (stub)
+- POST /api/terms/update           — Terms update (stub)
+- GET/DELETE /api/spontaneity/pool/<id> — Pool item management (stub)
+- GET  /api/privacy/export         — GDPR data export (full impl: account + enrollments + attendance)
+- GET  /belt_system/history        — Full belt promotion history (limit 500)
+
+ADMIN PANEL FIXES (kotodama_admin/routes.py):
+- section='templates' → section='templates_forge'  (Template Forge nav active state)
+- section='audit'     → section='audit_log'         (Audit Runes nav active state)
+
+RENDERER FIX (vessel_engine/renderer.py):
+- Added char_avatars=[] default (used by _user_config_modal.html)
+
+TEMPLATE CONTEXT ENRICHMENTS:
+- dashboard route: belt_counts (list), belt_total, news_posts for dojodesk
+- clients() / client_new() / client_edit(): added all_m=all_clients for dojodesk
+- backstage_callboard: added all_members=get_clients_as_users()
+- backstage_scene_library: added items=[], categories=[], counts={}
+- backstage_activity_log: entries=[], filter_name, filter_date_from/to from QS
+- backstage_finances: class_balances, show_balances, filter_date_from/to
+- backstage_shows: shows_with_cast_json (cast JOIN per show)
+- classes route: all_students_json, all_teachers_json, total_enrolled
+- profile route: shaped enrolled classes with teacher_name/initials/schedule
+
+NEW FILE:
+- instances/bigyes/templates/settings.html — Account settings page
+
+================================================================================
+
 LOCAL DEVELOPMENT VESSEL BASELINE STATE (as of 2026-06-01):
 ================================================================================
 
@@ -291,7 +356,7 @@ databases. All transactional ledgers start from zero. Admin and platform login
 records are fully intact.
 
 PLATFORM DATABASE (kotodama.db):
-- Table `vessels`: 2 registered active vessels (bigyes, dojodesk)
+- Table `vessels`: 3 registered active vessels (bigyes, dojodesk, rayfitness)
 - Table `persons`: 1 KamiSama admin — alex@kotodamaapp.com (role: kotodama_admin)
 - Table `identities`: 0 rows (no vessel-scoped identity assignments yet)
 - Table `platform_audit_log`: tracking begins at zero
@@ -314,6 +379,11 @@ DOJODESK VESSEL (instances/dojodesk/dojodesk.db):
 - Table `dd_belt_promotions`:  0 rows — clean baseline
 - Table `dd_financial_ledger`: 0 rows — Wealth Tapestry tracking begins at zero
 - Note: tables use UUID (TEXT) primary keys; no sqlite_sequence resets needed
+
+RAYFITNESS VESSEL (no instance DB yet — falls back to templates_forge/gym/):
+- Vessel slug: rayfitness | Elemental Affinity: gym (Earth/Body) | Subdomain: rayfitness.localhost
+- Uses gym archetype templates from templates_forge/gym/templates/
+- No instance-specific overrides; no instance DB provisioned
 
 SAFEGUARDS CONFIRMED:
 - No auth tables exist in vessel-level DBs (persons/identities live exclusively in kotodama.db)

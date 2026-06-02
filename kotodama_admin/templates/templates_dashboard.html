@@ -1,35 +1,57 @@
 {% extends 'base_admin.html' %}
 {% block title %}The Template Forge{% endblock %}
-{% block header %}⚿ The Template Forge{% endblock %}
+{% block header %}<i class="sigil" style="font-size:12px; vertical-align:middle; margin-right:6px;"></i>The Template Forge{% endblock %}
 
 {% block content %}
-<p class="text-xs text-gray-500 tracking-wider mb-6">
-  Baseline archetypes stored in <span class="font-mono text-gray-400">templates_forge/</span>.
-  Each is a deployable seed — cloned when a new vessel is summoned.
+{% set el_map = {'base':'aether','school':'air','dojo':'earth','gym':'earth','retailer':'fire','producer':'water'} %}
+{% set kanji_map = {'base':'基','school':'風','dojo':'地','gym':'地','retailer':'火','producer':'水'} %}
+
+<p class="caption" style="margin-bottom:24px;">
+  Baseline archetypes stored in
+  <span style="font-family:var(--ff-mono); font-size:12px; color:var(--ink-0);">templates_forge/</span>.
+  Each is a deployable seed — cloned when a new vessel is conjured.
 </p>
 
 <div class="grid grid-cols-3 gap-4">
   {% for archetype in archetypes %}
-  <div class="bg-gray-900 border border-gray-800 rounded-lg p-5 hover:border-sanctum-800 transition-colors">
+  {% set a_name = archetype.name %}
+  {% set a_el = el_map.get(a_name, 'aether') %}
+  {% set a_ji = kanji_map.get(a_name, '空') %}
+  <div class="panel el-ground" data-element="{{ a_el }}" style="padding:20px; position:relative; overflow:hidden;">
+    <div class="el-watermark" style="font-size:80px; right:6px; bottom:-10px; opacity:.08;"></div>
+
     <div class="flex items-center justify-between mb-3">
-      <h3 class="text-white text-sm font-semibold capitalize">{{ archetype }}</h3>
-      <span class="text-xs text-sanctum-500 border border-sanctum-900 px-2 py-0.5 rounded uppercase tracking-wider">
-        archetype
+      <div class="flex items-center gap-3">
+        <div class="seal" style="width:36px; height:36px;">
+          <span class="seal-char" style="font-size:14px; font-family:var(--ff-kanji);">{{ a_ji }}</span>
+        </div>
+        <h3 style="font-family:var(--ff-display); font-size:17px; color:var(--ink-0);">
+          {{ a_name | title }}
+        </h3>
+      </div>
+      <span class="badge el" data-element="{{ a_el }}">
+        <i class="sigil" style="font-size:9px;"></i>archetype
       </span>
     </div>
-    <p class="text-xs text-gray-600 font-mono mb-4">templates_forge/{{ archetype }}/</p>
+
+    <p style="font-family:var(--ff-mono); font-size:11px; color:var(--ink-mid); margin-bottom:4px; letter-spacing:.06em;">
+      templates_forge/{{ a_name }}/
+    </p>
+    <p class="caption" style="margin-bottom:16px;">{{ archetype.template_count }} template(s)</p>
+
     <div class="flex gap-2">
-      <span class="text-xs text-gray-600 border border-gray-800 px-2 py-1 rounded cursor-not-allowed">
-        Edit (Step 7)
+      <span class="btn btn-sm btn-ghost" style="cursor:not-allowed; opacity:.45;">
+        Edit <span class="caption" style="font-size:10px;">(Step 7)</span>
       </span>
-      <span class="text-xs text-gray-600 border border-gray-800 px-2 py-1 rounded cursor-not-allowed">
-        Capture Echo (Step 10)
+      <span class="btn btn-sm btn-ghost" style="cursor:not-allowed; opacity:.45;">
+        Capture Echo <span class="caption" style="font-size:10px;">(Step 10)</span>
       </span>
     </div>
   </div>
   {% else %}
-  <div class="col-span-3 bg-gray-900 border border-dashed border-gray-800 rounded-lg px-8 py-16 text-center">
-    <p class="text-gray-600 text-sm">No archetype directories found in templates_forge/.</p>
+  <div class="col-span-3 panel" style="padding:64px 32px; text-align:center; border-style:dashed;">
+    <i class="sigil" style="font-size:48px; opacity:.15; display:block; margin-bottom:14px;"></i>
+    <p class="caption">No archetype directories found in <span style="font-family:var(--ff-mono); font-size:12px;">templates_forge/</span>.</p>
   </div>
   {% endfor %}
 </div>

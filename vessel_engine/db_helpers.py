@@ -29,8 +29,9 @@ def _ledger_table(tenant: dict) -> str:
 
 def get_clients(tenant: dict, include_inactive: bool = False) -> list[dict]:
     p, db = _p(tenant), _db(tenant)
-    sql = f"SELECT * FROM {p}_clients"
-    sql += "" if include_inactive else " WHERE is_active = 1"
+    sql = f"SELECT * FROM {p}_clients WHERE identity != 'trainer'"
+    if not include_inactive:
+        sql += " AND is_active = 1"
     sql += " ORDER BY created_at DESC"
     return fetch_all(sql, db=db)
 
@@ -41,19 +42,21 @@ def get_client(tenant: dict, client_id: str) -> dict | None:
 
 
 def create_client(tenant: dict, full_name: str, email: str = None,
-                  phone: str = None, notes: str = None) -> str:
+                  phone: str = None, notes: str = None,
+                  trainer_id: str = None) -> str:
     p, db = _p(tenant), _db(tenant)
     client_id = str(uuid.uuid4())
     execute(
-        f"INSERT INTO {p}_clients (id, full_name, email, phone, notes) VALUES (?, ?, ?, ?, ?)",
-        (client_id, full_name, email, phone, notes), db=db
+        f"INSERT INTO {p}_clients (id, full_name, email, phone, notes, trainer_id) "
+        f"VALUES (?, ?, ?, ?, ?, ?)",
+        (client_id, full_name, email, phone, notes, trainer_id), db=db
     )
     return client_id
 
 
 def update_client(tenant: dict, client_id: str, **fields) -> None:
     p, db = _p(tenant), _db(tenant)
-    allowed = {'full_name', 'email', 'phone', 'notes', 'is_active'}
+    allowed = {'full_name', 'email', 'phone', 'notes', 'is_active', 'trainer_id', 'identity', 'points', 'bio'}
     fields = {k: v for k, v in fields.items() if k in allowed}
     if not fields:
         return
@@ -62,6 +65,80 @@ def update_client(tenant: dict, client_id: str, **fields) -> None:
         f"UPDATE {p}_clients SET {set_clause} WHERE id = ?",
         (*fields.values(), client_id), db=db
     )
+
+
+# ---------------------------------------------------------------------------
+# Trainers (gym archetype)
+# ---------------------------------------------------------------------------
+
+def get_trainers(tenant: dict, include_inactive: bool = False) -> list[dict]:
+    p, db = _p(tenant), _db(tenant)
+    sql = f"SELECT * FROM {p}_clients WHERE identity = 'trainer'"
+    if not include_inactive:
+        sql += " AND is_active = 1"
+    sql += " ORDER BY full_name"
+    try:
+        return fetch_all(sql, db=db)
+    except Exception:
+        return []
+
+
+def create_trainer(tenant: dict, full_name: str, email: str = None,
+                   phone: str = None, bio: str = None) -> str:
+    p, db = _p(tenant), _db(tenant)
+    trainer_id = str(uuid.uuid4())
+    execute(
+        f"INSERT INTO {p}_clients (id, full_name, email, phone, bio, identity, role_type) "
+        f"VALUES (?, ?, ?, ?, ?, 'trainer', 'Trainer')",
+        (trainer_id, full_name, email, phone, bio), db=db
+    )
+    return trainer_id
+
+
+# ---------------------------------------------------------------------------
+# Attendance (gym archetype)
+# ---------------------------------------------------------------------------
+
+def record_attendance(tenant: dict, client_id: str,
+                      class_id: str = None, notes: str = None) -> str:
+    p, db = _p(tenant), _db(tenant)
+    att_id = str(uuid.uuid4())
+    try:
+        execute(
+            f"INSERT INTO {p}_attendance (id, client_id, class_id, notes) VALUES (?, ?, ?, ?)",
+            (att_id, client_id, class_id, notes), db=db
+        )
+        execute(
+            f"UPDATE {p}_clients SET points = COALESCE(points, 0) + 1 WHERE id = ?",
+            (client_id,), db=db
+        )
+    except Exception:
+        pass
+    return att_id
+
+
+def get_attendance(tenant: dict, client_id: str = None, limit: int = 100) -> list[dict]:
+    p, db = _p(tenant), _db(tenant)
+    try:
+        if client_id:
+            return fetch_all(
+                f"SELECT a.*, c.full_name as member_name, cl.name as class_name "
+                f"FROM {p}_attendance a "
+                f"LEFT JOIN {p}_clients c ON c.id = a.client_id "
+                f"LEFT JOIN {p}_classes cl ON cl.id = a.class_id "
+                f"WHERE a.client_id = ? ORDER BY a.checked_in_at DESC LIMIT ?",
+                (client_id, limit), db=db
+            )
+        return fetch_all(
+            f"SELECT a.*, c.full_name as member_name, cl.name as class_name "
+            f"FROM {p}_attendance a "
+            f"LEFT JOIN {p}_clients c ON c.id = a.client_id "
+            f"LEFT JOIN {p}_classes cl ON cl.id = a.class_id "
+            f"ORDER BY a.checked_in_at DESC LIMIT ?",
+            (limit,), db=db
+        )
+    except Exception:
+        return []
 
 
 def get_client_current_belt(tenant: dict, client_id: str) -> dict | None:

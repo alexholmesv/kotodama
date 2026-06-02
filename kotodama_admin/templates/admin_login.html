@@ -1,69 +1,84 @@
 <!DOCTYPE html>
-<html lang="en" class="bg-gray-950">
+<html lang="en" data-palette="night">
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>Kotodama — Enter the Sanctum</title>
+  <title>言霊 — Enter the Sanctum</title>
+
+  <link href="https://fonts.googleapis.com/css2?family=Marcellus&family=Mulish:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+Symbols+2&family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="{{ url_for('static', filename='kotodama.css') }}"/>
+
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
+      corePlugins: { preflight: false },
       theme: {
         extend: {
-          colors: {
-            sanctum: { 50:'#f5f0ff', 100:'#ede0ff', 200:'#d8c0ff', 300:'#c09aff',
-                        400:'#a366ff', 500:'#8833ff', 600:'#7011ee', 700:'#5c0dc4',
-                        800:'#4a0ea0', 900:'#360b78', 950:'#1e054a' }
-          }
+          borderRadius: { card: '4px', control: '3px' },
         }
       }
     }
   </script>
+  <style>
+    body {
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+    }
+  </style>
 </head>
-<body class="min-h-screen bg-gray-950 flex items-center justify-center font-mono">
+<body data-element="aether">
 
-  <div class="w-full max-w-sm">
-    <div class="text-center mb-8">
-      <p class="text-sanctum-400 text-xs tracking-[0.4em] uppercase mb-2">言霊</p>
-      <h1 class="text-white text-2xl font-bold tracking-widest">KOTODAMA</h1>
-      <p class="text-gray-500 text-xs mt-1 tracking-wider">Sanctum Gateway</p>
+  <div style="width: 100%; max-width: 380px;">
+
+    <!-- Brand mark -->
+    <div style="text-align:center; margin-bottom:32px;">
+      <div class="seal gilded" style="width:72px; height:72px; margin:0 auto 16px;">
+        <span class="seal-char" style="font-size:30px; font-family:var(--ff-kanji);">神</span>
+      </div>
+      <p class="eyebrow" style="color:var(--accent-soft); margin-bottom:6px;">言霊</p>
+      <h1 style="font-family:var(--ff-display); font-size:26px; color:var(--ink-0); margin-bottom:4px;">
+        Kotodama
+      </h1>
+      <p class="caption">Sanctum Gateway</p>
     </div>
 
-    <div class="bg-gray-900 border border-sanctum-900 rounded-lg p-8 shadow-2xl shadow-sanctum-950">
+    <!-- Login card -->
+    <div class="inked framed" style="padding:32px; position:relative;">
+      <span class="corner tl"></span><span class="corner tr"></span>
+      <span class="corner bl"></span><span class="corner br"></span>
+
       {% if error %}
-      <div class="mb-4 px-3 py-2 bg-red-950 border border-red-800 rounded text-red-400 text-xs">
-        {{ error }}
+      <div style="display:flex; align-items:center; gap:8px; padding:9px 12px; margin-bottom:20px;
+                  background:rgba(191,59,44,.15); border:1px solid rgba(191,59,44,.40);
+                  border-radius:var(--r-control);">
+        <span style="color:var(--vermilion); font-size:12px;">✕</span>
+        <span style="font-family:var(--ff-mono); font-size:10.5px; letter-spacing:.08em; color:var(--vermilion);">
+          {{ error }}
+        </span>
       </div>
       {% endif %}
 
       <form method="POST" autocomplete="off">
-        <div class="mb-5">
-          <label class="block text-gray-400 text-xs tracking-wider mb-2 uppercase">Ritual Email</label>
+        <div class="field">
+          <label>Ritual Email</label>
           <input type="email" name="email" required autofocus
-                 class="w-full bg-gray-800 border border-gray-700 text-white rounded px-3 py-2 text-sm
-                        focus:outline-none focus:border-sanctum-600 focus:ring-1 focus:ring-sanctum-600
-                        placeholder-gray-600"
                  placeholder="kami@kotodama.local"/>
         </div>
-
-        <div class="mb-6">
-          <label class="block text-gray-400 text-xs tracking-wider mb-2 uppercase">Invocation Key</label>
+        <div class="field" style="margin-bottom:24px;">
+          <label>Invocation Key</label>
           <input type="password" name="password" required
-                 class="w-full bg-gray-800 border border-gray-700 text-white rounded px-3 py-2 text-sm
-                        focus:outline-none focus:border-sanctum-600 focus:ring-1 focus:ring-sanctum-600"
                  placeholder="••••••••••••"/>
         </div>
-
-        <button type="submit"
-                class="w-full bg-sanctum-700 hover:bg-sanctum-600 text-white font-semibold py-2 px-4
-                       rounded tracking-widest text-sm uppercase transition-colors duration-150">
-          Enter Sanctum
+        <button type="submit" class="btn btn-primary" style="width:100%; justify-content:center; padding:12px 18px; font-size:11px;">
+          ✦ Enter the Sanctum
         </button>
       </form>
     </div>
 
-    <p class="text-center text-gray-700 text-xs mt-6 tracking-wider">
-      Unauthorized access is forbidden and logged.
-    </p>
+    <p style="text-align:center; margin-top:20px;"
+       class="label">Unauthorized access is forbidden and logged.</p>
   </div>
 
 </body>
