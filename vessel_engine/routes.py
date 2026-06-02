@@ -936,6 +936,8 @@ def ensemble_room():
             'schedule': f"{day} {time}".strip() or 'TBD',
             'schedule_day': day,
             'schedule_time': time,
+            'time': time,           # alias for cls.time in week column template
+            'day': day,             # alias for cls.day
             'instructor': c['instructor'],
             'capacity': c['capacity'],
             'is_active': c['is_active'],
