@@ -1,0 +1,112 @@
+{% extends 'base.html' %}
+{% block title %}Attendance — {{ tenant.name }}{% endblock %}
+{% block header %}Attendance{% endblock %}
+
+{% block content %}
+
+{# ── Log Attendance Form ───────────────────────────────────────────── #}
+<div class="bg-gray-900 border border-gray-800 rounded-xl p-6 mb-6">
+  <p class="text-sm font-semibold text-gray-200 mb-5">Log Check-in</p>
+  <form method="POST" class="flex flex-wrap items-end gap-4">
+    <div class="flex-1 min-w-48">
+      <label class="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wider">Member *</label>
+      <select name="client_id" required
+              class="w-full bg-gray-800 border border-gray-700 text-white rounded-lg px-3 py-2 text-sm
+                     focus:outline-none focus:border-gym-600">
+        <option value="">— Select member —</option>
+        {% for m in members %}
+        <option value="{{ m.id }}">{{ m.full_name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="flex-1 min-w-48">
+      <label class="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wider">Session (optional)</label>
+      <select name="class_id"
+              class="w-full bg-gray-800 border border-gray-700 text-white rounded-lg px-3 py-2 text-sm
+                     focus:outline-none focus:border-gym-600">
+        <option value="">— Open / Drop-in —</option>
+        {% for c in classes %}
+        <option value="{{ c.id }}">{{ c.name }}{% if c.schedule_day %} ({{ c.schedule_day }}){% endif %}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="flex-1 min-w-48">
+      <label class="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wider">Notes</label>
+      <input type="text" name="notes" placeholder="Optional note"
+             class="w-full bg-gray-800 border border-gray-700 text-white rounded-lg px-3 py-2 text-sm
+                    focus:outline-none focus:border-gym-600 focus:ring-1 focus:ring-gym-600
+                    placeholder-gray-600"/>
+    </div>
+    <div>
+      <button type="submit"
+              class="px-5 py-2 bg-gym-700 hover:bg-gym-600 text-white text-sm font-semibold
+                     rounded-lg transition-colors whitespace-nowrap">
+        ✓ Record Check-in
+      </button>
+    </div>
+  </form>
+</div>
+
+{# ── Stats strip ──────────────────────────────────────────────────── #}
+{% if logs %}
+{% set today_count = logs | selectattr('checked_in_at', 'defined') | list | length %}
+<div class="grid grid-cols-3 gap-4 mb-6">
+  {% for label, value, color in [
+    ('Total Check-ins', logs | length,                      'text-gym-400'),
+    ('Active Members',  members | length,                   'text-blue-400'),
+    ('Sessions',        classes | length,                   'text-emerald-400'),
+  ] %}
+  <div class="bg-gray-900 rounded-xl border border-gray-800 p-4">
+    <p class="text-xs text-gray-500 uppercase tracking-wider mb-1">{{ label }}</p>
+    <p class="text-2xl font-bold {{ color }}">{{ value }}</p>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+{# ── Attendance Log ────────────────────────────────────────────────── #}
+<div class="bg-gray-900 rounded-xl border border-gray-800 overflow-hidden">
+  <div class="px-5 py-4 border-b border-gray-800 flex items-center justify-between">
+    <p class="text-sm font-semibold text-gray-200">Recent Check-ins</p>
+    <span class="text-xs text-gray-600">{{ logs | length }} records</span>
+  </div>
+  {% if logs %}
+  <table class="w-full text-sm">
+    <thead class="border-b border-gray-800">
+      <tr class="text-xs text-gray-500 uppercase tracking-wider">
+        <th class="text-left px-5 py-3">Member</th>
+        <th class="text-left px-5 py-3">Session</th>
+        <th class="text-left px-5 py-3">Date & Time</th>
+        <th class="text-left px-5 py-3">Notes</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-gray-800">
+      {% for log in logs %}
+      <tr class="hover:bg-gray-800/40 transition-colors">
+        <td class="px-5 py-3">
+          <div class="flex items-center gap-2">
+            <div class="w-7 h-7 rounded-full bg-gym-950 border border-gym-900 flex items-center
+                        justify-center text-gym-400 text-xs font-bold shrink-0">
+              {{ (log.member_name or '?')[0] | upper }}
+            </div>
+            <span class="font-medium text-gray-200">{{ log.member_name or '—' }}</span>
+          </div>
+        </td>
+        <td class="px-5 py-3 text-gray-400">{{ log.class_name or '— Open —' }}</td>
+        <td class="px-5 py-3 text-gray-500 text-xs">
+          {{ log.checked_in_at[:16] | replace('T', ' ') if log.checked_in_at else '—' }}
+        </td>
+        <td class="px-5 py-3 text-gray-600 text-xs">{{ log.notes or '' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="px-5 py-12 text-center">
+    <p class="text-gray-500 text-sm">No check-ins recorded yet.</p>
+    <p class="text-gray-600 text-xs mt-1">Use the form above to log the first attendance.</p>
+  </div>
+  {% endif %}
+</div>
+
+{% endblock %}

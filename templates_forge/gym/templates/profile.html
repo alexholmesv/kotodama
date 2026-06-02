@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}My Profile — {{ tenant.name }}{% endblock %}
+
+{% block content %}
+<div class="max-w-2xl mx-auto px-4 py-8">
+  <div class="flex items-center justify-between mb-6">
+    <h1 class="text-2xl font-bold text-white">My Profile</h1>
+    <a href="/settings" class="text-sm px-4 py-2 rounded-lg border border-gym-700 text-gym-400 hover:bg-gym-950 transition-colors">
+      Edit →
+    </a>
+  </div>
+
+  <!-- Identity card -->
+  <div class="bg-gray-900 border border-gray-800 rounded-xl p-6 mb-5">
+    <div class="flex items-center gap-5">
+      <div class="w-16 h-16 rounded-full bg-gym-900 border border-gym-700 flex items-center justify-center
+                  font-bold text-gym-400 text-xl shrink-0">
+        {{ current_user_initials or '?' }}
+      </div>
+      <div>
+        <p class="text-white font-semibold text-lg">{{ current_user_name }}</p>
+        <p class="text-gray-400 text-sm mt-0.5">{{ current_user_email }}</p>
+        <p class="text-gray-500 text-xs mt-1 uppercase tracking-wider">
+          {{ current_identity.identity_type if current_identity else '—' }}
+        </p>
+      </div>
+    </div>
+    {% if current_user_bio %}
+    <p class="text-gray-400 text-sm mt-5 leading-relaxed border-t border-gray-800 pt-4">{{ current_user_bio }}</p>
+    {% endif %}
+  </div>
+
+  <!-- Points -->
+  {% if current_identity %}
+  <div class="bg-gray-900 border border-gray-800 rounded-xl p-5 mb-5">
+    <p class="text-gray-500 text-xs uppercase tracking-widest mb-1">Points</p>
+    <p class="text-gym-400 font-bold text-3xl">{{ current_identity.points | default(0) }}</p>
+  </div>
+  {% endif %}
+
+  <!-- Enrolled classes -->
+  <div class="bg-gray-900 border border-gray-800 rounded-xl p-6">
+    <p class="text-gray-500 text-xs uppercase tracking-widest mb-4">My Classes</p>
+    {% if classes %}
+    <div class="space-y-3">
+      {% for c in classes %}
+      <div class="border-b border-gray-800 pb-3 last:border-0 last:pb-0">
+        <p class="text-white font-medium text-sm">{{ c.title }}</p>
+        <p class="text-gray-500 text-xs mt-0.5">{{ c.schedule }}</p>
+        {% if c.teacher_name %}
+        <p class="text-gray-600 text-xs mt-0.5">Trainer: {{ c.teacher_name }}</p>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="text-gray-600 text-sm">Not enrolled in any classes yet.</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

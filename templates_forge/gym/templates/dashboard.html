@@ -1,0 +1,220 @@
+{% extends 'base.html' %}
+{% block title %}Dashboard — {{ tenant.name }}{% endblock %}
+{% block header %}Dashboard{% endblock %}
+
+{% block header_actions %}
+{% if current_identity.identity_type in ['owner', 'manager'] %}
+<a href="/members/new"
+   class="inline-flex items-center gap-2 px-4 py-2 bg-gym-700 hover:bg-gym-600
+          text-white text-xs font-semibold rounded-lg transition-colors">
+  + Add Member
+</a>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+
+{# ── OWNER / MANAGER VIEW ──────────────────────────────────────── #}
+{% if current_identity.identity_type in ['owner', 'manager'] %}
+
+<div class="grid grid-cols-4 gap-4 mb-8">
+  {% for label, value, sub, color in [
+    ('Active Members',   stats.active_members  | default(0),                             'enrolled & active',       'text-gym-400'),
+    ('Sessions / Week',  stats.active_classes  | default(0),                             'PT sessions scheduled',   'text-blue-400'),
+    ('MRR',              '$' ~ (stats.mrr       | default(0) | round(2)),                 'monthly recurring',       'text-emerald-400'),
+    ('Churn Rate',       (stats.churn_rate      | default(0) | round(1)) ~ '%',           '30-day member churn',     'text-red-400'),
+  ] %}
+  <div class="bg-gray-900 rounded-xl border border-gray-800 p-5">
+    <p class="text-xs text-gray-500 uppercase tracking-wider mb-1">{{ label }}</p>
+    <p class="text-2xl font-bold {{ color }}">{{ value }}</p>
+    <p class="text-xs text-gray-600 mt-1">{{ sub }}</p>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="grid grid-cols-3 gap-5 mb-6">
+
+  <!-- Recent members -->
+  <div class="col-span-2 bg-gray-900 rounded-xl border border-gray-800 p-5">
+    <div class="flex items-center justify-between mb-4">
+      <p class="text-sm font-semibold text-gray-200">Recent Members</p>
+      <a href="/members" class="text-xs text-gym-400 hover:text-gym-300">All members →</a>
+    </div>
+    {% if recent_members %}
+    <div class="space-y-3">
+      {% for m in recent_members[:6] %}
+      <div class="flex items-center justify-between py-2 border-b border-gray-800 last:border-0">
+        <div class="flex items-center gap-3">
+          <div class="w-8 h-8 rounded-full bg-gym-950 border border-gym-900 flex items-center
+                      justify-center text-gym-400 text-xs font-bold shrink-0">
+            {{ m.full_name[0] | upper }}
+          </div>
+          <div>
+            <p class="text-sm text-gray-200">{{ m.full_name }}</p>
+            <p class="text-xs text-gray-600">{{ m.email or '' }}</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-3">
+          {% if m.instructor %}
+          <span class="text-xs text-gray-500 border border-gray-700 px-2 py-0.5 rounded">
+            PT: {{ m.instructor }}
+          </span>
+          {% endif %}
+          {% if m.is_active %}
+            <span class="text-xs text-green-400">● Active</span>
+          {% else %}
+            <span class="text-xs text-gray-600">● Inactive</span>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="text-sm text-gray-500">No members yet.
+      <a href="/members/new" class="text-gym-400 hover:text-gym-300">Add first member →</a>
+    </p>
+    {% endif %}
+  </div>
+
+  <!-- At-risk members -->
+  <div class="bg-gray-900 rounded-xl border border-gray-800 p-5">
+    <p class="text-sm font-semibold text-gray-200 mb-1">At-Risk Members</p>
+    <p class="text-xs text-gray-600 mb-4">No attendance in 30+ days</p>
+    {% if stats.at_risk_members is defined and stats.at_risk_members %}
+    <div class="space-y-2">
+      {% for m in stats.at_risk_members[:6] %}
+      <div class="flex items-center justify-between">
+        <span class="text-sm text-gray-400">{{ m.full_name }}</span>
+        <span class="text-xs text-red-400">{{ m.days_absent }}d</span>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="text-xs text-gray-600">No at-risk members right now.</p>
+    {% endif %}
+    <div class="mt-4 pt-4 border-t border-gray-800">
+      <p class="text-xs text-gray-500 uppercase tracking-wider mb-2">Attendance this week</p>
+      <p class="text-xl font-bold text-gym-400">
+        {{ stats.attendance_this_week | default(0) }}
+        <span class="text-xs text-gray-600 font-normal">check-ins</span>
+      </p>
+    </div>
+  </div>
+
+</div>
+
+<!-- Upcoming sessions -->
+<div class="bg-gray-900 rounded-xl border border-gray-800 p-5">
+  <div class="flex items-center justify-between mb-4">
+    <p class="text-sm font-semibold text-gray-200">Upcoming Sessions</p>
+    <a href="/schedule/new" class="text-xs text-gym-400 hover:text-gym-300">+ Add Session</a>
+  </div>
+  {% if upcoming_classes %}
+  <div class="grid grid-cols-5 gap-3">
+    {% for c in upcoming_classes[:5] %}
+    <a href="/schedule/{{ c.id }}"
+       class="bg-gray-800 hover:bg-gray-700 border border-gray-700 rounded-lg p-3 transition-colors">
+      <p class="text-xs font-semibold text-gym-400 truncate">{{ c.name }}</p>
+      <p class="text-xs text-gray-500 mt-1">{{ c.schedule_day | default('—') }}</p>
+      <p class="text-xs text-gray-600">{{ c.schedule_time | default('') }}</p>
+      {% if c.instructor %}
+      <p class="text-xs text-gray-600 mt-1 truncate">{{ c.instructor }}</p>
+      {% endif %}
+    </a>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="text-sm text-gray-500">No sessions scheduled.
+    <a href="/schedule/new" class="text-gym-400">Add first →</a>
+  </p>
+  {% endif %}
+</div>
+
+{# ── PERSONAL TRAINER VIEW ─────────────────────────────────────── #}
+{% elif current_identity.identity_type == 'teacher' %}
+
+<div class="grid grid-cols-3 gap-4 mb-6">
+  {% for label, value, color in [
+    ('My Clients',    stats.my_clients    | default(0), 'text-gym-400'),
+    ('Sessions Today', stats.sessions_today | default(0), 'text-blue-400'),
+    ('This Week',     stats.sessions_week  | default(0), 'text-emerald-400'),
+  ] %}
+  <div class="bg-gray-900 rounded-xl border border-gray-800 p-5">
+    <p class="text-xs text-gray-500 uppercase tracking-wider mb-1">{{ label }}</p>
+    <p class="text-2xl font-bold {{ color }}">{{ value }}</p>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="bg-gray-900 rounded-xl border border-gray-800 p-5 mb-5">
+  <p class="text-sm font-semibold text-gray-200 mb-4">Today's Sessions</p>
+  {% if todays_classes %}
+  <div class="space-y-3">
+    {% for c in todays_classes %}
+    <div class="flex items-center justify-between py-3 border-b border-gray-800 last:border-0">
+      <div>
+        <p class="text-sm text-gray-200 font-medium">{{ c.name }}</p>
+        <p class="text-xs text-gray-500 mt-0.5">{{ c.schedule_time | default('Time TBD') }}</p>
+      </div>
+      <span class="text-xs text-gray-600 border border-gray-700 px-2 py-0.5 rounded">
+        {{ c.enrolled_count | default(0) }} clients
+      </span>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="text-sm text-gray-500">No sessions scheduled for today.</p>
+  {% endif %}
+</div>
+<a href="/schedule" class="text-xs text-gym-400 hover:text-gym-300 uppercase tracking-wider">
+  Full Schedule →
+</a>
+
+{# ── MEMBER VIEW ───────────────────────────────────────────────── #}
+{% elif current_identity.identity_type == 'student' %}
+
+<div class="bg-gray-900 rounded-xl border border-gym-900 p-6 mb-6">
+  <p class="text-lg font-semibold text-gray-100 mb-1">
+    Welcome back, {{ current_person.full_name.split()[0] }}
+  </p>
+  <p class="text-sm text-gray-500">Your training summary at {{ tenant.name }}.</p>
+  <div class="mt-6 border-t border-gray-800 pt-5 grid grid-cols-3 gap-5">
+    <div>
+      <p class="text-xs text-gray-500 uppercase tracking-wider mb-2">Sessions Attended</p>
+      <p class="text-2xl font-bold text-gym-400">{{ current_identity.points | default(0) }}</p>
+    </div>
+    <div>
+      <p class="text-xs text-gray-500 uppercase tracking-wider mb-2">My Trainer</p>
+      <p class="text-sm text-gray-300">{{ current_identity.instructor | default('Not assigned') }}</p>
+    </div>
+    <div>
+      <p class="text-xs text-gray-500 uppercase tracking-wider mb-2">Membership</p>
+      {% if current_identity.is_active %}
+        <span class="text-xs text-green-400 bg-green-950 border border-green-900 px-3 py-1 rounded-full">● Active</span>
+      {% else %}
+        <span class="text-xs text-gray-500 bg-gray-800 border border-gray-700 px-3 py-1 rounded-full">● Inactive</span>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="bg-gray-900 rounded-xl border border-gray-800 p-5">
+  <p class="text-sm font-semibold text-gray-200 mb-4">My Upcoming Sessions</p>
+  {% if enrolled_classes %}
+  <div class="space-y-3">
+    {% for c in enrolled_classes %}
+    <div class="flex items-center justify-between py-2 border-b border-gray-800 last:border-0">
+      <div>
+        <p class="text-sm text-gray-200">{{ c.name }}</p>
+        <p class="text-xs text-gray-600 mt-0.5">{{ c.schedule_day | default('') }} {{ c.schedule_time | default('') }}</p>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="text-sm text-gray-500">No sessions scheduled. Ask your trainer for details.</p>
+  {% endif %}
+</div>
+
+{% endif %}
+{% endblock %}

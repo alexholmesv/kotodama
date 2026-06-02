@@ -1,0 +1,182 @@
+{% extends 'base.html' %}
+{% block title %}PT Schedule — {{ tenant.name }}{% endblock %}
+{% block header %}PT Schedule{% endblock %}
+
+{% block header_actions %}
+{% if current_identity.identity_type in ['owner', 'manager'] %}
+<a href="/schedule/new"
+   class="inline-flex items-center gap-2 px-4 py-2 bg-gym-700 hover:bg-gym-600
+          text-white text-xs font-semibold rounded-lg transition-colors">
+  + Add Session
+</a>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+
+{# ── Add / Edit Form ─────────────────────────────────────────────── #}
+{% if form_mode in ['new', 'edit'] %}
+<div class="bg-gray-900 border border-gray-800 rounded-xl p-6 mb-6 max-w-2xl">
+  <p class="text-sm font-semibold text-gray-200 mb-5">
+    {{ 'Edit Session' if form_mode == 'edit' else 'New Session' }}
+  </p>
+  <form method="POST">
+    <div class="grid grid-cols-2 gap-4 mb-4">
+      <div class="col-span-2">
+        <label class="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wider">Session Name *</label>
+        <input type="text" name="name" required
+               value="{{ editing.name if editing else '' }}"
+               placeholder="e.g. Morning Strength — John"
+               class="w-full bg-gray-800 border border-gray-700 text-white rounded-lg px-3 py-2 text-sm
+                      focus:outline-none focus:border-gym-600 focus:ring-1 focus:ring-gym-600"/>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wider">Personal Trainer</label>
+        <input type="text" name="instructor"
+               value="{{ editing.instructor if editing else '' }}"
+               placeholder="PT name"
+               class="w-full bg-gray-800 border border-gray-700 text-white rounded-lg px-3 py-2 text-sm
+                      focus:outline-none focus:border-gym-600 focus:ring-1 focus:ring-gym-600"/>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wider">Day of Week</label>
+        <select name="schedule_day"
+                class="w-full bg-gray-800 border border-gray-700 text-white rounded-lg px-3 py-2 text-sm
+                       focus:outline-none focus:border-gym-600">
+          <option value="">— Select day —</option>
+          {% for d in ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'] %}
+          <option value="{{ d }}" {{ 'selected' if editing and editing.schedule_day == d else '' }}>{{ d }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wider">Time</label>
+        <input type="text" name="schedule_time"
+               value="{{ editing.schedule_time if editing else '' }}"
+               placeholder="e.g. 9:00 AM"
+               class="w-full bg-gray-800 border border-gray-700 text-white rounded-lg px-3 py-2 text-sm
+                      focus:outline-none focus:border-gym-600 focus:ring-1 focus:ring-gym-600"/>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wider">Capacity</label>
+        <input type="number" name="capacity" min="1"
+               value="{{ editing.capacity if editing else '' }}"
+               placeholder="Max clients"
+               class="w-full bg-gray-800 border border-gray-700 text-white rounded-lg px-3 py-2 text-sm
+                      focus:outline-none focus:border-gym-600 focus:ring-1 focus:ring-gym-600"/>
+      </div>
+    </div>
+    <div class="flex items-center gap-3">
+      <button type="submit"
+              class="px-5 py-2 bg-gym-700 hover:bg-gym-600 text-white text-sm font-semibold
+                     rounded-lg transition-colors">
+        {{ 'Save Changes' if form_mode == 'edit' else 'Add Session' }}
+      </button>
+      <a href="/schedule" class="text-sm text-gray-500 hover:text-gray-300">Cancel</a>
+      {% if form_mode == 'edit' %}
+      <button type="submit" name="deactivate" value="1"
+              class="ml-auto text-xs text-red-500 hover:text-red-400">Deactivate</button>
+      {% endif %}
+    </div>
+  </form>
+</div>
+{% endif %}
+
+{# ── Weekly Grid ──────────────────────────────────────────────────── #}
+{% set days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] %}
+{% set sbd = schedule_by_day | default({}) %}
+<div class="grid grid-cols-7 gap-2 mb-8">
+  {% for day in days %}
+  <div class="bg-gray-900 rounded-xl border border-gray-800">
+    <div class="px-3 py-2 border-b border-gray-800">
+      <p class="text-xs font-medium text-gray-400 uppercase tracking-wider">{{ day[:3] }}</p>
+    </div>
+    <div class="p-2 space-y-2 min-h-24">
+      {% for cls in sbd.get(day, []) %}
+      <div class="bg-gym-950 border border-gym-900 rounded-lg px-2 py-2 hover:border-gym-700
+                  transition-colors cursor-pointer" onclick="location.href='/schedule/{{ cls.id }}'">
+        <p class="text-xs font-medium text-gym-300 leading-tight">{{ cls.name }}</p>
+        {% if cls.schedule_time %}
+        <p class="text-xs text-gray-500 mt-0.5">{{ cls.schedule_time }}</p>
+        {% endif %}
+        {% if cls.instructor %}
+        <p class="text-xs text-gray-600 mt-0.5 truncate">{{ cls.instructor }}</p>
+        {% endif %}
+        <p class="text-xs text-gray-700 mt-0.5">{{ cls.enrolled_count | default(0) }} clients</p>
+      </div>
+      {% else %}
+      <p class="text-xs text-gray-700 px-1 pt-2">—</p>
+      {% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+{# ── Sessions Table ────────────────────────────────────────────────── #}
+<div class="bg-gray-900 rounded-xl border border-gray-800 overflow-hidden">
+  <div class="px-5 py-4 border-b border-gray-800 flex items-center justify-between">
+    <p class="text-sm font-semibold text-gray-200">All Sessions</p>
+    <span class="text-xs text-gray-600">{{ classes | length }} sessions</span>
+  </div>
+  {% if classes %}
+  <table class="w-full text-sm">
+    <thead class="border-b border-gray-800">
+      <tr class="text-xs text-gray-500 uppercase tracking-wider">
+        <th class="text-left px-5 py-3">Session</th>
+        <th class="text-left px-5 py-3">Personal Trainer</th>
+        <th class="text-left px-5 py-3">Day</th>
+        <th class="text-left px-5 py-3">Time</th>
+        <th class="text-left px-5 py-3">Clients</th>
+        <th class="text-left px-5 py-3">Status</th>
+        <th class="text-right px-5 py-3"></th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-gray-800">
+      {% for c in classes %}
+      <tr class="hover:bg-gray-800/40">
+        <td class="px-5 py-3 font-medium text-gray-200">{{ c.name }}</td>
+        <td class="px-5 py-3">
+          {% if c.instructor %}
+          <span class="text-xs text-gray-300 bg-gray-800 border border-gray-700 px-2 py-0.5 rounded">
+            {{ c.instructor }}
+          </span>
+          {% else %}
+          <span class="text-xs text-gray-600">Unassigned</span>
+          {% endif %}
+        </td>
+        <td class="px-5 py-3 text-gray-400">{{ c.schedule_day | default('—') }}</td>
+        <td class="px-5 py-3 text-gray-400">{{ c.schedule_time | default('—') }}</td>
+        <td class="px-5 py-3 text-gray-500">
+          {{ c.enrolled_count | default(0) }}
+          {% if c.capacity %}
+            <span class="text-gray-700">/ {{ c.capacity }}</span>
+          {% endif %}
+        </td>
+        <td class="px-5 py-3">
+          {% if c.is_active %}
+            <span class="text-xs text-green-400">● Active</span>
+          {% else %}
+            <span class="text-xs text-gray-600">● Inactive</span>
+          {% endif %}
+        </td>
+        <td class="px-5 py-3 text-right">
+          {% if current_identity.identity_type in ['owner', 'manager'] %}
+          <a href="/schedule/{{ c.id }}"
+             class="text-xs text-gym-400 hover:text-gym-300 font-medium">Edit</a>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="px-5 py-12 text-center">
+    <p class="text-gray-500 text-sm">No sessions scheduled yet.</p>
+    {% if current_identity.identity_type in ['owner', 'manager'] %}
+    <a href="/schedule/new"
+       class="inline-block mt-3 text-xs text-gym-400 hover:text-gym-300">Add first session →</a>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

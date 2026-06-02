@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}Settings — {{ tenant.name }}{% endblock %}
+
+{% block content %}
+<div class="max-w-xl mx-auto px-4 py-8">
+  <div class="flex items-center justify-between mb-6">
+    <h1 class="text-2xl font-bold text-white">Account Settings</h1>
+    <a href="/profile" class="text-sm text-gray-500 hover:text-gray-300 transition-colors">← Profile</a>
+  </div>
+
+  <!-- Profile info -->
+  <div class="bg-gray-900 border border-gray-800 rounded-xl p-6 mb-5">
+    <p class="text-gray-500 text-xs uppercase tracking-widest mb-4">Profile</p>
+    <div class="space-y-4">
+      <div>
+        <label class="block text-gray-400 text-xs mb-1.5">Display name</label>
+        <input id="s-name" type="text" value="{{ current_user_name | e }}"
+               class="w-full bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white
+                      focus:outline-none focus:border-dojo-600 transition-colors"
+               placeholder="Your name"/>
+      </div>
+      <div>
+        <label class="block text-gray-400 text-xs mb-1.5">Bio</label>
+        <textarea id="s-bio" rows="3"
+                  class="w-full bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white
+                         focus:outline-none focus:border-dojo-600 transition-colors resize-none"
+                  placeholder="A few words…">{{ current_user_bio | e }}</textarea>
+      </div>
+    </div>
+    <div id="s-profile-status" class="hidden mt-2 text-xs text-dojo-400"></div>
+    <button onclick="saveProfile()"
+            class="mt-4 px-5 py-2 bg-dojo-600 hover:bg-dojo-500 text-white text-sm font-semibold
+                   rounded-lg transition-colors">
+      Save profile
+    </button>
+  </div>
+
+  <!-- Password -->
+  <div class="bg-gray-900 border border-gray-800 rounded-xl p-6">
+    <p class="text-gray-500 text-xs uppercase tracking-widest mb-4">Change Password</p>
+    <div class="space-y-4">
+      <div>
+        <label class="block text-gray-400 text-xs mb-1.5">Current password</label>
+        <input id="s-pw-current" type="password" autocomplete="current-password"
+               class="w-full bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white
+                      focus:outline-none focus:border-dojo-600 transition-colors"/>
+      </div>
+      <div>
+        <label class="block text-gray-400 text-xs mb-1.5">New password</label>
+        <input id="s-pw-new" type="password" autocomplete="new-password"
+               class="w-full bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white
+                      focus:outline-none focus:border-dojo-600 transition-colors"/>
+      </div>
+      <div>
+        <label class="block text-gray-400 text-xs mb-1.5">Confirm new password</label>
+        <input id="s-pw-confirm" type="password" autocomplete="new-password"
+               class="w-full bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white
+                      focus:outline-none focus:border-dojo-600 transition-colors"/>
+      </div>
+    </div>
+    <div id="s-pw-status" class="hidden mt-2 text-xs"></div>
+    <button onclick="savePassword()"
+            class="mt-4 px-5 py-2 bg-dojo-600 hover:bg-dojo-500 text-white text-sm font-semibold
+                   rounded-lg transition-colors">
+      Update password
+    </button>
+  </div>
+</div>
+
+<script>
+async function saveProfile() {
+  const st = document.getElementById('s-profile-status');
+  try {
+    const res  = await fetch('/api/profile/update-self', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ full_name: document.getElementById('s-name').value.trim(),
+                              bio: document.getElementById('s-bio').value.trim() }),
+    });
+    const data = await res.json();
+    st.textContent = data.ok ? 'Saved.' : (data.error || 'Error.');
+    st.className = data.ok ? 'mt-2 text-xs text-dojo-400' : 'mt-2 text-xs text-red-400';
+  } catch { st.textContent = 'Network error.'; st.className = 'mt-2 text-xs text-red-400'; }
+}
+
+async function savePassword() {
+  const nw = document.getElementById('s-pw-new').value;
+  const st = document.getElementById('s-pw-status');
+  if (nw !== document.getElementById('s-pw-confirm').value) {
+    st.textContent = 'Passwords do not match.'; st.className = 'mt-2 text-xs text-red-400'; return;
+  }
+  if (nw.length < 8) {
+    st.textContent = 'Min 8 characters.'; st.className = 'mt-2 text-xs text-red-400'; return;
+  }
+  try {
+    const res  = await fetch('/api/profile/change-password', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ current_password: document.getElementById('s-pw-current').value, new_password: nw }),
+    });
+    const data = await res.json();
+    st.textContent = data.ok ? 'Password updated.' : (data.error || 'Could not update.');
+    st.className = data.ok ? 'mt-2 text-xs text-dojo-400' : 'mt-2 text-xs text-red-400';
+    if (data.ok) { ['s-pw-current','s-pw-new','s-pw-confirm'].forEach(id => document.getElementById(id).value = ''); }
+  } catch { st.textContent = 'Network error.'; st.className = 'mt-2 text-xs text-red-400'; }
+}
+</script>
+{% endblock %}

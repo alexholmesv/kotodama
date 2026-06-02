@@ -1,0 +1,223 @@
+{% extends 'base.html' %}
+{% block title %}Financials — {{ tenant.name }}{% endblock %}
+{% block header %}Financials & Analytics{% endblock %}
+
+{% block header_actions %}
+<a href="/financials/new"
+   class="inline-flex items-center gap-2 px-4 py-2 bg-gym-700 hover:bg-gym-600
+          text-white text-xs font-semibold rounded-lg transition-colors">
+  + Record Entry
+</a>
+{% endblock %}
+
+{% block content %}
+
+{# ── Revenue KPIs ─────────────────────────────────────────────────── #}
+<div class="grid grid-cols-4 gap-4 mb-6">
+  {% for label, value, sub, color in [
+    ('MRR',            '$' ~ (kpi.mrr            | default(0) | round(2)), 'membership revenue this month',  'text-emerald-400'),
+    ('Total Revenue',  '$' ~ (kpi.total_revenue   | default(0) | round(2)), 'all time',                      'text-gym-400'),
+    ('Total Expenses', '$' ~ (kpi.total_expenses  | default(0) | round(2)), 'all time',                      'text-red-400'),
+    ('Net Cash Flow',  '$' ~ (kpi.net             | default(0) | round(2)), 'revenue minus expenses',        'text-gray-200'),
+  ] %}
+  <div class="bg-gray-900 rounded-xl border border-gray-800 p-5">
+    <p class="text-xs text-gray-500 uppercase tracking-wider mb-1">{{ label }}</p>
+    <p class="text-2xl font-bold {{ color }}">{{ value }}</p>
+    <p class="text-xs text-gray-600 mt-1">{{ sub }}</p>
+  </div>
+  {% endfor %}
+</div>
+
+{# ── Attendance & Churn Analytics ─────────────────────────────────── #}
+<div class="grid grid-cols-3 gap-5 mb-6">
+
+  <!-- Attendance -->
+  <div class="bg-gray-900 rounded-xl border border-gray-800 p-5">
+    <p class="text-sm font-semibold text-gray-200 mb-4">Attendance</p>
+    <div class="space-y-3">
+      {% for label, value, color in [
+        ('Check-ins today',       kpi.attendance_today      | default(0), 'text-gym-400'),
+        ('Check-ins this week',   kpi.attendance_week       | default(0), 'text-gym-300'),
+        ('Check-ins this month',  kpi.attendance_month      | default(0), 'text-gray-300'),
+        ('Avg sessions / member', (kpi.avg_sessions_per_member | default(0) | round(1)), 'text-blue-400'),
+      ] %}
+      <div class="flex items-center justify-between py-2 border-b border-gray-800 last:border-0">
+        <p class="text-xs text-gray-500">{{ label }}</p>
+        <p class="text-sm font-bold {{ color }}">{{ value }}</p>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- Churn Rate -->
+  <div class="bg-gray-900 rounded-xl border border-gray-800 p-5">
+    <p class="text-sm font-semibold text-gray-200 mb-4">Churn Rate</p>
+    <div class="space-y-3">
+      {% for label, value, color in [
+        ('30-day churn',   (kpi.churn_30d  | default(0) | round(1)) ~ '%', 'text-red-400'),
+        ('60-day churn',   (kpi.churn_60d  | default(0) | round(1)) ~ '%', 'text-orange-400'),
+        ('90-day churn',   (kpi.churn_90d  | default(0) | round(1)) ~ '%', 'text-yellow-400'),
+        ('Avg tenure (days)', kpi.avg_tenure_days | default(0) | round(0), 'text-gray-300'),
+      ] %}
+      <div class="flex items-center justify-between py-2 border-b border-gray-800 last:border-0">
+        <p class="text-xs text-gray-500">{{ label }}</p>
+        <p class="text-sm font-bold {{ color }}">{{ value }}</p>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="mt-3 pt-3 border-t border-gray-800">
+      <p class="text-xs text-gray-600">
+        Members lost this month:
+        <span class="text-red-400 font-semibold">{{ kpi.members_lost_month | default(0) }}</span>
+      </p>
+    </div>
+  </div>
+
+  <!-- Predictive -->
+  <div class="bg-gray-900 rounded-xl border border-gym-900 p-5">
+    <p class="text-sm font-semibold text-gray-200 mb-1">Predictive</p>
+    <p class="text-xs text-gray-600 mb-4">Forecast based on current trends</p>
+    <div class="space-y-3">
+      {% for label, value, color in [
+        ('Projected MRR (next month)', '$' ~ (kpi.projected_mrr | default(0) | round(2)),    'text-emerald-400'),
+        ('At-risk members',             kpi.at_risk_count          | default(0),               'text-red-400'),
+        ('Expected churn (30d)',        (kpi.predicted_churn_30d   | default(0) | round(1)) ~ '%', 'text-orange-400'),
+        ('Projected new members',       kpi.projected_new_members  | default(0),               'text-gym-400'),
+      ] %}
+      <div class="flex items-center justify-between py-2 border-b border-gray-800 last:border-0">
+        <p class="text-xs text-gray-500">{{ label }}</p>
+        <p class="text-sm font-bold {{ color }}">{{ value }}</p>
+      </div>
+      {% endfor %}
+    </div>
+    <p class="text-xs text-gray-700 mt-3">
+      At-risk = no attendance in 30+ days
+    </p>
+  </div>
+
+</div>
+
+{# ── Revenue Breakdown ────────────────────────────────────────────── #}
+<div class="grid grid-cols-4 gap-3 mb-6">
+  {% for cat_label, cat_key, color in [
+    ('Memberships',    'subscription', 'text-emerald-400'),
+    ('PT Sessions',    'one_time',     'text-blue-400'),
+    ('Supplements',    'inventory',    'text-orange-400'),
+    ('Overhead',       'overhead',     'text-red-400'),
+  ] %}
+  <div class="bg-gray-900 rounded-xl border border-gray-800 px-5 py-4 flex items-center justify-between">
+    <p class="text-sm text-gray-400">{{ cat_label }}</p>
+    <p class="text-lg font-bold {{ color }}">
+      ${{ (kpi.by_category | default({})).get(cat_key, 0) | round(2) }}
+    </p>
+  </div>
+  {% endfor %}
+</div>
+
+{# ── New Entry Form ────────────────────────────────────────────────── #}
+{% if form_mode == 'new' %}
+<div class="bg-gray-900 border border-gray-800 rounded-xl p-6 mb-6 max-w-xl">
+  <p class="text-sm font-semibold text-gray-200 mb-5">Record Entry</p>
+  <form method="POST">
+    <div class="grid grid-cols-2 gap-4 mb-4">
+      <div>
+        <label class="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wider">Type *</label>
+        <select name="entry_type" required
+                class="w-full bg-gray-800 border border-gray-700 text-white rounded-lg px-3 py-2 text-sm
+                       focus:outline-none focus:border-gym-600">
+          <option value="revenue">Revenue</option>
+          <option value="expense">Expense</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wider">Category *</label>
+        <select name="category" required
+                class="w-full bg-gray-800 border border-gray-700 text-white rounded-lg px-3 py-2 text-sm
+                       focus:outline-none focus:border-gym-600">
+          <option value="subscription">Membership</option>
+          <option value="one_time">PT Session</option>
+          <option value="inventory">Supplements</option>
+          <option value="overhead">Overhead</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wider">Amount ($) *</label>
+        <input type="number" name="amount" step="0.01" min="0.01" required
+               class="w-full bg-gray-800 border border-gray-700 text-white rounded-lg px-3 py-2 text-sm
+                      focus:outline-none focus:border-gym-600 focus:ring-1 focus:ring-gym-600"
+               placeholder="0.00"/>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wider">Description</label>
+        <input type="text" name="description"
+               class="w-full bg-gray-800 border border-gray-700 text-white rounded-lg px-3 py-2 text-sm
+                      focus:outline-none focus:border-gym-600 focus:ring-1 focus:ring-gym-600"
+               placeholder="Optional note"/>
+      </div>
+    </div>
+    <div class="flex items-center gap-3">
+      <button type="submit"
+              class="px-5 py-2 bg-gym-700 hover:bg-gym-600 text-white text-sm font-semibold
+                     rounded-lg transition-colors">Record</button>
+      <a href="/financials" class="text-sm text-gray-500 hover:text-gray-300">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endif %}
+
+{# ── Ledger ───────────────────────────────────────────────────────── #}
+<div class="bg-gray-900 rounded-xl border border-gray-800 overflow-hidden">
+  <div class="px-5 py-4 border-b border-gray-800 flex items-center justify-between">
+    <p class="text-sm font-semibold text-gray-200">Ledger</p>
+    <a href="/financials/new"
+       class="text-xs text-gym-400 hover:text-gym-300 font-medium">+ Record Entry</a>
+  </div>
+  {% if ledger %}
+  <table class="w-full text-sm">
+    <thead class="border-b border-gray-800">
+      <tr class="text-xs text-gray-500 uppercase tracking-wider">
+        <th class="text-left px-5 py-3">Date</th>
+        <th class="text-left px-5 py-3">Type</th>
+        <th class="text-left px-5 py-3">Category</th>
+        <th class="text-left px-5 py-3">Description</th>
+        <th class="text-right px-5 py-3">Amount</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-gray-800">
+      {% for entry in ledger %}
+      <tr class="hover:bg-gray-800/40">
+        <td class="px-5 py-3 text-gray-600 text-xs">
+          {{ entry.recorded_at[:10] if entry.recorded_at else '—' }}
+        </td>
+        <td class="px-5 py-3">
+          {% if entry.entry_type == 'revenue' %}
+            <span class="text-xs text-green-400 bg-green-950 border border-green-900 px-2 py-0.5 rounded-full">Revenue</span>
+          {% else %}
+            <span class="text-xs text-red-400 bg-red-950 border border-red-900 px-2 py-0.5 rounded-full">Expense</span>
+          {% endif %}
+        </td>
+        <td class="px-5 py-3 text-gray-500 text-xs capitalize">
+          {{ entry.category | replace('subscription', 'Membership')
+                            | replace('one_time', 'PT Session')
+                            | replace('inventory', 'Supplements')
+                            | replace('overhead', 'Overhead')
+                            | replace('_', ' ') }}
+        </td>
+        <td class="px-5 py-3 text-gray-400">{{ entry.description or '—' }}</td>
+        <td class="px-5 py-3 text-right font-semibold
+                   {{ 'text-emerald-400' if entry.entry_type == 'revenue' else 'text-red-400' }}">
+          {{ '+' if entry.entry_type == 'revenue' else '−' }}${{ entry.amount | round(2) }}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="px-5 py-12 text-center">
+    <p class="text-gray-500 text-sm">No ledger entries yet.</p>
+    <a href="/financials/new"
+       class="inline-block mt-2 text-xs text-gym-400 hover:text-gym-300">Record first entry →</a>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
