@@ -123,7 +123,7 @@ def _build_bigyes_context(tenant, **overrides) -> dict:
         "students":               all_users,
         "show_types":             all_show_types,
         "roster_json":            json.dumps(roster),
-        "classes_json":           json.dumps([dict(c) for c in all_classes]),
+        "classes_json":           json.dumps([{**dict(c), 'title': c.get('name', '')} for c in all_classes]),
         "show_types_json":        json.dumps([{"id": st["id"], "title": st["title"]} for st in all_show_types]),
         "cast_performers_json":   json.dumps([
             {"id": u["id"], "name": u["name"]}
