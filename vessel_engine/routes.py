@@ -1864,11 +1864,13 @@ def api_terms_update():
     return jsonify({"ok": True})
 
 
-@vessel_bp.route('/api/spontaneity/pool/<pool_id>', methods=['GET', 'DELETE'])
+@vessel_bp.route('/api/spontaneity/pool/<pool_id>', methods=['GET', 'PUT', 'DELETE'])
 @require_vessel_auth
 def api_spontaneity_pool_item(pool_id):
-    """Get or delete a single spontaneity pool item (stub)."""
+    """Get, update, or delete a single spontaneity pool item (stub)."""
     if request.method == 'DELETE':
+        return jsonify({"ok": True})
+    if request.method == 'PUT':
         return jsonify({"ok": True})
     return jsonify({"ok": True, "item": None})
 
