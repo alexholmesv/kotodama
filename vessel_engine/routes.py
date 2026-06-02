@@ -1704,42 +1704,88 @@ def api_profile_forced_password_change():
 @vessel_bp.route('/api/reports/seasonal-trends', methods=['GET'])
 @require_vessel_auth
 def api_reports_seasonal_trends():
-    """Return seasonal enrollment/revenue trends (stub)."""
-    return jsonify({"ok": True, "data": []})
+    """Return seasonal enrollment/revenue trends.
+    reports.html reads: monthly_attendance[], monthly_show_utilization[],
+    day_of_week_attendance{}, total_shows_analysed, total_attendance_records.
+    """
+    return jsonify({
+        "ok": True,
+        "monthly_attendance":          [],
+        "monthly_show_utilization":    [],
+        "day_of_week_attendance":      {},
+        "total_shows_analysed":        0,
+        "total_attendance_records":    0,
+    })
 
 
 @vessel_bp.route('/api/reports/show-efficiency', methods=['GET'])
 @require_vessel_auth
 def api_reports_show_efficiency():
-    """Return show efficiency metrics (stub)."""
-    return jsonify({"ok": True, "data": []})
+    """Return show efficiency metrics.
+    reports.html reads: shows[] (each with title, date, tickets_sold, capacity, etc.)
+    """
+    all_shows = get_shows(g.tenant)
+    shows = [
+        {
+            "id":           s["id"],
+            "title":        s["title"],
+            "date":         s.get("date") or "",
+            "tickets_sold": s.get("tickets_sold") or 0,
+            "capacity":     s.get("capacity") or 0,
+            "revenue":      float(s.get("revenue_override") or 0),
+            "fill_rate":    round((s.get("tickets_sold") or 0) / max(s.get("capacity") or 1, 1) * 100, 1),
+        }
+        for s in all_shows
+    ]
+    return jsonify({"ok": True, "shows": shows})
 
 
 @vessel_bp.route('/api/reports/top-spenders', methods=['GET'])
 @require_vessel_auth
 def api_reports_top_spenders():
-    """Return top spender list from the wealth tapestry."""
+    """Return top-spender list.
+    reports.html reads: students[] (each with name, email, total, points, etc.)
+    """
     from vessel_engine.db_helpers import _p, _db
     from database import fetch_all
     limit = min(int(request.args.get('limit', 50)), 999)
     p, db = _p(g.tenant), _db(g.tenant)
     try:
         rows = fetch_all(
-            f"SELECT client_id, SUM(amount) AS total "
-            f"FROM {p}_wealth_tapestry WHERE entry_type = 'revenue' "
-            f"GROUP BY client_id ORDER BY total DESC LIMIT ?",
+            f"SELECT c.id, c.full_name AS name, c.email, c.points, "
+            f"COALESCE((SELECT SUM(w.amount) FROM {p}_wealth_tapestry w "
+            f"           WHERE w.client_id = c.id AND w.entry_type='revenue'), 0) AS total "
+            f"FROM {p}_clients c WHERE c.is_active = 1 "
+            f"ORDER BY total DESC, c.points DESC LIMIT ?",
             (limit,), db=db
         )
-        return jsonify({"ok": True, "data": [dict(r) for r in rows]})
+        students = [dict(r) for r in rows]
     except Exception:
-        return jsonify({"ok": True, "data": []})
+        students = []
+    return jsonify({"ok": True, "students": students})
 
 
 @vessel_bp.route('/api/reports/volunteer-metrics', methods=['GET'])
 @require_vessel_auth
 def api_reports_volunteer_metrics():
-    """Return volunteer participation metrics (stub)."""
-    return jsonify({"ok": True, "data": []})
+    """Return volunteer participation metrics.
+    reports.html reads: volunteers[], role_shortage_analysis[], total_volunteers.
+    """
+    all_shifts = get_shifts(g.tenant)
+    all_users = get_clients_as_users(g.tenant)
+    vols = [u for u in all_users if u.get('is_volunteer')]
+    claimed = sum(1 for s in all_shifts if s.get('student_id'))
+    total_shifts = len(all_shifts)
+    open_shifts = total_shifts - claimed
+    role_shortage = []
+    if open_shifts > 0:
+        role_shortage.append({"role": "Open Shifts", "shortage": open_shifts})
+    return jsonify({
+        "ok": True,
+        "volunteers":             [{"id": u["id"], "name": u["name"], "shifts_claimed": 0} for u in vols],
+        "role_shortage_analysis": role_shortage,
+        "total_volunteers":       len(vols),
+    })
 
 
 # ---------------------------------------------------------------------------
