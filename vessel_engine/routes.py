@@ -898,7 +898,7 @@ ROLE_REDIRECT = {
     'manager':       '/dashboard',
     'stage_manager': '/dashboard',
     'teacher':       '/ensemble-room',
-    'student':       '/backstage/callboard',
+    'student':       '/profile',
 }
 
 # identity_types that are permitted to preview other role views
