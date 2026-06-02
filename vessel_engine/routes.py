@@ -954,7 +954,9 @@ def ensemble_room():
     classes_json = json.dumps([
         {'id': c['id'], 'title': c['title'], 'schedule': c['schedule'],
          'day': c['schedule_day'], 'time': c['schedule_time'],
-         'instructor': c['instructor'] or '', 'students': []}
+         'instructor': c['instructor'] or '', 'students': [],
+         'status': 'active' if c['is_active'] else 'past',
+         'capacity': c.get('capacity') or 0}
         for c in shaped
     ])
 
