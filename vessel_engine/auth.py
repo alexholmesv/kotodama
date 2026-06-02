@@ -43,8 +43,13 @@ def require_vessel_auth(f):
             abort(403)
 
         identity = dict(identity)
+        # Store original identity_type before any view-switch override so
+        # renderer.py can still expose is_sm_user correctly while previewing.
+        g.original_identity_type = identity.get('identity_type', '')
         active_role = session.get('vessel_active_role')
-        if active_role and identity.get('is_owner'):
+        # Apply session role override for owners AND stage managers (BigYes admins)
+        if active_role and (identity.get('is_owner')
+                            or identity.get('identity_type') == 'stage_manager'):
             identity['identity_type'] = active_role
 
         g.current_person = person

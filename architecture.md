@@ -414,3 +414,45 @@ SAFEGUARDS CONFIRMED:
 - KamiSama admin record untouched; login credentials remain operational at port 5004
 - Both vessels report status=active in the platform registry
 ================================================================================
+
+SWITCH VIEW FIX + BIGYES SEEDING (2026-06-02):
+================================================================================
+
+BUG: /switch-view and /switch-role routes returned 403 for all users except
+the single owner account. ROLE_REDIRECT pointed all roles to /dashboard, which
+always rendered admin.html regardless of active role.
+
+ROOT CAUSES (3):
+  1. vessel_engine/routes.py — permission check only allowed is_owner=True users.
+     Stage managers (identity_type='stage_manager') were blocked.
+  2. vessel_engine/auth.py — vessel_active_role session key only applied to
+     identity_type when is_owner=True. Stage managers could store the role in
+     session but it was never activated.
+  3. ROLE_REDIRECT mapped teacher and student to /dashboard, which always
+     rendered admin.html (Stage Manager view) for BigYes.
+
+FIXES:
+  - vessel_engine/routes.py:
+      Added _CAN_SWITCH = {'owner','stage_manager'} and _can_switch_view(identity)
+      helper that reads g.original_identity_type (not the session-overridden value).
+      ROLE_REDIRECT: teacher -> /ensemble-room, student -> /backstage/callboard.
+      Both switch_role and switch_view now use _can_switch_view.
+  - vessel_engine/auth.py:
+      Saves g.original_identity_type before any session override.
+      Applies vessel_active_role when is_owner OR identity_type='stage_manager'.
+  - vessel_engine/renderer.py:
+      is_sm_user computed from is_sm_admin (is_owner OR original_type='stage_manager')
+      so the scene-switcher stays visible while an SM previews teacher/student view.
+
+BIGYES SEED (scripts/seed_bigyes.py — re-runnable, skips existing):
+  31 users: password yesand123, must_change_password=1 for all
+    - 3 Stage Managers: maya@, leo@, priya@bigyes.local
+    - 10 Teachers: james@, sofia@, ben@, amara@, tom@, chloe@, ravi@, nadia@,
+                   marcus@, ingrid@bigyes.local
+    - 18 Students:  lucas@, emma@, kai@, aisha@, diego@, yuki@, fatima@,
+                    oliver@, zara@, mateo@, hana@, chris@, sara@, jordan@,
+                    leila@, nico@, amelia@, sven@bigyes.local
+  Seeded into both kotodama.db (persons + identities) and
+  instances/bigyes/bigyes.db (by_clients).
+
+================================================================================

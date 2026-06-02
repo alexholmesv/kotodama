@@ -449,18 +449,20 @@ def classes():
     def _shape_class(c):
         enrolled = enroll_map.get(c['id'], [])
         instructor = c.get('instructor') or '—'
-        parts = instructor.split() if instructor != '—' else []
         teacher = next((t for t in all_teachers if t['name'] == instructor), None)
+        day  = c.get('schedule_day') or ''
+        time = c.get('schedule_time') or ''
         return {
             **c,
-            'title':         c.get('name', ''),
-            'teacher_name':  instructor,
-            'teacher_id':    teacher['id'] if teacher else '',
+            'title':          c.get('name', ''),
+            'schedule':       f"{day} {time}".strip(),
+            'teacher_name':   instructor,
+            'teacher_id':     teacher['id'] if teacher else '',
             'enrolled_count': len(enrolled),
-            'students':      [{'id': u['id'], 'name': u['name'],
-                                'yes_and_points': u.get('points', 0),
-                                'role_type': u.get('role_type', 'Patron')} for u in enrolled],
-            'fee':           c.get('fee') or '',
+            'students':       [{'id': u['id'], 'name': u['name'],
+                                 'yes_and_points': u.get('points', 0),
+                                 'role_type': u.get('role_type', 'Patron')} for u in enrolled],
+            'fee':            c.get('fee') or '',
         }
 
     shaped = [_shape_class(c) for c in raw_classes]
@@ -693,26 +695,50 @@ def financial_new():
 
 
 # ---------------------------------------------------------------------------
-# Role switching (owner-only)
+# Role / view switching
 # ---------------------------------------------------------------------------
 
 VALID_ROLES = {'owner', 'stage_manager', 'teacher', 'student', 'manager'}
 
+# Each role redirects to its canonical landing page after a view switch
 ROLE_REDIRECT = {
     'owner':         '/dashboard',
     'manager':       '/dashboard',
     'stage_manager': '/dashboard',
-    'teacher':       '/dashboard',
-    'student':       '/dashboard',
+    'teacher':       '/ensemble-room',
+    'student':       '/backstage/callboard',
 }
+
+# identity_types that are permitted to preview other role views
+_CAN_SWITCH = {'owner', 'stage_manager'}
+
+
+def _can_switch_view(identity: dict) -> bool:
+    """Return True if this identity is allowed to switch role-views.
+
+    Owners always can. Stage managers (BigYes admins) also can so they can
+    preview teacher/student experience without a separate owner account.
+    Uses g.original_identity_type so the check still works while already
+    previewing another role (identity_type may be overridden in session).
+    """
+    if identity.get('is_owner'):
+        return True
+    # Use the real identity type from the DB, not the session-switched one
+    real_type = getattr(g, 'original_identity_type', identity.get('identity_type', ''))
+    return real_type in _CAN_SWITCH
+
 
 @vessel_bp.route('/switch-role/<role>')
 @require_vessel_auth
 def switch_role(role):
+    """Switch the active view role and redirect to that role's home page.
+
+    Permitted for vessel owners and stage managers. Switching to 'owner'
+    clears the override so the user returns to their natural identity.
+    """
     if role not in VALID_ROLES:
         abort(404)
-    identity = g.current_identity
-    if not (identity.get('is_owner') or dict(identity).get('identity_type') == 'owner'):
+    if not _can_switch_view(g.current_identity):
         abort(403)
     if role == 'owner':
         session.pop('vessel_active_role', None)
@@ -724,9 +750,13 @@ def switch_role(role):
 @vessel_bp.route('/switch-view/<role>')
 @require_vessel_auth
 def switch_view(role):
+    """Alias for /switch-role used by the _scene_switcher partial.
+
+    Permitted for vessel owners and stage managers.
+    """
     if role not in VALID_ROLES:
         abort(404)
-    if not g.current_identity.get('is_owner'):
+    if not _can_switch_view(g.current_identity):
         abort(403)
     session['vessel_active_role'] = role
     return redirect(ROLE_REDIRECT.get(role, '/dashboard'))
@@ -1313,7 +1343,7 @@ def api_person_update_details():
 @require_vessel_auth
 def api_person_set_role():
     data = request.get_json(silent=True) or {}
-    user_id = (data.get('user_id') or '').strip()
+    user_id = (data.get('user_id') or data.get('person_id') or '').strip()
     identity = (data.get('identity') or '').strip()
     role_type = (data.get('role_type') or '').strip()
     if not user_id:
@@ -1332,7 +1362,7 @@ def api_person_set_role():
 @require_vessel_auth
 def api_person_set_active():
     data = request.get_json(silent=True) or {}
-    user_id = (data.get('user_id') or '').strip()
+    user_id = (data.get('user_id') or data.get('person_id') or '').strip()
     if not user_id:
         return jsonify({"ok": False, "error": "user_id required"}), 400
     is_active = 1 if data.get('is_active') else 0

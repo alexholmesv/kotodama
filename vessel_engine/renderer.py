@@ -66,11 +66,15 @@ def render_vessel_template(template_name: str, **context) -> str:
     context.setdefault('current_user_tint', ['#FFC629', '#E5A800'])
     context.setdefault('current_user_tint_idx', 0)
     is_owner = bool(identity and identity.get('is_owner'))
+    # The original identity type (before any view-switch override) lets us keep
+    # scene-switcher visible when an SM is previewing teacher/student view.
+    original_type = getattr(g, 'original_identity_type', active_role)
+    is_sm_admin = is_owner or original_type == 'stage_manager'
     context.setdefault('current_user_identity', active_role)
     context.setdefault('current_role', active_role)
     context.setdefault('is_stage_manager', active_role == 'stage_manager')
-    # Owners can always switch between views, so show the scene switcher for them too
-    context.setdefault('is_sm_user', active_role == 'stage_manager' or is_owner)
+    # Owners and stage managers can switch views; preserve that flag while previewing
+    context.setdefault('is_sm_user', active_role == 'stage_manager' or is_sm_admin)
     context.setdefault('can_view_finances', bool(identity and identity.get('can_view_finances')))
 
     # ── Forced password change flag (reads from vessel client record by email) ─
