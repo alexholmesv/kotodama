@@ -1337,7 +1337,8 @@ def api_profile_update_self():
         full_name = g.current_person.get('full_name', '') or ''
     parts = full_name.split()
     initials = (parts[0][0] + parts[-1][0]).upper() if len(parts) >= 2 else (full_name[:2].upper() if full_name else '')
-    return jsonify({"ok": True, "name": full_name, "initials": initials})
+    avatar_raw = (g.current_identity or {}).get('avatar') or ''
+    return jsonify({"ok": True, "name": full_name, "initials": initials, "avatar_url": avatar_raw or None})
 
 
 @vessel_bp.route('/api/profile/change-password', methods=['POST'])
@@ -1439,7 +1440,14 @@ def api_show_finances(show_id):
 @vessel_bp.route('/api/show/<show_id>/finances/fee', methods=['POST'])
 @require_vessel_auth
 def api_show_finances_fee(show_id):
-    return jsonify({"ok": True})
+    import uuid as _uuid
+    data = request.get_json(silent=True) or {}
+    fee = {
+        "id":         str(_uuid.uuid4()),
+        "title":      (data.get('title') or '').strip(),
+        "fee_amount": float(data.get('fee_amount') or 0),
+    }
+    return jsonify({"ok": True, "fee": fee})
 
 
 @vessel_bp.route('/api/show/<show_id>/ticket-tiers', methods=['GET'])
@@ -1451,7 +1459,16 @@ def api_show_ticket_tiers(show_id):
 @vessel_bp.route('/api/show/<show_id>/ticket-tiers/add', methods=['POST'])
 @require_vessel_auth
 def api_show_ticket_tiers_add(show_id):
-    return jsonify({"ok": True})
+    import uuid as _uuid
+    data = request.get_json(silent=True) or {}
+    tier = {
+        "id":          str(_uuid.uuid4()),
+        "label":       (data.get('label') or 'Standard').strip(),
+        "price":       float(data.get('price') or 0),
+        "capacity":    int(data.get('capacity') or 0),
+        "sold":        0,
+    }
+    return jsonify({"ok": True, "tier": tier})
 
 
 @vessel_bp.route('/api/show/ticket-tier/<tier_id>/update', methods=['POST'])
