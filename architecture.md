@@ -385,6 +385,30 @@ RAYFITNESS VESSEL (no instance DB yet — falls back to templates_forge/gym/):
 - Uses gym archetype templates from templates_forge/gym/templates/
 - No instance-specific overrides; no instance DB provisioned
 
+DEEP API AUDIT COMPLETED (2026-06-02):
+================================================================================
+
+All bigyes template fetch() calls audited against vessel_engine/routes.py.
+Every response shape verified against what templates actually read. Key fixes:
+
+- api_classes_list: wrapped in {ok, classes:[]} with title/schedule fields
+- api_comms/send-blast: returns {status:'yes_and', count, log_id}
+- api_comms/log/<id>: returns full log object for renderTxDetail()
+- api_inbox/messages: returns {ok, notifications:[]} (not messages=[])
+- api_person/bulk-upload: handles FormData CSV upload, returns arrays not int
+- api_profile/change-password: was stub — now real bcrypt verify + DB update
+- api_profile/update-self: handles first_name+last_name, bio, avatar; returns
+  name/initials/avatar_url for JS UI refresh
+- api_person/update-details: accepts person_id (admin.html) OR user_id
+- api_show/finances/fee + ticket-tiers/add: return proper objects not just ok
+- api_backstage/scenes/save: returns scene object for _sceneLog.push()
+- api_shift/claim|drop: award/deduct 20 pts, return new_balance
+- api_reports/*: return correct named fields (students, shows, monthly_*)
+- api_spontaneity/pool/<id>: added PUT method for scene_library saves
+- api_challenge/accept: returns challenge_id, prompt, difficulty, seconds_left
+
+================================================================================
+
 SAFEGUARDS CONFIRMED:
 - No auth tables exist in vessel-level DBs (persons/identities live exclusively in kotodama.db)
 - KamiSama admin record untouched; login credentials remain operational at port 5004
