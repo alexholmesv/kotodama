@@ -1257,22 +1257,50 @@ def api_person_request_password_change():
 @vessel_bp.route('/api/person/bulk-upload', methods=['POST'])
 @require_vessel_auth
 def api_person_bulk_upload():
-    data = request.get_json(silent=True) or {}
-    people = data.get('people') or []
-    created = 0
-    for p in people:
-        name = (p.get('name') or '').strip()
-        if not name:
-            continue
-        client_id = create_client(g.tenant, full_name=name,
-                                  email=(p.get('email') or '').strip() or None)
-        update_client_extended(
-            g.tenant, client_id,
-            identity=p.get('identity') or 'student',
-            role_type=p.get('role_type') or 'Patron',
-        )
-        created += 1
-    return jsonify({"ok": True, "created": created})
+    """Process a CSV/XLSX file upload or JSON array of people."""
+    # JSON path (legacy)
+    if request.is_json:
+        payload = request.get_json(silent=True) or {}
+        rows = payload.get('people') or []
+        created, skipped = [], []
+        for row in rows:
+            name = (row.get('name') or '').strip()
+            if not name:
+                skipped.append({"row": row, "reason": "Missing name"}); continue
+            client_id = create_client(g.tenant, full_name=name,
+                                      email=(row.get('email') or '').strip() or None)
+            update_client_extended(g.tenant, client_id,
+                                   identity=row.get('identity') or 'student',
+                                   role_type=row.get('role_type') or 'Patron')
+            user = next((u for u in get_clients_as_users(g.tenant, include_inactive=True)
+                         if u['id'] == client_id), {"id": client_id, "name": name})
+            created.append(user)
+        return jsonify({"ok": True, "created": created, "skipped": skipped})
+
+    # File upload path (admin.html sends FormData with 'file')
+    f = request.files.get('file')
+    if not f:
+        return jsonify({"ok": False, "error": "No file provided."}), 400
+
+    created, skipped = [], []
+    try:
+        import csv, io
+        content = f.read().decode('utf-8-sig', errors='replace')
+        reader = csv.DictReader(io.StringIO(content))
+        for row in reader:
+            name = (row.get('name') or row.get('full_name') or row.get('Name') or '').strip()
+            email = (row.get('email') or row.get('Email') or '').strip() or None
+            if not name:
+                skipped.append({"row": dict(row), "reason": "Missing name"}); continue
+            client_id = create_client(g.tenant, full_name=name, email=email)
+            update_client_extended(g.tenant, client_id, identity='student')
+            user = next((u for u in get_clients_as_users(g.tenant, include_inactive=True)
+                         if u['id'] == client_id), {"id": client_id, "name": name})
+            created.append(user)
+    except Exception as exc:
+        return jsonify({"ok": False, "error": f"Could not parse file: {exc}"}), 400
+
+    return jsonify({"ok": True, "created": created, "skipped": skipped})
 
 
 # ---------------------------------------------------------------------------
