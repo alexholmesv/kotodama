@@ -1872,20 +1872,42 @@ def api_shift_claim():
         return jsonify({"ok": False, "error": "No client record found for this account."}), 400
 
     ok = assign_shift(g.tenant, shift_id, student_id)
-    return jsonify({"ok": ok})
+    if ok:
+        # Award 20 Yes-And points for claiming a volunteer shift
+        update_client_extended(g.tenant, student_id, points=None)  # read current first
+        row = fetch_one(f"SELECT COALESCE(points,0) AS pts FROM {p}_clients WHERE id = ?", (student_id,), db=db)
+        current = row['pts'] if row else 0
+        new_balance = current + 20
+        from vessel_engine.db_helpers import execute as _vexec
+        _vexec(f"UPDATE {p}_clients SET points = ? WHERE id = ?", (new_balance, student_id), db=db)
+    else:
+        row = fetch_one(f"SELECT COALESCE(points,0) AS pts FROM {p}_clients WHERE id = ?", (student_id,), db=db) if student_id else None
+        new_balance = row['pts'] if row else 0
+    return jsonify({"ok": ok, "new_balance": new_balance})
 
 
 @vessel_bp.route('/api/shift/drop', methods=['POST'])
 @require_vessel_auth
 def api_shift_drop():
     """Drop (unclaim) a volunteer shift held by the current user."""
+    from vessel_engine.db_helpers import _p, _db, execute as _vexec
     data = request.get_json(silent=True) or {}
     shift_id = (data.get('shift_id') or '').strip()
     if not shift_id:
         return jsonify({"ok": False, "error": "shift_id required"}), 400
 
+    p, db = _p(g.tenant), _db(g.tenant)
+    person = g.current_person
+    client = fetch_one(f"SELECT id, COALESCE(points,0) AS pts FROM {p}_clients WHERE email = ?",
+                       (person['email'],), db=db)
     ok = assign_shift(g.tenant, shift_id, None)
-    return jsonify({"ok": ok})
+    new_balance = 0
+    if client and ok:
+        new_balance = max(0, client['pts'] - 20)
+        _vexec(f"UPDATE {p}_clients SET points = ? WHERE id = ?", (new_balance, client['id']), db=db)
+    elif client:
+        new_balance = client['pts']
+    return jsonify({"ok": ok, "new_balance": new_balance})
 
 
 # ---------------------------------------------------------------------------
