@@ -431,18 +431,49 @@ def attendance():
 def classes():
     archetype = g.tenant['elemental_affinity']
     template = 'schedule.html' if archetype == 'dojo' else 'classes.html'
-    all_classes = get_classes(g.tenant, include_inactive=True)
+    raw_classes = get_classes(g.tenant, include_inactive=True)
     schedule = get_schedule_by_day(g.tenant)
 
     # Build student/teacher JSON blobs for bigyes classes.html panel
     all_users = get_clients_as_users(g.tenant)
     all_students = [u for u in all_users if u['identity'] in ('student', 'teacher', 'stage_manager')]
     all_teachers = [u for u in all_users if u['identity'] == 'teacher']
-    total_enrolled = sum(len(c.get('enrolled_classes', [])) for c in all_users)
+
+    # Build enrollment map: class_id → list of enrolled users
+    enroll_map: dict = {}
+    for u in all_users:
+        for ec in u.get('enrolled_classes', []):
+            enroll_map.setdefault(ec['id'], []).append(u)
+
+    # Shape classes for bigyes classes.html (needs title, enrolled_count, teacher_name, etc.)
+    def _shape_class(c):
+        enrolled = enroll_map.get(c['id'], [])
+        instructor = c.get('instructor') or '—'
+        parts = instructor.split() if instructor != '—' else []
+        teacher = next((t for t in all_teachers if t['name'] == instructor), None)
+        return {
+            **c,
+            'title':         c.get('name', ''),
+            'teacher_name':  instructor,
+            'teacher_id':    teacher['id'] if teacher else '',
+            'enrolled_count': len(enrolled),
+            'students':      [{'id': u['id'], 'name': u['name'],
+                                'yes_and_points': u.get('points', 0),
+                                'role_type': u.get('role_type', 'Patron')} for u in enrolled],
+            'fee':           c.get('fee') or '',
+        }
+
+    shaped = [_shape_class(c) for c in raw_classes]
+    active_classes = [c for c in shaped if c.get('is_active', 1)]
+    past_classes   = [c for c in shaped if not c.get('is_active', 1)]
+    total_enrolled = sum(c['enrolled_count'] for c in shaped)
 
     return render_vessel_template(
         template,
-        classes=all_classes,
+        classes=shaped,
+        active_classes=active_classes,
+        future_classes=[],
+        past_classes=past_classes,
         schedule_by_day=schedule,
         all_students_json=json.dumps([{'id': u['id'], 'name': u['name'], 'identity': u['identity']} for u in all_students]),
         all_teachers_json=json.dumps([{'id': u['id'], 'name': u['name']} for u in all_teachers]),
