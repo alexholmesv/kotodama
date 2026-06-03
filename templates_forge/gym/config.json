@@ -1,26 +1,33 @@
 {
   "archetype": "gym",
   "display_name": "Gym / Fitness Studio",
-  "description": "RayFitness — member management, class scheduling, trainer assignment, attendance tracking, and financial ledger.",
-  "supports_multirole": false,
-  "identity_types": ["owner", "trainer", "student"],
+  "description": "Full-featured gym management: member tracking, class scheduling, trainer assignment, attendance, payment management, financial ledger with recurring costs, and KPI reporting dashboard.",
+  "supports_multirole": true,
+  "identity_types": ["owner", "manager", "teacher", "student"],
   "default_config": {
     "use_multirole_views": false,
     "features": {
       "financial_ledger": true,
+      "member_payments": true,
+      "recurring_expenses": true,
+      "reporting_dashboard": true,
       "client_crud": true,
       "class_scheduling": true,
       "attendance_tracking": true,
+      "quick_class_checkin": true,
+      "trainer_management": true,
+      "csv_bulk_upload": true,
       "belt_system": false,
       "email_notifications": true,
       "google_drive_backup": false
     }
   },
   "nav_items": {
-    "owner":   ["dashboard", "members", "classes", "attendance", "trainers", "financials", "settings"],
-    "trainer": ["dashboard", "members", "classes", "attendance"],
+    "owner":   ["dashboard", "members", "schedule", "attendance", "trainers", "financials", "reporting", "settings"],
+    "manager": ["dashboard", "members", "schedule", "attendance", "trainers", "financials", "reporting", "settings"],
+    "teacher": ["dashboard", "members", "classes", "attendance"],
     "student": ["dashboard", "profile"]
   },
   "color_primary": "orange",
-  "version": "1.0.0"
+  "version": "2.0.0"
 }
