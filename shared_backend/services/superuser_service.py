@@ -142,8 +142,12 @@ def dismiss_vessel_owner(tenant_slug: str, person_id: str, actor_person: dict) -
     owner_email = row["email"]
 
     tenant_db = open_tenant_db(tenant_slug)
-    tenant_db.execute("DELETE FROM by_clients WHERE email = ?", (owner_email,))
-    tenant_db.commit()
+    table = tenant_db.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='by_clients'"
+    ).fetchone()
+    if table:
+        tenant_db.execute("DELETE FROM by_clients WHERE email = ?", (owner_email,))
+        tenant_db.commit()
     tenant_db.close()
 
     db.execute(
