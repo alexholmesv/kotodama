@@ -116,6 +116,10 @@ CREATE TABLE IF NOT EXISTS {prefix}_wealth_tapestry (
     amount REAL NOT NULL,
     description TEXT,
     client_id TEXT REFERENCES {prefix}_clients(id),
+    is_recurring INTEGER DEFAULT 0,
+    recurring_interval TEXT DEFAULT NULL,   -- monthly / weekly / quarterly / yearly
+    next_recurrence TEXT DEFAULT NULL,      -- ISO date for next auto-charge
+    expense_category TEXT DEFAULT NULL,     -- rent / salary / utilities / equipment / marketing / other
     recorded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 

@@ -39,8 +39,8 @@
   <nav class="flex-1 px-3 py-4 space-y-0.5">
     {# Nav is driven by identity type — config.nav_items is not stored in encrypted runes #}
     {% set _gym_nav = {
-      'owner':   ['dashboard', 'members', 'classes', 'schedule', 'attendance', 'trainers', 'financials', 'settings'],
-      'manager': ['dashboard', 'members', 'classes', 'schedule', 'attendance', 'trainers', 'financials', 'settings'],
+      'owner':   ['dashboard', 'members', 'classes', 'schedule', 'attendance', 'trainers', 'financials', 'reporting', 'settings'],
+      'manager': ['dashboard', 'members', 'classes', 'schedule', 'attendance', 'trainers', 'financials', 'reporting', 'settings'],
       'teacher': ['dashboard', 'members', 'classes', 'attendance'],
       'student': ['dashboard', 'profile'],
     } %}
@@ -65,6 +65,9 @@
     {{ nav_link('attendance', 'Attendance', '▣') }}
     {% if 'financials' in nav and can_view_finances %}
       {{ nav_link('financials', 'Financials', '◇') }}
+    {% endif %}
+    {% if 'reporting' in nav and can_view_finances %}
+      {{ nav_link('reporting', 'Reports', '◈') }}
     {% endif %}
     {% if 'settings' in nav %}{{ nav_link('settings', 'Settings', '⚙') }}{% endif %}
   </nav>

@@ -1,0 +1,490 @@
+{% extends 'base.html' %}
+{% block title %}Reports — {{ tenant.name }}{% endblock %}
+{% block header %}Reporting & Analytics{% endblock %}
+
+{% block header_actions %}
+<button onclick="document.getElementById('addCostModal').classList.remove('hidden')"
+        class="inline-flex items-center gap-2 px-4 py-2 bg-gym-700 hover:bg-gym-600
+               text-white text-xs font-semibold rounded-lg transition-colors">
+  + Add Cost
+</button>
+{% endblock %}
+
+{% block content %}
+{% set biz = kpi.business   | default({}) %}
+{% set ret = kpi.retention  | default({}) %}
+{% set exp = kpi.expansion  | default({}) %}
+
+{# ══════════════════════════════════════════════════════════════════════
+   SECTION 1 — BUSINESS HEALTH
+   ══════════════════════════════════════════════════════════════════════ #}
+<p class="text-[10px] text-gray-600 uppercase tracking-widest mb-3 font-semibold">Business Health</p>
+<div class="grid grid-cols-4 gap-4 mb-6">
+  {% set mom = biz.get('mom_growth', 0) %}
+  {% for label, value, sub, color in [
+    ('Revenue This Month',  '€' ~ (biz.get('rev_month', 0) | round(2)),
+     'vs €' ~ (biz.get('rev_prev', 0) | round(0) | int) ~ ' prev month',   'text-gym-400'),
+    ('Expenses This Month', '€' ~ (biz.get('exp_month', 0) | round(2)),
+     '€' ~ (biz.get('recurring_monthly_total', 0) | round(0) | int) ~ ' recurring',  'text-red-400'),
+    ('Net Profit / Loss',   '€' ~ (biz.get('net_month', 0) | round(2)),
+     (biz.get('margin_pct', 0) | string) ~ '% operating margin',
+     'text-emerald-400' if biz.get('net_month', 0) >= 0 else 'text-red-400'),
+    ('MoM Revenue Growth',  ('+' if mom >= 0 else '') ~ (mom | string) ~ '%',
+     'vs previous month',
+     'text-emerald-400' if mom >= 0 else 'text-red-400'),
+  ] %}
+  <div class="bg-gray-900 rounded-xl border border-gray-800 p-5">
+    <p class="text-xs text-gray-500 uppercase tracking-wider mb-1">{{ label }}</p>
+    <p class="text-2xl font-bold {{ color }}">{{ value }}</p>
+    <p class="text-xs text-gray-600 mt-1">{{ sub }}</p>
+  </div>
+  {% endfor %}
+</div>
+
+{# ── 6-month trend bars + YTD summary ─────────────────────────────── #}
+<div class="grid grid-cols-3 gap-5 mb-6">
+
+  {# Revenue vs Expenses bar chart #}
+  <div class="col-span-2 bg-gray-900 rounded-xl border border-gray-800 p-5">
+    <p class="text-sm font-semibold text-gray-200 mb-4">6-Month Revenue vs Expenses</p>
+    {% set trend = biz.get('trend', []) %}
+    {% if trend %}
+    {% set max_val = [trend | map(attribute='revenue') | list | max,
+                      trend | map(attribute='expenses') | list | max] | max %}
+    <div class="flex items-end gap-3 h-36">
+      {% for m in trend %}
+      {% set rev_h = ((m.revenue / max_val * 100) | round | int) if max_val else 0 %}
+      {% set exp_h = ((m.expenses / max_val * 100) | round | int) if max_val else 0 %}
+      <div class="flex-1 flex flex-col items-center gap-1">
+        <div class="w-full flex items-end gap-0.5 h-28">
+          <div class="flex-1 rounded-t transition-all"
+               style="height:{{ rev_h }}%; background:#c2410c; opacity:.85;"
+               title="Revenue: €{{ m.revenue }}"></div>
+          <div class="flex-1 rounded-t transition-all"
+               style="height:{{ exp_h }}%; background:#374151;"
+               title="Expenses: €{{ m.expenses }}"></div>
+        </div>
+        <p class="text-[9px] text-gray-600 text-center">{{ m.month_short }}</p>
+        <p class="text-[9px] font-semibold {{ 'text-emerald-400' if m.net >= 0 else 'text-red-400' }} text-center">
+          {{ '+' if m.net >= 0 else '' }}€{{ m.net | round(0) | int }}
+        </p>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="flex items-center gap-4 mt-3 pt-3 border-t border-gray-800">
+      <span class="flex items-center gap-1.5 text-xs text-gray-500">
+        <span class="w-3 h-3 rounded-sm" style="background:#c2410c"></span>Revenue
+      </span>
+      <span class="flex items-center gap-1.5 text-xs text-gray-500">
+        <span class="w-3 h-3 rounded-sm bg-gray-700"></span>Expenses
+      </span>
+    </div>
+    {% endif %}
+  </div>
+
+  {# YTD + recurring summary #}
+  <div class="bg-gray-900 rounded-xl border border-gray-800 p-5">
+    <p class="text-sm font-semibold text-gray-200 mb-4">Year to Date</p>
+    {% for label, value, color in [
+      ('Revenue YTD',  '€' ~ (biz.get('rev_ytd', 0) | round(2)),  'text-gym-400'),
+      ('Expenses YTD', '€' ~ (biz.get('exp_ytd', 0) | round(2)),  'text-red-400'),
+      ('Net YTD',      '€' ~ (biz.get('net_ytd', 0) | round(2)),
+       'text-emerald-400' if biz.get('net_ytd', 0) >= 0 else 'text-red-400'),
+    ] %}
+    <div class="flex items-center justify-between py-2 border-b border-gray-800 last:border-0">
+      <p class="text-xs text-gray-500">{{ label }}</p>
+      <p class="text-sm font-bold {{ color }}">{{ value }}</p>
+    </div>
+    {% endfor %}
+
+    <p class="text-xs text-gray-500 uppercase tracking-wider mt-4 mb-2">Recurring Costs</p>
+    {% set by_cat = biz.get('by_expense_category', {}) %}
+    {% for cat, amt in by_cat.items() %}
+    <div class="flex items-center justify-between py-1">
+      <p class="text-xs text-gray-500 capitalize">{{ cat }}</p>
+      <p class="text-xs font-medium text-gray-300">€{{ amt | round(0) | int }}/mo</p>
+    </div>
+    {% endfor %}
+    <div class="mt-2 pt-2 border-t border-gray-800 flex items-center justify-between">
+      <p class="text-xs text-gray-500 font-semibold">Total recurring</p>
+      <p class="text-sm font-bold text-red-400">€{{ biz.get('recurring_monthly_total', 0) | round(0) | int }}/mo</p>
+    </div>
+  </div>
+
+</div>
+
+{# ── Recurring costs table ─────────────────────────────────────────── #}
+{% set rec = recurring | default([]) %}
+<div class="bg-gray-900 rounded-xl border border-gray-800 overflow-hidden mb-8">
+  <div class="px-5 py-4 border-b border-gray-800 flex items-center justify-between">
+    <div>
+      <p class="text-sm font-semibold text-gray-200">Recurring Costs</p>
+      <p class="text-xs text-gray-600 mt-0.5">Fixed obligations that repeat automatically</p>
+    </div>
+    <button onclick="document.getElementById('addCostModal').classList.remove('hidden')"
+            class="text-xs text-gym-400 border border-gym-900 px-3 py-1.5 rounded-lg hover:bg-gym-950 transition-colors">
+      + Add Cost
+    </button>
+  </div>
+  {% if rec %}
+  <table class="w-full text-sm">
+    <thead class="border-b border-gray-800">
+      <tr class="text-xs text-gray-500 uppercase tracking-wider">
+        <th class="text-left px-5 py-3">Description</th>
+        <th class="text-left px-5 py-3">Category</th>
+        <th class="text-left px-5 py-3">Interval</th>
+        <th class="text-left px-5 py-3">Next Due</th>
+        <th class="text-right px-5 py-3">Amount</th>
+        <th class="text-right px-5 py-3">Annual Cost</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-gray-800">
+      {% for r in rec %}
+      <tr class="hover:bg-gray-800/40">
+        <td class="px-5 py-3 text-gray-200 text-sm">{{ r.description or '—' }}</td>
+        <td class="px-5 py-3">
+          <span class="text-xs text-gray-400 bg-gray-800 border border-gray-700 px-2 py-0.5 rounded capitalize">
+            {{ r.expense_category or 'other' }}
+          </span>
+        </td>
+        <td class="px-5 py-3 text-gray-500 text-xs capitalize">{{ r.recurring_interval or '—' }}</td>
+        <td class="px-5 py-3 text-gray-500 text-xs">{{ r.next_recurrence or '—' }}</td>
+        <td class="px-5 py-3 text-right font-semibold text-red-400">€{{ r.amount | round(2) }}</td>
+        <td class="px-5 py-3 text-right text-gray-400 text-xs">€{{ r.annual_cost | round(0) | int }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="px-5 py-10 text-center">
+    <p class="text-gray-500 text-sm">No recurring costs yet.</p>
+    <p class="text-gray-600 text-xs mt-1">Add rent, salaries, utilities and other fixed costs.</p>
+  </div>
+  {% endif %}
+</div>
+
+{# ══════════════════════════════════════════════════════════════════════
+   SECTION 2 — CLIENT RETENTION
+   ══════════════════════════════════════════════════════════════════════ #}
+<p class="text-[10px] text-gray-600 uppercase tracking-widest mb-3 font-semibold">Client Retention</p>
+<div class="grid grid-cols-4 gap-4 mb-6">
+  {% set r_rate = ret.get('retention_rate', 0) %}
+  {% for label, value, sub, color in [
+    ('Active Members',    ret.get('active_members', 0),
+     ('+' if ret.get('new_month',0) >= 0 else '') ~ (ret.get('new_month',0) | string) ~ ' new this month',
+     'text-gym-400'),
+    ('Retention Rate',   (ret.get('retention_rate', 0) | string) ~ '%',
+     (ret.get('churn_rate_30', 0) | string) ~ '% 30-day churn',
+     'text-emerald-400' if r_rate >= 80 else ('text-yellow-400' if r_rate >= 60 else 'text-red-400')),
+    ('At-Risk Members',  ret.get('at_risk_count', 0),
+     'no check-in in 30+ days',
+     'text-red-400' if ret.get('at_risk_count', 0) > 2 else 'text-yellow-400'),
+    ('Avg Tenure',       (ret.get('avg_tenure_days', 0) | string) ~ ' days',
+     'avg membership length',
+     'text-blue-400'),
+  ] %}
+  <div class="bg-gray-900 rounded-xl border border-gray-800 p-5">
+    <p class="text-xs text-gray-500 uppercase tracking-wider mb-1">{{ label }}</p>
+    <p class="text-2xl font-bold {{ color }}">{{ value }}</p>
+    <p class="text-xs text-gray-600 mt-1">{{ sub }}</p>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="grid grid-cols-3 gap-5 mb-8">
+
+  {# At-risk members list #}
+  <div class="bg-gray-900 rounded-xl border border-gray-800 p-5">
+    <p class="text-sm font-semibold text-gray-200 mb-1">At-Risk Members</p>
+    <p class="text-xs text-gray-600 mb-4">No check-in in 30+ days — reach out now</p>
+    {% if ret.get('at_risk') %}
+    <div class="space-y-2">
+      {% for m in ret.at_risk %}
+      <div class="flex items-center justify-between py-2 border-b border-gray-800 last:border-0">
+        <div class="flex items-center gap-2">
+          <div class="w-6 h-6 rounded-full bg-gym-950 border border-gym-900 flex items-center
+                      justify-center text-gym-400 text-[10px] font-bold shrink-0">
+            {{ m.full_name[0] | upper }}
+          </div>
+          <span class="text-xs text-gray-300">{{ m.full_name }}</span>
+        </div>
+        {% set ps = m.get('payment_status', 'pending') %}
+        {% if ps == 'overdue' %}
+        <span class="text-[10px] text-red-400 bg-red-950 border border-red-900 px-1.5 py-0.5 rounded-full">Overdue</span>
+        {% elif ps == 'paid' %}
+        <span class="text-[10px] text-emerald-400">✓ Paid</span>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    <a href="/financials?tab=payments"
+       class="text-xs text-gym-400 hover:text-gym-300 mt-3 inline-block">Message them →</a>
+    {% else %}
+    <p class="text-xs text-emerald-400">✓ No at-risk members right now.</p>
+    {% endif %}
+  </div>
+
+  {# Engagement & LTV metrics #}
+  <div class="bg-gray-900 rounded-xl border border-gray-800 p-5">
+    <p class="text-sm font-semibold text-gray-200 mb-4">Engagement</p>
+    {% for label, value, color in [
+      ('Avg sessions / member (30d)', ret.get('avg_sessions_30d', 0),       'text-gym-400'),
+      ('Revenue per member / month',  '€' ~ ret.get('rev_per_member', 0),   'text-emerald-400'),
+      ('Avg lifetime value (LTV)',    '€' ~ ret.get('avg_ltv', 0),          'text-blue-400'),
+      ('New members this month',      ret.get('new_month', 0),               'text-gray-200'),
+      ('New members prev month',      ret.get('new_prev_month', 0),          'text-gray-500'),
+    ] %}
+    <div class="flex items-center justify-between py-2 border-b border-gray-800 last:border-0">
+      <p class="text-xs text-gray-500">{{ label }}</p>
+      <p class="text-sm font-bold {{ color }}">{{ value }}</p>
+    </div>
+    {% endfor %}
+  </div>
+
+  {# Member growth momentum #}
+  <div class="bg-gray-900 rounded-xl border border-gym-900 p-5">
+    <p class="text-sm font-semibold text-gray-200 mb-1">Growth Signal</p>
+    <p class="text-xs text-gray-600 mb-5">Month-over-month member intake</p>
+    {% set mgm = ret.get('member_growth_mom', 0) %}
+    <p class="text-4xl font-black {{ 'text-emerald-400' if mgm >= 0 else 'text-red-400' }} mb-2">
+      {{ '+' if mgm >= 0 else '' }}{{ mgm }}%
+    </p>
+    <p class="text-xs text-gray-600 mb-5">member intake MoM</p>
+
+    <div class="space-y-2 text-xs text-gray-500 border-t border-gray-800 pt-4">
+      <div class="flex justify-between">
+        <span>Active members</span>
+        <span class="text-gym-400 font-semibold">{{ ret.get('active_members', 0) }}</span>
+      </div>
+      <div class="flex justify-between">
+        <span>Inactive / churned</span>
+        <span class="text-gray-600">{{ ret.get('inactive_members', 0) }}</span>
+      </div>
+      <div class="flex justify-between">
+        <span>Churn rate (30d)</span>
+        <span class="{{ 'text-red-400' if ret.get('churn_rate_30', 0) > 10 else 'text-yellow-400' }}">
+          {{ ret.get('churn_rate_30', 0) }}%
+        </span>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+{# ══════════════════════════════════════════════════════════════════════
+   SECTION 3 — EXPANSION SIGNALS
+   ══════════════════════════════════════════════════════════════════════ #}
+<p class="text-[10px] text-gray-600 uppercase tracking-widest mb-3 font-semibold">Expansion Signals</p>
+<div class="grid grid-cols-4 gap-4 mb-6">
+  {% set fill = exp.get('avg_fill_rate', 0) %}
+  {% for label, value, sub, color in [
+    ('Avg Class Fill Rate',   (exp.get('avg_fill_rate', 0) | string) ~ '%',
+     (exp.get('total_enrolled', 0) | string) ~ ' / ' ~ (exp.get('total_capacity', 0) | string) ~ ' spots taken',
+     'text-red-400' if fill >= 80 else ('text-gym-400' if fill >= 50 else 'text-blue-400')),
+    ('Classes Near Capacity', exp.get('classes_near_capacity', []) | length,
+     '≥80% full — consider expanding',
+     'text-red-400' if (exp.get('classes_near_capacity', []) | length) > 0 else 'text-emerald-400'),
+    ('Underutilised Classes', exp.get('classes_underutilized', []) | length,
+     '<40% fill — review or consolidate',
+     'text-yellow-400' if (exp.get('classes_underutilized', []) | length) > 0 else 'text-emerald-400'),
+    ('Busiest Day',           exp.get('busiest_day', '—'),
+     'peak attendance day',    'text-gym-400'),
+  ] %}
+  <div class="bg-gray-900 rounded-xl border border-gray-800 p-5">
+    <p class="text-xs text-gray-500 uppercase tracking-wider mb-1">{{ label }}</p>
+    <p class="text-2xl font-bold {{ color }}">{{ value }}</p>
+    <p class="text-xs text-gray-600 mt-1">{{ sub }}</p>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="grid grid-cols-2 gap-5 mb-6">
+
+  {# Class capacity breakdown #}
+  <div class="bg-gray-900 rounded-xl border border-gray-800 overflow-hidden">
+    <div class="px-5 py-4 border-b border-gray-800">
+      <p class="text-sm font-semibold text-gray-200">Class Capacity Utilisation</p>
+    </div>
+    <div class="px-5 py-2">
+      {% for cls in exp.get('classes', []) %}
+      {% set cap  = cls.capacity or 1 %}
+      {% set pct  = ((cls.enrolled / cap * 100) | round | int) %}
+      {% set bar_color = '#dc2626' if pct >= 80 else ('#c2410c' if pct >= 50 else '#374151') %}
+      <div class="py-3 border-b border-gray-800 last:border-0">
+        <div class="flex items-center justify-between mb-1.5">
+          <div>
+            <span class="text-xs font-medium text-gray-200">{{ cls.name }}</span>
+            {% if cls.instructor %}
+            <span class="text-[10px] text-gray-600 ml-1">· {{ cls.instructor }}</span>
+            {% endif %}
+          </div>
+          <span class="text-xs {{ 'text-red-400' if pct >= 80 else ('text-gym-400' if pct >= 50 else 'text-gray-600') }}">
+            {{ cls.enrolled }} / {{ cls.capacity }} ({{ pct }}%)
+          </span>
+        </div>
+        <div class="w-full h-1.5 bg-gray-800 rounded-full overflow-hidden">
+          <div class="h-full rounded-full transition-all" style="width:{{ pct }}%; background:{{ bar_color }};"></div>
+        </div>
+        {% if pct >= 80 %}
+        <p class="text-[10px] text-red-400 mt-1">⚠ Near capacity — consider opening a new slot</p>
+        {% elif pct < 40 %}
+        <p class="text-[10px] text-gray-600 mt-1">Low fill — review schedule or marketing</p>
+        {% endif %}
+      </div>
+      {% else %}
+      <p class="py-6 text-gray-500 text-sm text-center">No active classes.</p>
+      {% endfor %}
+    </div>
+  </div>
+
+  {# Trainer workload #}
+  <div class="bg-gray-900 rounded-xl border border-gray-800 p-5">
+    <p class="text-sm font-semibold text-gray-200 mb-1">Trainer Workload</p>
+    <p class="text-xs text-gray-600 mb-4">Members assigned per trainer</p>
+    {% set tl = exp.get('trainer_load', []) %}
+    {% if tl %}
+    {% set max_members = tl | map(attribute='members') | list | max %}
+    {% for t in tl %}
+    {% set bar_pct = ((t.members / max_members * 100) | round | int) if max_members else 0 %}
+    {% set overloaded = t.members > 8 %}
+    <div class="mb-4">
+      <div class="flex items-center justify-between mb-1">
+        <span class="text-xs font-medium text-gray-200">{{ t.trainer }}</span>
+        <span class="text-xs {{ 'text-red-400' if overloaded else 'text-gym-400' }}">
+          {{ t.members }} members{{ ' ⚠' if overloaded else '' }}
+        </span>
+      </div>
+      <div class="w-full h-2 bg-gray-800 rounded-full overflow-hidden">
+        <div class="h-full rounded-full" style="width:{{ bar_pct }}%; background:{{ '#dc2626' if overloaded else '#c2410c' }};"></div>
+      </div>
+      {% if overloaded %}
+      <p class="text-[10px] text-red-400 mt-1">High load — consider hiring another trainer</p>
+      {% endif %}
+    </div>
+    {% endfor %}
+    <div class="mt-2 pt-3 border-t border-gray-800">
+      <p class="text-xs text-gray-600">
+        Avg members / trainer: <span class="text-gray-300 font-semibold">{{ exp.get('avg_members_per_trainer', 0) }}</span>
+      </p>
+    </div>
+    {% else %}
+    <p class="text-sm text-gray-500">No trainers yet.</p>
+    {% endif %}
+
+    {# Expansion recommendations #}
+    <div class="mt-5 pt-4 border-t border-gray-800 space-y-2">
+      <p class="text-xs text-gray-500 uppercase tracking-wider font-semibold mb-2">Recommendations</p>
+      {% if exp.get('classes_near_capacity', []) | length > 0 %}
+      <div class="flex items-start gap-2 text-xs text-red-300">
+        <span class="shrink-0 mt-0.5">🔴</span>
+        <span>{{ exp.get('classes_near_capacity', []) | length }} class(es) near capacity — open new time slots</span>
+      </div>
+      {% endif %}
+      {% if exp.get('avg_fill_rate', 0) > 75 %}
+      <div class="flex items-start gap-2 text-xs text-yellow-300">
+        <span class="shrink-0 mt-0.5">🟡</span>
+        <span>Overall fill {{ exp.get('avg_fill_rate', 0) }}% — studio is approaching capacity, consider expanding space</span>
+      </div>
+      {% endif %}
+      {% for t in tl if t.members > 8 %}
+      <div class="flex items-start gap-2 text-xs text-orange-300">
+        <span class="shrink-0 mt-0.5">🟠</span>
+        <span>{{ t.trainer }} has {{ t.members }} clients — consider adding a trainer</span>
+      </div>
+      {% endfor %}
+      {% if ret.get('at_risk_count', 0) > 3 %}
+      <div class="flex items-start gap-2 text-xs text-red-300">
+        <span class="shrink-0 mt-0.5">🔴</span>
+        <span>{{ ret.get('at_risk_count', 0) }} members haven't checked in for 30+ days — proactive outreach needed</span>
+      </div>
+      {% endif %}
+      {% if exp.get('classes_near_capacity', []) | length == 0 and exp.get('avg_fill_rate', 0) <= 75 and ret.get('at_risk_count', 0) <= 3 %}
+      <div class="flex items-start gap-2 text-xs text-emerald-300">
+        <span class="shrink-0 mt-0.5">🟢</span>
+        <span>Operations look healthy — no immediate expansion action required</span>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+</div>
+
+{# ══════════════════════════════════════════════════════════════════════
+   ADD COST MODAL
+   ══════════════════════════════════════════════════════════════════════ #}
+<div id="addCostModal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-50">
+  <div class="bg-gray-900 border border-gray-800 rounded-xl p-6 max-w-lg w-full mx-4">
+    <p class="text-sm font-semibold text-gray-200 mb-5">Add Cost</p>
+    <form method="POST" action="/reporting/expense/new">
+      <div class="grid grid-cols-2 gap-4 mb-4">
+        <div class="col-span-2">
+          <label class="block text-xs text-gray-500 mb-1 uppercase tracking-wider">Description *</label>
+          <input type="text" name="description" required placeholder="e.g. Studio rent"
+                 class="w-full bg-gray-800 border border-gray-700 text-white rounded-lg px-3 py-2 text-sm
+                        focus:outline-none focus:border-gym-600 focus:ring-1 focus:ring-gym-600"/>
+        </div>
+        <div>
+          <label class="block text-xs text-gray-500 mb-1 uppercase tracking-wider">Amount (€) *</label>
+          <input type="number" name="amount" step="0.01" min="0.01" required placeholder="0.00"
+                 class="w-full bg-gray-800 border border-gray-700 text-white rounded-lg px-3 py-2 text-sm
+                        focus:outline-none focus:border-gym-600"/>
+        </div>
+        <div>
+          <label class="block text-xs text-gray-500 mb-1 uppercase tracking-wider">Category</label>
+          <select name="expense_category"
+                  class="w-full bg-gray-800 border border-gray-700 text-white rounded-lg px-3 py-2 text-sm
+                         focus:outline-none focus:border-gym-600">
+            <option value="rent">Rent</option>
+            <option value="salary">Salary / Staff</option>
+            <option value="utilities">Utilities</option>
+            <option value="equipment">Equipment</option>
+            <option value="marketing">Marketing</option>
+            <option value="other">Other</option>
+          </select>
+        </div>
+        <div class="col-span-2">
+          <label class="flex items-center gap-3 cursor-pointer">
+            <input type="checkbox" name="is_recurring" id="recurringCheck"
+                   onchange="document.getElementById('recurringOpts').classList.toggle('hidden', !this.checked)"
+                   class="w-4 h-4 accent-orange-500"/>
+            <span class="text-sm text-gray-300">Recurring expense</span>
+          </label>
+        </div>
+        <div id="recurringOpts" class="col-span-2 grid grid-cols-2 gap-4 hidden">
+          <div>
+            <label class="block text-xs text-gray-500 mb-1 uppercase tracking-wider">Repeats</label>
+            <select name="recurring_interval"
+                    class="w-full bg-gray-800 border border-gray-700 text-white rounded-lg px-3 py-2 text-sm
+                           focus:outline-none focus:border-gym-600">
+              <option value="monthly">Monthly</option>
+              <option value="weekly">Weekly</option>
+              <option value="quarterly">Quarterly</option>
+              <option value="yearly">Yearly</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs text-gray-500 mb-1 uppercase tracking-wider">Next Due Date</label>
+            <input type="date" name="next_recurrence"
+                   class="w-full bg-gray-800 border border-gray-700 text-white rounded-lg px-3 py-2 text-sm
+                          focus:outline-none focus:border-gym-600"/>
+          </div>
+        </div>
+        <input type="hidden" name="category" value="overhead"/>
+      </div>
+      <div class="flex gap-3">
+        <button type="submit"
+                class="flex-1 px-4 py-2 bg-gym-700 hover:bg-gym-600 text-white text-sm font-semibold
+                       rounded-lg transition-colors">
+          Save Cost
+        </button>
+        <button type="button"
+                onclick="document.getElementById('addCostModal').classList.add('hidden')"
+                class="px-4 py-2 text-gray-500 border border-gray-700 rounded-lg text-sm hover:border-gray-500">
+          Cancel
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% endblock %}
