@@ -754,3 +754,65 @@ GOAL 2 — Forgot-Password / Reset-Password Flow:
       success toast for ?reset=1 post-reset redirect.
 
 ================================================================================
+SESSION 2026-06-03 — BigYes Vessel: Multi-Select Bulk Soft-Delete + 24-Hour Undo
+================================================================================
+
+  SCOPE: BigYes vessel (instances/bigyes) — Performers (users), Shows & Bookings,
+  Classes & Cohorts. Adds checkbox multi-select across all three entity lists,
+  a global floating action bar, a theater-themed improv confirmation modal, and a
+  24-hour undo window backed by a soft-delete architecture.
+
+  DB SCHEMA CHANGES (bigyes.db — by_clients, by_shows, by_classes):
+    Added columns: deleted_at TIMESTAMP (NULL = live), restorable_until TIMESTAMP.
+    Migration applied directly via sqlite3 ALTER TABLE; also executed idempotently
+    at query time via _ensure_soft_delete_cols() in db_helpers.py.
+
+  VESSEL ENGINE (vessel_engine/db_helpers.py):
+    _ensure_soft_delete_cols(db, table): idempotent ALTER TABLE for deleted_at +
+      restorable_until; silences OperationalError when columns already exist.
+    soft_delete_members_bulk(tenant, ids): marks by_clients rows with deleted_at=now,
+      restorable_until=now+24h via UPDATE ... WHERE id IN (...).
+    soft_delete_shows_bulk(tenant, ids): same for by_shows.
+    soft_delete_classes_bulk(tenant, ids): same for by_classes.
+    restore_bulk(tenant, entity_type, ids): clears deleted_at/restorable_until WHERE
+      restorable_until >= now; no-ops on expired windows.
+    get_clients(), get_clients_as_users(), get_shows(), get_classes(): all updated to
+      filter WHERE deleted_at IS NULL; _ensure_soft_delete_cols() called on each.
+
+  ROUTES (vessel_engine/routes.py):
+    POST /api/members/bulk-delete → soft_delete_members_bulk; returns {"ok", "deleted", "entity_type"}.
+    POST /api/shows/bulk-delete   → soft_delete_shows_bulk.
+    POST /api/classes/bulk-delete → soft_delete_classes_bulk.
+    POST /api/bulk-restore        → restore_bulk; accepts {"ids", "entity_type"}.
+
+  FRONTEND (instances/bigyes/templates/):
+    admin.html:
+      - Roster table thead: added select-all checkbox <th> (class=bulk-select-all,
+        data-entity="member") as first column.
+      - rowHTML() JS function: added checkbox <td> (class=bulk-row-check,
+        data-entity="member", data-id) as first cell of each roster row.
+      - Injected global FAB (#bulk-fab): fixed bottom center bar, shows selection
+        count, Clear button, and "Bulk Delete" trigger.
+      - Injected #modal-improv-warn: theater-themed "YES, AND..." confirmation modal
+        with golden-yellow quote box and tomato "Drop the Curtain" CTA.
+      - Injected bulk-select JS IIFE: manages _sel { member, show, class } Sets,
+        delegates .change on .bulk-row-check / .bulk-select-all, fires per-entity
+        API calls in parallel, fades deleted DOM rows, shows undo banner.
+    classes.html:
+      - All three class card loops (active/future/past): added relative positioning,
+        data-class-id attribute, and checkbox overlay <label> (top-2 right-2, z-10)
+        with stopPropagation to prevent panel open.
+      - Same FAB, improv modal, and JS IIFE as admin.html with classes-scoped toast.
+    partials/_shows_bookings_js.html:
+      - sbRender() card template: added data-show-id to card root div and a checkbox
+        overlay <label> (absolute top-2 right-2) with data-entity="show".
+
+  UX FLOW:
+    1. User checks one or more rows/cards → FAB appears with live count.
+    2. FAB "Bulk Delete" → improv modal with theater copy + count.
+    3. "Drop the Curtain" → parallel API calls → DOM fade-out → undo banner.
+    4. "Undo" within 12s banner (or within 24h via manual call) → /api/bulk-restore
+       → page reloads with restored rows.
+    5. After 24h: restorable_until < now → restore_bulk no-ops; rows remain hidden.
+
+================================================================================
