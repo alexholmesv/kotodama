@@ -701,3 +701,56 @@ TASK 2 — Vessel Owner finance permission lockout fix:
       Only vessel owners may toggle the can_view_finances flag for others.
 
 ================================================================================
+
+================================================================================
+SMTP PIPELINE & FORGOT-PASSWORD RECOVERY (2026-06-03):
+================================================================================
+
+GOAL 1 — Production SMTP Pipeline (shared_backend/services/email_service.py):
+  _smtp_config():
+    Reads SMTP_SERVER, SMTP_PORT (default 587), SMTP_USERNAME, SMTP_PASSWORD
+    from Render env vars. Returns dict or None when unconfigured.
+  _send_via_smtp(to, subject, html, cfg):
+    Opens a fresh smtplib connection per call (inherently thread-safe).
+    Uses SMTP_SSL for port 465; STARTTLS upgrade for 587/25.
+  _send() transport priority updated:
+    1. SMTP  (SMTP_SERVER env var present) — Render production path
+    2. Resend (per-vessel Runes key or RESEND_API_KEY) — existing API path
+    3. Dev log (no transport configured) — local development fallback
+
+GOAL 2 — Forgot-Password / Reset-Password Flow:
+  TOKEN DESIGN:
+    raw_token = secrets.token_urlsafe(32) — travels in email URL only, never stored
+    stored_token = SHA-256(raw_token)     — persisted in persons.reset_token
+    Prevents DB read from yielding a usable token even under compromise.
+
+  DB CHANGE (db_init.py + kotodama.db):
+    persons table: added reset_token TEXT, reset_token_expiry TEXT columns.
+    migrate_persons_reset_columns(): idempotent ALTER TABLE helper called from
+    create_app() on every cold start.
+
+  ROUTES (vessel_engine/routes.py):
+    GET/POST /forgot-password  → forgot_password()
+      POST: looks up email in persons+identities (current vessel only),
+      generates token, stores SHA-256 digest + 30-min expiry, dispatches reset
+      email via email_service.send_password_reset_email(). Always returns a
+      generic "check your inbox" message (prevents user enumeration).
+    GET/POST /reset-password/<raw_token> → reset_password(raw_token)
+      GET: validates token hash + expiry; renders form or invalid-link error.
+      POST: validates passwords (min 8 chars, match), bcrypt-hashes new password,
+      writes to persons.password_hash, NULLs reset_token + reset_token_expiry.
+      Redirects to /login?reset=1 on success.
+    Both routes rate-limited (5/min forgot, 10/min reset).
+
+  EMAIL (shared_backend/services/email_service.py):
+    send_password_reset_email(to_email, full_name, tenant_name, reset_url,
+                               expiry_minutes, vessel_config):
+      Dispatches branded reset email with CTA button and 30-min expiry notice.
+
+  TEMPLATES (all three archetypes):
+    templates_forge/{school,dojo,gym}/templates/forgot_password.html
+    templates_forge/{school,dojo,gym}/templates/reset_password.html
+    login.html (all three archetypes): added "Forgot your password?" link and
+      success toast for ?reset=1 post-reset redirect.
+
+================================================================================

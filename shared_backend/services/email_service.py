@@ -1,9 +1,81 @@
 import os
+import smtplib
 import logging
+from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
 
 log = logging.getLogger(__name__)
 
 _FROM_ADDRESS = os.environ.get('RESEND_FROM_ADDRESS', 'Kotodama <noreply@kotodamaapp.com>')
+
+
+# ---------------------------------------------------------------------------
+# SMTP transport — activated when SMTP_SERVER env var is present on Render.
+# Each call opens and closes its own connection, keeping thread safety trivial.
+# ---------------------------------------------------------------------------
+
+def _smtp_config() -> dict | None:
+    """Return SMTP credentials from env vars, or None if not configured.
+
+    Expected Render env vars:
+        SMTP_SERVER   — e.g. smtp.mailgun.org
+        SMTP_PORT     — integer, e.g. 587 (STARTTLS) or 465 (SSL)
+        SMTP_USERNAME — authentication login
+        SMTP_PASSWORD — authentication secret
+
+    Returns:
+        dict with keys server/port/username/password, or None when absent.
+    """
+    server = os.environ.get('SMTP_SERVER', '').strip()
+    if not server:
+        return None
+    return {
+        'server':   server,
+        'port':     int(os.environ.get('SMTP_PORT', 587)),
+        'username': os.environ.get('SMTP_USERNAME', '').strip(),
+        'password': os.environ.get('SMTP_PASSWORD', '').strip(),
+    }
+
+
+def _send_via_smtp(to: str, subject: str, html: str, cfg: dict) -> bool:
+    """Dispatch a single email over SMTP with STARTTLS or SSL.
+
+    Opens a fresh connection per call — inherently thread-safe.
+
+    Args:
+        to:      Recipient address.
+        subject: Email subject line.
+        html:    HTML body.
+        cfg:     SMTP credentials dict from _smtp_config().
+
+    Returns:
+        True on success, False on transport error.
+    """
+    msg = MIMEMultipart('alternative')
+    msg['Subject'] = subject
+    msg['From'] = _FROM_ADDRESS
+    msg['To'] = to
+    msg.attach(MIMEText(html, 'html', 'utf-8'))
+
+    try:
+        if cfg['port'] == 465:
+            # Implicit SSL — wrap connection from the start
+            with smtplib.SMTP_SSL(cfg['server'], cfg['port'], timeout=10) as smtp:
+                smtp.login(cfg['username'], cfg['password'])
+                smtp.sendmail(_FROM_ADDRESS, [to], msg.as_string())
+        else:
+            # STARTTLS upgrade (port 587 or 25)
+            with smtplib.SMTP(cfg['server'], cfg['port'], timeout=10) as smtp:
+                smtp.ehlo()
+                smtp.starttls()
+                smtp.ehlo()
+                smtp.login(cfg['username'], cfg['password'])
+                smtp.sendmail(_FROM_ADDRESS, [to], msg.as_string())
+        log.info("[email_service SMTP] Sent '%s' to %s", subject, to)
+        return True
+    except Exception as exc:
+        log.error("[email_service SMTP] Failed sending to %s: %s", to, exc)
+        return False
 
 
 def get_resend(vessel_config: dict | None = None):
@@ -41,7 +113,12 @@ def get_resend(vessel_config: dict | None = None):
 
 
 def _send(to: str, subject: str, html: str, vessel_config: dict | None = None) -> bool:
-    """Dispatch via Resend if an API key is present; log to console in dev mode.
+    """Dispatch a transactional email using the best available transport.
+
+    Transport priority:
+      1. SMTP  — when SMTP_SERVER env var is set (Render production SMTP pipeline).
+      2. Resend — when a Resend API key is configured (per-vessel Runes or .env).
+      3. Dev log — no-op that writes a preview to stdout (local development).
 
     Args:
         to:            Recipient email address.
@@ -50,26 +127,33 @@ def _send(to: str, subject: str, html: str, vessel_config: dict | None = None) -
         vessel_config: Decrypted vessel config used for per-vessel Runes key lookup.
 
     Returns:
-        True on success or when running without a key (dev mode), False on error.
+        True on success or when running without any key (dev mode), False on error.
     """
-    client = get_resend(vessel_config)
-    if not client:
-        log.info("[email_service DEV] To: %s | Subject: %s", to, subject)
-        log.info("[email_service DEV] Body preview: %s", html[:200])
-        return True
+    # 1 — SMTP path (Render env vars)
+    smtp_cfg = _smtp_config()
+    if smtp_cfg:
+        return _send_via_smtp(to, subject, html, smtp_cfg)
 
-    try:
-        client.Emails.send({
-            "from": _FROM_ADDRESS,
-            "to": [to],
-            "subject": subject,
-            "html": html,
-        })
-        log.info("[email_service] Sent '%s' to %s", subject, to)
-        return True
-    except Exception as exc:
-        log.error("[email_service] Failed sending to %s: %s", to, exc)
-        return False
+    # 2 — Resend path (API key)
+    client = get_resend(vessel_config)
+    if client:
+        try:
+            client.Emails.send({
+                "from": _FROM_ADDRESS,
+                "to": [to],
+                "subject": subject,
+                "html": html,
+            })
+            log.info("[email_service] Sent '%s' to %s", subject, to)
+            return True
+        except Exception as exc:
+            log.error("[email_service] Failed sending to %s: %s", to, exc)
+            return False
+
+    # 3 — Dev mode: no transport configured
+    log.info("[email_service DEV] To: %s | Subject: %s", to, subject)
+    log.info("[email_service DEV] Body preview: %s", html[:200])
+    return True
 
 
 # ---------------------------------------------------------------------------
@@ -218,6 +302,62 @@ def send_billing_notification(
       </table>
       <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 24px 0;"/>
       <p style="color: #6b7280; font-size: 12px;">This message was sent by {tenant_name}.</p>
+    </div>
+    """
+    return _send(to_email, subject, html, vessel_config)
+
+
+def send_password_reset_email(
+    to_email: str,
+    full_name: str,
+    tenant_name: str,
+    reset_url: str,
+    expiry_minutes: int = 30,
+    vessel_config: dict | None = None,
+) -> bool:
+    """Dispatch a password-reset link to the requesting member.
+
+    The reset_url must already contain the signed expiration token — this
+    function treats it as an opaque string and embeds it directly.
+    The link is valid for expiry_minutes (shown in the email for UX clarity
+    but enforced server-side via the token expiry timestamp).
+
+    Args:
+        to_email:        Recipient address.
+        full_name:       Member's display name.
+        tenant_name:     Human-readable vessel name.
+        reset_url:       Fully-qualified URL carrying the one-time reset token.
+        expiry_minutes:  Token lifetime shown in the email body (server enforces it).
+        vessel_config:   Decrypted vessel config for Runes key resolution.
+
+    Returns:
+        True on success or dev-mode no-op, False on transport error.
+    """
+    subject = f"Reset your {tenant_name} password"
+    html = f"""
+    <div style="font-family: sans-serif; max-width: 520px; margin: 0 auto; padding: 32px;">
+      <h2 style="color: #1e1e2e;">Password Reset Request</h2>
+      <p>Hello {full_name},</p>
+      <p>We received a request to reset the password for your
+         <strong>{tenant_name}</strong> account.
+         Click the button below to choose a new password.</p>
+      <div style="text-align: center; margin: 28px 0;">
+        <a href="{reset_url}"
+           style="background: #4f46e5; color: #fff; text-decoration: none;
+                  padding: 12px 28px; border-radius: 8px; font-weight: 600;
+                  font-size: 14px; display: inline-block;">
+          Reset My Password
+        </a>
+      </div>
+      <p style="color: #6b7280; font-size: 13px;">
+        This link expires in <strong>{expiry_minutes} minutes</strong>.
+        If you did not request a password reset, you can safely ignore this email.
+      </p>
+      <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 24px 0;"/>
+      <p style="color: #6b7280; font-size: 12px;">
+        For security, never share this link with anyone.<br/>
+        This message was sent by {tenant_name}.
+      </p>
     </div>
     """
     return _send(to_email, subject, html, vessel_config)

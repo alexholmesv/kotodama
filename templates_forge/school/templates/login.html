@@ -62,6 +62,18 @@
           Sign In
         </button>
       </form>
+
+      <p class="text-center mt-5 text-xs text-gray-400">
+        <a href="/forgot-password" class="hover:text-primary-500 transition-colors">
+          Forgot your password?
+        </a>
+      </p>
+
+      {% if request.args.get('reset') %}
+      <div class="mt-4 px-3 py-2 bg-green-50 border border-green-200 rounded-lg text-green-700 text-sm text-center">
+        Password updated — please sign in with your new credentials.
+      </div>
+      {% endif %}
     </div>
 
     <p class="text-center text-primary-400 text-xs mt-6">

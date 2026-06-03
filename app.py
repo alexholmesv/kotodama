@@ -57,6 +57,12 @@ def create_app() -> Flask:
     babel.init_app(app, locale_selector=_select_vessel_locale, default_locale='en')
 
     # -----------------------------------------------------------------------
+    # Idempotent schema migration: ensure persons table has reset-token columns.
+    # Safe to run on every cold start — ALTER TABLE is skipped when cols exist.
+    from db_init import migrate_persons_reset_columns
+    migrate_persons_reset_columns()
+
+    # -----------------------------------------------------------------------
     # Blueprints
     # -----------------------------------------------------------------------
     from kotodama_admin.routes import admin_bp

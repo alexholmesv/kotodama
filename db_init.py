@@ -60,6 +60,8 @@ CREATE TABLE IF NOT EXISTS persons (
     full_name TEXT NOT NULL,
     role TEXT NOT NULL CHECK (role IN ('kotodama_admin', 'tenant_admin', 'tenant_user')),
     is_active INTEGER NOT NULL DEFAULT 1,
+    reset_token TEXT,              -- SHA-256 hex digest of the raw URL token
+    reset_token_expiry TEXT,       -- ISO-8601 UTC timestamp; NULL when no active reset
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -215,6 +217,31 @@ CREATE TABLE IF NOT EXISTS {prefix}_member_payments (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 """
+
+
+def migrate_persons_reset_columns():
+    """Add reset_token and reset_token_expiry columns to an existing persons table.
+
+    Idempotent — uses ALTER TABLE only when the column is absent, so it is safe
+    to run against an already-migrated database.  Call this from create_app()
+    or via `python db_init.py --migrate` to bring live databases in sync with
+    the updated PLATFORM_SCHEMA without a full reinitialisation.
+
+    Returns:
+        None
+    """
+    db = open_platform_db()
+    try:
+        # SQLite exposes column info via PRAGMA table_info
+        cols = {row[1] for row in db.execute("PRAGMA table_info(persons)")}
+        if 'reset_token' not in cols:
+            db.execute("ALTER TABLE persons ADD COLUMN reset_token TEXT")
+            db.commit()
+        if 'reset_token_expiry' not in cols:
+            db.execute("ALTER TABLE persons ADD COLUMN reset_token_expiry TEXT")
+            db.commit()
+    finally:
+        db.close()
 
 
 def _ensure_secret_runes():
