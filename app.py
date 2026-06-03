@@ -19,6 +19,10 @@ def create_app() -> Flask:
     app.config['INSTANCES_DIR'] = os.environ.get('INSTANCES_DIR', 'instances')
     app.config['KOTODAMA_SECRET_RUNES'] = os.environ.get('KOTODAMA_SECRET_RUNES', '')
 
+    # Platform-level deploy keys (not per-vessel — stored only in .env)
+    app.config['RENDER_API_KEY'] = os.environ.get('RENDER_API_KEY', '')
+    app.config['RENDER_SERVICE_ID'] = os.environ.get('RENDER_SERVICE_ID', '')
+
     limiter.init_app(app)
 
     # -----------------------------------------------------------------------

@@ -562,3 +562,40 @@ translations are compiled and the rune is enabled. All `<html>` tags updated to 
 
 ================================================================================
 
+
+## API Key Storage & Resolution (2026-06-03)
+
+**Problem Solved:** API keys saved via the Scrying Pool (inscribe_runes) were stored in vessel
+Runes (encrypted DB) but never consulted by services — all services read only from os.environ.
+The `get_resend` import in vessel_engine/routes.py also referenced a non-existent public function.
+
+**Solution: Three-layer key resolution**
+
+`shared_backend/services/tenant_service.py` — new helper:
+```
+get_vessel_api_key(config, key_name, env_fallback=None) -> str | None
+```
+Lookup order:
+  1. config['api_keys'][key_name]    — per-vessel Runes (highest precedence)
+  2. os.environ[env_fallback]        — explicit env var override (if arg supplied)
+  3. os.environ[key_name.upper()]    — conventional uppercased name
+  4. None                            — absent everywhere
+
+`shared_backend/services/email_service.py` — refactored:
+- `_get_client()` → renamed to `get_resend(vessel_config=None)` (public, fixes broken import)
+- All `send_*` functions accept optional `vessel_config` and pass it to `get_resend`
+- When vessel_config is provided, the per-vessel Resend key in Runes is used; falls back to
+  the platform-wide RESEND_API_KEY env var
+
+**New Platform-Level Keys (.env.example + app.config):**
+- `RENDER_API_KEY`    — Render personal API token for programmatic deploy triggers
+- `RENDER_SERVICE_ID` — Target Render service ID (srv-xxx…)
+Both are loaded into `app.config` via `app.py` and documented in `.env.example`.
+
+**Files Modified:**
+- shared_backend/services/tenant_service.py — get_vessel_api_key() added
+- shared_backend/services/email_service.py — get_resend() public + vessel_config threading
+- app.py — RENDER_API_KEY + RENDER_SERVICE_ID loaded into app.config
+- .env.example — RENDER_API_KEY + RENDER_SERVICE_ID slots added
+
+================================================================================
