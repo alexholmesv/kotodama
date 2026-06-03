@@ -1,0 +1,26 @@
+{
+  "archetype": "gym",
+  "display_name": "Gym / Fitness Studio",
+  "description": "RayFitness — member management, class scheduling, trainer assignment, attendance tracking, and financial ledger.",
+  "supports_multirole": false,
+  "identity_types": ["owner", "trainer", "student"],
+  "default_config": {
+    "use_multirole_views": false,
+    "features": {
+      "financial_ledger": true,
+      "client_crud": true,
+      "class_scheduling": true,
+      "attendance_tracking": true,
+      "belt_system": false,
+      "email_notifications": true,
+      "google_drive_backup": false
+    }
+  },
+  "nav_items": {
+    "owner":   ["dashboard", "members", "classes", "attendance", "trainers", "financials", "settings"],
+    "trainer": ["dashboard", "members", "classes", "attendance"],
+    "student": ["dashboard", "profile"]
+  },
+  "color_primary": "orange",
+  "version": "1.0.0"
+}

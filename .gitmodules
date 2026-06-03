@@ -8,3 +8,6 @@
 [submodule "vessels/dojodesk"]
 	path = vessels/dojodesk
 	url = https://github.com/alexholmesv/dojodesk.git
+[submodule "instances/rayfitness"]
+	path = instances/rayfitness
+	url = https://github.com/alexholmesv/vessel-rayfitness.git
