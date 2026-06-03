@@ -73,7 +73,7 @@ DYNAMIC ROLE-VIEW SCALING (ARCANA TIER EVOLUTION):
 - **Graceful Fallback**: If `use_multirole_views` is `False` (Minor Arcana), all active sub-dashboards are bypassed, routing all authorized local managers cleanly through a singular, unified administrative control panel.
 
 UNIVERSAL WEALTH TAPESTRY ENGINE & KPI CORE:
-Every archetype natively includes an isolated Wealth Tapestry table `{prefix}_financial_ledger` and an executive reporting interface accessible exclusively by accounts where `can_view_finances == 1` and `is_owner == 1`.
+Every archetype natively includes an isolated Wealth Tapestry table `{prefix}_financial_ledger` and an executive reporting interface. Access rule: Vessel Owners inherit unconditional finance rights regardless of their own `can_view_finances` flag. Non-owner staff require `can_view_finances == 1`. The self-referential lock (owner needing the flag before they can grant it) is resolved in `renderer.py` (context) and `auth.py` (`require_finance_access`).
 - Basic Tracking: Manifestations vs. Sacrifices, Cash Flow Streams, and Client Lifetime Value (CLV).
 - Advanced KPI Trackers: MRR/ARR for subscription vessels (Air/Mind schools, Earth/Body dojos and gyms); Inventory Turnover & Margin Protections for Fire/Will retail and Water/Flow production archetypes.
 - Universal Lockout: Regardless of whether a vessel operates under Minor or Major Arcana, the Wealth Tapestry is completely airlocked from standard workers, instructors, or students.
@@ -669,5 +669,35 @@ ADMIN_SECRET_PATH prefix check.
 Render also requires a TXT record for wildcard TLS (DNS-01 ACME challenge).
 The exact record value is shown in the Render dashboard when you add
 *.kotodamaapp.com as a custom domain.
+
+================================================================================
+INGESTION PIPELINE UPGRADE & OWNER PERMISSION LOCKOUT FIX (2026-06-03):
+================================================================================
+
+TASK 1 — Bulk upload passwords column (vessel_engine/routes.py):
+  _bulk_resolve_password(row): reads optional 'passwords'/'password' column;
+    falls back to VESSEL_INIT_PASSPHRASE env var ('change_me_on_first_login' default).
+  _bulk_apply_password(email, raw): bcrypt-hashes the plaintext and writes to
+    persons.password_hash IF a platform account exists for that email.
+  api_person_bulk_upload: now calls both helpers for every row (JSON + file path).
+    Always sets must_change_password=1 on the vessel client row so the
+    first-login forced-change flow fires regardless of password source.
+
+TASK 2 — Vessel Owner finance permission lockout fix:
+  ROOT CAUSE: owner's identities.can_view_finances defaults to 0; template gates
+    rendered with {% if can_view_finances %} hid the Access Control panel entirely,
+    preventing the owner from toggling the flag for any staff member.
+
+  FIXES (3 files):
+    vessel_engine/renderer.py:
+      can_view_finances context key now resolves True when is_owner is True,
+      bypassing the identity row's flag value for owner sessions.
+    vessel_engine/auth.py (require_finance_access):
+      Gate changed from `is_owner AND can_view_finances` to
+      `is_owner OR can_view_finances`. Ownership alone is now sufficient to
+      access finance routes; can_view_finances remains an additive grant for staff.
+    vessel_engine/routes.py (api_person_set_financial_access):
+      Decorator upgraded from @require_vessel_auth to @require_owner_access.
+      Only vessel owners may toggle the can_view_finances flag for others.
 
 ================================================================================

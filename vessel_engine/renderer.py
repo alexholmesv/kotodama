@@ -119,7 +119,13 @@ def render_vessel_template(template_name: str, **context) -> str:
     context.setdefault('is_stage_manager', active_role == 'stage_manager')
     # Owners and stage managers can switch views; preserve that flag while previewing
     context.setdefault('is_sm_user', active_role == 'stage_manager' or is_sm_admin)
-    context.setdefault('can_view_finances', bool(identity and identity.get('can_view_finances')))
+    # Owners inherit unconditional finance visibility regardless of their identity
+    # row's can_view_finances flag — avoids self-referential lock where an owner
+    # must possess the flag before they can grant it to others.
+    context.setdefault(
+        'can_view_finances',
+        bool(is_owner or (identity and identity.get('can_view_finances'))),
+    )
 
     # ── Forced password change flag (reads from vessel client record by email) ─
     must_change = False
@@ -202,7 +208,15 @@ def render_vessel_template(template_name: str, **context) -> str:
     context.setdefault('studio_schedule_json', json.dumps([]))
     context.setdefault('custom_spont_pools_json', json.dumps([]))
     context.setdefault('terms_json', json.dumps([]))
-    context.setdefault('nav_tints_json', json.dumps([]))
+    nav_tints = [
+        ['#FBBF24', '#F472B6'],
+        ['#818CF8', '#FBBF24'],
+        ['#34D399', '#FBBF24'],
+        ['#FB7185', '#FBBF24'],
+        ['#60A5FA', '#FBBF24'],
+        ['#A78BFA', '#FBBF24'],
+    ]
+    context.setdefault('nav_tints_json', json.dumps(nav_tints))
     context.setdefault('char_avatars_json', json.dumps([]))
     context.setdefault('char_avatars', [])
 

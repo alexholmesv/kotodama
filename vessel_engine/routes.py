@@ -8,7 +8,7 @@ from extensions import limiter
 from database import fetch_one
 from shared_backend.auth.permissions import is_kamisama
 from shared_backend.services.tenant_service import get_tenant_config
-from vessel_engine.auth import require_vessel_auth, require_finance_access
+from vessel_engine.auth import require_vessel_auth, require_finance_access, require_owner_access
 from vessel_engine.renderer import render_vessel_template
 from vessel_engine.db_helpers import (
     get_clients, get_client, create_client, update_client,
@@ -1708,8 +1708,20 @@ def api_person_set_active():
 
 
 @vessel_bp.route('/api/person/set-financial-access', methods=['POST'])
-@require_vessel_auth
+@require_owner_access
 def api_person_set_financial_access():
+    """Toggle can_view_finances for a staff member.
+
+    Restricted to Vessel Owners only — platform proxy (KamiSama) is blocked
+    upstream by require_vessel_auth inside require_owner_access.  The owner
+    may always toggle this flag for any member regardless of the owner's own
+    can_view_finances identity value (that self-referential lock is resolved
+    in renderer.py and auth.py).
+
+    Args (JSON body):
+        user_id (str): Vessel client row id to update.
+        can_view_finances (bool): Desired flag state.
+    """
     data = request.get_json(silent=True) or {}
     user_id = (data.get('user_id') or '').strip()
     if not user_id:
@@ -1730,10 +1742,68 @@ def api_person_request_password_change():
     return jsonify({"ok": True})
 
 
+def _bulk_apply_password(email: str | None, raw_password: str) -> None:
+    """Hash raw_password with bcrypt and persist it to the platform persons row for email.
+
+    Args:
+        email: Vessel member e-mail used to locate the platform identity record.
+        raw_password: Plaintext passphrase supplied by the upload sheet or the
+                      global initialization fallback.
+
+    If no persons row exists for the given e-mail the hash is silently discarded —
+    the platform account is provisioned separately and will receive its hash then.
+    """
+    if not email:
+        return
+    import os
+    from database import open_platform_db as _pdb
+    pw_hash = bcrypt.hashpw(raw_password.encode(), bcrypt.gensalt(rounds=12)).decode()
+    db = _pdb()
+    try:
+        db.execute(
+            "UPDATE persons SET password_hash = ? WHERE email = ?",
+            (pw_hash, email),
+        )
+        db.commit()
+    finally:
+        db.close()
+
+
+def _bulk_resolve_password(row: dict) -> tuple[str, bool]:
+    """Extract the plaintext passphrase for a CSV/JSON upload row.
+
+    Checks the optional ``passwords`` column (also accepted as ``password``).
+    When the column is absent or blank, falls back to the vessel-wide
+    initialization passphrase sourced from VESSEL_INIT_PASSPHRASE env var.
+
+    Returns:
+        (plaintext_password, was_custom)
+        was_custom is True when the sheet provided an explicit value, which
+        drives the must_change_password flag upstream.
+    """
+    import os
+    raw = (
+        row.get('passwords') or row.get('password') or
+        row.get('Passwords') or row.get('Password') or ''
+    ).strip()
+    if raw:
+        return raw, True
+    # Fall back to the global initialization passphrase — operator-configured
+    # via env so it never ships hard-coded in production.
+    fallback = os.environ.get('VESSEL_INIT_PASSPHRASE', 'change_me_on_first_login')
+    return fallback, False
+
+
 @vessel_bp.route('/api/person/bulk-upload', methods=['POST'])
 @require_vessel_auth
 def api_person_bulk_upload():
-    """Process a CSV/XLSX file upload or JSON array of people."""
+    """Process a CSV/XLSX file upload or JSON array of people.
+
+    Password handling (optional ``passwords`` column):
+      - Present → bcrypt-hashed and written to persons.password_hash (if platform
+        account exists), must_change_password = 1 set on the vessel client row.
+      - Absent  → global VESSEL_INIT_PASSPHRASE applied with must_change_password = 1.
+    """
     # JSON path (legacy)
     if request.is_json:
         payload = request.get_json(silent=True) or {}
@@ -1743,11 +1813,14 @@ def api_person_bulk_upload():
             name = (row.get('name') or '').strip()
             if not name:
                 skipped.append({"row": row, "reason": "Missing name"}); continue
-            client_id = create_client(g.tenant, full_name=name,
-                                      email=(row.get('email') or '').strip() or None)
+            email = (row.get('email') or '').strip() or None
+            client_id = create_client(g.tenant, full_name=name, email=email)
             update_client_extended(g.tenant, client_id,
                                    identity=row.get('identity') or 'student',
-                                   role_type=row.get('role_type') or 'Patron')
+                                   role_type=row.get('role_type') or 'Patron',
+                                   must_change_password=1)
+            raw_pw, _ = _bulk_resolve_password(row)
+            _bulk_apply_password(email, raw_pw)
             user = next((u for u in get_clients_as_users(g.tenant, include_inactive=True)
                          if u['id'] == client_id), {"id": client_id, "name": name})
             created.append(user)
@@ -1769,7 +1842,15 @@ def api_person_bulk_upload():
             if not name:
                 skipped.append({"row": dict(row), "reason": "Missing name"}); continue
             client_id = create_client(g.tenant, full_name=name, email=email)
-            update_client_extended(g.tenant, client_id, identity='student')
+            # Parse optional passwords column; always set must_change_password so
+            # first-login forced-change flow fires regardless of password source.
+            raw_pw, _ = _bulk_resolve_password(row)
+            update_client_extended(
+                g.tenant, client_id,
+                identity='student',
+                must_change_password=1,
+            )
+            _bulk_apply_password(email, raw_pw)
             user = next((u for u in get_clients_as_users(g.tenant, include_inactive=True)
                          if u['id'] == client_id), {"id": client_id, "name": name})
             created.append(user)

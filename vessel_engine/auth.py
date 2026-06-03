@@ -70,11 +70,19 @@ def require_owner_access(f):
 
 
 def require_finance_access(f):
+    """Gate finance routes: owners pass unconditionally; non-owners need can_view_finances.
+
+    An owner must never be locked out by their own identity row's can_view_finances
+    flag — they are the ones who grant that flag to others.  Platform proxy callers
+    (KamiSama) are blocked upstream by require_vessel_auth before reaching this gate.
+    """
     @wraps(f)
     @require_vessel_auth
     def decorated(*args, **kwargs):
         identity = g.current_identity
-        if not (identity.get('is_owner') and identity.get('can_view_finances')):
+        # Ownership alone is sufficient; can_view_finances is an additive grant
+        # for non-owner staff, not a restriction on the owner themselves.
+        if not (identity.get('is_owner') or identity.get('can_view_finances')):
             abort(403)
         return f(*args, **kwargs)
     return decorated
