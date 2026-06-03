@@ -340,7 +340,7 @@ TEMPLATE CONTEXT ENRICHMENTS:
 - backstage_activity_log: entries=[], filter_name, filter_date_from/to from QS
 - backstage_finances: class_balances, show_balances, filter_date_from/to
 - backstage_shows: shows_with_cast_json (cast JOIN per show)
-- classes route: all_students_json, all_teachers_json, total_enrolled
+- classes route: all_students_json, all_teachers_json, total_enrolled, terms, terms_json (seeded via seed_default_terms on first load)
 - profile route: shaped enrolled classes with teacher_name/initials/schedule
 
 NEW FILE:

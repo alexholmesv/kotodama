@@ -31,6 +31,8 @@ from vessel_engine.db_helpers import (
     # inbox / messaging
     get_inbox_messages, get_inbox_unread_count,
     mark_inbox_message_read, add_inbox_reply, send_inbox_message,
+    # term helpers
+    get_terms, seed_default_terms,
 )
 
 vessel_bp = Blueprint('vessel', __name__)
@@ -546,6 +548,10 @@ def classes():
     past_classes   = [c for c in shaped if not c.get('is_active', 1)]
     total_enrolled = sum(c['enrolled_count'] for c in shaped)
 
+    # Ensure default terms exist, then fetch them for the term-date cards
+    seed_default_terms(g.tenant)
+    terms = get_terms(g.tenant)
+
     return render_vessel_template(
         template,
         classes=shaped,
@@ -556,6 +562,8 @@ def classes():
         all_students_json=json.dumps([{'id': u['id'], 'name': u['name'], 'identity': u['identity']} for u in all_students]),
         all_teachers_json=json.dumps([{'id': u['id'], 'name': u['name']} for u in all_teachers]),
         total_enrolled=total_enrolled,
+        terms=terms,
+        terms_json=json.dumps([dict(t) for t in terms]),
         active_page='classes',
     )
 
@@ -1302,6 +1310,21 @@ def profile():
     # Build shows + shifts for volunteer section
     all_shows = get_shows(g.tenant)
     all_shifts = get_shifts(g.tenant)
+
+    # Build a name lookup for any claimed shift
+    claimed_ids = [s['student_id'] for s in all_shifts if s.get('student_id')]
+    name_map: dict = {}
+    if claimed_ids:
+        placeholders = ','.join('?' * len(claimed_ids))
+        for row in fetch_all(
+            f"SELECT id, full_name FROM {p}_clients WHERE id IN ({placeholders})",
+            tuple(claimed_ids), db=db
+        ):
+            name = row['full_name'] or ''
+            parts = name.split()
+            initials = (parts[0][0] + parts[-1][0]).upper() if len(parts) >= 2 else name[:2].upper()
+            name_map[row['id']] = (name, initials)
+
     shifts_by_show: dict = {}
     for shift in all_shifts:
         shifts_by_show.setdefault(shift['show_id'], []).append(shift)
@@ -1320,8 +1343,8 @@ def profile():
                     'id':         s['id'],
                     'role':       s.get('role') or 'Volunteer',
                     'student_id': s.get('student_id'),
-                    'who':        '',
-                    'initials':   '',
+                    'who':        name_map.get(s['student_id'], ('', ''))[0] if s.get('student_id') else '',
+                    'initials':   name_map.get(s['student_id'], ('', ''))[1] if s.get('student_id') else '',
                 }
                 for s in slots
             ],
