@@ -11,7 +11,7 @@ from shared_backend.auth.permissions import require_kamisama, get_audit_actor
 from shared_backend.services.superuser_service import (
     get_all_tenants, get_tenant_by_slug, get_audit_log,
     log_platform_audit, suspend_tenant, reactivate_tenant,
-    summon_vessel_owner, get_vessel_owners,
+    summon_vessel_owner, get_vessel_owners, dismiss_vessel_owner,
 )
 from shared_backend.services.tenant_service import get_tenant_config, update_tenant_config
 
@@ -166,6 +166,27 @@ def vessel_detail(slug):
         audit=audit,
         section='vessels',
     )
+
+
+@admin_bp.route('/vessels/<vessel_slug>/owner/delete', methods=['POST'])
+@require_kamisama
+def dismiss_owner(vessel_slug):
+    tenant = get_tenant_by_slug(vessel_slug)
+    if not tenant:
+        abort(404)
+
+    person_id = request.form.get('person_id', '').strip()
+    if not person_id:
+        flash('No owner specified.', 'error')
+        return redirect(url_for('admin.vessel_detail', slug=vessel_slug))
+
+    try:
+        dismiss_vessel_owner(vessel_slug, person_id, g.current_person)
+        flash('Vessel owner dismissed and records purged.', 'success')
+    except ValueError as exc:
+        flash(str(exc), 'error')
+
+    return redirect(url_for('admin.vessel_detail', slug=vessel_slug))
 
 
 @admin_bp.route('/vessels/<slug>/suspend', methods=['POST'])

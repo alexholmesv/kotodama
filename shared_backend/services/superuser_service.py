@@ -1,7 +1,7 @@
 import uuid
 import secrets
 from datetime import datetime
-from database import open_platform_db
+from database import open_platform_db, open_tenant_db
 from shared_backend.auth.permissions import get_audit_actor
 
 
@@ -125,6 +125,45 @@ def summon_vessel_owner(
         details=f"Owner provisioned: {email} ({full_name})",
     )
     return temp_password
+
+
+def dismiss_vessel_owner(tenant_slug: str, person_id: str, actor_person: dict) -> None:
+    db = open_platform_db()
+    row = db.execute(
+        """SELECT p.email FROM identities i
+           JOIN persons p ON p.id = i.person_id
+           WHERE i.person_id = ? AND i.tenant_slug = ? AND i.is_owner = 1""",
+        (person_id, tenant_slug),
+    ).fetchone()
+    if not row:
+        db.close()
+        raise ValueError("No owner identity found for this person in this vessel.")
+
+    owner_email = row["email"]
+
+    tenant_db = open_tenant_db(tenant_slug)
+    tenant_db.execute("DELETE FROM by_clients WHERE email = ?", (owner_email,))
+    tenant_db.commit()
+    tenant_db.close()
+
+    db.execute(
+        "DELETE FROM identities WHERE person_id = ? AND tenant_slug = ?",
+        (person_id, tenant_slug),
+    )
+    remaining = db.execute(
+        "SELECT COUNT(*) FROM identities WHERE person_id = ?", (person_id,)
+    ).fetchone()[0]
+    if remaining == 0:
+        db.execute("DELETE FROM persons WHERE id = ?", (person_id,))
+    db.commit()
+    db.close()
+
+    log_platform_audit(
+        actor_email=get_audit_actor(actor_person),
+        action="dismiss_vessel_owner",
+        tenant_slug=tenant_slug,
+        details=f"owner dismissed: {owner_email} (person_id={person_id})",
+    )
 
 
 def get_vessel_owners(tenant_slug: str) -> list[dict]:
