@@ -67,7 +67,7 @@
       </div>
     </div>
     {# ── Locale Switcher (visible only when allow_multilang rune is active) ── #}
-    {% if vessel_allow_multilang and vessel_supported_locales %}
+    {% if vessel_allow_multilang %}
     <div class="px-4 pb-1">
       <form action="/set-locale" method="get">
         <input type="hidden" name="next" value="{{ request.path }}">

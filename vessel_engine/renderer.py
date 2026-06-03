@@ -71,10 +71,20 @@ def render_vessel_template(template_name: str, **context) -> str:
     context.setdefault('tenant', g.tenant)
     context.setdefault('config', config)
     # Locale flags surfaced to all vessel templates
+    _base_lang = config.get('base_language', 'en') or 'en'
+    # Scan for compiled locales; always fall back to base_language so the
+    # selector renders immediately when allow_multilang is cast, even before
+    # translations are compiled with compile_translations.sh.
+    _compiled = _get_vessel_supported_locales(slug)
+    _locales = _compiled if _compiled else [_base_lang]
+    # Ensure base_language appears first if it isn't in compiled list
+    if _base_lang not in _locales:
+        _locales = [_base_lang] + _locales
+
     context.setdefault('vessel_current_locale', _active_locale)
     context.setdefault('vessel_allow_multilang', bool(config.get('allow_multilang', False)))
-    context.setdefault('vessel_base_language', config.get('base_language', 'en') or 'en')
-    context.setdefault('vessel_supported_locales', _get_vessel_supported_locales(slug))
+    context.setdefault('vessel_base_language', _base_lang)
+    context.setdefault('vessel_supported_locales', _locales)
     person = getattr(g, 'current_person', None)
     identity = getattr(g, 'current_identity', None)
     context.setdefault('current_person', person)

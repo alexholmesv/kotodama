@@ -7,6 +7,10 @@ from shared_backend.auth.crypto import encrypt_config, decrypt_config
 
 DEFAULT_CONFIG = {
     "use_multirole_views": False,
+    # i18n runes — base_language sets the primary locale; allow_multilang
+    # exposes the navbar language selector when cast True.
+    "base_language": "en",
+    "allow_multilang": False,
     "features": {
         "wealth_tapestry": True,
         "client_crud": True,
