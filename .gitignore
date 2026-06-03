@@ -27,7 +27,12 @@ env/
 *.sqlite3
 
 # Instance submodule directories (tracked separately via .gitmodules)
+# The directory scaffolding (templates, translations, config) IS committed;
+# only the live database files are excluded (matched by *.db above).
 instances/*/
+
+# Render persistent disk — never commit runtime data paths
+/var/
 
 # Logs
 *.log

@@ -599,3 +599,75 @@ Both are loaded into `app.config` via `app.py` and documented in `.env.example`.
 - .env.example — RENDER_API_KEY + RENDER_SERVICE_ID slots added
 
 ================================================================================
+
+================================================================================
+DEPLOYMENT LAYER: RENDER.COM PRODUCTION CONFIGURATION
+Date: 2026-06-03
+================================================================================
+
+## Production Stack
+
+| Layer              | Technology                                      |
+|--------------------|-------------------------------------------------|
+| Host               | Render.com (Starter plan, Oregon region)        |
+| WSGI server        | Gunicorn 21.x — 2 sync workers                  |
+| Database           | SQLite (WAL mode) on Render Persistent Disk     |
+| Persistent disk    | /var/data — 1 GB, survives deploys & restarts   |
+| Domain             | kotodamaapp.com (apex + wildcard *.kotodamaapp) |
+| TLS                | Render-managed Let's Encrypt (auto-renew)       |
+
+**Note:** An earlier entry in this file listed PostgreSQL as "Production Core" —
+that plan was superseded. Production runs SQLite on a persistent disk. SQLite
+with WAL mode and 2 gunicorn sync workers handles expected multi-tenant load.
+Migrate to PostgreSQL only if write-concurrency becomes a bottleneck.
+
+## Persistent Disk Layout
+
+    /var/data/
+    ├── kotodama.db              # Platform DB (vessels table, KamiSama account)
+    └── instances/
+        ├── bigyes/
+        │   └── bigyes.db
+        ├── dojodesk/
+        │   └── dojodesk.db
+        └── <slug>/
+            └── <slug>.db
+
+Env vars that map to this layout:
+  PLATFORM_DB_PATH=/var/data/kotodama.db
+  INSTANCES_DIR=/var/data/instances
+
+## Subdomain Routing Strategy
+
+Vessel routing uses the HTTP Host header — no Render-specific config needed
+beyond adding the wildcard custom domain. Flow:
+
+  Request: https://bigyes.kotodamaapp.com/dashboard
+    DNS: *.kotodamaapp.com CNAME <service>.onrender.com
+    app.py before_request → resolve_tenant()
+      host = "bigyes.kotodamaapp.com"
+      slug = host.split('.')[0]  →  "bigyes"
+      SELECT * FROM vessels WHERE vessel_slug = 'bigyes' AND status = 'active'
+      g.tenant = <row>
+
+Admin path (The Scrying Pool) bypasses tenant resolution entirely via the
+ADMIN_SECRET_PATH prefix check.
+
+## Production Files Added
+
+  render.yaml       — Render Blueprint (service, disk, env var declarations)
+  gunicorn.conf.py  — Worker count, port binding ($PORT), timeouts, logging
+  start.sh          — Pre-start: mkdir data dirs, run db_init.py on first boot
+
+## DNS Records Required (kotodamaapp.com)
+
+  Type   Name   Value                              Purpose
+  A      @      <Render IP from dashboard>         Apex domain → Render
+  CNAME  www    <service>.onrender.com             www subdomain
+  CNAME  *      <service>.onrender.com             Wildcard vessel subdomains
+
+Render also requires a TXT record for wildcard TLS (DNS-01 ACME challenge).
+The exact record value is shown in the Render dashboard when you add
+*.kotodamaapp.com as a custom domain.
+
+================================================================================
