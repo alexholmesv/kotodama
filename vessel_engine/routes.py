@@ -1,5 +1,6 @@
 import json
 import bcrypt
+from shared_backend.utils.parsers import parse_bulk_upload_file
 from flask import (
     Blueprint, request, session, redirect, url_for,
     g, flash, abort, Response, jsonify
@@ -2184,34 +2185,52 @@ def api_person_bulk_upload():
             created.append(user)
         return jsonify({"ok": True, "created": created, "skipped": skipped})
 
-    # File upload path (admin.html sends FormData with 'file')
+    # File upload path — accepts both .csv and .xlsx via parse_bulk_upload_file.
     f = request.files.get('file')
     if not f:
         return jsonify({"ok": False, "error": "No file provided."}), 400
 
+    filename = (f.filename or "").lower()
+    if not (filename.endswith(".csv") or filename.endswith(".xlsx")):
+        return jsonify({
+            "ok": False,
+            "error": "Unsupported file type. Upload a .csv or .xlsx file.",
+        }), 400
+
     created, skipped = [], []
     try:
-        import csv, io
-        content = f.read().decode('utf-8-sig', errors='replace')
-        reader = csv.DictReader(io.StringIO(content))
-        for row in reader:
-            name = (row.get('name') or row.get('full_name') or row.get('Name') or '').strip()
-            email = (row.get('email') or row.get('Email') or '').strip() or None
+        for row in parse_bulk_upload_file(f):
+            # Canonical keys guaranteed by parser: name, email, role_type, identity, password
+            name  = row["name"]
+            email = row["email"] or None
+
             if not name:
-                skipped.append({"row": dict(row), "reason": "Missing name"}); continue
+                skipped.append({"row": row, "reason": "Missing name"})
+                continue
+
             client_id = create_client(g.tenant, full_name=name, email=email)
-            # Parse optional passwords column; always set must_change_password so
-            # first-login forced-change flow fires regardless of password source.
-            raw_pw, _ = _bulk_resolve_password(row)
+
+            # Apply role_type and identity from sheet (parser fills defaults:
+            # role_type='Patron', identity='student' when columns are absent).
             update_client_extended(
                 g.tenant, client_id,
-                identity='student',
+                role_type=row["role_type"],
+                identity=row["identity"],
                 must_change_password=1,
             )
+
+            # Route password through the existing resolver so the env-var
+            # fallback fires when the sheet omits the passwords column.
+            raw_pw, _ = _bulk_resolve_password(row)
             _bulk_apply_password(email, raw_pw)
-            user = next((u for u in get_clients_as_users(g.tenant, include_inactive=True)
-                         if u['id'] == client_id), {"id": client_id, "name": name})
+
+            user = next(
+                (u for u in get_clients_as_users(g.tenant, include_inactive=True)
+                 if u["id"] == client_id),
+                {"id": client_id, "name": name},
+            )
             created.append(user)
+
     except Exception as exc:
         return jsonify({"ok": False, "error": f"Could not parse file: {exc}"}), 400
 

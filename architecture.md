@@ -816,3 +816,26 @@ SESSION 2026-06-03 — BigYes Vessel: Multi-Select Bulk Soft-Delete + 24-Hour Un
     5. After 24h: restorable_until < now → restore_bulk no-ops; rows remain hidden.
 
 ================================================================================
+
+TASK — CSV + XLSX dual-format bulk upload (2026-06-03):
+  NEW MODULE: shared_backend/utils/parsers.py
+    parse_bulk_upload_file(file_storage): public entry-point; dispatches on
+      filename extension (.csv → _parse_csv, .xlsx → _parse_xlsx).
+    _parse_csv: decodes utf-8-sig, routes stream through csv.DictReader.
+    _parse_xlsx: openpyxl.load_workbook (read_only, data_only); iterates active
+      sheet; treats row 0 as headers.
+    _resolve_header(raw_header): case-fold alias lookup → canonical key.
+    _normalise_row(raw): maps arbitrary headers to canonical five-key structure
+      {name, email, role_type, identity, password}; applies defaults
+      role_type='Patron', identity='student' for missing/blank columns.
+
+  UPDATED: vessel_engine/routes.py — api_person_bulk_upload (file path)
+    - Extension gate: rejects anything that is not .csv or .xlsx with 400.
+    - Calls parse_bulk_upload_file(f) → normalised rows.
+    - Passes row['role_type'] and row['identity'] to update_client_extended
+      (parser defaults applied upstream — route no longer hard-codes 'student').
+    - Password column handled via existing _bulk_resolve_password fallback chain.
+
+  DEPENDENCY ADDED: openpyxl==3.1.2 (requirements.txt + venv).
+
+================================================================================
