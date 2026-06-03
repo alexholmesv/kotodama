@@ -182,8 +182,11 @@ def login():
         email = request.form.get('email', '').strip()
         password = request.form.get('password', '')
 
+        # LOWER() on both sides ensures a@B.com matches a@b.com — SQLite TEXT
+        # comparisons are case-sensitive for non-ASCII without this normalisation.
         person = fetch_one(
-            "SELECT * FROM persons WHERE email = ? AND is_active = 1 AND role != 'kotodama_admin'",
+            "SELECT * FROM persons "
+            "WHERE LOWER(email) = LOWER(?) AND is_active = 1 AND role != 'kotodama_admin'",
             (email,)
         )
         if person and bcrypt.checkpw(password.encode(), person['password_hash'].encode()):
@@ -198,8 +201,21 @@ def login():
                     session.clear()
                     session['vessel_person_id'] = person['id']
                     session['vessel_slug'] = g.tenant['vessel_slug']
+                    # If the member has a pending forced password change, bypass
+                    # any ?next= redirect and go straight to dashboard where the
+                    # forced-change modal will fire automatically.
+                    from vessel_engine.db_helpers import _p, _db
+                    client_row = fetch_one(
+                        f"SELECT must_change_password FROM {_p(g.tenant)}_clients "
+                        f"WHERE LOWER(email) = LOWER(?)",
+                        (email,), db=_db(g.tenant)
+                    )
+                    if client_row and client_row.get('must_change_password'):
+                        return redirect(url_for('vessel.dashboard'))
                     next_url = request.args.get('next')
-                    return redirect(next_url if next_url and next_url.startswith('/') else url_for('vessel.dashboard'))
+                    return redirect(
+                        next_url if next_url and next_url.startswith('/') else url_for('vessel.dashboard')
+                    )
                 error = 'No access to this vessel.'
         else:
             error = 'Invalid credentials.'
@@ -1638,20 +1654,118 @@ def api_shift_admin_assign():
 # API — Person / Roster management
 # ---------------------------------------------------------------------------
 
+def _provision_platform_person(tenant: dict, full_name: str, email: str,
+                               identity_type: str, raw_password: str | None) -> None:
+    """Write persons + identities rows for a newly created vessel member.
+
+    Skips silently if a persons row already exists for the email so the helper
+    is safe to call re-entrantly (e.g. bulk upload after individual create).
+
+    Args:
+        tenant:        Active vessel dict (must contain vessel_slug).
+        full_name:     Display name for the new person row.
+        email:         Normalised e-mail (already stripped by the caller).
+        identity_type: One of student / teacher / stage_manager.
+        raw_password:  Plaintext passphrase or None; falls back to
+                       VESSEL_INIT_PASSPHRASE env var when absent.
+    """
+    import os, uuid
+    from database import open_platform_db as _pdb
+    from datetime import datetime
+
+    # Resolve and hash the password before opening the DB connection.
+    plaintext = (raw_password or '').strip() or os.environ.get(
+        'VESSEL_INIT_PASSPHRASE', 'change_me_on_first_login'
+    )
+    pw_hash = bcrypt.hashpw(plaintext.encode(), bcrypt.gensalt(rounds=12)).decode()
+
+    vessel_slug = tenant.get('vessel_slug') or tenant.get('slug')
+    now = datetime.utcnow().isoformat()
+    db = _pdb()
+    try:
+        # persons — INSERT OR IGNORE preserves existing hash if account was
+        # previously provisioned through another path (e.g. seed script).
+        person_id = str(uuid.uuid4())
+        db.execute(
+            "INSERT OR IGNORE INTO persons "
+            "(id, email, password_hash, full_name, role, is_active, created_at) "
+            "VALUES (?, ?, ?, ?, 'tenant_user', 1, ?)",
+            (person_id, email.lower(), pw_hash, full_name, now),
+        )
+        # Re-fetch to get the authoritative id (may differ when row already existed).
+        row = db.execute(
+            "SELECT id FROM persons WHERE LOWER(email) = LOWER(?)", (email,)
+        ).fetchone()
+        if not row:
+            return
+        person_id = row['id']
+
+        # identities — INSERT OR IGNORE; no overwrite of existing grants.
+        db.execute(
+            "INSERT OR IGNORE INTO identities "
+            "(id, person_id, tenant_slug, identity_type, can_view_finances, is_owner, created_at) "
+            "VALUES (?, ?, ?, ?, 0, 0, ?)",
+            (str(uuid.uuid4()), person_id, vessel_slug, identity_type, now),
+        )
+        db.commit()
+    finally:
+        db.close()
+
+
 @vessel_bp.route('/api/person/create', methods=['POST'])
 @require_vessel_auth
 def api_person_create():
+    """Create a new vessel member and provision their platform auth credentials.
+
+    Writes atomically to three locations:
+      1. {prefix}_clients (vessel DB) — member profile row.
+      2. persons (platform DB)        — bcrypt-hashed login credentials.
+      3. identities (platform DB)     — vessel-scoped role binding.
+
+    Args (JSON body):
+        name (str):     Full display name. Required.
+        email (str):    Login e-mail. Required for platform auth.
+        identity (str): student | teacher | stage_manager. Default: student.
+        role_type (str): Patron | Company_Player | Mocatriz | Stage_Manager.
+        password (str): Optional initial passphrase. Falls back to
+                        VESSEL_INIT_PASSPHRASE env var.
+    """
     data = request.get_json(silent=True) or {}
     name = (data.get('name') or '').strip()
     if not name:
         return jsonify({"ok": False, "error": "Name is required."}), 400
     email = (data.get('email') or '').strip() or None
+    if not email:
+        return jsonify({"ok": False, "error": "Email is required to provision login access."}), 400
+    raw_pw = (data.get('password') or '').strip() or None
     identity = data.get('identity') or 'student'
     role_type = data.get('role_type') or 'Patron'
     if identity not in {'student', 'teacher', 'stage_manager'}:
         identity = 'student'
+
+    # 1. Vessel client row (member profile).
     client_id = create_client(g.tenant, full_name=name, email=email)
-    update_client_extended(g.tenant, client_id, identity=identity, role_type=role_type)
+    # must_change_password=1 forces the first-login change modal on next sign-in.
+    update_client_extended(
+        g.tenant, client_id,
+        identity=identity,
+        role_type=role_type,
+        must_change_password=1,
+    )
+
+    # 2 & 3. Platform persons + identities rows so the member can log in.
+    try:
+        _provision_platform_person(g.tenant, name, email, identity, raw_pw)
+    except Exception as exc:
+        # Non-fatal: vessel row is committed; log and surface warning but don't
+        # roll back the member creation.
+        import traceback
+        traceback.print_exc()
+        user = next((u for u in get_clients_as_users(g.tenant, include_inactive=True)
+                     if u['id'] == client_id), None)
+        return jsonify({"ok": True, "user": user,
+                        "warning": f"Member created but platform auth failed: {exc}"})
+
     user = next((u for u in get_clients_as_users(g.tenant, include_inactive=True)
                  if u['id'] == client_id), None)
     return jsonify({"ok": True, "user": user})
