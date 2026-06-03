@@ -4,6 +4,7 @@ All table names are built from schema_prefix (trusted internal value, never user
 All parameter bindings use positional ? placeholders exclusively.
 """
 import uuid
+from datetime import datetime, timedelta, timezone
 from database import get_tenant_db, fetch_one, fetch_all, execute
 
 
@@ -29,7 +30,8 @@ def _ledger_table(tenant: dict) -> str:
 
 def get_clients(tenant: dict, include_inactive: bool = False) -> list[dict]:
     p, db = _p(tenant), _db(tenant)
-    sql = f"SELECT * FROM {p}_clients WHERE identity != 'trainer'"
+    _ensure_soft_delete_cols(db, f'{p}_clients')
+    sql = f"SELECT * FROM {p}_clients WHERE identity != 'trainer' AND deleted_at IS NULL"
     if not include_inactive:
         sql += " AND is_active = 1"
     sql += " ORDER BY created_at DESC"
@@ -221,8 +223,10 @@ def seed_default_terms(tenant: dict) -> None:
 
 def get_classes(tenant: dict, include_inactive: bool = False) -> list[dict]:
     p, db = _p(tenant), _db(tenant)
-    sql = f"SELECT * FROM {p}_classes"
-    sql += "" if include_inactive else " WHERE is_active = 1"
+    _ensure_soft_delete_cols(db, f'{p}_classes')
+    sql = f"SELECT * FROM {p}_classes WHERE deleted_at IS NULL"
+    if not include_inactive:
+        sql += " AND is_active = 1"
     sql += " ORDER BY schedule_day, schedule_time"
     return fetch_all(sql, db=db)
 
@@ -413,6 +417,127 @@ def _table_exists(db, table_name: str) -> bool:
     return row is not None
 
 
+def _ensure_soft_delete_cols(db, table_name: str) -> None:
+    """Idempotently add deleted_at / restorable_until columns to a table.
+
+    SQLite does not support ADD COLUMN IF NOT EXISTS, so we catch the
+    OperationalError raised when the column already exists.
+    """
+    for col in ('deleted_at', 'restorable_until'):
+        try:
+            execute(f"ALTER TABLE {table_name} ADD COLUMN {col} TIMESTAMP", db=db)
+        except Exception:
+            pass  # column already present
+
+
+# ---------------------------------------------------------------------------
+# Bulk soft-delete + restore (24-hour undo window)
+# ---------------------------------------------------------------------------
+
+def soft_delete_members_bulk(tenant: dict, ids: list[str]) -> int:
+    """Soft-delete members by marking deleted_at and a 24-hour restorable_until window.
+
+    Args:
+        tenant: Vessel tenant dict.
+        ids:    List of client UUIDs to soft-delete.
+
+    Returns:
+        Number of rows marked.
+    """
+    if not ids:
+        return 0
+    p, db = _p(tenant), _db(tenant)
+    _ensure_soft_delete_cols(db, f'{p}_clients')
+    now = datetime.now(timezone.utc).isoformat(timespec='seconds')
+    until = (datetime.now(timezone.utc) + timedelta(hours=24)).isoformat(timespec='seconds')
+    placeholders = ','.join('?' * len(ids))
+    execute(
+        f"UPDATE {p}_clients SET deleted_at = ?, restorable_until = ? WHERE id IN ({placeholders})",
+        (now, until, *ids), db=db
+    )
+    return len(ids)
+
+
+def soft_delete_shows_bulk(tenant: dict, ids: list[str]) -> int:
+    """Soft-delete shows by marking deleted_at and a 24-hour restorable_until window.
+
+    Args:
+        tenant: Vessel tenant dict.
+        ids:    List of show UUIDs to soft-delete.
+
+    Returns:
+        Number of rows marked.
+    """
+    if not ids:
+        return 0
+    p, db = _p(tenant), _db(tenant)
+    _ensure_soft_delete_cols(db, f'{p}_shows')
+    now = datetime.now(timezone.utc).isoformat(timespec='seconds')
+    until = (datetime.now(timezone.utc) + timedelta(hours=24)).isoformat(timespec='seconds')
+    placeholders = ','.join('?' * len(ids))
+    execute(
+        f"UPDATE {p}_shows SET deleted_at = ?, restorable_until = ? WHERE id IN ({placeholders})",
+        (now, until, *ids), db=db
+    )
+    return len(ids)
+
+
+def soft_delete_classes_bulk(tenant: dict, ids: list[str]) -> int:
+    """Soft-delete classes by marking deleted_at and a 24-hour restorable_until window.
+
+    Args:
+        tenant: Vessel tenant dict.
+        ids:    List of class UUIDs to soft-delete.
+
+    Returns:
+        Number of rows marked.
+    """
+    if not ids:
+        return 0
+    p, db = _p(tenant), _db(tenant)
+    _ensure_soft_delete_cols(db, f'{p}_classes')
+    now = datetime.now(timezone.utc).isoformat(timespec='seconds')
+    until = (datetime.now(timezone.utc) + timedelta(hours=24)).isoformat(timespec='seconds')
+    placeholders = ','.join('?' * len(ids))
+    execute(
+        f"UPDATE {p}_classes SET deleted_at = ?, restorable_until = ? WHERE id IN ({placeholders})",
+        (now, until, *ids), db=db
+    )
+    return len(ids)
+
+
+def restore_bulk(tenant: dict, entity_type: str, ids: list[str]) -> int:
+    """Clear soft-delete flags within the 24-hour restorable window.
+
+    Args:
+        tenant:      Vessel tenant dict.
+        entity_type: One of 'member', 'show', 'class'.
+        ids:         List of UUIDs to restore.
+
+    Returns:
+        Number of rows restored, or 0 if window has expired or type unknown.
+    """
+    if not ids:
+        return 0
+    p, db = _p(tenant), _db(tenant)
+    table_map = {
+        'member': f'{p}_clients',
+        'show':   f'{p}_shows',
+        'class':  f'{p}_classes',
+    }
+    table = table_map.get(entity_type)
+    if not table:
+        return 0
+    now = datetime.now(timezone.utc).isoformat(timespec='seconds')
+    placeholders = ','.join('?' * len(ids))
+    execute(
+        f"UPDATE {table} SET deleted_at = NULL, restorable_until = NULL "
+        f"WHERE id IN ({placeholders}) AND restorable_until >= ?",
+        (*ids, now), db=db
+    )
+    return len(ids)
+
+
 # ---------------------------------------------------------------------------
 # Shows & Show Types
 # ---------------------------------------------------------------------------
@@ -428,14 +553,15 @@ def get_shows(tenant: dict, upcoming_only: bool = False) -> list[dict]:
     p, db = _p(tenant), _db(tenant)
     if not _table_exists(db, f'{p}_shows'):
         return []
+    _ensure_soft_delete_cols(db, f'{p}_shows')
     if upcoming_only:
         from datetime import date
         today = date.today().isoformat()
         return fetch_all(
-            f"SELECT * FROM {p}_shows WHERE date >= ? OR date IS NULL ORDER BY date, time",
+            f"SELECT * FROM {p}_shows WHERE (date >= ? OR date IS NULL) AND deleted_at IS NULL ORDER BY date, time",
             (today,), db=db
         )
-    return fetch_all(f"SELECT * FROM {p}_shows ORDER BY date DESC, time", db=db)
+    return fetch_all(f"SELECT * FROM {p}_shows WHERE deleted_at IS NULL ORDER BY date DESC, time", db=db)
 
 
 _DEFAULT_SHIFT_ROLES = ['Door', 'Bar', 'House Manager']
@@ -534,8 +660,10 @@ def assign_shift(tenant: dict, shift_id: str, student_id: str | None) -> bool:
 def get_clients_as_users(tenant: dict, include_inactive: bool = False) -> list[dict]:
     """Return by_clients rows shaped like the bigyes 'users' list admin.html expects."""
     p, db = _p(tenant), _db(tenant)
-    sql = f"SELECT * FROM {p}_clients"
-    sql += "" if include_inactive else " WHERE is_active = 1"
+    _ensure_soft_delete_cols(db, f'{p}_clients')
+    sql = f"SELECT * FROM {p}_clients WHERE deleted_at IS NULL"
+    if not include_inactive:
+        sql += " AND is_active = 1"
     sql += " ORDER BY full_name"
     rows = fetch_all(sql, db=db)
 
