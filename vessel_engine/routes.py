@@ -28,11 +28,13 @@ from vessel_engine.db_helpers import (
     mark_member_payment_status, get_payment_summary_kpi,
     get_clients_with_payment_info, get_weekly_calendar,
     get_attendance_for_class, get_attendance_stats, get_enrolled_members_for_class,
+    # gym reporting & recurring expenses
+    get_reporting_kpi, create_expense, get_recurring_expenses_summary,
     # inbox / messaging
     get_inbox_messages, get_inbox_unread_count,
     mark_inbox_message_read, add_inbox_reply, send_inbox_message,
     # term helpers
-    get_terms, seed_default_terms,
+    get_terms, upsert_term, seed_default_terms,
 )
 
 vessel_bp = Blueprint('vessel', __name__)
@@ -895,6 +897,54 @@ def api_message_unpaid():
     except Exception:
         return jsonify({'ok': True, 'sent': 0, 'targets': len(targets),
                         'message': f'Message queued for {len(targets)} member(s) (email service not configured).'})
+
+
+# ---------------------------------------------------------------------------
+# Reporting dashboard (gym archetype)
+# ---------------------------------------------------------------------------
+
+@vessel_bp.route('/reporting')
+@require_finance_access
+def reporting():
+    """Full KPI reporting dashboard: business health, retention, expansion."""
+    kpi = get_reporting_kpi(g.tenant)
+    recurring = get_recurring_expenses_summary(g.tenant)
+    return render_vessel_template(
+        'reporting.html', kpi=kpi, recurring=recurring, active_page='reporting'
+    )
+
+
+@vessel_bp.route('/reporting/expense/new', methods=['POST'])
+@require_finance_access
+def reporting_expense_new():
+    """Add a cost entry (one-time or recurring) from the reporting page."""
+    description   = request.form.get('description', '').strip() or None
+    category      = request.form.get('category', 'overhead').strip()
+    exp_category  = request.form.get('expense_category', 'other').strip()
+    amount_str    = request.form.get('amount', '0').strip()
+    is_recurring  = bool(request.form.get('is_recurring'))
+    rec_interval  = request.form.get('recurring_interval', 'monthly').strip() or None
+    next_rec      = request.form.get('next_recurrence', '').strip() or None
+
+    if category not in ('subscription', 'one_time', 'inventory', 'overhead'):
+        category = 'overhead'
+    try:
+        amount = float(amount_str)
+        if amount <= 0:
+            raise ValueError
+    except (ValueError, TypeError):
+        flash('Invalid amount.', 'error')
+        return redirect(url_for('vessel.reporting'))
+
+    create_expense(
+        g.tenant, category=category, amount=amount, description=description,
+        is_recurring=is_recurring,
+        recurring_interval=rec_interval if is_recurring else None,
+        next_recurrence=next_rec if is_recurring else None,
+        expense_category=exp_category,
+    )
+    flash(f'{"Recurring" if is_recurring else "One-time"} cost of €{amount:.2f} recorded.', 'success')
+    return redirect(url_for('vessel.reporting'))
 
 
 # ---------------------------------------------------------------------------
@@ -1823,10 +1873,16 @@ def api_classes_list():
 @vessel_bp.route('/api/class/create', methods=['POST'])
 @require_vessel_auth
 def api_class_create():
+    """Create a new class and optionally assign it to a term.
+
+    Accepts JSON: {title/name, instructor, schedule_day, schedule_time,
+                   capacity, term_id (optional), fee (optional)}.
+    """
     data = request.get_json(silent=True) or {}
     name = (data.get('title') or data.get('name') or '').strip()
     if not name:
         return jsonify({"ok": False, "error": "Class name required."}), 400
+
     class_id = create_class(
         g.tenant, name,
         instructor=data.get('instructor') or None,
@@ -1834,6 +1890,12 @@ def api_class_create():
         schedule_time=data.get('schedule_time') or data.get('time') or None,
         capacity=int(data['capacity']) if data.get('capacity') else None,
     )
+
+    # Assign to term if provided
+    term_id = (data.get('term_id') or '').strip()
+    if term_id:
+        update_class(g.tenant, class_id, term_id=term_id)
+
     return jsonify({"ok": True, "class_id": class_id})
 
 
@@ -2551,8 +2613,24 @@ def api_teacher_message():
 @vessel_bp.route('/api/terms/update', methods=['POST'])
 @require_vessel_auth
 def api_terms_update():
-    """Update training terms/periods for a class (stub)."""
-    return jsonify({"ok": True})
+    """Save start/end dates for a term card.
+
+    Expects JSON: {term_id, start_date (YYYY-MM-DD), end_date (YYYY-MM-DD)}.
+    """
+    data       = request.get_json(silent=True) or {}
+    term_id    = (data.get('term_id')    or '').strip()
+    start_date = (data.get('start_date') or '').strip()
+    end_date   = (data.get('end_date')   or '').strip()
+
+    if not term_id or not start_date or not end_date:
+        return jsonify({"ok": False, "error": "term_id, start_date and end_date required"}), 400
+    if start_date >= end_date:
+        return jsonify({"ok": False, "error": "start_date must be before end_date"}), 400
+
+    found = upsert_term(g.tenant, term_id, start_date, end_date)
+    if not found:
+        return jsonify({"ok": False, "error": "Term not found"}), 404
+    return jsonify({"ok": True, "term_id": term_id, "start_date": start_date, "end_date": end_date})
 
 
 @vessel_bp.route('/api/spontaneity/pool/<pool_id>', methods=['GET', 'PUT', 'DELETE'])

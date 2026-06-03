@@ -247,7 +247,9 @@ def create_class(tenant: dict, name: str, instructor: str = None,
 
 def update_class(tenant: dict, class_id: str, **fields) -> None:
     p, db = _p(tenant), _db(tenant)
-    allowed = {'name', 'title', 'instructor', 'instructor_id', 'schedule_day', 'schedule_time', 'capacity', 'is_active'}
+    allowed = {'name', 'title', 'instructor', 'instructor_id',
+               'schedule_day', 'schedule_time', 'capacity', 'is_active',
+               'term_id'}          # term assignment
     fields = {k: v for k, v in fields.items() if k in allowed}
     if not fields:
         return
@@ -999,4 +1001,302 @@ def add_inbox_reply(tenant: dict, message_id: str,
         (reply_id, message_id, sender_email, sender_name, body), db=db
     )
     return reply_id
+
+
+# ---------------------------------------------------------------------------
+# Recurring expense management (gym archetype)
+# ---------------------------------------------------------------------------
+
+def get_expenses(tenant: dict, include_one_time: bool = True,
+                 recurring_only: bool = False) -> list[dict]:
+    """Return expense ledger rows, optionally filtered to recurring-only."""
+    p, db = _p(tenant), _db(tenant)
+    tbl = _ledger_table(tenant)
+    sql = f"SELECT * FROM {tbl} WHERE entry_type = 'expense'"
+    if recurring_only:
+        sql += " AND is_recurring = 1"
+    elif not include_one_time:
+        sql += " AND is_recurring = 0"
+    sql += " ORDER BY recorded_at DESC"
+    return fetch_all(sql, db=db)
+
+
+def create_expense(tenant: dict, category: str, amount: float,
+                   description: str = None, is_recurring: bool = False,
+                   recurring_interval: str = None, next_recurrence: str = None,
+                   expense_category: str = None) -> str:
+    """Insert an expense row with optional recurring metadata."""
+    import uuid as _uuid
+    p, db = _p(tenant), _db(tenant)
+    tbl = _ledger_table(tenant)
+    eid = str(_uuid.uuid4())
+    execute(
+        f"INSERT INTO {tbl} "
+        f"(id, entry_type, category, amount, description, "
+        f"is_recurring, recurring_interval, next_recurrence, expense_category) "
+        f"VALUES (?, 'expense', ?, ?, ?, ?, ?, ?, ?)",
+        (eid, category, amount, description,
+         1 if is_recurring else 0,
+         recurring_interval, next_recurrence, expense_category),
+        db=db
+    )
+    return eid
+
+
+def get_recurring_expenses_summary(tenant: dict) -> list[dict]:
+    """Return all active recurring expenses with computed annual cost."""
+    p, db = _p(tenant), _db(tenant)
+    tbl = _ledger_table(tenant)
+    rows = fetch_all(
+        f"SELECT description, amount, recurring_interval, next_recurrence, expense_category, "
+        f"MAX(recorded_at) as last_recorded "
+        f"FROM {tbl} WHERE entry_type='expense' AND is_recurring=1 "
+        f"GROUP BY description, recurring_interval ORDER BY amount DESC",
+        db=db
+    )
+    multipliers = {'weekly': 52, 'monthly': 12, 'quarterly': 4, 'yearly': 1}
+    result = []
+    for r in rows:
+        m = multipliers.get(r['recurring_interval'] or 'monthly', 12)
+        result.append({**dict(r), 'annual_cost': round(r['amount'] * m, 2)})
+    return result
+
+
+# ---------------------------------------------------------------------------
+# Comprehensive reporting KPIs (gym archetype)
+# ---------------------------------------------------------------------------
+
+def get_reporting_kpi(tenant: dict) -> dict:
+    """
+    Build the full reporting KPI dict for the gym reporting dashboard.
+
+    Returns a single dict with three sub-sections:
+      business   — revenue, expenses, margins, recurring cost breakdown
+      retention  — member counts, churn, at-risk, tenure, LTV
+      expansion  — class fill rates, trainer load, growth signals
+    """
+    from datetime import date as _date, timedelta as _td
+    p, db = _p(tenant), _db(tenant)
+    tbl = _ledger_table(tenant)
+    today = _date.today()
+
+    # ── helpers ──────────────────────────────────────────────────────
+    def _sum(where: str, params: tuple = ()) -> float:
+        r = fetch_one(f"SELECT COALESCE(SUM(amount),0) AS v FROM {tbl} WHERE {where}",
+                      params, db=db)
+        return round(r['v'] if r else 0.0, 2)
+
+    def _cnt(table_sfx: str, where: str = '1=1', params: tuple = ()) -> int:
+        r = fetch_one(f"SELECT COUNT(*) AS c FROM {p}_{table_sfx} WHERE {where}",
+                      params, db=db)
+        return r['c'] if r else 0
+
+    month_start = today.replace(day=1).isoformat()
+    prev_month_end = (today.replace(day=1) - _td(days=1))
+    prev_month_start = prev_month_end.replace(day=1).isoformat()
+    year_start = today.replace(month=1, day=1).isoformat()
+    d30 = (today - _td(days=30)).isoformat()
+    d60 = (today - _td(days=60)).isoformat()
+    d90 = (today - _td(days=90)).isoformat()
+
+    # ── BUSINESS KPIs ────────────────────────────────────────────────
+    rev_month  = _sum("entry_type='revenue' AND DATE(recorded_at) >= ?", (month_start,))
+    rev_prev   = _sum("entry_type='revenue' AND DATE(recorded_at) BETWEEN ? AND ?",
+                      (prev_month_start, prev_month_end.isoformat()))
+    rev_ytd    = _sum("entry_type='revenue' AND DATE(recorded_at) >= ?", (year_start,))
+    exp_month  = _sum("entry_type='expense' AND DATE(recorded_at) >= ?", (month_start,))
+    exp_prev   = _sum("entry_type='expense' AND DATE(recorded_at) BETWEEN ? AND ?",
+                      (prev_month_start, prev_month_end.isoformat()))
+    exp_ytd    = _sum("entry_type='expense' AND DATE(recorded_at) >= ?", (year_start,))
+    net_month  = round(rev_month - exp_month, 2)
+    net_ytd    = round(rev_ytd - exp_ytd, 2)
+    margin_pct = round((net_month / rev_month * 100) if rev_month else 0, 1)
+    mom_growth = round(((rev_month - rev_prev) / rev_prev * 100) if rev_prev else 0, 1)
+    mrr        = _sum("entry_type='revenue' AND category='subscription' AND DATE(recorded_at) >= ?",
+                      (month_start,))
+
+    # Recurring costs total (monthly equivalent)
+    rec_rows = fetch_all(
+        f"SELECT recurring_interval, amount, expense_category, description "
+        f"FROM {tbl} WHERE entry_type='expense' AND is_recurring=1 "
+        f"GROUP BY description, recurring_interval",
+        db=db
+    )
+    _mul = {'weekly': 4.33, 'monthly': 1, 'quarterly': 0.333, 'yearly': 0.0833}
+    recurring_monthly_total = round(
+        sum(r['amount'] * _mul.get(r['recurring_interval'] or 'monthly', 1)
+            for r in rec_rows), 2
+    )
+    by_exp_category: dict[str, float] = {}
+    for r in rec_rows:
+        cat = r['expense_category'] or 'other'
+        by_exp_category[cat] = round(
+            by_exp_category.get(cat, 0) + r['amount'] * _mul.get(r['recurring_interval'] or 'monthly', 1), 2
+        )
+
+    # 6-month revenue & expense trend
+    trend = []
+    for i in range(5, -1, -1):
+        m_date = today.replace(day=1)
+        for _ in range(i):
+            m_date = (m_date - _td(days=1)).replace(day=1)
+        m_start = m_date.isoformat()
+        m_end_dt = (m_date.replace(day=28) + _td(days=4)).replace(day=1) - _td(days=1)
+        m_end = m_end_dt.isoformat()
+        r_rev  = _sum("entry_type='revenue' AND DATE(recorded_at) BETWEEN ? AND ?", (m_start, m_end))
+        r_exp  = _sum("entry_type='expense' AND DATE(recorded_at) BETWEEN ? AND ?", (m_start, m_end))
+        trend.append({
+            'month': m_date.strftime('%b %Y'),
+            'month_short': m_date.strftime('%b'),
+            'revenue': r_rev,
+            'expenses': r_exp,
+            'net': round(r_rev - r_exp, 2),
+        })
+
+    # ── RETENTION KPIs ───────────────────────────────────────────────
+    active_members = _cnt('clients', "identity='student' AND is_active=1")
+    inactive_members = _cnt('clients', "identity='student' AND is_active=0")
+    new_month = _cnt('clients', "identity='student' AND DATE(created_at) >= ?", (month_start,))
+    new_prev  = _cnt('clients', "identity='student' AND DATE(created_at) BETWEEN ? AND ?",
+                     (prev_month_start, prev_month_end.isoformat()))
+
+    # At-risk: active members with no attendance in 30 days
+    at_risk_rows = fetch_all(
+        f"SELECT c.id, c.full_name, c.email, c.next_payment_due, c.payment_status, "
+        f"MAX(a.checked_in_at) as last_seen "
+        f"FROM {p}_clients c "
+        f"LEFT JOIN {p}_attendance a ON a.client_id = c.id "
+        f"WHERE c.identity='student' AND c.is_active=1 "
+        f"GROUP BY c.id "
+        f"HAVING last_seen IS NULL OR DATE(last_seen) < ?",
+        (d30,), db=db
+    )
+    at_risk_count = len(at_risk_rows)
+
+    # Average tenure days
+    tenure_row = fetch_one(
+        f"SELECT AVG(julianday('now') - julianday(created_at)) AS avg_t "
+        f"FROM {p}_clients WHERE identity='student' AND is_active=1",
+        db=db
+    )
+    avg_tenure_days = round(tenure_row['avg_t'] if tenure_row and tenure_row['avg_t'] else 0, 0)
+
+    # Churn: members deactivated in last 30/60/90 days
+    # (approximated as is_active=0; we don't track deactivation date, so use attendance gap)
+    churned_30 = at_risk_count  # conservative: at-risk ≈ potential churn
+    churn_rate_30 = round((churned_30 / active_members * 100) if active_members else 0, 1)
+    retention_rate = round(100 - churn_rate_30, 1)
+
+    # Avg sessions per member (last 30 days)
+    att_30_row = fetch_one(
+        f"SELECT COUNT(*) AS cnt FROM {p}_attendance WHERE DATE(checked_in_at) >= ?",
+        (d30,), db=db
+    )
+    att_30 = att_30_row['cnt'] if att_30_row else 0
+    avg_sessions_30d = round(att_30 / active_members, 1) if active_members else 0
+
+    # LTV: average total payment collected per member
+    ltv_row = fetch_one(
+        f"SELECT COALESCE(AVG(member_total),0) AS ltv FROM ("
+        f"  SELECT client_id, SUM(amount) AS member_total "
+        f"  FROM {p}_member_payments WHERE status='paid' GROUP BY client_id"
+        f")",
+        db=db
+    ) if _table_exists(db, f'{p}_member_payments') else None
+    avg_ltv = round(ltv_row['ltv'] if ltv_row else 0, 2)
+
+    # Revenue per active member
+    rev_per_member = round(rev_month / active_members, 2) if active_members else 0
+
+    # ── EXPANSION KPIs ───────────────────────────────────────────────
+    classes = fetch_all(
+        f"SELECT c.id, c.name, c.capacity, c.instructor, c.schedule_day, "
+        f"(SELECT COUNT(*) FROM {p}_enrollments e WHERE e.class_id=c.id) AS enrolled "
+        f"FROM {p}_classes c WHERE c.is_active=1",
+        db=db
+    )
+    total_capacity  = sum(c['capacity'] or 0 for c in classes)
+    total_enrolled  = sum(c['enrolled'] for c in classes)
+    avg_fill_rate   = round((total_enrolled / total_capacity * 100) if total_capacity else 0, 1)
+    classes_near_capacity = [c for c in classes if c['capacity'] and c['enrolled'] >= c['capacity'] * 0.8]
+    classes_underutilized = [c for c in classes if c['capacity'] and c['enrolled'] < c['capacity'] * 0.4]
+
+    # Busiest day of week
+    day_att = fetch_all(
+        f"SELECT strftime('%w', checked_in_at) AS dow, COUNT(*) AS cnt "
+        f"FROM {p}_attendance WHERE DATE(checked_in_at) >= ? "
+        f"GROUP BY dow ORDER BY cnt DESC LIMIT 1",
+        (d90,), db=db
+    )
+    day_names_map = {'0':'Sunday','1':'Monday','2':'Tuesday','3':'Wednesday',
+                     '4':'Thursday','5':'Friday','6':'Saturday'}
+    busiest_day = day_names_map.get(day_att[0]['dow'], '—') if day_att else '—'
+
+    # Trainer load: members assigned per trainer
+    trainer_load = fetch_all(
+        f"SELECT t.full_name AS trainer, COUNT(m.id) AS members "
+        f"FROM {p}_clients t "
+        f"LEFT JOIN {p}_clients m ON m.trainer_id=t.id AND m.identity='student' AND m.is_active=1 "
+        f"WHERE t.identity='trainer' AND t.is_active=1 "
+        f"GROUP BY t.id ORDER BY members DESC",
+        db=db
+    )
+    avg_members_per_trainer = round(
+        sum(r['members'] for r in trainer_load) / len(trainer_load)
+        if trainer_load else 0, 1
+    )
+
+    # Growth signals
+    member_growth_mom = round(
+        ((new_month - new_prev) / new_prev * 100) if new_prev else 0, 1
+    )
+
+    return {
+        # ── Business ─────────────────────────────────────────────
+        'business': {
+            'mrr':                    mrr,
+            'rev_month':              rev_month,
+            'rev_prev':               rev_prev,
+            'rev_ytd':                rev_ytd,
+            'exp_month':              exp_month,
+            'exp_prev':               exp_prev,
+            'exp_ytd':                exp_ytd,
+            'net_month':              net_month,
+            'net_ytd':                net_ytd,
+            'margin_pct':             margin_pct,
+            'mom_growth':             mom_growth,
+            'recurring_monthly_total': recurring_monthly_total,
+            'by_expense_category':    by_exp_category,
+            'trend':                  trend,
+            'recurring_expenses':     rec_rows,
+        },
+        # ── Retention ────────────────────────────────────────────
+        'retention': {
+            'active_members':      active_members,
+            'inactive_members':    inactive_members,
+            'new_month':           new_month,
+            'new_prev_month':      new_prev,
+            'at_risk':             at_risk_rows[:8],
+            'at_risk_count':       at_risk_count,
+            'churn_rate_30':       churn_rate_30,
+            'retention_rate':      retention_rate,
+            'avg_tenure_days':     int(avg_tenure_days),
+            'avg_sessions_30d':    avg_sessions_30d,
+            'avg_ltv':             avg_ltv,
+            'rev_per_member':      rev_per_member,
+            'member_growth_mom':   member_growth_mom,
+        },
+        # ── Expansion ────────────────────────────────────────────
+        'expansion': {
+            'total_capacity':         total_capacity,
+            'total_enrolled':         total_enrolled,
+            'avg_fill_rate':          avg_fill_rate,
+            'classes':                [dict(c) for c in classes],
+            'classes_near_capacity':  [dict(c) for c in classes_near_capacity],
+            'classes_underutilized':  [dict(c) for c in classes_underutilized],
+            'busiest_day':            busiest_day,
+            'trainer_load':           [dict(r) for r in trainer_load],
+            'avg_members_per_trainer': avg_members_per_trainer,
+        },
+    }
 
