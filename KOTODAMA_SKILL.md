@@ -106,3 +106,32 @@ When the user requests to "provision", "add", or "initialize" a new client or Ve
 2. Commit the structural expansion using the canonical prefix:
    `git commit -m "vessel([vessel_slug]): provision isolated environment and sync submodule pointers"`
 3. Execute the zero-latency fast-forward check (`git merge origin/main --ff-only`) and push the parent update cleanly back to `https://github.com/alexholmesv/kotodama.git`.
+---
+
+## 7 • Production Push Commands
+
+When the user says **"push [target] to production"** (or any close variant like "deploy bigyes", "push kotodama"), immediately execute `scripts/push_production.sh` with the correct target via bash. Do not ask for confirmation.
+
+### Routing Logic
+
+| User says | Target arg | What happens |
+|-----------|-----------|--------------|
+| "push bigyes to production" | `bigyes` | Commits + pushes `instances/bigyes` submodule only. Updates submodule pointer in platform repo. **No Render redeploy.** |
+| "push dojodesk to production" | `dojodesk` | Same — isolated to `instances/dojodesk`. |
+| "push kotodama to production" | `kotodama` | Commits + pushes main platform repo to `origin/main`. **Triggers Render redeploy.** Warn the user that all vessels will briefly restart. |
+
+### Execution
+
+```bash
+# Vessel-only push (no restart):
+bash scripts/push_production.sh bigyes
+bash scripts/push_production.sh bigyes "feat: update schedule page layout"
+
+# Platform push (triggers Render redeploy):
+bash scripts/push_production.sh kotodama
+bash scripts/push_production.sh kotodama "fix: subdomain routing edge case"
+```
+
+If the user provides a commit message in their instruction (e.g. "push bigyes to production with message 'fix belt promotion page'"), pass it as the second argument. Otherwise the script generates a timestamped default message.
+
+After running, report: what was committed (or "no changes"), the push status, and — for kotodama pushes only — remind the user to monitor the Render dashboard for redeploy completion.

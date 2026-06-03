@@ -18,7 +18,13 @@ services:
     region: oregon          # Change to frankfurt / singapore if your users are elsewhere
 
     # ── Build ────────────────────────────────────────────────────────────────
-    buildCommand: pip install -r requirements.txt
+    # GITHUB_TOKEN: fine-grained PAT with Contents:Read on all vessel repos.
+    # Injected into git's credential store so submodules can be cloned from
+    # private GitHub repos without storing credentials in the repo itself.
+    buildCommand: >-
+      git config --global url."https://${GITHUB_TOKEN}@github.com/".insteadOf "https://github.com/" &&
+      git submodule update --init --recursive &&
+      pip install -r requirements.txt
 
     # ── Start ────────────────────────────────────────────────────────────────
     # start.sh: creates data dirs, runs db_init.py on first boot, then execs gunicorn
@@ -83,3 +89,6 @@ services:
 
       - key: RENDER_SERVICE_ID
         sync: false         # This service's ID, e.g. srv-xxxxxxxxxxxxx
+
+      - key: GITHUB_TOKEN
+        sync: false         # Fine-grained PAT: Contents:Read on vessel-bigyes, vessel-dojodesk, vessel-rayfitness
