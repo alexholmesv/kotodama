@@ -380,10 +380,46 @@ DOJODESK VESSEL (instances/dojodesk/dojodesk.db):
 - Table `dd_financial_ledger`: 0 rows — Wealth Tapestry tracking begins at zero
 - Note: tables use UUID (TEXT) primary keys; no sqlite_sequence resets needed
 
-RAYFITNESS VESSEL (no instance DB yet — falls back to templates_forge/gym/):
+RAYFITNESS VESSEL — FULL FEATURE BUILD (2026-06-03):
 - Vessel slug: rayfitness | Elemental Affinity: gym (Earth/Body) | Subdomain: rayfitness.localhost
-- Uses gym archetype templates from templates_forge/gym/templates/
-- No instance-specific overrides; no instance DB provisioned
+- Instance DB: instances/rayfitness/rayfitness.db — fully provisioned with rich seed data
+- Instance templates: instances/rayfitness/templates/ — overrides gym archetype for all pages
+
+SCHEMA ADDITIONS (rayfitness_* prefix, also added to db_init.py for future gym vessels):
+  rayfitness_member_payments:  payment records per member (amount, sessions, method, period, status)
+  rayfitness_classes:          + trainer_id (FK) + class_color columns
+  rayfitness_clients:          + sessions_purchased, sessions_used, payment_status, next_payment_due, monthly_fee
+
+SEED DATA (scripts/seed_rayfitness.py):
+  4 trainers, 16 members, 7 weekly classes, 67 attendance records, 22 payment records, 39 ledger entries
+
+NEW DB HELPERS (vessel_engine/db_helpers.py):
+  get_member_payments()         — payment records with month/year/date/member/status filters
+  create_member_payment()       — record payment + sync client sessions_purchased + payment_status
+  mark_payment_status()         — flip status on a single payment record
+  mark_member_payment_status()  — set payment_status flag on a member client
+  get_payment_summary_kpi()     — paid/overdue/pending counts + collected/outstanding totals
+  get_clients_with_payment_info()— members enriched with trainer name, last payment, sessions remaining
+  get_weekly_calendar()         — 7-element week_days list with classes embedded per day
+  get_attendance_for_class()    — attendance records for a specific class
+  get_attendance_stats()        — today/this_week/this_month/total check-in counts
+  get_enrolled_members_for_class()— active enrolled members for quick class check-in
+
+NEW ROUTES (vessel_engine/routes.py):
+  GET  /financials?tab=overview|payments|ledger&month&year&date_from&date_to
+  POST /financials/payment/new           — record member payment
+  POST /financials/payment/<id>/mark     — flip payment record status
+  POST /financials/member/<id>/mark      — quick mark member paid/overdue
+  POST /api/financials/message-unpaid    — send reminder to all overdue/pending members (Resend)
+
+TEMPLATE CHANGES (instances/rayfitness/templates/ + templates_forge/gym/templates/):
+  dashboard.html   — weekly 7-column calendar grid; "View Month" toggle (JS calendar); payment + attendance KPI strip
+  financials.html  — 3-tab layout (Overview / Member Payments / Ledger); date filters; member payment tracker
+                     with Mark Paid/Overdue per-member; Record Payment form; Message Unpaid modal (email blast)
+  students.html    — CSV bulk upload (POST /api/person/bulk-upload); payment status/sessions/last payment columns;
+                     payment status filter dropdown; Next Due column; Reactivate button
+  attendance.html  — Quick Class Check-in panel: class selector + enrolled member checkboxes + bulk/all check-in;
+                     attendance stats strip (today/week/month/total); log filter by member name
 
 DEEP API AUDIT COMPLETED (2026-06-02):
 ================================================================================

@@ -11,9 +11,11 @@
 {% endblock %}
 
 {% block content %}
+{# pk is used in the message modal (always rendered) regardless of active tab #}
+{% set pk  = pay_kpi | default({}) %}
+{% set tab = active_tab | default('overview') %}
 
 {# ── Tab bar ─────────────────────────────────────────────────────── #}
-{% set tab = active_tab | default('overview') %}
 <div class="flex items-center gap-1 mb-6 border-b border-gray-800 pb-0">
   {% for t_id, t_label in [('overview','Overview'), ('payments','Member Payments'), ('ledger','Ledger')] %}
   <a href="/financials?tab={{ t_id }}"
@@ -234,7 +236,6 @@
 {% elif tab == 'payments' %}
 
 {# ── Payment KPI strip ────────────────────────────────────────────── #}
-{% set pk = pay_kpi | default({}) %}
 <div class="grid grid-cols-4 gap-4 mb-6">
   {% for label, value, sub, color in [
     ('Total Members',      pk.get('total_members', 0),                                      'active members',          'text-gray-200'),
