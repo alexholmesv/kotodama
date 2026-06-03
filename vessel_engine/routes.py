@@ -215,6 +215,33 @@ def logout():
 
 
 # ---------------------------------------------------------------------------
+# Locale switcher — stores vessel_locale in session for allow_multilang vessels
+# ---------------------------------------------------------------------------
+
+@vessel_bp.route('/set-locale')
+def set_locale():
+    """Persist a locale choice in the session for multilingual vessels.
+
+    Accepts:
+        locale (str): BCP-47 locale code (e.g. 'en', 'es', 'ca', 'ja').
+        next   (str): Relative path to redirect back to after switching.
+
+    Only activates when the vessel's runes have allow_multilang=True;
+    otherwise a no-op redirect keeps behaviour safe for monolingual vessels.
+    """
+    import re as _re
+    locale = request.args.get('locale', '').strip().lower()
+    # Validate against a safe BCP-47 pattern: ll, ll-RR, ll_RR, lll
+    if _re.match(r'^[a-z]{2,3}([_-][a-zA-Z]{2,4})?$', locale):
+        session['vessel_locale'] = locale
+    # Only allow relative next-URLs to prevent open-redirect attacks
+    next_url = request.args.get('next', '/')
+    if not next_url.startswith('/'):
+        next_url = '/'
+    return redirect(next_url)
+
+
+# ---------------------------------------------------------------------------
 # Dashboard — multi-role aware
 # ---------------------------------------------------------------------------
 

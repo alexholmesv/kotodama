@@ -48,6 +48,45 @@
       </div>
     </div>
 
+    <!-- Localisation -->
+    <div class="panel" style="padding:22px;">
+      <p class="label" style="margin-bottom:18px;">Localisation</p>
+
+      <!-- base_language -->
+      <div style="padding-bottom:18px; margin-bottom:18px; border-bottom:1px solid var(--line);">
+        <div class="field" style="margin-bottom:0;">
+          <label>Base Language</label>
+          <p class="hint" style="margin-bottom:8px;">
+            BCP-47 locale code for this vessel's primary language (e.g. <code>en</code>, <code>es</code>, <code>ca</code>, <code>ja</code>).
+            This locale is always active regardless of the multilang toggle.
+          </p>
+          <input type="text" name="base_language" class="rune"
+                 value="{{ config.get('base_language', 'en') }}"
+                 placeholder="en"
+                 pattern="^[a-z]{2,3}([_-][a-zA-Z]{2,4})?$"
+                 style="max-width:140px;" />
+        </div>
+      </div>
+
+      <!-- allow_multilang -->
+      <div class="flex items-center justify-between gap-6 py-4">
+        <div style="flex:1;">
+          <p style="font-size:15px; font-weight:600; color:var(--ink-0); margin-bottom:5px;">Allow Multilingual Switching</p>
+          <p class="caption">
+            When active, vessel users can switch display language via the navbar locale selector.
+            Requires compiled translation files under
+            <code>instances/{{ tenant.vessel_slug }}/translations/</code>.
+          </p>
+        </div>
+        <label class="switch-wrap shrink-0">
+          <input type="checkbox" name="allow_multilang" value="1"
+                 {% if config.get('allow_multilang') %}checked{% endif %}
+                 onchange="this.nextElementSibling.classList.toggle('on',this.checked)">
+          <span class="switch {% if config.get('allow_multilang') %}on{% endif %}"></span>
+        </label>
+      </div>
+    </div>
+
     <!-- Feature Flags -->
     {% if config.get('features') %}
     <div class="panel" style="padding:22px;">

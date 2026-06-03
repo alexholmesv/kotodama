@@ -6,6 +6,25 @@ from flask import current_app, g
 from database import fetch_one
 
 
+def _get_vessel_supported_locales(slug: str) -> list:
+    """Scan instances/<slug>/translations/ and return all locales with compiled .mo files.
+
+    Returns a sorted list of locale code strings (e.g. ['ca', 'en', 'es']).
+    An empty list means no translations have been compiled yet for this vessel.
+    """
+    instances_dir = current_app.config.get('INSTANCES_DIR', 'instances')
+    trans_dir = os.path.join(current_app.root_path, instances_dir, slug, 'translations')
+    if not os.path.isdir(trans_dir):
+        return []
+    locales = []
+    for entry in os.scandir(trans_dir):
+        if entry.is_dir():
+            mo_path = os.path.join(entry.path, 'LC_MESSAGES', 'messages.mo')
+            if os.path.isfile(mo_path):
+                locales.append(entry.name)
+    return sorted(locales)
+
+
 def render_vessel_template(template_name: str, **context) -> str:
     """
     Render a Jinja2 template with instance-aware priority resolution.
@@ -40,8 +59,22 @@ def render_vessel_template(template_name: str, **context) -> str:
     except Exception:
         config = {}
 
+    # ── Locale context (Flask-Babel integration) ────────────────────────────
+    # These are safe no-ops when Flask-Babel is not yet installed or
+    # when no translations have been compiled for the vessel yet.
+    try:
+        from flask_babel import get_locale as _get_locale
+        _active_locale = str(_get_locale() or config.get('base_language', 'en'))
+    except Exception:
+        _active_locale = config.get('base_language', 'en') or 'en'
+
     context.setdefault('tenant', g.tenant)
     context.setdefault('config', config)
+    # Locale flags surfaced to all vessel templates
+    context.setdefault('vessel_current_locale', _active_locale)
+    context.setdefault('vessel_allow_multilang', bool(config.get('allow_multilang', False)))
+    context.setdefault('vessel_base_language', config.get('base_language', 'en') or 'en')
+    context.setdefault('vessel_supported_locales', _get_vessel_supported_locales(slug))
     person = getattr(g, 'current_person', None)
     identity = getattr(g, 'current_identity', None)
     context.setdefault('current_person', person)

@@ -209,6 +209,14 @@ def inscribe_runes(slug):
     if request.method == 'POST':
         use_multirole = 'use_multirole_views' in request.form
 
+        # ── Localisation runes ──────────────────────────────────────────────
+        # base_language: BCP-47 code (e.g. 'en', 'es', 'ca'). Defaults to 'en'.
+        # allow_multilang: boolean — enables per-session locale switching.
+        import re as _re
+        raw_lang = request.form.get('base_language', '').strip().lower()
+        base_language = raw_lang if _re.match(r'^[a-z]{2,3}([_-][a-zA-Z]{2,4})?$', raw_lang) else 'en'
+        allow_multilang = 'allow_multilang' in request.form
+
         # Rebuild feature flags from checkboxes
         existing_features = config.get('features', {})
         features = {key: (f'feature_{key}' in request.form) for key in existing_features}
@@ -248,6 +256,8 @@ def inscribe_runes(slug):
 
         update_tenant_config(slug, {
             'use_multirole_views': use_multirole,
+            'base_language': base_language,
+            'allow_multilang': allow_multilang,
             'features': features,
             'api_keys': api_keys,
         })
@@ -255,7 +265,7 @@ def inscribe_runes(slug):
             actor_email=get_audit_actor(g.current_person),
             action='inscribe_runes',
             tenant_slug=slug,
-            details=f'multirole={use_multirole} features={json.dumps(features)} api_keys={list(api_keys.keys())}',
+            details=f'multirole={use_multirole} base_language={base_language} allow_multilang={allow_multilang} features={json.dumps(features)} api_keys={list(api_keys.keys())}',
             ip_address=request.remote_addr,
         )
         flash(f'Runes inscribed for "{tenant["name"]}".', 'success')

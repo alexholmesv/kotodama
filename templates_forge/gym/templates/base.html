@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ vessel_current_locale | default('en') }}">
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
@@ -83,6 +83,24 @@
         <p class="text-xs text-gray-600 truncate">{{ current_person.email }}</p>
       </div>
     </div>
+    {# ── Locale Switcher ── #}
+    {% if vessel_allow_multilang and vessel_supported_locales %}
+    <div class="px-4 pb-1">
+      <form action="/set-locale" method="get">
+        <input type="hidden" name="next" value="{{ request.path }}">
+        <select name="locale" onchange="this.form.submit()"
+                title="Switch language"
+                class="w-full text-xs bg-gray-800 border border-gray-700 rounded px-2 py-1
+                       text-gray-400 cursor-pointer focus:outline-none focus:border-gym-600">
+          {% for code in vessel_supported_locales %}
+          <option value="{{ code }}" {% if vessel_current_locale == code %}selected{% endif %}>
+            {{ code | upper }}
+          </option>
+          {% endfor %}
+        </select>
+      </form>
+    </div>
+    {% endif %}
     <a href="/logout" class="text-xs text-gray-600 hover:text-gym-400 transition-colors">Sign out</a>
   </div>
 </aside>

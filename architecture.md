@@ -504,3 +504,61 @@ MESSAGING SYSTEM EXPANSION (2026-06-02 — Class Roster Message All):
 
 ================================================================================
 
+FLASK-BABEL MULTILINGUAL SYSTEM (2026-06-03):
+
+**Overview:** Flask-Babel 4.0.0 installed system-wide to support per-vessel localisation.
+Each vessel declares its primary language and optional multilingual-switching capability
+through two new Runes keys. The translation pipeline is fully isolated — each vessel owns
+its own `instances/<slug>/translations/` directory and compiled .mo files.
+
+**New Rune Keys (encrypted in `vessels.runes`):**
+- `base_language` (str, default 'en') — BCP-47 primary locale; always active.
+- `allow_multilang` (bool, default False) — when True, exposes locale switcher in navbar and honours `session['vessel_locale']`.
+
+**Locale Resolution Order (locale_selector in app.py):**
+1. Admin path (no g.tenant) → None → Flask-Babel falls back to default_locale='en'
+2. allow_multilang=False/absent → return base_language
+3. allow_multilang=True → session['vessel_locale'] if set, else base_language
+
+**Per-Vessel Translation Directory:**
+- Set in `_update_babel_translation_dir` before_request (runs after resolve_tenant).
+- Points `app.extensions['babel'].translation_directories` to `instances/<slug>/translations/`.
+- Thread-safe: Gunicorn sync workers are single-process per request.
+- Translations are scanned from .mo files; `vessel_supported_locales` in template context
+  reflects compiled locales in real time.
+
+**New Route:**  GET /set-locale?locale=<code>&next=<path>
+- Validates locale code against BCP-47 pattern; stores in session['vessel_locale'].
+- No-op for monolingual vessels (session key ignored by locale_selector when allow_multilang=False).
+
+**Template Context Variables (injected by vessel_engine/renderer.py):**
+- `vessel_current_locale` — active locale string (e.g. 'en', 'es', 'ca')
+- `vessel_allow_multilang` — bool, from runes
+- `vessel_base_language` — string, from runes
+- `vessel_supported_locales` — sorted list of locale codes with compiled .mo files
+
+**Language Selector:** Present in all 7 vessel base.html files. Hidden via Jinja unless
+`vessel_allow_multilang and vessel_supported_locales` — so completely invisible until
+translations are compiled and the rune is enabled. All `<html>` tags updated to use
+`lang="{{ vessel_current_locale }}"`.
+
+**Translation Compilation Script:** `scripts/compile_translations.sh <vessel_slug> [locale]`
+- Step 1: pybabel extract → messages.pot
+- Step 2: pybabel init (new locale) or pybabel update (existing)
+- Step 3: pybabel compile → .mo files
+
+**Files Modified:**
+- requirements.txt — Flask-Babel==4.0.0 added
+- extensions.py — babel = Babel() instance
+- app.py — babel.init_app() + locale_selector + before_request translation dir hook
+- vessel_engine/routes.py — /set-locale route
+- vessel_engine/renderer.py — _get_vessel_supported_locales() helper + 4 new context vars
+- kotodama_admin/routes.py — base_language + allow_multilang parsed in inscribe_runes POST
+- kotodama_admin/templates/inscribe_runes.html — Localisation panel added
+- templates_forge/school|dojo|gym/templates/base.html — lang attr + locale selector
+- instances/bigyes|rayfitness|testgym/templates/base.html — lang attr + locale selector
+- instances/dojodesk/templates/shared/base.html — existing lang selector gated by allow_multilang
+- scripts/compile_translations.sh — new extraction/compilation script
+
+================================================================================
+

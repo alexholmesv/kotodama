@@ -1,11 +1,11 @@
 import os
-from flask import Flask, g, request, redirect, url_for
+from flask import Flask, g, request, redirect, url_for, session
 from backup_cron import start_backup_scheduler
 
 from dotenv import load_dotenv
 load_dotenv()
 
-from extensions import limiter
+from extensions import limiter, babel
 
 
 def create_app() -> Flask:
@@ -20,6 +20,37 @@ def create_app() -> Flask:
     app.config['KOTODAMA_SECRET_RUNES'] = os.environ.get('KOTODAMA_SECRET_RUNES', '')
 
     limiter.init_app(app)
+
+    # -----------------------------------------------------------------------
+    # Flask-Babel — multi-tenant i18n
+    # locale_selector is called lazily (when get_locale() is first used per
+    # request).  Translation directories are updated in before_request so
+    # every vessel points at its own instances/<slug>/translations/ folder.
+    # -----------------------------------------------------------------------
+    def _select_vessel_locale() -> str:
+        """Return the active locale string for the current request.
+
+        Logic:
+          - No active vessel (admin path) → return None, Babel falls back to 'en'.
+          - vessel runes has allow_multilang=False/absent → return base_language.
+          - vessel runes has allow_multilang=True → honour session['vessel_locale'],
+            falling back to base_language.
+        """
+        if not g.get('tenant'):
+            return None
+        try:
+            from shared_backend.services.tenant_service import get_tenant_config
+            config = get_tenant_config(g.tenant)
+        except Exception:
+            return 'en'
+
+        base_lang = config.get('base_language') or 'en'
+        if not config.get('allow_multilang', False):
+            return base_lang
+
+        return session.get('vessel_locale') or base_lang
+
+    babel.init_app(app, locale_selector=_select_vessel_locale, default_locale='en')
 
     # -----------------------------------------------------------------------
     # Blueprints
@@ -49,6 +80,34 @@ def create_app() -> Flask:
         )
         if tenant:
             g.tenant = tenant
+
+    # -----------------------------------------------------------------------
+    # Per-vessel translation directory
+    # Runs after resolve_tenant so g.tenant is already populated.
+    # Gunicorn sync workers are single-threaded per process, so mutating
+    # the shared _BabelState.translation_directories is race-free here.
+    # -----------------------------------------------------------------------
+    @app.before_request
+    def _update_babel_translation_dir():
+        """Point Flask-Babel at this vessel's compiled translations folder."""
+        babel_state = app.extensions.get('babel')
+        if babel_state is None:
+            return
+        tenant = g.get('tenant')
+        if not tenant:
+            # Admin requests: reset to app-level default (empty — no vessel translations)
+            babel_state.translation_directories = []
+            return
+        slug = tenant.get('vessel_slug', '')
+        if not slug:
+            return
+        translations_path = os.path.join(
+            app.root_path,
+            app.config.get('INSTANCES_DIR', 'instances'),
+            slug,
+            'translations',
+        )
+        babel_state.translation_directories = [translations_path]
 
     # -----------------------------------------------------------------------
     # Security headers on every response
