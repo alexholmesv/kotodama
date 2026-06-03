@@ -217,12 +217,21 @@ def inscribe_runes(slug):
         base_language = raw_lang if _re.match(r'^[a-z]{2,3}([_-][a-zA-Z]{2,4})?$', raw_lang) else 'en'
         allow_multilang = 'allow_multilang' in request.form
 
+        # Core features are permanently active — their checkboxes are disabled
+        # in the UI, so browsers never submit them.  Pinning them here ensures
+        # a form save never accidentally writes False into the runes.
+        CORE_FEATURES = {'wealth_tapestry', 'client_crud'}
+
         # Rebuild feature flags from checkboxes
         existing_features = config.get('features', {})
         features = {key: (f'feature_{key}' in request.form) for key in existing_features}
         for field in request.form:
             if field.startswith('feature_') and field[8:] not in features:
                 features[field[8:]] = True
+
+        # Force core features on regardless of form submission state
+        for core in CORE_FEATURES:
+            features[core] = True
 
         # Save API keys — blank keeps existing, "clear" checkbox removes
         existing_keys = config.get('api_keys', {})
