@@ -37,7 +37,14 @@
   </div>
 
   <nav class="flex-1 px-3 py-4 space-y-0.5">
-    {% set nav = config.nav_items.get(current_identity.identity_type, ['dashboard']) if config.nav_items is defined else ['dashboard'] %}
+    {# Nav is driven by identity type — config.nav_items is not stored in encrypted runes #}
+    {% set _gym_nav = {
+      'owner':   ['dashboard', 'members', 'classes', 'schedule', 'attendance', 'trainers', 'financials', 'settings'],
+      'manager': ['dashboard', 'members', 'classes', 'schedule', 'attendance', 'trainers', 'financials', 'settings'],
+      'teacher': ['dashboard', 'members', 'classes', 'attendance'],
+      'student': ['dashboard', 'profile'],
+    } %}
+    {% set nav = _gym_nav.get(current_identity.identity_type, ['dashboard']) %}
 
     {% macro nav_link(page, label, icon) %}
     <a href="/{{ page if page != 'dashboard' else '' }}"
