@@ -5,3 +5,6 @@
 [submodule "instances/dojodesk"]
 	path = instances/dojodesk
 	url = https://github.com/alexholmesv/vessel-dojodesk.git
+[submodule "vessels/dojodesk"]
+	path = vessels/dojodesk
+	url = https://github.com/alexholmesv/dojodesk.git

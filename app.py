@@ -1,5 +1,6 @@
 import os
 from flask import Flask, g, request, redirect, url_for
+from backup_cron import start_backup_scheduler
 
 from dotenv import load_dotenv
 load_dotenv()
@@ -115,3 +116,10 @@ app = create_app()
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=5004, debug=True)
+if __name__ == '__main__':
+    # Start the background database backup scheduler loop
+    print("Initializing Kotodama Engine Automation Services...")
+    start_backup_scheduler()
+    
+    # Your existing app runner statement (keeping port 5004 intact)
+    app.run(host='0.0.0.0', port=5004, debug=True, use_reloader=False)

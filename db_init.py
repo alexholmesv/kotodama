@@ -101,6 +101,11 @@ CREATE TABLE IF NOT EXISTS {prefix}_clients (
     must_change_password INTEGER DEFAULT 0,
     password_change_requested INTEGER DEFAULT 0,
     is_active INTEGER NOT NULL DEFAULT 1,
+    sessions_purchased INTEGER DEFAULT 0,
+    sessions_used INTEGER DEFAULT 0,
+    payment_status TEXT DEFAULT 'pending',
+    next_payment_due TEXT,
+    monthly_fee REAL DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -118,12 +123,22 @@ CREATE TABLE IF NOT EXISTS {prefix}_classes (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
     instructor TEXT,
+    trainer_id TEXT,
     schedule_day TEXT,
     schedule_time TEXT,
     fee TEXT,
     capacity INTEGER,
+    class_color TEXT DEFAULT '#ea580c',
     is_active INTEGER NOT NULL DEFAULT 1,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS {prefix}_attendance (
+    id TEXT PRIMARY KEY,
+    client_id TEXT NOT NULL REFERENCES {prefix}_clients(id),
+    class_id TEXT REFERENCES {prefix}_classes(id),
+    notes TEXT,
+    checked_in_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS {prefix}_show_types (
@@ -180,6 +195,20 @@ CREATE TABLE IF NOT EXISTS {prefix}_show_cast (
     show_id TEXT NOT NULL REFERENCES {prefix}_shows(id) ON DELETE CASCADE,
     performer_id TEXT NOT NULL REFERENCES {prefix}_clients(id) ON DELETE CASCADE,
     PRIMARY KEY (show_id, performer_id)
+);
+
+CREATE TABLE IF NOT EXISTS {prefix}_member_payments (
+    id TEXT PRIMARY KEY,
+    client_id TEXT NOT NULL REFERENCES {prefix}_clients(id),
+    amount REAL NOT NULL DEFAULT 0,
+    sessions_purchased INTEGER DEFAULT 0,
+    payment_date TEXT NOT NULL,
+    payment_method TEXT DEFAULT 'cash',
+    notes TEXT,
+    status TEXT DEFAULT 'paid' CHECK (status IN ('paid', 'pending', 'overdue')),
+    period_month INTEGER,
+    period_year INTEGER,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 """
 

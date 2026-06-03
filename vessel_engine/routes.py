@@ -28,6 +28,9 @@ from vessel_engine.db_helpers import (
     mark_member_payment_status, get_payment_summary_kpi,
     get_clients_with_payment_info, get_weekly_calendar,
     get_attendance_for_class, get_attendance_stats, get_enrolled_members_for_class,
+    # inbox / messaging
+    get_inbox_messages, get_inbox_unread_count,
+    mark_inbox_message_read, add_inbox_reply, send_inbox_message,
 )
 
 vessel_bp = Blueprint('vessel', __name__)
@@ -1997,14 +2000,47 @@ def api_attendance_mark():
 @vessel_bp.route('/api/inbox/messages', methods=['GET'])
 @require_vessel_auth
 def api_inbox_messages():
-    """Return inbox notifications for the current user (stub — no DB table yet)."""
-    return jsonify({"ok": True, "notifications": [], "messages": []})
+    """Return inbox messages for the current logged-in user."""
+    person = g.current_person
+    if not person:
+        return jsonify({"ok": False, "notifications": []})
+    messages = get_inbox_messages(g.tenant, person['email'])
+    notifications = [
+        {
+            'id':           m['id'],
+            'subject':      m['subject'],
+            'body':         m['body'],
+            'sender_name':  m['sender_name'],
+            'sender_email': m['sender_email'],
+            'is_read':      bool(m['is_read']),
+            'created_at':   m['created_at'],
+            'replies':      [
+                {
+                    'sender_name': r['sender_name'],
+                    'body':        r['body'],
+                    'created_at':  r['created_at'],
+                }
+                for r in (m.get('replies') or [])
+            ],
+        }
+        for m in messages
+    ]
+    return jsonify({"ok": True, "notifications": notifications})
 
 
 @vessel_bp.route('/api/inbox/reply', methods=['POST'])
 @require_vessel_auth
 def api_inbox_reply():
-    """Store a reply to an inbox message (stub)."""
+    """Append a reply to an inbox thread."""
+    data = request.get_json(silent=True) or {}
+    message_id = (data.get('notification_id') or '').strip()
+    body = (data.get('body') or '').strip()
+    if not message_id or not body:
+        return jsonify({"ok": False, "error": "notification_id and body required"}), 400
+    person = g.current_person
+    sender_name  = person.get('full_name', 'Unknown') if person else 'Unknown'
+    sender_email = person.get('email', '') if person else ''
+    add_inbox_reply(g.tenant, message_id, sender_email, sender_name, body)
     return jsonify({"ok": True})
 
 
@@ -2015,7 +2051,11 @@ def api_inbox_reply():
 @vessel_bp.route('/api/comms/mark-read', methods=['POST'])
 @require_vessel_auth
 def api_comms_mark_read():
-    """Mark a comms log entry as read (stub — no read-status column yet)."""
+    """Mark an inbox message as read."""
+    data = request.get_json(silent=True) or {}
+    message_id = (data.get('notification_id') or '').strip()
+    if message_id:
+        mark_inbox_message_read(g.tenant, message_id)
     return jsonify({"ok": True})
 
 

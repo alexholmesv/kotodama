@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 {% block title %}Financials — {{ tenant.name }}{% endblock %}
-{% block header %}Financials & Analytics{% endblock %}
+{% block header %}Financials & Reporting{% endblock %}
 
 {% block header_actions %}
 <a href="/financials/new"
@@ -12,13 +12,78 @@
 
 {% block content %}
 
+{# ── Tab bar ─────────────────────────────────────────────────────── #}
+{% set tab = active_tab | default('overview') %}
+<div class="flex items-center gap-1 mb-6 border-b border-gray-800 pb-0">
+  {% for t_id, t_label in [('overview','Overview'), ('payments','Member Payments'), ('ledger','Ledger')] %}
+  <a href="/financials?tab={{ t_id }}"
+     class="px-4 py-2.5 text-xs font-semibold rounded-t-lg border-b-2 -mb-px transition-colors
+            {{ 'border-gym-500 text-gym-400 bg-gray-900' if tab == t_id
+               else 'border-transparent text-gray-500 hover:text-gray-300 hover:border-gray-600' }}">
+    {{ t_label }}
+  </a>
+  {% endfor %}
+</div>
+
+{# ────────────────────────────────────────────────────────────────── #}
+{# TAB: OVERVIEW                                                       #}
+{# ────────────────────────────────────────────────────────────────── #}
+{% if tab == 'overview' %}
+
+{# ── Date filter bar ──────────────────────────────────────────────── #}
+<form method="GET" class="flex flex-wrap items-end gap-3 mb-6 bg-gray-900 border border-gray-800 rounded-xl px-5 py-4">
+  <input type="hidden" name="tab" value="overview"/>
+  <div>
+    <label class="block text-xs text-gray-500 mb-1 uppercase tracking-wider">Month</label>
+    <select name="month"
+            class="bg-gray-800 border border-gray-700 text-gray-300 rounded-lg px-3 py-2 text-sm
+                   focus:outline-none focus:border-gym-600">
+      <option value="">All months</option>
+      {% for m_num, m_name in [(1,'January'),(2,'February'),(3,'March'),(4,'April'),(5,'May'),(6,'June'),
+                                (7,'July'),(8,'August'),(9,'September'),(10,'October'),(11,'November'),(12,'December')] %}
+      <option value="{{ m_num }}" {{ 'selected' if filter_month == m_num else '' }}>{{ m_name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div>
+    <label class="block text-xs text-gray-500 mb-1 uppercase tracking-wider">Year</label>
+    <select name="year"
+            class="bg-gray-800 border border-gray-700 text-gray-300 rounded-lg px-3 py-2 text-sm
+                   focus:outline-none focus:border-gym-600">
+      <option value="">All years</option>
+      {% for y in range(current_year | default(2026), current_year | default(2026) - 3, -1) %}
+      <option value="{{ y }}" {{ 'selected' if filter_year == y else '' }}>{{ y }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div>
+    <label class="block text-xs text-gray-500 mb-1 uppercase tracking-wider">From</label>
+    <input type="date" name="date_from" value="{{ filter_date_from or '' }}"
+           class="bg-gray-800 border border-gray-700 text-gray-300 rounded-lg px-3 py-2 text-sm
+                  focus:outline-none focus:border-gym-600"/>
+  </div>
+  <div>
+    <label class="block text-xs text-gray-500 mb-1 uppercase tracking-wider">To</label>
+    <input type="date" name="date_to" value="{{ filter_date_to or '' }}"
+           class="bg-gray-800 border border-gray-700 text-gray-300 rounded-lg px-3 py-2 text-sm
+                  focus:outline-none focus:border-gym-600"/>
+  </div>
+  <button type="submit"
+          class="px-4 py-2 bg-gym-700 hover:bg-gym-600 text-white text-xs font-semibold rounded-lg transition-colors">
+    Filter
+  </button>
+  {% if filter_month or filter_year or filter_date_from or filter_date_to %}
+  <a href="/financials?tab=overview" class="text-xs text-gray-500 hover:text-gray-300 self-end mb-2">× Clear</a>
+  {% endif %}
+</form>
+
 {# ── Revenue KPIs ─────────────────────────────────────────────────── #}
 <div class="grid grid-cols-4 gap-4 mb-6">
   {% for label, value, sub, color in [
-    ('MRR',            '$' ~ (kpi.mrr            | default(0) | round(2)), 'membership revenue this month',  'text-emerald-400'),
-    ('Total Revenue',  '$' ~ (kpi.total_revenue   | default(0) | round(2)), 'all time',                      'text-gym-400'),
-    ('Total Expenses', '$' ~ (kpi.total_expenses  | default(0) | round(2)), 'all time',                      'text-red-400'),
-    ('Net Cash Flow',  '$' ~ (kpi.net             | default(0) | round(2)), 'revenue minus expenses',        'text-gray-200'),
+    ('MRR',            '€' ~ (kpi.mrr            | default(0) | round(2)), 'membership revenue this month',  'text-emerald-400'),
+    ('Total Revenue',  '€' ~ (kpi.total_revenue   | default(0) | round(2)), 'all time',                      'text-gym-400'),
+    ('Total Expenses', '€' ~ (kpi.total_expenses  | default(0) | round(2)), 'all time',                      'text-red-400'),
+    ('Net Cash Flow',  '€' ~ (kpi.net             | default(0) | round(2)), 'revenue minus expenses',        'text-gray-200'),
   ] %}
   <div class="bg-gray-900 rounded-xl border border-gray-800 p-5">
     <p class="text-xs text-gray-500 uppercase tracking-wider mb-1">{{ label }}</p>
@@ -28,7 +93,7 @@
   {% endfor %}
 </div>
 
-{# ── Attendance & Churn Analytics ─────────────────────────────────── #}
+{# ── Analytics panels ─────────────────────────────────────────────── #}
 <div class="grid grid-cols-3 gap-5 mb-6">
 
   <!-- Attendance -->
@@ -54,10 +119,10 @@
     <p class="text-sm font-semibold text-gray-200 mb-4">Churn Rate</p>
     <div class="space-y-3">
       {% for label, value, color in [
-        ('30-day churn',   (kpi.churn_30d  | default(0) | round(1)) ~ '%', 'text-red-400'),
-        ('60-day churn',   (kpi.churn_60d  | default(0) | round(1)) ~ '%', 'text-orange-400'),
-        ('90-day churn',   (kpi.churn_90d  | default(0) | round(1)) ~ '%', 'text-yellow-400'),
-        ('Avg tenure (days)', kpi.avg_tenure_days | default(0) | round(0), 'text-gray-300'),
+        ('30-day churn',       (kpi.churn_30d  | default(0) | round(1)) ~ '%', 'text-red-400'),
+        ('60-day churn',       (kpi.churn_60d  | default(0) | round(1)) ~ '%', 'text-orange-400'),
+        ('90-day churn',       (kpi.churn_90d  | default(0) | round(1)) ~ '%', 'text-yellow-400'),
+        ('Avg tenure (days)',  kpi.avg_tenure_days | default(0) | round(0),     'text-gray-300'),
       ] %}
       <div class="flex items-center justify-between py-2 border-b border-gray-800 last:border-0">
         <p class="text-xs text-gray-500">{{ label }}</p>
@@ -79,10 +144,10 @@
     <p class="text-xs text-gray-600 mb-4">Forecast based on current trends</p>
     <div class="space-y-3">
       {% for label, value, color in [
-        ('Projected MRR (next month)', '$' ~ (kpi.projected_mrr | default(0) | round(2)),    'text-emerald-400'),
-        ('At-risk members',             kpi.at_risk_count          | default(0),               'text-red-400'),
-        ('Expected churn (30d)',        (kpi.predicted_churn_30d   | default(0) | round(1)) ~ '%', 'text-orange-400'),
-        ('Projected new members',       kpi.projected_new_members  | default(0),               'text-gym-400'),
+        ('Projected MRR (next month)', '€' ~ (kpi.projected_mrr | default(0) | round(2)),          'text-emerald-400'),
+        ('At-risk members',             kpi.at_risk_count          | default(0),                    'text-red-400'),
+        ('Expected churn (30d)',        (kpi.predicted_churn_30d   | default(0) | round(1)) ~ '%',  'text-orange-400'),
+        ('Projected new members',       kpi.projected_new_members  | default(0),                    'text-gym-400'),
       ] %}
       <div class="flex items-center justify-between py-2 border-b border-gray-800 last:border-0">
         <p class="text-xs text-gray-500">{{ label }}</p>
@@ -90,9 +155,7 @@
       </div>
       {% endfor %}
     </div>
-    <p class="text-xs text-gray-700 mt-3">
-      At-risk = no attendance in 30+ days
-    </p>
+    <p class="text-xs text-gray-700 mt-3">At-risk = no attendance in 30+ days</p>
   </div>
 
 </div>
@@ -100,25 +163,25 @@
 {# ── Revenue Breakdown ────────────────────────────────────────────── #}
 <div class="grid grid-cols-4 gap-3 mb-6">
   {% for cat_label, cat_key, color in [
-    ('Memberships',    'subscription', 'text-emerald-400'),
-    ('PT Sessions',    'one_time',     'text-blue-400'),
-    ('Supplements',    'inventory',    'text-orange-400'),
-    ('Overhead',       'overhead',     'text-red-400'),
+    ('Memberships', 'subscription', 'text-emerald-400'),
+    ('PT Sessions', 'one_time',     'text-blue-400'),
+    ('Supplements', 'inventory',    'text-orange-400'),
+    ('Overhead',    'overhead',     'text-red-400'),
   ] %}
   <div class="bg-gray-900 rounded-xl border border-gray-800 px-5 py-4 flex items-center justify-between">
     <p class="text-sm text-gray-400">{{ cat_label }}</p>
     <p class="text-lg font-bold {{ color }}">
-      ${{ (kpi.by_category | default({})).get(cat_key, 0) | round(2) }}
+      €{{ (kpi.by_category | default({})).get(cat_key, 0) | round(2) }}
     </p>
   </div>
   {% endfor %}
 </div>
 
-{# ── New Entry Form ────────────────────────────────────────────────── #}
+{# ── New entry form ────────────────────────────────────────────────── #}
 {% if form_mode == 'new' %}
 <div class="bg-gray-900 border border-gray-800 rounded-xl p-6 mb-6 max-w-xl">
-  <p class="text-sm font-semibold text-gray-200 mb-5">Record Entry</p>
-  <form method="POST">
+  <p class="text-sm font-semibold text-gray-200 mb-5">Record Ledger Entry</p>
+  <form method="POST" action="/financials/new">
     <div class="grid grid-cols-2 gap-4 mb-4">
       <div>
         <label class="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wider">Type *</label>
@@ -141,7 +204,7 @@
         </select>
       </div>
       <div>
-        <label class="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wider">Amount ($) *</label>
+        <label class="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wider">Amount (€) *</label>
         <input type="number" name="amount" step="0.01" min="0.01" required
                class="w-full bg-gray-800 border border-gray-700 text-white rounded-lg px-3 py-2 text-sm
                       focus:outline-none focus:border-gym-600 focus:ring-1 focus:ring-gym-600"
@@ -165,12 +228,367 @@
 </div>
 {% endif %}
 
-{# ── Ledger ───────────────────────────────────────────────────────── #}
+{# ────────────────────────────────────────────────────────────────── #}
+{# TAB: MEMBER PAYMENTS                                                #}
+{# ────────────────────────────────────────────────────────────────── #}
+{% elif tab == 'payments' %}
+
+{# ── Payment KPI strip ────────────────────────────────────────────── #}
+{% set pk = pay_kpi | default({}) %}
+<div class="grid grid-cols-4 gap-4 mb-6">
+  {% for label, value, sub, color in [
+    ('Total Members',      pk.get('total_members', 0),                                      'active members',          'text-gray-200'),
+    ('Paid',               pk.get('paid', 0),                                               'up to date',              'text-emerald-400'),
+    ('Overdue',            pk.get('overdue', 0),                                            'payment past due',        'text-red-400'),
+    ('Pending',            pk.get('pending', 0),                                            'awaiting first payment',  'text-yellow-400'),
+  ] %}
+  <div class="bg-gray-900 rounded-xl border border-gray-800 p-5">
+    <p class="text-xs text-gray-500 uppercase tracking-wider mb-1">{{ label }}</p>
+    <p class="text-2xl font-bold {{ color }}">{{ value }}</p>
+    <p class="text-xs text-gray-600 mt-1">{{ sub }}</p>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="grid grid-cols-2 gap-4 mb-6">
+  <div class="bg-gray-900 rounded-xl border border-gray-800 px-5 py-4 flex items-center justify-between">
+    <div>
+      <p class="text-xs text-gray-500 uppercase tracking-wider">Collected</p>
+      <p class="text-xl font-bold text-emerald-400 mt-1">€{{ pk.get('amount_collected', 0) | round(2) }}</p>
+    </div>
+    <div class="w-10 h-10 rounded-full bg-emerald-950 border border-emerald-900 flex items-center justify-center">
+      <span class="text-emerald-400 text-lg">✓</span>
+    </div>
+  </div>
+  <div class="bg-gray-900 rounded-xl border border-red-950 px-5 py-4 flex items-center justify-between">
+    <div>
+      <p class="text-xs text-gray-500 uppercase tracking-wider">Outstanding</p>
+      <p class="text-xl font-bold text-red-400 mt-1">€{{ pk.get('amount_outstanding', 0) | round(2) }}</p>
+    </div>
+    <div class="w-10 h-10 rounded-full bg-red-950 border border-red-900 flex items-center justify-center">
+      <span class="text-red-400 text-lg">!</span>
+    </div>
+  </div>
+</div>
+
+{# ── Date filter ──────────────────────────────────────────────────── #}
+<form method="GET" class="flex flex-wrap items-end gap-3 mb-6 bg-gray-900 border border-gray-800 rounded-xl px-5 py-4">
+  <input type="hidden" name="tab" value="payments"/>
+  <div>
+    <label class="block text-xs text-gray-500 mb-1 uppercase tracking-wider">Month</label>
+    <select name="month"
+            class="bg-gray-800 border border-gray-700 text-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-gym-600">
+      <option value="">All months</option>
+      {% for m_num, m_name in [(1,'January'),(2,'February'),(3,'March'),(4,'April'),(5,'May'),(6,'June'),
+                                (7,'July'),(8,'August'),(9,'September'),(10,'October'),(11,'November'),(12,'December')] %}
+      <option value="{{ m_num }}" {{ 'selected' if filter_month == m_num else '' }}>{{ m_name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div>
+    <label class="block text-xs text-gray-500 mb-1 uppercase tracking-wider">Year</label>
+    <select name="year"
+            class="bg-gray-800 border border-gray-700 text-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-gym-600">
+      <option value="">All years</option>
+      {% for y in range(current_year | default(2026), current_year | default(2026) - 3, -1) %}
+      <option value="{{ y }}" {{ 'selected' if filter_year == y else '' }}>{{ y }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div>
+    <label class="block text-xs text-gray-500 mb-1 uppercase tracking-wider">From</label>
+    <input type="date" name="date_from" value="{{ filter_date_from or '' }}"
+           class="bg-gray-800 border border-gray-700 text-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-gym-600"/>
+  </div>
+  <div>
+    <label class="block text-xs text-gray-500 mb-1 uppercase tracking-wider">To</label>
+    <input type="date" name="date_to" value="{{ filter_date_to or '' }}"
+           class="bg-gray-800 border border-gray-700 text-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-gym-600"/>
+  </div>
+  <button type="submit"
+          class="px-4 py-2 bg-gym-700 hover:bg-gym-600 text-white text-xs font-semibold rounded-lg transition-colors">
+    Filter
+  </button>
+  {% if filter_month or filter_year or filter_date_from or filter_date_to %}
+  <a href="/financials?tab=payments" class="text-xs text-gray-500 hover:text-gray-300 self-end mb-2">× Clear</a>
+  {% endif %}
+</form>
+
+{# ── Record New Payment ───────────────────────────────────────────── #}
+<div class="bg-gray-900 border border-gray-800 rounded-xl p-5 mb-6">
+  <div class="flex items-center justify-between mb-4">
+    <p class="text-sm font-semibold text-gray-200">Record Payment</p>
+    <button onclick="document.getElementById('newPaymentForm').classList.toggle('hidden')"
+            class="text-xs text-gym-400 border border-gym-900 px-3 py-1.5 rounded-lg hover:bg-gym-950 transition-colors">
+      + New Payment
+    </button>
+  </div>
+  <div id="newPaymentForm" class="hidden">
+    <form method="POST" action="/financials/payment/new" class="grid grid-cols-3 gap-4">
+      <div>
+        <label class="block text-xs text-gray-500 mb-1 uppercase tracking-wider">Member *</label>
+        <select name="client_id" required
+                class="w-full bg-gray-800 border border-gray-700 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-gym-600">
+          <option value="">— Select member —</option>
+          {% for m in members_with_payments | default([]) %}
+          <option value="{{ m.id }}">{{ m.full_name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs text-gray-500 mb-1 uppercase tracking-wider">Amount (€) *</label>
+        <input type="number" name="amount" step="0.01" min="0.01" required placeholder="0.00"
+               class="w-full bg-gray-800 border border-gray-700 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-gym-600"/>
+      </div>
+      <div>
+        <label class="block text-xs text-gray-500 mb-1 uppercase tracking-wider">Sessions Purchased</label>
+        <input type="number" name="sessions_purchased" min="0" placeholder="0"
+               class="w-full bg-gray-800 border border-gray-700 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-gym-600"/>
+      </div>
+      <div>
+        <label class="block text-xs text-gray-500 mb-1 uppercase tracking-wider">Payment Method</label>
+        <select name="payment_method"
+                class="w-full bg-gray-800 border border-gray-700 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-gym-600">
+          <option value="cash">Cash</option>
+          <option value="transfer">Bank Transfer</option>
+          <option value="card">Card</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs text-gray-500 mb-1 uppercase tracking-wider">Next Payment Due</label>
+        <input type="date" name="next_payment_due"
+               class="w-full bg-gray-800 border border-gray-700 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-gym-600"/>
+      </div>
+      <div>
+        <label class="block text-xs text-gray-500 mb-1 uppercase tracking-wider">Period</label>
+        <div class="flex gap-2">
+          <select name="period_month"
+                  class="flex-1 bg-gray-800 border border-gray-700 text-white rounded-lg px-2 py-2 text-sm focus:outline-none focus:border-gym-600">
+            {% for m_num, m_name in [(1,'Jan'),(2,'Feb'),(3,'Mar'),(4,'Apr'),(5,'May'),(6,'Jun'),
+                                      (7,'Jul'),(8,'Aug'),(9,'Sep'),(10,'Oct'),(11,'Nov'),(12,'Dec')] %}
+            <option value="{{ m_num }}" {{ 'selected' if m_num == current_month else '' }}>{{ m_name }}</option>
+            {% endfor %}
+          </select>
+          <input type="number" name="period_year" value="{{ current_year }}" min="2020" max="2099"
+                 class="w-20 bg-gray-800 border border-gray-700 text-white rounded-lg px-2 py-2 text-sm focus:outline-none focus:border-gym-600"/>
+        </div>
+      </div>
+      <div class="col-span-3">
+        <label class="block text-xs text-gray-500 mb-1 uppercase tracking-wider">Notes</label>
+        <input type="text" name="notes" placeholder="Optional"
+               class="w-full bg-gray-800 border border-gray-700 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-gym-600"/>
+      </div>
+      <div class="col-span-3 flex gap-3">
+        <button type="submit"
+                class="px-5 py-2 bg-gym-700 hover:bg-gym-600 text-white text-sm font-semibold rounded-lg transition-colors">
+          Record Payment
+        </button>
+        <button type="button"
+                onclick="document.getElementById('newPaymentForm').classList.add('hidden')"
+                class="text-sm text-gray-500 hover:text-gray-300">Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+{# ── Member payment status overview ───────────────────────────────── #}
+<div class="bg-gray-900 rounded-xl border border-gray-800 overflow-hidden mb-6">
+  <div class="px-5 py-4 border-b border-gray-800 flex items-center justify-between">
+    <p class="text-sm font-semibold text-gray-200">Member Payment Status</p>
+    <button id="msgUnpaidBtn"
+            onclick="document.getElementById('msgModal').classList.remove('hidden')"
+            class="text-xs text-red-400 border border-red-900 px-3 py-1.5 rounded-lg hover:bg-red-950 transition-colors">
+      ✉ Message Unpaid ({{ (pk.get('overdue', 0) | int) + (pk.get('pending', 0) | int) }})
+    </button>
+  </div>
+  {% set mwp = members_with_payments | default([]) %}
+  {% if mwp %}
+  <table class="w-full text-sm" id="payStatusTable">
+    <thead class="border-b border-gray-800">
+      <tr class="text-xs text-gray-500 uppercase tracking-wider">
+        <th class="text-left px-5 py-3">Member</th>
+        <th class="text-left px-5 py-3">Trainer</th>
+        <th class="text-left px-5 py-3">Last Payment</th>
+        <th class="text-left px-5 py-3">Next Due</th>
+        <th class="text-left px-5 py-3">Sessions</th>
+        <th class="text-left px-5 py-3">Status</th>
+        <th class="text-right px-5 py-3">Action</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-gray-800">
+      {% for m in mwp | sort(attribute='payment_status') %}
+      {% set ps = m.get('payment_status') or 'pending' %}
+      <tr class="hover:bg-gray-800/40 transition-colors">
+        <td class="px-5 py-3">
+          <div class="flex items-center gap-3">
+            <div class="w-7 h-7 rounded-full bg-gym-950 border border-gym-900 flex items-center
+                        justify-center text-gym-400 text-xs font-bold shrink-0">
+              {{ m.full_name[0] | upper }}
+            </div>
+            <div>
+              <p class="font-medium text-gray-200 text-xs">{{ m.full_name }}</p>
+              <p class="text-[10px] text-gray-600">{{ m.email or '' }}</p>
+            </div>
+          </div>
+        </td>
+        <td class="px-5 py-3 text-gray-500 text-xs">{{ m.get('trainer_name') or '—' }}</td>
+        <td class="px-5 py-3 text-gray-500 text-xs">{{ m.get('last_payment_date') or '—' }}</td>
+        <td class="px-5 py-3 text-xs {{ 'text-red-400' if m.get('next_payment_due') and m.get('next_payment_due') < today_str | default('') else 'text-gray-500' }}">
+          {{ m.get('next_payment_due') or '—' }}
+        </td>
+        <td class="px-5 py-3 text-xs text-gray-400">
+          {{ m.get('sessions_remaining', 0) }} left / {{ m.get('sessions_purchased', 0) }} total
+        </td>
+        <td class="px-5 py-3">
+          {% if ps == 'paid' %}
+          <span class="text-xs text-emerald-400 bg-emerald-950 border border-emerald-900 px-2 py-0.5 rounded-full">✓ Paid</span>
+          {% elif ps == 'overdue' %}
+          <span class="text-xs text-red-400 bg-red-950 border border-red-900 px-2 py-0.5 rounded-full">● Overdue</span>
+          {% else %}
+          <span class="text-xs text-yellow-400 bg-yellow-950 border border-yellow-900 px-2 py-0.5 rounded-full">○ Pending</span>
+          {% endif %}
+        </td>
+        <td class="px-5 py-3 text-right">
+          <div class="flex items-center justify-end gap-1">
+            {% if ps != 'paid' %}
+            <form method="POST" action="/financials/member/{{ m.id }}/mark" class="inline">
+              <input type="hidden" name="status" value="paid"/>
+              <button type="submit"
+                      class="text-[10px] text-emerald-400 border border-emerald-900 px-2 py-0.5 rounded hover:bg-emerald-950 transition-colors">
+                Mark Paid
+              </button>
+            </form>
+            {% else %}
+            <form method="POST" action="/financials/member/{{ m.id }}/mark" class="inline">
+              <input type="hidden" name="status" value="overdue"/>
+              <button type="submit"
+                      class="text-[10px] text-gray-600 border border-gray-700 px-2 py-0.5 rounded hover:bg-gray-800 transition-colors">
+                Mark Overdue
+              </button>
+            </form>
+            {% endif %}
+          </div>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="px-5 py-12 text-center">
+    <p class="text-gray-500 text-sm">No members found.</p>
+    <a href="/members/new" class="text-xs text-gym-400 hover:text-gym-300 mt-2 inline-block">Add a member →</a>
+  </div>
+  {% endif %}
+</div>
+
+{# ── Payment transaction history ───────────────────────────────────── #}
+{% if member_payments %}
+<div class="bg-gray-900 rounded-xl border border-gray-800 overflow-hidden">
+  <div class="px-5 py-4 border-b border-gray-800">
+    <p class="text-sm font-semibold text-gray-200">Payment Transactions</p>
+  </div>
+  <table class="w-full text-sm">
+    <thead class="border-b border-gray-800">
+      <tr class="text-xs text-gray-500 uppercase tracking-wider">
+        <th class="text-left px-5 py-3">Date</th>
+        <th class="text-left px-5 py-3">Member</th>
+        <th class="text-left px-5 py-3">Method</th>
+        <th class="text-left px-5 py-3">Sessions</th>
+        <th class="text-left px-5 py-3">Period</th>
+        <th class="text-right px-5 py-3">Amount</th>
+        <th class="text-right px-5 py-3">Status</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-gray-800">
+      {% for p in member_payments %}
+      {% set months_short = ['','Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'] %}
+      <tr class="hover:bg-gray-800/40">
+        <td class="px-5 py-3 text-gray-600 text-xs">{{ p.payment_date or '—' }}</td>
+        <td class="px-5 py-3 text-gray-300 text-xs font-medium">{{ p.member_name or '—' }}</td>
+        <td class="px-5 py-3 text-gray-500 text-xs capitalize">{{ p.payment_method or '—' }}</td>
+        <td class="px-5 py-3 text-gray-400 text-xs">{{ p.sessions_purchased or '—' }}</td>
+        <td class="px-5 py-3 text-gray-500 text-xs">
+          {% if p.period_month and p.period_year %}
+          {{ months_short[p.period_month] }} {{ p.period_year }}
+          {% else %}—{% endif %}
+        </td>
+        <td class="px-5 py-3 text-right font-semibold text-emerald-400">€{{ p.amount | round(2) }}</td>
+        <td class="px-5 py-3 text-right">
+          <form method="POST" action="/financials/payment/{{ p.id }}/mark" class="inline">
+            {% if p.status == 'paid' %}
+            <span class="text-[10px] text-emerald-400">✓ Paid</span>
+            {% elif p.status == 'overdue' %}
+            <input type="hidden" name="status" value="paid"/>
+            <button type="submit" class="text-[10px] text-red-400 hover:text-emerald-400 transition-colors">● Overdue → Mark Paid</button>
+            {% else %}
+            <input type="hidden" name="status" value="paid"/>
+            <button type="submit" class="text-[10px] text-yellow-400 hover:text-emerald-400 transition-colors">○ Pending → Mark Paid</button>
+            {% endif %}
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+{# ────────────────────────────────────────────────────────────────── #}
+{# TAB: LEDGER                                                         #}
+{# ────────────────────────────────────────────────────────────────── #}
+{% elif tab == 'ledger' %}
+
+{# ── New Entry Form ────────────────────────────────────────────────── #}
+{% if form_mode == 'new' %}
+<div class="bg-gray-900 border border-gray-800 rounded-xl p-6 mb-6 max-w-xl">
+  <p class="text-sm font-semibold text-gray-200 mb-5">Record Ledger Entry</p>
+  <form method="POST" action="/financials/new">
+    <div class="grid grid-cols-2 gap-4 mb-4">
+      <div>
+        <label class="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wider">Type *</label>
+        <select name="entry_type" required
+                class="w-full bg-gray-800 border border-gray-700 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-gym-600">
+          <option value="revenue">Revenue</option>
+          <option value="expense">Expense</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wider">Category *</label>
+        <select name="category" required
+                class="w-full bg-gray-800 border border-gray-700 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-gym-600">
+          <option value="subscription">Membership</option>
+          <option value="one_time">PT Session</option>
+          <option value="inventory">Supplements</option>
+          <option value="overhead">Overhead</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wider">Amount (€) *</label>
+        <input type="number" name="amount" step="0.01" min="0.01" required
+               class="w-full bg-gray-800 border border-gray-700 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-gym-600 focus:ring-1 focus:ring-gym-600"
+               placeholder="0.00"/>
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-gray-500 mb-1.5 uppercase tracking-wider">Description</label>
+        <input type="text" name="description"
+               class="w-full bg-gray-800 border border-gray-700 text-white rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-gym-600 focus:ring-1 focus:ring-gym-600"
+               placeholder="Optional note"/>
+      </div>
+    </div>
+    <div class="flex items-center gap-3">
+      <button type="submit"
+              class="px-5 py-2 bg-gym-700 hover:bg-gym-600 text-white text-sm font-semibold rounded-lg transition-colors">Record</button>
+      <a href="/financials?tab=ledger" class="text-sm text-gray-500 hover:text-gray-300">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endif %}
+
+{# ── Ledger table ─────────────────────────────────────────────────── #}
 <div class="bg-gray-900 rounded-xl border border-gray-800 overflow-hidden">
   <div class="px-5 py-4 border-b border-gray-800 flex items-center justify-between">
     <p class="text-sm font-semibold text-gray-200">Ledger</p>
-    <a href="/financials/new"
-       class="text-xs text-gym-400 hover:text-gym-300 font-medium">+ Record Entry</a>
+    <a href="/financials/new?tab=ledger" class="text-xs text-gym-400 hover:text-gym-300 font-medium">+ Record Entry</a>
   </div>
   {% if ledger %}
   <table class="w-full text-sm">
@@ -200,13 +618,12 @@
           {{ entry.category | replace('subscription', 'Membership')
                             | replace('one_time', 'PT Session')
                             | replace('inventory', 'Supplements')
-                            | replace('overhead', 'Overhead')
-                            | replace('_', ' ') }}
+                            | replace('overhead', 'Overhead') }}
         </td>
         <td class="px-5 py-3 text-gray-400">{{ entry.description or '—' }}</td>
         <td class="px-5 py-3 text-right font-semibold
                    {{ 'text-emerald-400' if entry.entry_type == 'revenue' else 'text-red-400' }}">
-          {{ '+' if entry.entry_type == 'revenue' else '−' }}${{ entry.amount | round(2) }}
+          {{ '+' if entry.entry_type == 'revenue' else '−' }}€{{ entry.amount | round(2) }}
         </td>
       </tr>
       {% endfor %}
@@ -215,9 +632,62 @@
   {% else %}
   <div class="px-5 py-12 text-center">
     <p class="text-gray-500 text-sm">No ledger entries yet.</p>
-    <a href="/financials/new"
-       class="inline-block mt-2 text-xs text-gym-400 hover:text-gym-300">Record first entry →</a>
+    <a href="/financials/new" class="inline-block mt-2 text-xs text-gym-400 hover:text-gym-300">Record first entry →</a>
   </div>
   {% endif %}
 </div>
+{% endif %}
+
+{# ── Message unpaid members modal ──────────────────────────────────── #}
+<div id="msgModal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-50">
+  <div class="bg-gray-900 border border-gray-800 rounded-xl p-6 max-w-md w-full mx-4">
+    <p class="text-sm font-semibold text-gray-200 mb-1">Message Unpaid Members</p>
+    <p class="text-xs text-gray-600 mb-4">
+      Will send to all members with overdue or pending payment status
+      ({{ (pk.get('overdue', 0) | int) + (pk.get('pending', 0) | int) }} members).
+    </p>
+    <textarea id="msgBody" rows="4"
+              class="w-full bg-gray-800 border border-gray-700 text-white rounded-lg px-3 py-2 text-sm
+                     focus:outline-none focus:border-gym-600 resize-none mb-4"
+              placeholder="Your payment reminder message…"></textarea>
+    <div class="flex gap-3">
+      <button onclick="sendPaymentReminders()"
+              class="flex-1 px-4 py-2 bg-gym-700 hover:bg-gym-600 text-white text-sm font-semibold rounded-lg transition-colors">
+        Send Reminder
+      </button>
+      <button onclick="document.getElementById('msgModal').classList.add('hidden')"
+              class="px-4 py-2 text-gray-500 border border-gray-700 rounded-lg text-sm hover:border-gray-500 transition-colors">
+        Cancel
+      </button>
+    </div>
+    <p id="msgResult" class="text-xs text-gray-500 mt-3 hidden"></p>
+  </div>
+</div>
+
+<script>
+async function sendPaymentReminders() {
+  const body = document.getElementById('msgBody').value.trim();
+  const btn = document.querySelector('#msgModal button:first-of-type');
+  btn.textContent = 'Sending…';
+  btn.disabled = true;
+  try {
+    const res = await fetch('/api/financials/message-unpaid', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({message: body}),
+    });
+    const data = await res.json();
+    const el = document.getElementById('msgResult');
+    el.textContent = data.message || `Sent to ${data.sent} member(s).`;
+    el.classList.remove('hidden');
+    btn.textContent = 'Send Reminder';
+    btn.disabled = false;
+    setTimeout(() => document.getElementById('msgModal').classList.add('hidden'), 2000);
+  } catch(e) {
+    btn.textContent = 'Send Reminder';
+    btn.disabled = false;
+  }
+}
+</script>
+
 {% endblock %}

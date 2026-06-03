@@ -84,3 +84,25 @@ When a new task instruction or `/goal` command is received, you must route your 
 - After the code steps successfully pass execution and local checks, append or modify `architecture.md` to reflect the updated system state.
 - Execute automated shell utilities to immediately index changes, bind them to tracking checkpoints, and force fast-forward synchronization of your tracking layers directly to the stable production target mainline to permanently neutralize rebasing divergence vectors.
 - Provide a summary of completed actions only after the entire `/goal` has been achieved.
+
+## 6 • Autonomous Vessel Provisioning Routine (Automation Module)
+
+When the user requests to "provision", "add", or "initialize" a new client or Vessel, you are authorized to run the following sequence completely autonomously via terminal tools:
+
+### Phase 1: Sub-Repository Materialization
+1. Construct the canonical GitHub URL pattern based on the workspace anchor: `https://github.com/alexholmesv/vessel-[vessel_slug].git`.
+2. Run the Git submodule insertion command to link the new repository:
+   `git submodule add https://github.com/alexholmesv/vessel-[vessel_slug].git instances/[vessel_slug]`
+3. If the remote repository does not exist yet or throws a connection error, halt immediately, inform the user to create the private repository on GitHub first, and provide them the exact repository name needed.
+
+### Phase 2: Structural Airlock Provisioning
+1. Inside the main framework, run your local database initialization routines to generate the localized Wealth Tapestry tables:
+   `python db_init.py --vessel [vessel_slug]`
+2. Generate the baseline AES-256 encrypted JSON Runes (configuration block) for the new client, applying their specific Elemental Affinity (e.g., `school`, `dojo`, `gym`).
+
+### Phase 3: Parent Mapping Sync
+1. Stage the new tracking configurations:
+   `git add .gitmodules instances/[vessel_slug]`
+2. Commit the structural expansion using the canonical prefix:
+   `git commit -m "vessel([vessel_slug]): provision isolated environment and sync submodule pointers"`
+3. Execute the zero-latency fast-forward check (`git merge origin/main --ff-only`) and push the parent update cleanly back to `https://github.com/alexholmesv/kotodama.git`.

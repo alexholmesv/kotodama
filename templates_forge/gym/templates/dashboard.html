@@ -17,12 +17,13 @@
 {# ── OWNER / MANAGER VIEW ──────────────────────────────────────── #}
 {% if current_identity.identity_type in ['owner', 'manager'] %}
 
-<div class="grid grid-cols-4 gap-4 mb-8">
+{# ── KPI strip ─────────────────────────────────────────────────── #}
+<div class="grid grid-cols-4 gap-4 mb-6">
   {% for label, value, sub, color in [
-    ('Active Members',   stats.active_members  | default(0),                             'enrolled & active',       'text-gym-400'),
-    ('Sessions / Week',  stats.active_classes  | default(0),                             'PT sessions scheduled',   'text-blue-400'),
-    ('MRR',              '$' ~ (stats.mrr       | default(0) | round(2)),                 'monthly recurring',       'text-emerald-400'),
-    ('Churn Rate',       (stats.churn_rate      | default(0) | round(1)) ~ '%',           '30-day member churn',     'text-red-400'),
+    ('Active Members',  stats.active_members  | default(0),                            'enrolled & active',      'text-gym-400'),
+    ('Paid This Month', stats.paid            | default(0) ~ ' / ' ~ (stats.total_members | default(0)), 'member payment status', 'text-emerald-400'),
+    ('Overdue',         stats.overdue         | default(0),                            'payment past due',       'text-red-400'),
+    ('Check-ins Today', stats.today           | default(0),                            'attendance today',       'text-blue-400'),
   ] %}
   <div class="bg-gray-900 rounded-xl border border-gray-800 p-5">
     <p class="text-xs text-gray-500 uppercase tracking-wider mb-1">{{ label }}</p>
@@ -32,6 +33,124 @@
   {% endfor %}
 </div>
 
+{# ── Weekly Calendar ────────────────────────────────────────────── #}
+{% set wd = week_days | default([]) %}
+<div class="bg-gray-900 rounded-xl border border-gray-800 mb-6 overflow-hidden">
+  <div class="px-5 py-4 border-b border-gray-800 flex items-center justify-between">
+    <div>
+      <p class="text-sm font-semibold text-gray-200">This Week's Schedule</p>
+      <p class="text-xs text-gray-600 mt-0.5">All classes across all trainers</p>
+    </div>
+    <div class="flex items-center gap-3">
+      <button id="monthToggle"
+              onclick="document.getElementById('monthView').classList.toggle('hidden')"
+              class="text-xs text-gym-400 border border-gym-900 px-3 py-1.5 rounded-lg hover:bg-gym-950 transition-colors">
+        View Month
+      </button>
+      <a href="/schedule" class="text-xs text-gray-500 hover:text-gray-300">Full Schedule →</a>
+    </div>
+  </div>
+
+  {# Weekly grid #}
+  <div class="overflow-x-auto">
+    <div class="min-w-[700px] grid grid-cols-7">
+      {% for day in wd %}
+      <div class="border-r border-gray-800 last:border-r-0">
+        <div class="px-3 py-2.5 border-b border-gray-800 flex items-center justify-between
+                    {{ 'bg-gym-950' if day.is_today else 'bg-gray-900' }}">
+          <div>
+            <p class="text-xs font-semibold {{ 'text-gym-400' if day.is_today else 'text-gray-400' }}">
+              {{ day.short }}
+            </p>
+            <p class="text-[10px] text-gray-600 mt-0.5">{{ day.date_label }}</p>
+          </div>
+          {% if day.is_today %}
+          <span class="text-[9px] font-bold text-gym-900 bg-gym-400 px-1.5 py-0.5 rounded">TODAY</span>
+          {% endif %}
+        </div>
+        <div class="p-2 space-y-1.5 min-h-[100px]">
+          {% for cls in day.classes %}
+          <a href="/schedule/{{ cls.id }}"
+             class="block px-2 py-1.5 rounded-lg border border-gray-700 hover:border-gym-700
+                    bg-gray-800 hover:bg-gray-750 transition-colors">
+            <p class="text-[11px] font-semibold text-gray-200 leading-tight truncate">{{ cls.name }}</p>
+            {% if cls.schedule_time %}
+            <p class="text-[10px] text-gray-500 mt-0.5">{{ cls.schedule_time }}</p>
+            {% endif %}
+            {% if cls.instructor %}
+            <p class="text-[10px] text-gray-600 truncate">{{ cls.instructor }}</p>
+            {% endif %}
+          </a>
+          {% else %}
+          <div class="flex items-center justify-center h-16">
+            <span class="text-xs text-gray-700">—</span>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  {# Month view (hidden by default) #}
+  <div id="monthView" class="hidden border-t border-gray-800 px-5 py-4">
+    {% set months = ['January','February','March','April','May','June','July','August','September','October','November','December'] %}
+    <div id="monthCalendar" class="text-sm text-gray-300"></div>
+    <script>
+    (function() {
+      const classes = {{ (wd | map(attribute='classes') | sum(start=[]) | list | tojson) if wd else '[]' }};
+      const classData = {};
+      {{ '' }}
+      {% for day in wd %}
+      {% for cls in day.classes %}
+      // weekday → classes mapping for month display legend
+      {% endfor %}
+      {% endfor %}
+
+      const today = new Date();
+      const year = today.getFullYear(), month = today.getMonth();
+      const firstDay = new Date(year, month, 1).getDay(); // 0=Sun
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      const dayNames = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+      const weeklySchedule = {
+        {% for day in wd %}
+        "{{ day.full }}": [{% for cls in day.classes %}"{{ cls.name }}"{% if not loop.last %},{% endif %}{% endfor %}]{% if not loop.last %},{% endif %}
+        {% endfor %}
+      };
+      const dayIndexMap = {0:'Sunday',1:'Monday',2:'Tuesday',3:'Wednesday',4:'Thursday',5:'Friday',6:'Saturday'};
+
+      let html = `<div class="flex items-center justify-between mb-3">
+        <p class="text-sm font-semibold text-gray-200">${['January','February','March','April','May','June','July','August','September','October','November','December'][month]} ${year}</p>
+      </div>
+      <div class="grid grid-cols-7 gap-px bg-gray-800 rounded overflow-hidden text-xs">`;
+
+      dayNames.forEach(d => {
+        html += `<div class="bg-gray-900 text-center py-2 text-gray-500 font-medium uppercase tracking-wider">${d}</div>`;
+      });
+
+      const startDay = (firstDay === 0) ? 6 : firstDay - 1; // Make Monday=0
+      for (let i = 0; i < startDay; i++) {
+        html += `<div class="bg-gray-900 min-h-[60px] p-1"></div>`;
+      }
+      for (let d = 1; d <= daysInMonth; d++) {
+        const dayOfWeek = (startDay + d - 1) % 7;
+        const dayName = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'][dayOfWeek];
+        const schedule = weeklySchedule[dayName] || [];
+        const isToday = d === today.getDate();
+        html += `<div class="bg-gray-900 min-h-[60px] p-1.5 ${isToday ? 'ring-1 ring-inset ring-gym-700' : ''}">
+          <p class="text-[10px] ${isToday ? 'text-gym-400 font-bold' : 'text-gray-600'} mb-1">${d}</p>
+          ${schedule.slice(0,2).map(n => `<p class="text-[9px] bg-gym-950 text-gym-300 px-1 py-0.5 rounded mb-0.5 truncate">${n}</p>`).join('')}
+          ${schedule.length > 2 ? `<p class="text-[9px] text-gray-600">+${schedule.length-2} more</p>` : ''}
+        </div>`;
+      }
+      html += '</div>';
+      document.getElementById('monthCalendar').innerHTML = html;
+    })();
+    </script>
+  </div>
+</div>
+
+{# ── Members + At-risk grid ────────────────────────────────────── #}
 <div class="grid grid-cols-3 gap-5 mb-6">
 
   <!-- Recent members -->
@@ -41,7 +160,7 @@
       <a href="/members" class="text-xs text-gym-400 hover:text-gym-300">All members →</a>
     </div>
     {% if recent_members %}
-    <div class="space-y-3">
+    <div class="space-y-2">
       {% for m in recent_members[:6] %}
       <div class="flex items-center justify-between py-2 border-b border-gray-800 last:border-0">
         <div class="flex items-center gap-3">
@@ -54,11 +173,14 @@
             <p class="text-xs text-gray-600">{{ m.email or '' }}</p>
           </div>
         </div>
-        <div class="flex items-center gap-3">
-          {% if m.instructor %}
-          <span class="text-xs text-gray-500 border border-gray-700 px-2 py-0.5 rounded">
-            PT: {{ m.instructor }}
-          </span>
+        <div class="flex items-center gap-2">
+          {% set ps = m.get('payment_status', '') if m is mapping else '' %}
+          {% if ps == 'paid' %}
+            <span class="text-[10px] text-emerald-400 bg-emerald-950 border border-emerald-900 px-2 py-0.5 rounded-full">Paid</span>
+          {% elif ps == 'overdue' %}
+            <span class="text-[10px] text-red-400 bg-red-950 border border-red-900 px-2 py-0.5 rounded-full">Overdue</span>
+          {% elif ps == 'pending' %}
+            <span class="text-[10px] text-yellow-400 bg-yellow-950 border border-yellow-900 px-2 py-0.5 rounded-full">Pending</span>
           {% endif %}
           {% if m.is_active %}
             <span class="text-xs text-green-400">● Active</span>
@@ -76,58 +198,35 @@
     {% endif %}
   </div>
 
-  <!-- At-risk members -->
+  <!-- Payment & attendance snapshot -->
   <div class="bg-gray-900 rounded-xl border border-gray-800 p-5">
-    <p class="text-sm font-semibold text-gray-200 mb-1">At-Risk Members</p>
-    <p class="text-xs text-gray-600 mb-4">No attendance in 30+ days</p>
-    {% if stats.at_risk_members is defined and stats.at_risk_members %}
-    <div class="space-y-2">
-      {% for m in stats.at_risk_members[:6] %}
-      <div class="flex items-center justify-between">
-        <span class="text-sm text-gray-400">{{ m.full_name }}</span>
-        <span class="text-xs text-red-400">{{ m.days_absent }}d</span>
+    <p class="text-sm font-semibold text-gray-200 mb-4">Quick Snapshot</p>
+    <div class="space-y-3">
+      {% for label, value, color in [
+        ('Paid members',      stats.paid      | default(0), 'text-emerald-400'),
+        ('Overdue',           stats.overdue   | default(0), 'text-red-400'),
+        ('Pending',           stats.pending   | default(0), 'text-yellow-400'),
+        ('Check-ins / week',  stats.this_week | default(0), 'text-gym-400'),
+        ('Check-ins / month', stats.this_month | default(0), 'text-blue-400'),
+      ] %}
+      <div class="flex items-center justify-between py-1.5 border-b border-gray-800 last:border-0">
+        <p class="text-xs text-gray-500">{{ label }}</p>
+        <p class="text-sm font-bold {{ color }}">{{ value }}</p>
       </div>
       {% endfor %}
     </div>
-    {% else %}
-    <p class="text-xs text-gray-600">No at-risk members right now.</p>
-    {% endif %}
-    <div class="mt-4 pt-4 border-t border-gray-800">
-      <p class="text-xs text-gray-500 uppercase tracking-wider mb-2">Attendance this week</p>
-      <p class="text-xl font-bold text-gym-400">
-        {{ stats.attendance_this_week | default(0) }}
-        <span class="text-xs text-gray-600 font-normal">check-ins</span>
-      </p>
+    <div class="mt-4 pt-3 border-t border-gray-800 flex gap-2">
+      <a href="/financials?tab=payments"
+         class="flex-1 text-center text-xs text-gym-400 border border-gym-900 rounded-lg py-1.5 hover:bg-gym-950 transition-colors">
+        Payments
+      </a>
+      <a href="/attendance"
+         class="flex-1 text-center text-xs text-gray-400 border border-gray-700 rounded-lg py-1.5 hover:bg-gray-800 transition-colors">
+        Attendance
+      </a>
     </div>
   </div>
 
-</div>
-
-<!-- Upcoming sessions -->
-<div class="bg-gray-900 rounded-xl border border-gray-800 p-5">
-  <div class="flex items-center justify-between mb-4">
-    <p class="text-sm font-semibold text-gray-200">Upcoming Sessions</p>
-    <a href="/schedule/new" class="text-xs text-gym-400 hover:text-gym-300">+ Add Session</a>
-  </div>
-  {% if upcoming_classes %}
-  <div class="grid grid-cols-5 gap-3">
-    {% for c in upcoming_classes[:5] %}
-    <a href="/schedule/{{ c.id }}"
-       class="bg-gray-800 hover:bg-gray-700 border border-gray-700 rounded-lg p-3 transition-colors">
-      <p class="text-xs font-semibold text-gym-400 truncate">{{ c.name }}</p>
-      <p class="text-xs text-gray-500 mt-1">{{ c.schedule_day | default('—') }}</p>
-      <p class="text-xs text-gray-600">{{ c.schedule_time | default('') }}</p>
-      {% if c.instructor %}
-      <p class="text-xs text-gray-600 mt-1 truncate">{{ c.instructor }}</p>
-      {% endif %}
-    </a>
-    {% endfor %}
-  </div>
-  {% else %}
-  <p class="text-sm text-gray-500">No sessions scheduled.
-    <a href="/schedule/new" class="text-gym-400">Add first →</a>
-  </p>
-  {% endif %}
 </div>
 
 {# ── PERSONAL TRAINER VIEW ─────────────────────────────────────── #}
@@ -135,9 +234,9 @@
 
 <div class="grid grid-cols-3 gap-4 mb-6">
   {% for label, value, color in [
-    ('My Clients',    stats.my_clients    | default(0), 'text-gym-400'),
+    ('My Clients',     stats.my_clients     | default(0), 'text-gym-400'),
     ('Sessions Today', stats.sessions_today | default(0), 'text-blue-400'),
-    ('This Week',     stats.sessions_week  | default(0), 'text-emerald-400'),
+    ('This Week',      stats.sessions_week  | default(0), 'text-emerald-400'),
   ] %}
   <div class="bg-gray-900 rounded-xl border border-gray-800 p-5">
     <p class="text-xs text-gray-500 uppercase tracking-wider mb-1">{{ label }}</p>
@@ -146,7 +245,38 @@
   {% endfor %}
 </div>
 
-<div class="bg-gray-900 rounded-xl border border-gray-800 p-5 mb-5">
+{# Weekly calendar for trainer (read-only) #}
+{% if week_days %}
+<div class="bg-gray-900 rounded-xl border border-gray-800 mb-6 overflow-hidden">
+  <div class="px-5 py-4 border-b border-gray-800">
+    <p class="text-sm font-semibold text-gray-200">This Week</p>
+  </div>
+  <div class="overflow-x-auto">
+    <div class="min-w-[700px] grid grid-cols-7">
+      {% for day in week_days %}
+      <div class="border-r border-gray-800 last:border-r-0">
+        <div class="px-3 py-2.5 border-b border-gray-800 {{ 'bg-gym-950' if day.is_today else '' }}">
+          <p class="text-xs font-medium {{ 'text-gym-400' if day.is_today else 'text-gray-500' }}">{{ day.short }}</p>
+          <p class="text-[10px] text-gray-700">{{ day.date_label }}</p>
+        </div>
+        <div class="p-2 space-y-1.5 min-h-20">
+          {% for cls in day.classes %}
+          <div class="px-2 py-1.5 bg-gray-800 border border-gray-700 rounded-lg">
+            <p class="text-[11px] font-medium text-gray-200 truncate">{{ cls.name }}</p>
+            <p class="text-[10px] text-gray-500">{{ cls.schedule_time or '' }}</p>
+          </div>
+          {% else %}
+          <p class="text-xs text-gray-700 pt-2 text-center">—</p>
+          {% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<div class="bg-gray-900 rounded-xl border border-gray-800 p-5">
   <p class="text-sm font-semibold text-gray-200 mb-4">Today's Sessions</p>
   {% if todays_classes %}
   <div class="space-y-3">
@@ -156,9 +286,10 @@
         <p class="text-sm text-gray-200 font-medium">{{ c.name }}</p>
         <p class="text-xs text-gray-500 mt-0.5">{{ c.schedule_time | default('Time TBD') }}</p>
       </div>
-      <span class="text-xs text-gray-600 border border-gray-700 px-2 py-0.5 rounded">
-        {{ c.enrolled_count | default(0) }} clients
-      </span>
+      <a href="/attendance?class_id={{ c.id }}"
+         class="text-xs text-gym-400 border border-gym-900 px-3 py-1 rounded-lg hover:bg-gym-950 transition-colors">
+        Check-in →
+      </a>
     </div>
     {% endfor %}
   </div>
@@ -166,9 +297,6 @@
   <p class="text-sm text-gray-500">No sessions scheduled for today.</p>
   {% endif %}
 </div>
-<a href="/schedule" class="text-xs text-gym-400 hover:text-gym-300 uppercase tracking-wider">
-  Full Schedule →
-</a>
 
 {# ── MEMBER VIEW ───────────────────────────────────────────────── #}
 {% elif current_identity.identity_type == 'student' %}
