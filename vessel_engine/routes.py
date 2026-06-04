@@ -2197,42 +2197,50 @@ def api_person_bulk_upload():
             "error": "Unsupported file type. Upload a .csv or .xlsx file.",
         }), 400
 
+    import sqlite3
+
     created, skipped = [], []
     try:
-        for row in parse_bulk_upload_file(f):
-            # Canonical keys guaranteed by parser: name, email, role_type, identity, password
-            name  = row["name"]
-            email = row["email"] or None
-
-            if not name:
-                skipped.append({"row": row, "reason": "Missing name"})
-                continue
-
-            client_id = create_client(g.tenant, full_name=name, email=email)
-
-            # Apply role_type and identity from sheet (parser fills defaults:
-            # role_type='Patron', identity='student' when columns are absent).
-            update_client_extended(
-                g.tenant, client_id,
-                role_type=row["role_type"],
-                identity=row["identity"],
-                must_change_password=1,
-            )
-
-            # Route password through the existing resolver so the env-var
-            # fallback fires when the sheet omits the passwords column.
-            raw_pw, _ = _bulk_resolve_password(row)
-            _bulk_apply_password(email, raw_pw)
-
-            user = next(
-                (u for u in get_clients_as_users(g.tenant, include_inactive=True)
-                 if u["id"] == client_id),
-                {"id": client_id, "name": name},
-            )
-            created.append(user)
-
+        rows = list(parse_bulk_upload_file(f))
     except Exception as exc:
         return jsonify({"ok": False, "error": f"Could not parse file: {exc}"}), 400
+
+    for row in rows:
+        # Canonical keys guaranteed by parser: name, email, role_type, identity, password
+        name  = row["name"]
+        email = row["email"] or None
+
+        if not name:
+            skipped.append({"row": row, "reason": "Missing name"})
+            continue
+
+        try:
+            client_id = create_client(g.tenant, full_name=name, email=email)
+        except sqlite3.IntegrityError:
+            # Duplicate email already exists in this vessel — skip gracefully.
+            skipped.append({"row": row, "reason": f"Email already exists: {email}"})
+            continue
+
+        # Apply role_type and identity from sheet (parser fills defaults:
+        # role_type='Patron', identity='student' when columns are absent).
+        update_client_extended(
+            g.tenant, client_id,
+            role_type=row["role_type"],
+            identity=row["identity"],
+            must_change_password=1,
+        )
+
+        # Route password through the existing resolver so the env-var
+        # fallback fires when the sheet omits the passwords column.
+        raw_pw, _ = _bulk_resolve_password(row)
+        _bulk_apply_password(email, raw_pw)
+
+        user = next(
+            (u for u in get_clients_as_users(g.tenant, include_inactive=True)
+             if u["id"] == client_id),
+            {"id": client_id, "name": name},
+        )
+        created.append(user)
 
     return jsonify({"ok": True, "created": created, "skipped": skipped})
 
