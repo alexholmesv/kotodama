@@ -208,18 +208,21 @@ def restore_vessel(project_root: str, slug: str, backup_filename: str, skip_git:
 def clean_vessel(project_root: str, slug: str, preserve_git: bool = True) -> dict:
     """Safely clean a vessel instance folder for redeployment.
 
-    Removes instances/[slug]/* but optionally preserves .git (submodule metadata).
+    Removes all contents of instances/[slug]/ except the .git entry.
+    In a git submodule, .git is a FILE (gitdir pointer), not a directory —
+    so we never attempt copytree on it; we simply skip it in place.
 
     Args:
         project_root: Root path of Kotodama project
         slug: Vessel slug
-        preserve_git: If True, .git folder is preserved (keeps submodule state)
+        preserve_git: If True, skip the .git entry entirely (file or dir)
 
     Returns:
         Dict with 'status', 'slug', 'cleaned_at'
 
     Raises:
         FileNotFoundError: Instance folder doesn't exist
+        RuntimeError: Removal of any item fails
     """
     instances_dir = os.path.join(project_root, 'instances')
     instance_path = os.path.join(instances_dir, slug)
@@ -227,40 +230,21 @@ def clean_vessel(project_root: str, slug: str, preserve_git: bool = True) -> dic
     if not os.path.isdir(instance_path):
         raise FileNotFoundError(f"Vessel instance not found: {instance_path}")
 
-    # Preserve .git if requested (it's a git submodule)
-    git_path = os.path.join(instance_path, '.git') if preserve_git else None
-    git_backup = None
-
-    if preserve_git and os.path.exists(git_path):
-        git_backup = os.path.join(instance_path, '.git_temp_backup')
-        shutil.copytree(git_path, git_backup)
-
     try:
-        # Remove all contents except .git
         for item in os.listdir(instance_path):
-            item_path = os.path.join(instance_path, item)
+            # Skip .git entirely — it may be a file (submodule gitdir pointer)
+            # or a directory; either way, the submodule state lives in the
+            # parent repo's .git/modules/ and must not be touched.
             if preserve_git and item == '.git':
-                continue  # Skip .git, we'll restore it later
+                continue
 
+            item_path = os.path.join(instance_path, item)
             if os.path.isdir(item_path):
                 shutil.rmtree(item_path)
             else:
                 os.remove(item_path)
 
-        # Restore .git from backup if we saved it
-        if git_backup and os.path.exists(git_backup):
-            if os.path.exists(git_path):
-                shutil.rmtree(git_path)
-            shutil.move(git_backup, git_path)
-
     except Exception as e:
-        # Restore .git backup on failure
-        if git_backup and os.path.exists(git_backup):
-            try:
-                shutil.rmtree(git_path)
-            except Exception:
-                pass
-            shutil.move(git_backup, git_path)
         raise RuntimeError(f"Failed to clean vessel folder: {e}")
 
     return {
