@@ -904,3 +904,51 @@ SESSION 2026-06-04 — Bulk Upload Soft-Delete Revival Collision Fix
     ensuring the revived member appears immediately in the roster list view.
 
 ================================================================================
+SESSION 2026-06-04 — Classes & Cohorts Calendar Restoration
+
+  SCOPE: vessel_engine/routes.py — /classes route (bigyes instance)
+
+  PROBLEM:
+    The /classes route (vessel_engine/routes.py, lines 746–808) was incomplete.
+    Template classes.html expected calendar context variables:
+      - view_mode ('week' or 'month')
+      - calendar_days (7-day week list with sessions)
+      - month_weeks (4–6 week grid for month view)
+      - week_label, month_label (formatted date strings)
+      - Navigation dates (prev_week, next_week, prev_month_start, next_month_start)
+      - today (for highlighting current date)
+    
+    Route provided only: terms, schedule_by_day, and class lists.
+    Result: Calendar grid failed to render; UI showed blank / missing session data.
+
+  FIX — vessel_engine/routes.py:
+    EXPANDED classes() function with complete calendar context builder:
+    
+    1. Parse query parameters:
+       - view=week (default) or view=month
+       - week_start=YYYY-MM-DD (defaults to today's Monday)
+       - month_start=YYYY-MM-DD (defaults to first of current month)
+    
+    2. Transform active_classes → sessions_by_day dict:
+       Maps schedule_day (e.g. 'Monday') to list of session objects:
+         {title, time, count (enrolled)}
+    
+    3. Build week view context:
+       - 7-day calendar_days list with sessions, labels, is_today flag
+       - Navigation: prev_week, next_week, week_start_monday
+       - week_label: "01 Jun – 07 Jun" format
+    
+    4. Build month view context:
+       - 6-week grid (month_weeks) with grayed-out adjacent month dates
+       - Each day object: label, is_today, in_month, iso, sessions
+       - Navigation: prev_month_start, next_month_start
+       - month_label: "June 2026" format
+    
+    5. Pass complete context to render_vessel_template:
+       Includes today (current date) for CSS highlighting and logic.
+    
+    Calendar logic uses Python datetime without external dependencies.
+    Day-of-week calculation via weekday() method (0=Monday).
+    Month boundary handling: handles year rollover (Dec→Jan).
+
+================================================================================

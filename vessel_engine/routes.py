@@ -747,6 +747,24 @@ def attendance():
 @vessel_bp.route('/schedule')
 @require_vessel_auth
 def classes():
+    """
+    Render the Classes & Cohorts view with calendar, sessions, and term management.
+
+    Supports both week view (default) and month view via ?view=month parameter.
+    Navigation: ?week_start=YYYY-MM-DD or ?month_start=YYYY-MM-DD
+
+    Context Variables:
+      - classes, active_classes, future_classes, past_classes: class lists
+      - view_mode: 'week' or 'month'
+      - calendar_days: 7-day week list with sessions (week view)
+      - month_weeks: 4-6 week grid for month view
+      - week_label, month_label: formatted date range strings
+      - Navigation dates: prev_week, next_week, prev_month_start, next_month_start, week_start_monday
+      - terms: list of term objects with start/end dates
+      - all_students_json, all_teachers_json: JSON blobs for enrollment UI
+    """
+    from datetime import date as _date, timedelta as _td, datetime as _dt
+
     archetype = g.tenant['elemental_affinity']
     template = 'schedule.html' if archetype == 'dojo' else 'classes.html'
     raw_classes = get_classes(g.tenant, include_inactive=True)
@@ -792,20 +810,137 @@ def classes():
     seed_default_terms(g.tenant)
     terms = get_terms(g.tenant)
 
-    return render_vessel_template(
-        template,
-        classes=shaped,
-        active_classes=active_classes,
-        future_classes=[],
-        past_classes=past_classes,
-        schedule_by_day=schedule,
-        all_students_json=json.dumps([{'id': u['id'], 'name': u['name'], 'identity': u['identity']} for u in all_students]),
-        all_teachers_json=json.dumps([{'id': u['id'], 'name': u['name']} for u in all_teachers]),
-        total_enrolled=total_enrolled,
-        terms=terms,
-        terms_json=json.dumps([dict(t) for t in terms]),
-        active_page='classes',
-    )
+    # ─────────────────────────────────────────────────────────────────────
+    # Calendar Context: Build week/month views with sessions
+    # ─────────────────────────────────────────────────────────────────────
+    today = _date.today()
+    view_mode = request.args.get('view', 'week')  # 'week' or 'month'
+
+    # Map class schedule_day to session objects for display
+    day_names = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+    short_names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+
+    # Build session list per day (from active_classes)
+    sessions_by_day: dict[str, list] = {d: [] for d in day_names}
+    for cls in active_classes:
+        day = cls.get('schedule_day') or ''
+        if day in sessions_by_day:
+            sessions_by_day[day].append({
+                'title': cls.get('title', cls.get('name', '')),
+                'time': cls.get('schedule_time') or '—',
+                'count': cls.get('enrolled_count', 0),
+            })
+
+    if view_mode == 'month':
+        # Month view: render full calendar grid
+        month_start_str = request.args.get('month_start')
+        if month_start_str:
+            try:
+                month_start = _dt.fromisoformat(month_start_str).date()
+            except (ValueError, TypeError):
+                month_start = today.replace(day=1)
+        else:
+            month_start = today.replace(day=1)
+
+        # Determine month boundaries
+        if month_start.month == 12:
+            month_end = month_start.replace(year=month_start.year + 1, month=1, day=1) - _td(days=1)
+            next_month = month_start.replace(year=month_start.year + 1, month=1, day=1)
+            prev_month = month_start.replace(day=1) - _td(days=1)
+        else:
+            month_end = (month_start.replace(day=1) + _td(days=32)).replace(day=1) - _td(days=1)
+            next_month = (month_start.replace(day=1) + _td(days=32)).replace(day=1)
+            prev_month = month_start.replace(day=1) - _td(days=1)
+
+        # Build 6-week grid (may have grayed-out days from adjacent months)
+        month_weeks = []
+        current_date = month_start.replace(day=1)
+        # Back up to Monday of first week
+        current_date = current_date - _td(days=current_date.weekday())
+
+        while len(month_weeks) < 6:
+            week = []
+            for _ in range(7):
+                in_month = month_start.month == current_date.month
+                day_obj = {
+                    'label': str(current_date.day),
+                    'is_today': current_date == today,
+                    'in_month': in_month,
+                    'iso': current_date.isoformat(),
+                    'sessions': sessions_by_day.get(day_names[current_date.weekday()], []) if in_month else [],
+                }
+                week.append(day_obj)
+                current_date += _td(days=1)
+            month_weeks.append(week)
+            if current_date > month_end:
+                break
+
+        ctx = {
+            'view_mode': 'month',
+            'month_weeks': month_weeks,
+            'month_label': month_start.strftime('%B %Y'),
+            'prev_month_start': prev_month.replace(day=1).isoformat(),
+            'next_month_start': next_month.isoformat(),
+        }
+    else:
+        # Week view: render 7-day grid
+        week_start_str = request.args.get('week_start')
+        if week_start_str:
+            try:
+                target_date = _dt.fromisoformat(week_start_str).date()
+            except (ValueError, TypeError):
+                target_date = today
+        else:
+            target_date = today
+
+        # Find Monday of this week
+        week_start = target_date - _td(days=target_date.weekday())
+        week_end = week_start + _td(days=6)
+
+        # Build 7-day list
+        calendar_days = []
+        for i, (full, short) in enumerate(zip(day_names, short_names)):
+            current_date = week_start + _td(days=i)
+            calendar_days.append({
+                'full': full,
+                'short': short,
+                'label': current_date.strftime('%-d %b'),
+                'iso': current_date.isoformat(),
+                'is_today': current_date == today,
+                'sessions': sessions_by_day.get(full, []),
+            })
+
+        # Build navigation dates
+        prev_week = (week_start - _td(days=7)).isoformat()
+        next_week = (week_start + _td(days=7)).isoformat()
+        week_start_monday = week_start.isoformat()
+
+        ctx = {
+            'view_mode': 'week',
+            'calendar_days': calendar_days,
+            'week_label': f"{week_start.strftime('%d %b')} – {week_end.strftime('%d %b')}",
+            'prev_week': prev_week,
+            'next_week': next_week,
+            'week_start_monday': week_start_monday,
+        }
+
+    # Merge all context variables
+    ctx.update({
+        'classes': shaped,
+        'active_classes': active_classes,
+        'future_classes': [],
+        'past_classes': past_classes,
+        'schedule_by_day': schedule,
+        'all_students_json': json.dumps([{'id': u['id'], 'name': u['name'], 'identity': u['identity']} for u in all_students]),
+        'all_teachers_json': json.dumps([{'id': u['id'], 'name': u['name']} for u in all_teachers]),
+        'total_enrolled': total_enrolled,
+        'terms': terms,
+        'terms_json': json.dumps([dict(t) for t in terms]),
+        'active_page': 'classes',
+        'today': today,
+    })
+
+    return render_vessel_template(template, **ctx)
 
 
 @vessel_bp.route('/classes/new', methods=['GET', 'POST'])
