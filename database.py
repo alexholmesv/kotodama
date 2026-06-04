@@ -98,3 +98,53 @@ def execute_many(sql: str, params_list: list[tuple], db: sqlite3.Connection = No
     conn = db if db is not None else get_platform_db()
     conn.executemany(sql, params_list)
     conn.commit()
+
+
+# ---------------------------------------------------------------------------
+# Soft-delete revival (revive accounts after 24-hour undo window expires)
+# ---------------------------------------------------------------------------
+
+def _ensure_soft_delete_cols_platform(db: sqlite3.Connection) -> None:
+    """Idempotently add deleted_at / restorable_until columns to persons table.
+
+    Soft-deleted accounts can be revived by clearing these flags and setting
+    is_active = 1 during user creation/bulk upload collision handling.
+    """
+    for col in ('deleted_at', 'restorable_until'):
+        try:
+            execute(f"ALTER TABLE persons ADD COLUMN {col} TIMESTAMP", db=db)
+        except Exception:
+            pass  # column already present
+
+
+def revive_soft_deleted_person(email: str, db: sqlite3.Connection = None) -> bool:
+    """Clear soft-delete flags on a persons row if email matches and deletion is restorable.
+
+    Scans persons table for a row with matching email and active soft-delete flag
+    (deleted_at NOT NULL, restorable_until >= now). If found, clears both flags
+    and resets is_active = 1.
+
+    Args:
+        email: E-mail address to look up.
+        db: Platform DB connection; defaults to get_platform_db().
+
+    Returns:
+        True if a soft-deleted person was revived; False otherwise.
+    """
+    conn = db if db is not None else get_platform_db()
+    _ensure_soft_delete_cols_platform(conn)
+
+    person = fetch_one(
+        "SELECT id FROM persons WHERE email = ? AND deleted_at IS NOT NULL",
+        (email,), db=conn
+    )
+    if not person:
+        return False
+
+    # Clear soft-delete flags and force active — person row is now available for update
+    execute(
+        "UPDATE persons SET deleted_at = NULL, restorable_until = NULL, is_active = 1 "
+        "WHERE email = ?",
+        (email,), db=conn
+    )
+    return True

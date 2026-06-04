@@ -480,6 +480,41 @@ def restore_bulk(tenant: dict, entity_type: str, ids: list[str]) -> int:
     return len(ids)
 
 
+def revive_soft_deleted_client(tenant: dict, email: str) -> str | None:
+    """Clear soft-delete flags on a vessel client row if email matches soft-deleted record.
+
+    Intercepts user creation collisions: if email exists in the vessel's {prefix}_clients
+    table with deleted_at NOT NULL, revives the record by clearing soft-delete flags,
+    resetting is_active = 1, and returning the revived client ID for further updates.
+
+    Args:
+        tenant: Vessel tenant dict.
+        email:  E-mail address to match against soft-deleted records.
+
+    Returns:
+        Client ID of the revived record, or None if no soft-deleted match found.
+    """
+    if not email:
+        return None
+    p, db = _p(tenant), _db(tenant)
+    _ensure_soft_delete_cols(db, f'{p}_clients')
+
+    client = fetch_one(
+        f"SELECT id FROM {p}_clients WHERE email = ? AND deleted_at IS NOT NULL",
+        (email,), db=db
+    )
+    if not client:
+        return None
+
+    # Clear soft-delete flags and force active state
+    execute(
+        f"UPDATE {p}_clients SET deleted_at = NULL, restorable_until = NULL, is_active = 1 "
+        f"WHERE email = ?",
+        (email,), db=db
+    )
+    return client['id']
+
+
 # ---------------------------------------------------------------------------
 # Shows & Show Types
 # ---------------------------------------------------------------------------

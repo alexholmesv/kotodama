@@ -6,7 +6,7 @@ from flask import (
     g, flash, abort, Response, jsonify
 )
 from extensions import limiter
-from database import fetch_one
+from database import fetch_one, revive_soft_deleted_person, get_platform_db
 from shared_backend.auth.permissions import is_kamisama
 from shared_backend.services.tenant_service import get_tenant_config
 from vessel_engine.auth import require_vessel_auth, require_finance_access, require_owner_access
@@ -39,6 +39,7 @@ from vessel_engine.db_helpers import (
     # bulk soft-delete + 24-hour undo window (members only)
     soft_delete_members_bulk,
     restore_bulk,
+    revive_soft_deleted_client,
 )
 
 vessel_bp = Blueprint('vessel', __name__)
@@ -536,7 +537,23 @@ def client_new():
         if not full_name:
             flash('Name is required.', 'error')
         else:
-            client_id = create_client(g.tenant, full_name, email, phone, notes, trainer_id=trainer_id)
+            # Check for soft-deleted records and revive if found
+            if email:
+                revived_client_id = revive_soft_deleted_client(g.tenant, email)
+                if revived_client_id:
+                    # Update the revived record with new data
+                    update_client(g.tenant, revived_client_id,
+                                  full_name=full_name, phone=phone, notes=notes,
+                                  trainer_id=trainer_id, is_active=1)
+                    client_id = revived_client_id
+                    # Also revive at platform level
+                    revive_soft_deleted_person(email, get_platform_db())
+                else:
+                    # Create new client
+                    client_id = create_client(g.tenant, full_name, email, phone, notes, trainer_id=trainer_id)
+            else:
+                client_id = create_client(g.tenant, full_name, email, phone, notes, trainer_id=trainer_id)
+
             if archetype == 'gym':
                 monthly_fee = request.form.get('monthly_fee', '').strip() or None
                 next_due = request.form.get('next_payment_due', '').strip() or None
@@ -2141,10 +2158,27 @@ def api_person_bulk_upload():
             if not name:
                 skipped.append({"row": row, "reason": "Missing name"}); continue
             email = (row.get('email') or '').strip() or None
-            client_id = create_client(g.tenant, full_name=name, email=email)
+
+            # Collision detection: check for soft-deleted record
+            client_id = None
+            if email:
+                revived_client_id = revive_soft_deleted_client(g.tenant, email)
+                if revived_client_id:
+                    client_id = revived_client_id
+                    revive_soft_deleted_person(email, get_platform_db())
+
+            # Create new if no soft-deleted record was revived
+            if not client_id:
+                try:
+                    client_id = create_client(g.tenant, full_name=name, email=email)
+                except sqlite3.IntegrityError:
+                    skipped.append({"row": row, "reason": f"Email already exists: {email}"}); continue
+
             update_client_extended(g.tenant, client_id,
+                                   full_name=name,
                                    identity=row.get('identity') or 'student',
                                    role_type=row.get('role_type') or 'Patron',
+                                   is_active=1,
                                    must_change_password=1)
             raw_pw, _ = _bulk_resolve_password(row)
             _bulk_apply_password(email, raw_pw)
@@ -2182,19 +2216,31 @@ def api_person_bulk_upload():
             skipped.append({"row": row, "reason": "Missing name"})
             continue
 
-        try:
-            client_id = create_client(g.tenant, full_name=name, email=email)
-        except sqlite3.IntegrityError:
-            # Duplicate email already exists in this vessel — skip gracefully.
-            skipped.append({"row": row, "reason": f"Email already exists: {email}"})
-            continue
+        # Collision detection: check for soft-deleted record (vessel + platform level)
+        client_id = None
+        if email:
+            revived_client_id = revive_soft_deleted_client(g.tenant, email)
+            if revived_client_id:
+                client_id = revived_client_id
+                # Also revive at platform level
+                revive_soft_deleted_person(email, get_platform_db())
 
-        # Apply role_type and identity from sheet (parser fills defaults:
-        # role_type='Patron', identity='student' when columns are absent).
+        # Create new client if no soft-deleted record was revived
+        if not client_id:
+            try:
+                client_id = create_client(g.tenant, full_name=name, email=email)
+            except sqlite3.IntegrityError:
+                # Duplicate email already exists (not soft-deleted) — skip gracefully.
+                skipped.append({"row": row, "reason": f"Email already exists: {email}"})
+                continue
+
+        # Synchronize account state: force reset fields from CSV, set active, handle password
         update_client_extended(
             g.tenant, client_id,
+            full_name=name,
             role_type=row["role_type"],
             identity=row["identity"],
+            is_active=1,
             must_change_password=1,
         )
 
