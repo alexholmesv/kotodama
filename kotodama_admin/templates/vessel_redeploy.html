@@ -1,0 +1,90 @@
+{% extends 'base_admin.html' %}
+{% block title %}Redeploy · {{ tenant.name }}{% endblock %}
+{% block header %}<i class="sigil" style="font-size:12px; vertical-align:middle; margin-right:6px;"></i>Redeploy · {{ tenant.name }}{% endblock %}
+
+{% block content %}
+{% set el_map = {'school':'air','dojo':'earth','gym':'earth','retailer':'fire','producer':'water','base':'aether'} %}
+{% set t_el = el_map.get(tenant.elemental_affinity, 'aether') %}
+
+<div data-element="{{ t_el }}">
+
+  <!-- Breadcrumb -->
+  <div class="flex items-center gap-2 mb-6" style="font-family:var(--ff-mono); font-size:11px; letter-spacing:.12em; text-transform:uppercase;">
+    <a href="{{ url_for('admin.vessels') }}" style="color:var(--ink-lo);">Registry</a>
+    <span style="color:var(--line-ink);">/</span>
+    <a href="{{ url_for('admin.vessel_detail', slug=tenant.vessel_slug) }}" style="color:var(--ink-lo);">{{ tenant.vessel_slug }}</a>
+    <span style="color:var(--line-ink);">/</span>
+    <span style="color:var(--accent-soft);">Redeploy</span>
+  </div>
+
+  <!-- Warning Panel -->
+  <div class="panel" style="padding:20px; margin-bottom:20px; border:1.5px solid var(--red, #c0392b); background:rgba(192,57,43,.05);">
+    <p class="label" style="margin-bottom:12px; color:var(--red, #c0392b);">⚠ Critical Action</p>
+    <p style="font-size:13px; color:var(--ink-1); line-height:1.6;">
+      Redeployment will:
+    </p>
+    <ul style="font-size:13px; color:var(--ink-1); line-height:1.6; padding-left:20px; margin:12px 0;">
+      <li><strong>Automatically create a backup</strong> of the current instance</li>
+      <li><strong>Remove</strong> all instance files (templates, config, database)</li>
+      <li><strong>Reprovision</strong> from the <code style="background:var(--paper-2); padding:1px 4px;">{{ tenant.elemental_affinity }}</code> archetype</li>
+      <li><strong>Preserve</strong> .git submodule metadata</li>
+    </ul>
+    <p style="font-size:13px; color:var(--red, #c0392b); margin-top:12px; font-weight:600;">
+      ⚡ Any local customizations not in git will be lost. A backup will be created automatically.
+    </p>
+  </div>
+
+  <!-- Confirmation Form -->
+  <div class="panel" style="padding:20px; border:1.5px solid var(--ink, #2c3e50);">
+    <p class="label" style="margin-bottom:16px;">Confirm Redeploy</p>
+    <form method="POST" action="{{ url_for('admin.vessel_redeploy', slug=tenant.vessel_slug) }}">
+      <div class="field" style="margin-bottom:16px;">
+        <label style="font-weight:600; color:var(--ink-0);">
+          Type "yes" to confirm redeploy of <code style="background:var(--paper-2); padding:2px 5px; border-radius:2px;">{{ tenant.vessel_slug }}</code>
+        </label>
+        <input type="text" name="confirm_redeploy" placeholder="Type 'yes' to proceed…"
+               style="margin-top:8px; text-transform:lowercase;" />
+      </div>
+      <div class="flex gap-3">
+        <button type="submit" class="btn" style="background:var(--red, #c0392b); color:white; border:none; font-weight:600;">
+          ⚡ Redeploy Now
+        </button>
+        <a href="{{ url_for('admin.vessel_detail', slug=tenant.vessel_slug) }}"
+           class="btn btn-ghost">Cancel</a>
+      </div>
+    </form>
+  </div>
+
+  <!-- Additional Info -->
+  <div class="panel" style="padding:20px; background:var(--paper-1); margin-top:20px;">
+    <p class="label" style="margin-bottom:12px; font-size:11px; color:var(--ink-lo);">About Redeploy</p>
+    <div style="font-size:12px; color:var(--ink-mid); line-height:1.8;">
+      <p style="margin-bottom:12px;">
+        <strong>When to use Redeploy:</strong> Use this when you want to reset a vessel to its original archetype state.
+        Useful after extensive local testing or to recover from a broken instance.
+      </p>
+      <p style="margin-bottom:12px;">
+        <strong>What gets backed up:</strong> Before redeploy, the system automatically creates a 7z backup
+        of the current instance in <code style="background:var(--paper-2); padding:1px 4px;">backups/{{ tenant.vessel_slug }}/</code>
+      </p>
+      <p style="margin-bottom:12px;">
+        <strong>Git state:</strong> The .git submodule metadata is preserved, so the instance remains a valid git submodule.
+      </p>
+      <p>
+        <strong>Restart required:</strong> After redeploy completes, restart the Kotodama application to load the updated instance.
+      </p>
+    </div>
+  </div>
+
+  <!-- Quick Links -->
+  <div style="margin-top:20px; padding:16px; background:var(--paper-1); border-radius:var(--radius-card); display:flex; gap:12px; flex-wrap:wrap;">
+    <a href="{{ url_for('admin.vessel_backup', slug=tenant.vessel_slug) }}"
+       class="btn btn-sm btn-ghost">📦 Manage Backups</a>
+    <a href="{{ url_for('admin.vessel_restore', slug=tenant.vessel_slug) }}"
+       class="btn btn-sm btn-ghost">↑ Restore from Backup</a>
+    <a href="{{ url_for('admin.vessel_detail', slug=tenant.vessel_slug) }}"
+       class="btn btn-sm btn-ghost">← Back to Vessel</a>
+  </div>
+
+</div>{# end data-element scope #}
+{% endblock %}

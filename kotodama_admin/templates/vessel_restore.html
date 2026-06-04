@@ -1,0 +1,100 @@
+{% extends 'base_admin.html' %}
+{% block title %}Restore · {{ tenant.name }}{% endblock %}
+{% block header %}<i class="sigil" style="font-size:12px; vertical-align:middle; margin-right:6px;"></i>Restore · {{ tenant.name }}{% endblock %}
+
+{% block content %}
+{% set el_map = {'school':'air','dojo':'earth','gym':'earth','retailer':'fire','producer':'water','base':'aether'} %}
+{% set t_el = el_map.get(tenant.elemental_affinity, 'aether') %}
+
+<div data-element="{{ t_el }}">
+
+  <!-- Breadcrumb -->
+  <div class="flex items-center gap-2 mb-6" style="font-family:var(--ff-mono); font-size:11px; letter-spacing:.12em; text-transform:uppercase;">
+    <a href="{{ url_for('admin.vessels') }}" style="color:var(--ink-lo);">Registry</a>
+    <span style="color:var(--line-ink);">/</span>
+    <a href="{{ url_for('admin.vessel_detail', slug=tenant.vessel_slug) }}" style="color:var(--ink-lo);">{{ tenant.vessel_slug }}</a>
+    <span style="color:var(--line-ink);">/</span>
+    <span style="color:var(--accent-soft);">Restore</span>
+  </div>
+
+  {% if backups %}
+  <!-- Restore Form -->
+  <div class="panel" style="padding:20px; margin-bottom:20px; border:1.5px solid var(--gold-soft);">
+    <p class="label" style="margin-bottom:16px;">Quick Restore</p>
+    <p style="font-size:13px; color:var(--ink-1); margin-bottom:16px;">
+      Select a backup to restore from. This will extract the archive over the current instance files
+      (preserves .git metadata). <strong>Restart the application after restore to reload the instance.</strong>
+    </p>
+    <form method="POST" action="{{ url_for('admin.vessel_restore', slug=tenant.vessel_slug) }}"
+          onsubmit="return confirm('Restore {{ tenant.vessel_slug }} from backup? Current files will be overwritten.');">
+      <div class="field" style="margin-bottom:16px;">
+        <label>Select Backup</label>
+        <select name="backup_file" required style="width:100%;">
+          <option value="">—  Choose a backup  —</option>
+          {% for backup in backups %}
+          <option value="{{ backup.filename }}">
+            {{ backup.timestamp }} · {{ backup.size_mb }} MB
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+      <button type="submit" class="btn" style="background: linear-gradient(to bottom, var(--gold-soft), var(--gold)); color:var(--ink-dark); font-weight:600; border:none;">
+        ↑ Restore from Backup
+      </button>
+    </form>
+  </div>
+
+  <!-- Backup List -->
+  <div class="table-wrap mb-5">
+    <div style="padding:12px 16px; border-bottom:1.5px solid var(--line-ink); background:var(--paper-2);">
+      <p class="label">📦 Available Backups ({{ backups|length }})</p>
+    </div>
+    <table class="kt">
+      <thead>
+        <tr>
+          <th>Filename</th>
+          <th>Timestamp</th>
+          <th>Size</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for backup in backups %}
+        <tr>
+          <td style="font-family:var(--ff-mono); font-size:12px; color:var(--accent-soft);">
+            {{ backup.filename }}
+          </td>
+          <td style="color:var(--ink-mid); font-size:13px;">
+            {{ backup.timestamp }}
+          </td>
+          <td style="color:var(--ink-mid); font-size:13px;">
+            {{ backup.size_mb }} MB
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% else %}
+  <!-- No Backups -->
+  <div class="panel" style="padding:40px; text-align:center; background:var(--paper-1); border:1px dashed var(--line); margin-bottom:20px;">
+    <p class="caption" style="color:var(--ink-lo); margin-bottom:12px;">No backups available.</p>
+    <a href="{{ url_for('admin.vessel_backup', slug=tenant.vessel_slug) }}"
+       class="btn btn-sm btn-ghost">Create a Backup First →</a>
+  </div>
+  {% endif %}
+
+  <!-- Info -->
+  <div class="panel" style="padding:20px; background:var(--paper-1);">
+    <p class="label" style="margin-bottom:12px; font-size:11px; color:var(--ink-lo);">About Restore</p>
+    <ul style="font-size:12px; color:var(--ink-mid); line-height:1.6; padding-left:20px;">
+      <li>Restores all instance files from the selected 7z backup</li>
+      <li>.git submodule metadata is preserved (not overwritten)</li>
+      <li>Current instance files will be replaced</li>
+      <li>Restart the application to reload the restored instance</li>
+      <li>To fully redeploy from a clean slate, use <strong>Redeploy</strong> instead</li>
+    </ul>
+  </div>
+
+</div>{# end data-element scope #}
+{% endblock %}

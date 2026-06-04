@@ -14,6 +14,10 @@ from shared_backend.services.superuser_service import (
     summon_vessel_owner, get_vessel_owners, dismiss_vessel_owner,
 )
 from shared_backend.services.tenant_service import get_tenant_config, update_tenant_config
+from vessel_backup_restore import (
+    backup_vessel, restore_vessel, clean_vessel,
+    list_backups, get_vessel_backup_dir
+)
 
 admin_bp = Blueprint('admin', __name__, template_folder='templates')
 
@@ -204,6 +208,164 @@ def vessel_reactivate(slug):
     reactivate_tenant(slug, g.current_person)
     flash(f'Vessel "{slug}" reactivated.', 'success')
     return redirect(url_for('admin.vessel_detail', slug=slug))
+
+
+# ---------------------------------------------------------------------------
+# Backup & Restore — snapshot and recover vessel state
+# ---------------------------------------------------------------------------
+
+@admin_bp.route('/vessels/<slug>/backup', methods=['GET', 'POST'])
+@require_kamisama
+def vessel_backup(slug):
+    """Show backup interface or trigger new backup.
+
+    GET: Display list of existing backups and backup button.
+    POST: Create new 7z backup of instances/[slug]/*.
+    """
+    tenant = get_tenant_by_slug(slug)
+    if not tenant:
+        abort(404)
+
+    project_root = current_app.root_path
+    backups = list_backups(project_root, slug)
+
+    if request.method == 'POST':
+        try:
+            result = backup_vessel(project_root, slug)
+            log_platform_audit(
+                actor_email=get_audit_actor(g.current_person),
+                action='vessel_backup_created',
+                tenant_slug=slug,
+                details=f'backup_file={result["backup_file"]} size_mb={result["size_mb"]}',
+                ip_address=request.remote_addr,
+            )
+            flash(
+                f'Vessel backup created: {result["backup_file"]} ({result["size_mb"]} MB)',
+                'success'
+            )
+        except Exception as exc:
+            flash(f'Backup failed: {exc}', 'error')
+        return redirect(url_for('admin.vessel_backup', slug=slug))
+
+    return render_template(
+        'vessel_backup.html',
+        tenant=tenant,
+        backups=backups,
+        section='vessels',
+    )
+
+
+@admin_bp.route('/vessels/<slug>/restore', methods=['GET', 'POST'])
+@require_kamisama
+def vessel_restore(slug):
+    """Show restore interface or trigger restore from backup.
+
+    GET: Display list of available backups.
+    POST: Restore vessel from selected backup file.
+    """
+    tenant = get_tenant_by_slug(slug)
+    if not tenant:
+        abort(404)
+
+    project_root = current_app.root_path
+    backups = list_backups(project_root, slug)
+
+    if request.method == 'POST':
+        backup_filename = request.form.get('backup_file', '').strip()
+        if not backup_filename:
+            flash('No backup file selected.', 'error')
+            return redirect(url_for('admin.vessel_restore', slug=slug))
+
+        try:
+            result = restore_vessel(project_root, slug, backup_filename, skip_git=True)
+            log_platform_audit(
+                actor_email=get_audit_actor(g.current_person),
+                action='vessel_restore_executed',
+                tenant_slug=slug,
+                details=f'backup_file={backup_filename} files_restored={result.get("files_restored")}',
+                ip_address=request.remote_addr,
+            )
+            flash(
+                f'Vessel restored from {backup_filename}. '
+                'You may need to restart the application to see changes.',
+                'success'
+            )
+        except Exception as exc:
+            flash(f'Restore failed: {exc}', 'error')
+        return redirect(url_for('admin.vessel_restore', slug=slug))
+
+    return render_template(
+        'vessel_restore.html',
+        tenant=tenant,
+        backups=backups,
+        section='vessels',
+    )
+
+
+@admin_bp.route('/vessels/<slug>/redeploy', methods=['GET', 'POST'])
+@require_kamisama
+def vessel_redeploy(slug):
+    """Show redeploy interface or trigger clean redeploy.
+
+    GET: Display confirmation prompt for redeploy.
+    POST: Clean instance folder and reprovision from archetype.
+    """
+    tenant = get_tenant_by_slug(slug)
+    if not tenant:
+        abort(404)
+
+    project_root = current_app.root_path
+
+    if request.method == 'POST':
+        confirm = request.form.get('confirm_redeploy', '').strip().lower()
+        if confirm != 'yes':
+            flash('Redeploy cancelled (confirmation required).', 'warning')
+            return redirect(url_for('admin.vessel_redeploy', slug=slug))
+
+        try:
+            # Step 1: Backup current state (optional but recommended)
+            try:
+                backup_result = backup_vessel(project_root, slug)
+                flash(f'Pre-redeploy backup created: {backup_result["backup_file"]}', 'info')
+            except Exception as backup_err:
+                flash(f'Warning: Backup creation failed ({backup_err}), but continuing with redeploy.', 'warning')
+
+            # Step 2: Clean vessel folder (preserves .git)
+            clean_vessel(project_root, slug, preserve_git=True)
+
+            # Step 3: Reprovision from archetype
+            from scripts.provision_new_instance import provision
+            provision(
+                slug=slug,
+                name=tenant['name'],
+                subdomain=tenant['subdomain'],
+                archetype=tenant['business_type'],
+                custom_domain=tenant.get('custom_domain'),
+                enable_git=True,
+                force_clean=False,  # Already cleaned, no need to force
+            )
+
+            log_platform_audit(
+                actor_email=get_audit_actor(g.current_person),
+                action='vessel_redeployed',
+                tenant_slug=slug,
+                details=f'archetype={tenant["business_type"]}',
+                ip_address=request.remote_addr,
+            )
+            flash(
+                f'Vessel "{slug}" redeployed successfully. '
+                'Restart the application to load the updated instance.',
+                'success'
+            )
+        except Exception as exc:
+            flash(f'Redeploy failed: {exc}', 'error')
+        return redirect(url_for('admin.vessel_detail', slug=slug))
+
+    return render_template(
+        'vessel_redeploy.html',
+        tenant=tenant,
+        section='vessels',
+    )
 
 
 # ---------------------------------------------------------------------------

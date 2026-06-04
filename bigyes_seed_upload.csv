@@ -1,0 +1,7 @@
+name,email,role_type,identity,password
+Kiva Sterling,kiva@bigyes.com,Company_Player,teacher,topthat
+Alex Rivera,alex.rivera@bigyes.com,Mocatriz,teacher,stagepass123
+Jamie Smith,jamie.smith@example.com,Patron,student,improv2026
+Morgan Chase,morgan@example.com,Stage_Manager,student,backstage99
+Oli Tabby,oli.cat@example.com,Company_Player,student,meowpass
+Jordan Vance,jordan.v@example.com,,,defaultpass

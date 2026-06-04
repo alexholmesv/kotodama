@@ -1,0 +1,88 @@
+{% extends 'base_admin.html' %}
+{% block title %}Backup · {{ tenant.name }}{% endblock %}
+{% block header %}<i class="sigil" style="font-size:12px; vertical-align:middle; margin-right:6px;"></i>Backup · {{ tenant.name }}{% endblock %}
+
+{% block content %}
+{% set el_map = {'school':'air','dojo':'earth','gym':'earth','retailer':'fire','producer':'water','base':'aether'} %}
+{% set t_el = el_map.get(tenant.elemental_affinity, 'aether') %}
+
+<div data-element="{{ t_el }}">
+
+  <!-- Breadcrumb -->
+  <div class="flex items-center gap-2 mb-6" style="font-family:var(--ff-mono); font-size:11px; letter-spacing:.12em; text-transform:uppercase;">
+    <a href="{{ url_for('admin.vessels') }}" style="color:var(--ink-lo);">Registry</a>
+    <span style="color:var(--line-ink);">/</span>
+    <a href="{{ url_for('admin.vessel_detail', slug=tenant.vessel_slug) }}" style="color:var(--ink-lo);">{{ tenant.vessel_slug }}</a>
+    <span style="color:var(--line-ink);">/</span>
+    <span style="color:var(--accent-soft);">Backup</span>
+  </div>
+
+  <!-- Hero Panel: Quick Backup -->
+  <div class="panel" style="padding:20px; margin-bottom:20px; border:1.5px solid var(--gold-soft);">
+    <p class="label" style="margin-bottom:16px;">Quick Backup</p>
+    <p style="font-size:13px; color:var(--ink-1); margin-bottom:16px;">
+      Create a 7z archive snapshot of <code style="background:var(--paper-2); padding:2px 5px; border-radius:2px; font-size:12px;">instances/{{ tenant.vessel_slug }}/*</code> (excludes .git submodule metadata).
+    </p>
+    <form method="POST" action="{{ url_for('admin.vessel_backup', slug=tenant.vessel_slug) }}"
+          onsubmit="return confirm('Create backup of {{ tenant.vessel_slug }}? This may take a few seconds.');">
+      <button type="submit" class="btn" style="background: linear-gradient(to bottom, var(--gold-soft), var(--gold)); color:var(--ink-dark); font-weight:600; border:none;">
+        ↓ Create Backup Now
+      </button>
+    </form>
+  </div>
+
+  <!-- Existing Backups Table -->
+  {% if backups %}
+  <div class="table-wrap mb-5">
+    <div style="padding:12px 16px; border-bottom:1.5px solid var(--line-ink); background:var(--paper-2);">
+      <p class="label">📦 Existing Backups ({{ backups|length }})</p>
+    </div>
+    <table class="kt">
+      <thead>
+        <tr>
+          <th>Filename</th>
+          <th>Timestamp</th>
+          <th>Size</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for backup in backups %}
+        <tr>
+          <td style="font-family:var(--ff-mono); font-size:12px; color:var(--accent-soft);">
+            {{ backup.filename }}
+          </td>
+          <td style="color:var(--ink-mid); font-size:13px;">
+            {{ backup.timestamp }}
+          </td>
+          <td style="color:var(--ink-mid); font-size:13px;">
+            {{ backup.size_mb }} MB
+          </td>
+          <td>
+            <a href="{{ url_for('admin.vessel_restore', slug=tenant.vessel_slug) }}"
+               class="btn btn-sm btn-ghost">Restore →</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="panel" style="padding:40px; text-align:center; background:var(--paper-1); border:1px dashed var(--line);">
+    <p class="caption" style="color:var(--ink-lo); margin-bottom:12px;">No backups yet for this vessel.</p>
+  </div>
+  {% endif %}
+
+  <!-- Info -->
+  <div class="panel" style="padding:20px; background:var(--paper-1);">
+    <p class="label" style="margin-bottom:12px; font-size:11px; color:var(--ink-lo);">About Backups</p>
+    <ul style="font-size:12px; color:var(--ink-mid); line-height:1.6; padding-left:20px;">
+      <li>Backups are stored in <code style="background:var(--paper-2); padding:1px 4px; border-radius:2px;">backups/{{ tenant.vessel_slug }}/</code></li>
+      <li>Each backup is a 7z archive (.7z) of all instance files except git metadata</li>
+      <li>Useful before redeployment or as a recovery point</li>
+      <li>Use <strong>Restore</strong> to recover a previous state</li>
+    </ul>
+  </div>
+
+</div>{# end data-element scope #}
+{% endblock %}

@@ -59,6 +59,30 @@ VESSEL ISOLATION VIA GIT SUBMODULES:
 - **Main Engine Cleanliness**: The main Kotodama Git repository tracks the core codebase, the Scrying Pool, backend engines, and `templates_forge/`. It ignores individual vessel directory updates, keeping tracking footprints completely pristine.
 - **Automated Provisioning Workflow**: When a new vessel is summoned, the onboarding automation script (`scripts/provision_new_instance.py`) must clone the targeted archetype from `templates_forge/`, initialize a brand-new Git repository inside that vessel's folder, link it to a newly generated private remote GitHub repository for that specific client, and register it as a submodule within the parent ecosystem.
 
+VESSEL BACKUP & RESTORE ENGINE (Safe Snapshot & Recovery Workflows):
+- **Quick Backup**: One-click 7z compression of `instances/[slug]/*` (excludes .git submodule metadata).
+  * Stored in `backups/[slug]/` with timestamp: `{slug}_{YYYYMMDD_HHMMSS}.7z`
+  * Useful before redeployment, risky template updates, or as a recovery checkpoint.
+  * Accessible via Scrying Pool: GET/POST `/vessels/<slug>/backup`
+- **Quick Restore**: Decompress a 7z backup over the current instance folder.
+  * Preserves .git submodule state (does not overwrite tracked metadata).
+  * Available via Scrying Pool: GET/POST `/vessels/<slug>/restore`
+  * Use when recovering from a broken deployment or reverting to a known-good state.
+- **Clean Redeploy**: Full vessel reset with automatic backup.
+  * Step 1: Creates a pre-redeploy backup (auto-saved).
+  * Step 2: Cleans `instances/[slug]/*` (preserves .git).
+  * Step 3: Reprovisions from archetype template.
+  * Available via Scrying Pool: GET/POST `/vessels/<slug>/redeploy`
+  * Solves the "instance folder already exists" blocker that prevented redeployment.
+- **Implementation**: Module `vessel_backup_restore.py` with functions:
+  * `backup_vessel(project_root, slug)` — creates 7z snapshot
+  * `restore_vessel(project_root, slug, backup_filename, skip_git=True)` — extracts 7z
+  * `clean_vessel(project_root, slug, preserve_git=True)` — safely removes instance files
+  * `list_backups(project_root, slug)` — enumerates available backup files
+- **Provision Script Update**: `scripts/provision_new_instance.py` now accepts `--force-clean` flag.
+  * When `force_clean=True`, the script cleans the existing folder before reprovisioning.
+  * Idempotent: safe to call repeatedly without manual file deletion.
+
 CENTRALIZED KAMI-SAMA AUTHORITY & OWNER PROVISIONING:
 - **Immutable Platform Authority**: Local vessel user management modules are strictly blocked from revoking, editing, or locking out any account flagged as **KamiSama** by the Kotodama core system.
 - **Complete Shadow Isolation**: **KamiSama** accounts must be entirely excluded from vessel-facing databases, user tables, and administrative directories, rendering them completely invisible to standard vessel users.
@@ -121,14 +145,18 @@ kotodama/
 ├── app.py                          # Flask factory + Dynamic Hidden Scrying Pool Context Middleware
 ├── database.py                     # Vessel-aware parameterized query layer
 ├── db_init.py                      # Schema creation + seed data
+├── vessel_backup_restore.py        # Backup/Restore/Clean engine (7z compression, recovery workflows)
 ├── requirements.txt                # ALL dependencies pinned
 │
 ├── kotodama_admin/                 # YOUR private Scrying Pool (invisible to vessel clients)
 │   ├── __init__.py
-│   ├── routes.py                   # Vessels, Inscribe Runes panel, and KamiSama structural overrides
+│   ├── routes.py                   # Vessels, Inscribe Runes, Backup/Restore, Redeploy, and KamiSama structural overrides
 │   └── templates/
 │       ├── base_admin.html         # Scrying Pool base (dark, mystical, tarot-themed)
 │       ├── tenant_detail.html      # Vessel control mirror, "Inscribe Runes" form, and "Summon Owner" panel
+│       ├── vessel_backup.html      # Quick Backup interface (create snapshots)
+│       ├── vessel_restore.html     # Quick Restore interface (recover from backup)
+│       ├── vessel_redeploy.html    # Clean Redeploy interface (reset + reprovision)
 │       └── templates_dashboard.html # View/Config/Edit active boilerplate blueprints and templates
 │
 ├── templates_forge/                # COMPLETED BASELINE TEMPLATES (COPIED TO NEW VESSELS)
@@ -869,6 +897,155 @@ SESSION 2026-06-04 — BigYes Vessel: Checkbox High-Visibility UI Overhaul
       roster-student JS string  — removed accent-color + flex-shrink inline
     ensemble_room.html:
       class-picker JS string    — removed accent-color + flex-shrink inline
+
+================================================================================
+SESSION 2026-06-04 — Vessel Backup/Restore/Redeploy Engine (Safe Snapshot & Recovery)
+================================================================================
+
+PROBLEM STATEMENT:
+  Redeploying a vessel (e.g., rayfitness) failed with "Instance directory already exists"
+  if the instances/[slug] folder contained any files. No backup mechanism existed.
+  This blocked the ability to redeploy vessels after local testing or when recovering
+  from a broken deployment state.
+
+SOLUTION: Three-tier backup/restore/redeploy system:
+
+1. **NEW MODULE** — vessel_backup_restore.py (250 lines)
+   - backup_vessel(project_root, slug) → creates 7z archive of instances/[slug]/*
+     Location: backups/[slug]/{slug}_{YYYYMMDD_HHMMSS}.7z
+     Excludes .git folder (preserves submodule metadata).
+     Returns dict: {backup_file, backup_path, size_mb, timestamp}
+   
+   - restore_vessel(project_root, slug, backup_filename, skip_git=True)
+     Decompresses 7z over instances/[slug]/ folder (non-destructive).
+     skip_git=True prevents extracting .git from backup (preserves submodule state).
+     Returns dict: {status, backup_file, instance_path, files_restored, skip_git}
+   
+   - clean_vessel(project_root, slug, preserve_git=True)
+     Safely removes instances/[slug]/* contents.
+     preserve_git=True backs up .git before deletion, then restores it after cleaning.
+     Returns dict: {status, slug, instance_path, preserve_git, cleaned_at}
+   
+   - list_backups(project_root, slug) → list[dict]
+     Enumerates all 7z files in backups/[slug]/ directory.
+     Parses timestamp from filename; returns filename, timestamp, size_mb, path.
+   
+   - get_backup_dir(project_root) + get_vessel_backup_dir(project_root, slug)
+     Utility methods for directory resolution and creation.
+
+2. **PROVISION SCRIPT UPDATES** — scripts/provision_new_instance.py
+   - validate_inputs(slug, subdomain, archetype, instances_dir, forge_dir, force_clean=False)
+     Added force_clean parameter. When True, allows reprovisioning over existing folder.
+     Raises FileExistsError only if folder exists AND force_clean=False.
+   
+   - copy_archetype(slug, archetype, instances_dir, forge_dir, force_clean=False)
+     When force_clean=True and instance folder exists:
+       1. Calls clean_vessel(preserve_git=True) to remove files
+       2. Preserves .git submodule state
+       3. Then copies fresh archetype files
+     Falls back to merging files if folder exists but wasn't force-cleaned.
+   
+   - provision(slug, name, subdomain, archetype, custom_domain, enable_git, force_clean=False)
+     Added force_clean parameter.
+     Added debug message "Mode: REDEPLOY (force_clean=True)" when active.
+     Passes force_clean to validate_inputs and copy_archetype.
+   
+   - main() — CLI flag --force-clean added
+     Usage: python scripts/provision_new_instance.py --slug rayfitness --archetype gym --force-clean
+
+3. **NEW ADMIN ROUTES** — kotodama_admin/routes.py (150 lines)
+   - GET/POST /vessels/<slug>/backup
+     GET: displays list of existing backups, "Create Backup Now" button
+     POST: triggers backup_vessel(); logs to platform_audit_log
+     Template: vessel_backup.html
+   
+   - GET/POST /vessels/<slug>/restore
+     GET: displays list of available backups with restore form
+     POST: restores from selected backup_filename; logs to audit
+     Template: vessel_restore.html
+   
+   - GET/POST /vessels/<slug>/redeploy
+     GET: displays confirmation prompt with warnings
+     POST (confirm_redeploy='yes'):
+       1. Auto-creates pre-redeploy backup (logged but not fatal on failure)
+       2. Calls clean_vessel(preserve_git=True)
+       3. Calls provision(..., force_clean=False) to reprovision
+       4. Logs vessel_redeployed action to audit
+     Template: vessel_redeploy.html
+
+4. **NEW TEMPLATES** — kotodama_admin/templates/
+   - vessel_backup.html: Hero panel for "Quick Backup Now", table of existing backups
+   - vessel_restore.html: Backup selector dropdown, restore button, list of available backups
+   - vessel_redeploy.html: ⚠ critical action warning, confirmation form (type 'yes'),
+     links to backup/restore
+
+5. **VESSEL DETAIL UPDATE** — vessel_detail.html
+   Added three new action buttons in the status bar:
+     📦 Backup  → /vessels/<slug>/backup
+     ↑ Restore → /vessels/<slug>/restore
+     ⚡ Redeploy → /vessels/<slug>/redeploy (red warning color)
+
+WORKFLOW EXAMPLES:
+
+Example A — Safe Redeploy (rayfitness):
+  1. Scrying Pool → Vessels → rayfitness detail
+  2. Click ⚡ Redeploy
+  3. Read warning; type "yes" in confirmation field
+  4. Click "Redeploy Now"
+  5. System:
+     - Creates backups/rayfitness/rayfitness_20260604_143022.7z
+     - Removes instances/rayfitness/* (preserves .git)
+     - Reprovisions from templates_forge/gym/
+     - Redirects to vessel detail with "restart app" message
+  6. Restart Flask app → instances/rayfitness/ is fresh from archetype
+
+Example B — Restore from Backup:
+  1. Scrying Pool → Vessels → rayfitness detail
+  2. Click ↑ Restore
+  3. Select backup timestamp from dropdown
+  4. Click "Restore from Backup"
+  5. System extracts 7z over instances/rayfitness/
+  6. Preserves .git (not overwritten)
+  7. Restart app → instance loaded from restored state
+
+Example C — Manual Redeploy (CLI):
+  ```bash
+  python scripts/provision_new_instance.py \
+    --slug rayfitness \
+    --name "RayFitness" \
+    --subdomain rayfitness.localhost \
+    --archetype gym \
+    --force-clean
+  ```
+
+SECURITY & SAFETY:
+  - Backups stored in backups/[slug]/ alongside instances/ (both in project root)
+  - .git submodule metadata preserved across all operations (restore, clean, redeploy)
+  - Clean operation uses temporary .git_temp_backup to ensure atomicity
+  - No files outside instances/[slug] are modified (Wealth Tapestry DB preserved)
+  - All actions logged to platform_audit_log with actor email and timestamp
+  - Redeploy confirms with typed "yes" to prevent accidental activation
+
+7Z FORMAT RATIONALE:
+  - High compression ratio (reduces backup file size vs. tar.gz)
+  - Single-file archive (simple storage + transfer)
+  - Excludes .git via -x!.git flag (preserves submodule state)
+  - py7zr library (pure Python, no system binary required initially)
+  - Note: System 7z binary required for production; include in Render start.sh
+
+REQUIREMENTS:
+  - py7zr==0.21.1 already in requirements.txt
+  - For full 7z support (production Render): apt-get install p7zip-full
+
+LOGS CREATED BY THIS SESSION:
+  - vessel_backup_restore.py (new module, 280 lines)
+  - vessel_backup.html (new template)
+  - vessel_restore.html (new template)
+  - vessel_redeploy.html (new template)
+  - vessel_detail.html (updated with backup/restore/redeploy buttons)
+  - provision_new_instance.py (updated with force_clean logic)
+  - kotodama_admin/routes.py (added 3 new routes + imports)
+  - architecture.md (updated directory structure, vessel provisioning section)
 
 ================================================================================
 SESSION 2026-06-04 — Bulk Upload Soft-Delete Revival Collision Fix

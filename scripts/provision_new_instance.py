@@ -49,15 +49,30 @@ def _slug_to_prefix(slug: str) -> str:
     return slug.replace('-', '_')
 
 
-def validate_inputs(slug: str, subdomain: str, archetype: str, instances_dir: str, forge_dir: str):
+def validate_inputs(slug: str, subdomain: str, archetype: str, instances_dir: str, forge_dir: str, force_clean: bool = False):
+    """Validate vessel provisioning inputs.
+
+    Args:
+        slug: Vessel identifier
+        subdomain: Subdomain for vessel
+        archetype: Template archetype (base, school, dojo, gym, retailer, producer)
+        instances_dir: Path to instances directory
+        forge_dir: Path to templates_forge directory
+        force_clean: If True, allow cleaning existing instance folder
+
+    Raises:
+        ValueError: Invalid slug or archetype, or duplicate registration
+        FileNotFoundError: Archetype template not found
+        FileExistsError: Instance already exists and force_clean=False
+    """
     if not VALID_SLUG.match(slug):
         raise ValueError(f"Invalid slug '{slug}'. Use lowercase letters, digits, hyphens (min 3 chars).")
     if archetype not in ARCHETYPES:
         raise ValueError(f"Unknown archetype '{archetype}'. Choose from: {', '.join(ARCHETYPES)}")
 
     instance_path = os.path.join(instances_dir, slug)
-    if os.path.exists(instance_path):
-        raise FileExistsError(f"Instance directory already exists: {instance_path}")
+    if os.path.exists(instance_path) and not force_clean:
+        raise FileExistsError(f"Instance directory already exists: {instance_path}. Use force_clean=True to redeploy.")
 
     forge_path = os.path.join(forge_dir, archetype)
     if not os.path.isdir(forge_path):
@@ -72,10 +87,46 @@ def validate_inputs(slug: str, subdomain: str, archetype: str, instances_dir: st
         raise ValueError(f"Slug or subdomain already registered in platform DB.")
 
 
-def copy_archetype(slug: str, archetype: str, instances_dir: str, forge_dir: str) -> str:
+def copy_archetype(slug: str, archetype: str, instances_dir: str, forge_dir: str, force_clean: bool = False) -> str:
+    """Copy archetype template to instance folder.
+
+    If force_clean=True and instance folder exists, clean it (preserving .git) before copying.
+
+    Args:
+        slug: Vessel identifier
+        archetype: Template archetype name
+        instances_dir: Path to instances directory
+        forge_dir: Path to templates_forge directory
+        force_clean: If True, clean existing instance folder before copying
+
+    Returns:
+        Path to the instance folder
+    """
     src = os.path.join(forge_dir, archetype)
     dst = os.path.join(instances_dir, slug)
-    shutil.copytree(src, dst)
+
+    # If instance exists and force_clean is set, clean it first (preserve .git)
+    if os.path.exists(dst) and force_clean:
+        from vessel_backup_restore import clean_vessel
+        project_root = str(Path(__file__).resolve().parent.parent)
+        clean_vessel(project_root, slug, preserve_git=True)
+        print(f"  [clean]  Cleaned {dst} (preserved .git)")
+
+    # If instance doesn't exist, create it and copy; if it exists and was just cleaned, now it's empty
+    if not os.path.exists(dst):
+        shutil.copytree(src, dst)
+    else:
+        # Folder exists but wasn't cleaned — copy files into it
+        for item in os.listdir(src):
+            src_item = os.path.join(src, item)
+            dst_item = os.path.join(dst, item)
+            if os.path.isdir(src_item):
+                if os.path.exists(dst_item):
+                    shutil.rmtree(dst_item)
+                shutil.copytree(src_item, dst_item)
+            else:
+                shutil.copy2(src_item, dst_item)
+
     # Remove the archetype .gitkeep if present at root
     gitkeep = os.path.join(dst, '.gitkeep')
     if os.path.exists(gitkeep):
@@ -126,7 +177,25 @@ def provision(
     archetype: str,
     custom_domain: str = None,
     enable_git: bool = True,
+    force_clean: bool = False,
 ) -> dict:
+    """Provision a new Kotodama vessel instance.
+
+    Copies archetype, initializes git, registers as submodule, creates tenant DB,
+    and registers vessel in platform DB.
+
+    Args:
+        slug: Vessel identifier (lowercase, alphanumeric + hyphens)
+        name: Display name for vessel
+        subdomain: Subdomain (e.g., 'rayfitness.localhost')
+        archetype: Template archetype (base, school, dojo, gym, retailer, producer)
+        custom_domain: Optional custom domain
+        enable_git: If True, initialize git repo and register submodule
+        force_clean: If True, clean existing instance folder before reprovisioning
+
+    Returns:
+        Dict with tenant_id, slug, instance_path
+    """
     project_root = str(Path(__file__).resolve().parent.parent)
     instances_dir = os.path.join(project_root, os.environ.get('INSTANCES_DIR', 'instances'))
     forge_dir = os.path.join(project_root, 'templates_forge')
@@ -134,14 +203,16 @@ def provision(
 
     print(f"\n{'='*60}")
     print(f"  Provisioning vessel: {name} ({slug})")
+    if force_clean:
+        print(f"  Mode: REDEPLOY (force_clean=True)")
     print(f"{'='*60}")
 
     # 1. Validate
-    validate_inputs(slug, subdomain, archetype, instances_dir, forge_dir)
+    validate_inputs(slug, subdomain, archetype, instances_dir, forge_dir, force_clean=force_clean)
     print(f"  [valid]  Inputs OK")
 
     # 2. Copy archetype seed
-    instance_path = copy_archetype(slug, archetype, instances_dir, forge_dir)
+    instance_path = copy_archetype(slug, archetype, instances_dir, forge_dir, force_clean=force_clean)
 
     # 3. Git init + initial commit
     git_ok = False
@@ -192,6 +263,8 @@ def main():
                         help='Template archetype to seed from')
     parser.add_argument('--custom-domain', default=None, help='Optional custom domain')
     parser.add_argument('--no-git', action='store_true', help='Skip git init and submodule setup')
+    parser.add_argument('--force-clean', action='store_true',
+                        help='Clean existing instance folder before reprovisioning (preserves .git)')
     args = parser.parse_args()
 
     try:
@@ -202,6 +275,7 @@ def main():
             archetype=args.archetype,
             custom_domain=args.custom_domain,
             enable_git=not args.no_git,
+            force_clean=args.force_clean,
         )
     except (ValueError, FileExistsError, FileNotFoundError) as exc:
         print(f"\n[ERROR] {exc}")

@@ -40,6 +40,12 @@
          class="btn btn-sm sigil-btn">Inscribe Runes</a>
       <a href="{{ url_for('admin.summon_owner', slug=tenant.vessel_slug) }}"
          class="btn btn-sm btn-ghost">✦ Summon Owner</a>
+      <a href="{{ url_for('admin.vessel_backup', slug=tenant.vessel_slug) }}"
+         class="btn btn-sm btn-ghost" title="Create or manage backups">📦 Backup</a>
+      <a href="{{ url_for('admin.vessel_restore', slug=tenant.vessel_slug) }}"
+         class="btn btn-sm btn-ghost" title="Restore from a backup">↑ Restore</a>
+      <a href="{{ url_for('admin.vessel_redeploy', slug=tenant.vessel_slug) }}"
+         class="btn btn-sm btn-ghost" style="color:var(--red, #c0392b); border-color:var(--red, #c0392b);" title="Clean redeploy from archetype">⚡ Redeploy</a>
     </div>
   </div>
 
