@@ -1048,6 +1048,87 @@ LOGS CREATED BY THIS SESSION:
   - architecture.md (updated directory structure, vessel provisioning section)
 
 ================================================================================
+SESSION 2026-06-04 — Force-Clean Redeploy UI + py7zr Integration
+
+PROBLEM: 
+  Users couldn't easily redeploy a vessel to production when the folder already
+  existed (e.g., rayfitness had leftover files, blocking new provisioning).
+  Required manual DB edits or force-delete, with no UI workflow.
+
+SOLUTION: Three-part implementation
+
+1. **py7zr Integration** — vessel_backup_restore.py
+   CHANGED: Removed system 7z binary dependency.
+   REASON: Pure Python py7zr library (already in requirements.txt) works everywhere.
+   
+   - backup_vessel() now uses py7zr.SevenZipFile(backup_path, 'w')
+     Walks instance folder, skips .git, writes files to archive.
+   - restore_vessel() now uses py7zr.SevenZipFile(backup_path, 'r')
+     Extracts archive, optionally filters out .git to preserve submodule state.
+   - Both functions: zero shell commands, pure Python, works in venv without binary install.
+
+2. **Force-Clean Redeploy via Conjure Modal** — base_admin.html + kotodama_admin/routes.py
+   ADDED: "Redeploy Existing Vessel" checkbox in the Conjure form (red warning style).
+   
+   - conjure_vessel() now accepts force_clean parameter
+   - When force_clean=True, provision() is called with force_clean=True
+   - provision() detects existing folder, cleans it, reprovisions from archetype
+   - When force_clean=False (default): raises FileExistsError as before (safe default)
+   
+   WORKFLOW:
+     1. Try to Conjure rayfitness → folder exists
+     2. Check "Redeploy Existing Vessel" checkbox
+     3. Click "Begin the Ritual"
+     4. System: clean folder + reprovision gym archetype
+     5. Restart app
+     6. Upload staging backup via ↑ Restore UI
+     7. Restart app again → vessel live with data
+
+3. **File Upload Restore UI** — vessel_restore.html + kotodama_admin/routes.py
+   ADDED: File upload input (<input type="file" name="uploaded_backup" accept=".7z">)
+   ADDED: vessel_restore route now handles multipart/form-data
+   
+   - Uploaded .7z file saved to backups/[slug]/ with timestamp
+   - Immediately extracted via restore_vessel()
+   - No manual file placement needed
+   - Works from Render dashboard (no SSH required)
+
+IMPLEMENTATION DETAILS:
+
+kotodama_admin/routes.py — conjure_vessel():
+  - Added force_clean = 'force_clean' in request.form check
+  - Passes force_clean to provision()
+  - Catches FileExistsError and suggests redeploy option
+  - Logs force_clean=True/False to platform_audit_log
+
+kotodama_admin/routes.py — vessel_restore():
+  - Check for 'uploaded_backup' in request.files
+  - Save to backups/[slug]/{slug}_uploaded_{TIMESTAMP}.7z
+  - Call restore_vessel() with uploaded filename
+  - Fallback to dropdown selection if no file uploaded
+
+base_admin.html — conjure modal:
+  - Added <label> with force_clean checkbox
+  - Red warning style (border-left red, background red tint)
+  - Label: "Redeploy Existing Vessel (clean & overwrite if folder exists)"
+
+PRODUCTION WORKFLOW (No DB edits, no SSH):
+  1. Conjure rayfitness with force_clean checkbox
+  2. App restarts (clean folder, fresh gym archetype)
+  3. Go to Restore → upload .7z from staging
+  4. App restarts → rayfitness live with data
+
+BACKWARD COMPATIBILITY:
+  - Default: force_clean=False → old behavior (errors on existing folder)
+  - Opt-in: Check "Redeploy" checkbox → new behavior (clean + reprovision)
+  - No breaking changes to CLI or provision() when called without force_clean
+
+DEPENDENCY:
+  - py7zr==0.21.1 already in requirements.txt
+  - No new system dependencies (no 7z binary needed)
+  - Works in venv, production, anywhere Python runs
+
+================================================================================
 SESSION 2026-06-04 — Bulk Upload Soft-Delete Revival Collision Fix
 
   SCOPE: vessel_engine/db_helpers.py + vessel_engine/routes.py
