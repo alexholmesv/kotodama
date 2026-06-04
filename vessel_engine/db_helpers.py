@@ -515,6 +515,70 @@ def revive_soft_deleted_client(tenant: dict, email: str) -> str | None:
     return client['id']
 
 
+def revive_and_overwrite_soft_deleted_client(
+    tenant: dict,
+    email: str,
+    full_name: str,
+    role_type: str,
+    identity: str,
+) -> str | None:
+    """Rescue path for IntegrityError collisions: purge soft-delete state and
+    overwrite all CSV-sourced attributes on the matching vessel client row.
+
+    Intended as a secondary interception layer called inside an
+    ``except sqlite3.IntegrityError`` block when the pre-scan
+    ``revive_soft_deleted_client`` pre-check misses a collision — e.g. due to
+    connection-isolation edge cases or a UNIQUE constraint blocking a row whose
+    ``deleted_at`` is set but whose restorable window has expired.
+
+    Only targets rows with ``deleted_at IS NOT NULL``.  If the collision is an
+    unambiguously active record (``deleted_at IS NULL``), returns ``None``
+    without side effects so the caller can fall through to its skip logic.
+
+    Args:
+        tenant:    Vessel tenant dict (provides prefix and DB connection).
+        email:     E-mail address to match against soft-deleted client rows.
+        full_name: Display name sourced from the uploaded CSV/XLSX row.
+        role_type: Role-type string sourced from the uploaded CSV/XLSX row.
+        identity:  Identity flag sourced from the uploaded CSV/XLSX row.
+
+    Returns:
+        Client UUID of the revived and attribute-overwritten record, or
+        ``None`` when no soft-deleted row matches the given email.
+    """
+    if not email:
+        return None
+
+    p, db = _p(tenant), _db(tenant)
+    _ensure_soft_delete_cols(db, f'{p}_clients')
+
+    # Locate the soft-deleted collision target — LOWER() on both sides prevents
+    # casing differences from bypassing the interception.
+    client = fetch_one(
+        f"SELECT id FROM {p}_clients "
+        f"WHERE LOWER(email) = LOWER(?) AND deleted_at IS NOT NULL",
+        (email,), db=db
+    )
+    if not client:
+        # No soft-deleted record — caller must treat this as an active collision.
+        return None
+
+    # Atomic purge + attribute overwrite in a single UPDATE statement so the
+    # roster view reflects the full revival state immediately after commit.
+    execute(
+        f"UPDATE {p}_clients "
+        f"SET deleted_at      = NULL, "
+        f"    restorable_until = NULL, "
+        f"    is_active        = 1, "
+        f"    full_name        = ?, "
+        f"    role_type        = ?, "
+        f"    identity         = ? "
+        f"WHERE id = ?",
+        (full_name, role_type, identity, client['id']), db=db
+    )
+    return client['id']
+
+
 # ---------------------------------------------------------------------------
 # Shows & Show Types
 # ---------------------------------------------------------------------------

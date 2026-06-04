@@ -40,6 +40,8 @@ from vessel_engine.db_helpers import (
     soft_delete_members_bulk,
     restore_bulk,
     revive_soft_deleted_client,
+    # secondary IntegrityError rescue: purge soft-delete + overwrite attributes
+    revive_and_overwrite_soft_deleted_client,
 )
 
 vessel_bp = Blueprint('vessel', __name__)
@@ -2172,7 +2174,20 @@ def api_person_bulk_upload():
                 try:
                     client_id = create_client(g.tenant, full_name=name, email=email)
                 except sqlite3.IntegrityError:
-                    skipped.append({"row": row, "reason": f"Email already exists: {email}"}); continue
+                    # Secondary rescue: pre-scan may have missed a soft-deleted collision
+                    # (e.g. expired restorable window still blocking the UNIQUE index).
+                    # Attempt atomic purge + attribute overwrite before hard-skipping.
+                    client_id = revive_and_overwrite_soft_deleted_client(
+                        g.tenant, email, name,
+                        row.get('role_type') or 'Patron',
+                        row.get('identity') or 'student',
+                    )
+                    if client_id:
+                        # Platform-level soft-delete flags cleared in lock-step.
+                        revive_soft_deleted_person(email, get_platform_db())
+                    else:
+                        # Confirmed active collision with no revivable record.
+                        skipped.append({"row": row, "reason": f"Email already exists: {email}"}); continue
 
             update_client_extended(g.tenant, client_id,
                                    full_name=name,
@@ -2230,9 +2245,22 @@ def api_person_bulk_upload():
             try:
                 client_id = create_client(g.tenant, full_name=name, email=email)
             except sqlite3.IntegrityError:
-                # Duplicate email already exists (not soft-deleted) — skip gracefully.
-                skipped.append({"row": row, "reason": f"Email already exists: {email}"})
-                continue
+                # Secondary rescue: pre-scan may have missed a soft-deleted collision
+                # (e.g. expired restorable window still holding the UNIQUE slot).
+                # Run an atomic purge + attribute overwrite before committing to skip.
+                if email:
+                    client_id = revive_and_overwrite_soft_deleted_client(
+                        g.tenant, email, name,
+                        row["role_type"],
+                        row["identity"],
+                    )
+                    if client_id:
+                        # Mirror revival on the platform persons row in lock-step.
+                        revive_soft_deleted_person(email, get_platform_db())
+                if not client_id:
+                    # Confirmed active-record collision — no soft-deleted row found.
+                    skipped.append({"row": row, "reason": f"Email already exists: {email}"})
+                    continue
 
         # Synchronize account state: force reset fields from CSV, set active, handle password
         update_client_extended(

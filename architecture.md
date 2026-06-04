@@ -871,3 +871,36 @@ SESSION 2026-06-04 — BigYes Vessel: Checkbox High-Visibility UI Overhaul
       class-picker JS string    — removed accent-color + flex-shrink inline
 
 ================================================================================
+SESSION 2026-06-04 — Bulk Upload Soft-Delete Revival Collision Fix
+
+  SCOPE: vessel_engine/db_helpers.py + vessel_engine/routes.py
+
+  PROBLEM:
+    api_person_bulk_upload ran revive_soft_deleted_client() as a pre-scan before
+    calling create_client(). If the pre-scan missed a soft-deleted collision
+    (e.g. expired restorable_until window still holding the UNIQUE email slot,
+    or a connection-isolation edge case), create_client() raised IntegrityError
+    and the row was silently skipped — leaving the soft-deleted record unrevived.
+
+  FIX — vessel_engine/db_helpers.py:
+    NEW: revive_and_overwrite_soft_deleted_client(tenant, email, full_name,
+           role_type, identity) -> str | None
+      - Secondary interception layer for IntegrityError rescue paths.
+      - Queries {p}_clients WHERE LOWER(email) = LOWER(?) AND deleted_at IS NOT NULL.
+      - On match: single atomic UPDATE clears deleted_at + restorable_until,
+        force-sets is_active = 1, and overwrites full_name, role_type, identity.
+      - Returns client UUID on revival; None if no soft-deleted row found
+        (caller treats as confirmed active collision and skips).
+
+  FIX — vessel_engine/routes.py — api_person_bulk_upload:
+    Import: revive_and_overwrite_soft_deleted_client added to db_helpers import block.
+    JSON path + file upload path IntegrityError handlers updated identically:
+      except sqlite3.IntegrityError:
+        → calls revive_and_overwrite_soft_deleted_client()
+        → on revival: mirrors platform row via revive_soft_deleted_person()
+        → on failure: falls through to existing skip logic
+    Execution continues after revival — update_client_extended() +
+    _bulk_apply_password() + get_clients_as_users() roster bind all fire as usual,
+    ensuring the revived member appears immediately in the roster list view.
+
+================================================================================
