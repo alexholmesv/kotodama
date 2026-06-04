@@ -95,12 +95,18 @@ def scrying_pool():
 @admin_bp.route('/conjure', methods=['POST'])
 @require_kamisama
 def conjure_vessel():
+    """Conjure (provision) a new vessel.
+
+    If the instance folder already exists, requires force_clean=True to overwrite.
+    This enables safe redeployment of existing vessels.
+    """
     slug = request.form.get('slug', '').strip()
     name = request.form.get('name', '').strip()
     subdomain = request.form.get('subdomain', '').strip()
     archetype = request.form.get('archetype', '').strip()
     custom_domain = request.form.get('custom_domain', '').strip() or None
     enable_git = 'enable_git' in request.form
+    force_clean = 'force_clean' in request.form
 
     if not all([slug, name, subdomain, archetype]):
         flash('Slug, name, subdomain, and archetype are all required.', 'error')
@@ -115,16 +121,30 @@ def conjure_vessel():
             archetype=archetype,
             custom_domain=custom_domain,
             enable_git=enable_git,
+            force_clean=force_clean,
         )
+
+        mode = "redeployed" if force_clean else "conjured"
         log_platform_audit(
             actor_email=get_audit_actor(g.current_person),
             action='conjure_vessel',
             tenant_slug=slug,
-            details=f'name={name} archetype={archetype} subdomain={subdomain}',
+            details=f'name={name} archetype={archetype} subdomain={subdomain} force_clean={force_clean}',
             ip_address=request.remote_addr,
         )
-        flash(f'Vessel "{name}" ({slug}) has been conjured and bound to the registry.', 'success')
-    except (ValueError, FileExistsError, FileNotFoundError) as exc:
+        flash(
+            f'Vessel "{name}" ({slug}) has been {mode} and bound to the registry. '
+            'Restart the application to load the new instance.',
+            'success'
+        )
+    except FileExistsError as exc:
+        # Folder exists but force_clean wasn't set. Offer redeploy option.
+        flash(
+            f'Instance folder already exists for "{slug}". '
+            'Click "Redeploy Existing Vessel" to overwrite with a clean template.',
+            'warning'
+        )
+    except (ValueError, FileNotFoundError) as exc:
         flash(f'Conjuring failed: {exc}', 'error')
     except Exception as exc:
         flash(f'Unexpected error during conjuring: {exc}', 'error')
@@ -260,8 +280,8 @@ def vessel_backup(slug):
 def vessel_restore(slug):
     """Show restore interface or trigger restore from backup.
 
-    GET: Display list of available backups.
-    POST: Restore vessel from selected backup file.
+    GET: Display list of available backups and file upload form.
+    POST: Restore vessel from selected backup file (dropdown) or uploaded file (multipart).
     """
     tenant = get_tenant_by_slug(slug)
     if not tenant:
@@ -271,9 +291,41 @@ def vessel_restore(slug):
     backups = list_backups(project_root, slug)
 
     if request.method == 'POST':
-        backup_filename = request.form.get('backup_file', '').strip()
+        backup_filename = None
+
+        # Path A: Restore from uploaded file
+        if 'uploaded_backup' in request.files:
+            uploaded_file = request.files['uploaded_backup']
+            if uploaded_file.filename == '':
+                flash('No file selected for upload.', 'error')
+                return redirect(url_for('admin.vessel_restore', slug=slug))
+
+            if not uploaded_file.filename.endswith('.7z'):
+                flash('File must be a .7z backup archive.', 'error')
+                return redirect(url_for('admin.vessel_restore', slug=slug))
+
+            try:
+                # Save uploaded file to backups/[slug]/ with a timestamped name
+                from datetime import datetime
+                timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+                safe_filename = f'{slug}_uploaded_{timestamp}.7z'
+
+                vessel_backup_dir = get_vessel_backup_dir(project_root, slug)
+                backup_path = os.path.join(vessel_backup_dir, safe_filename)
+                uploaded_file.save(backup_path)
+
+                backup_filename = safe_filename
+                flash(f'Backup file uploaded: {safe_filename}', 'info')
+            except Exception as exc:
+                flash(f'File upload failed: {exc}', 'error')
+                return redirect(url_for('admin.vessel_restore', slug=slug))
+
+        # Path B: Restore from dropdown selection
         if not backup_filename:
-            flash('No backup file selected.', 'error')
+            backup_filename = request.form.get('backup_file', '').strip()
+
+        if not backup_filename:
+            flash('No backup file selected or uploaded.', 'error')
             return redirect(url_for('admin.vessel_restore', slug=slug))
 
         try:

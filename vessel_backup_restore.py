@@ -11,38 +11,16 @@ This module handles:
 
 import os
 import shutil
-import subprocess
 import json
 from datetime import datetime
 from pathlib import Path
 
-
-def _run(cmd: list[str], cwd: str = None, check: bool = True) -> subprocess.CompletedProcess:
-    """Execute shell command and return result.
-
-    Args:
-        cmd: Command as list of strings
-        cwd: Working directory (None = current directory)
-        check: Raise exception if command fails
-
-    Returns:
-        subprocess.CompletedProcess with stdout, stderr, returncode
-    """
-    return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, check=check)
-
-
-def _ensure_7z_available() -> bool:
-    """Check if 7z binary is available.
-
-    Returns:
-        True if 7z is available, raises RuntimeError otherwise
-    """
-    result = _run(['which', '7z'], check=False)
-    if result.returncode != 0:
-        raise RuntimeError(
-            "7z not found. Install with: brew install p7zip (macOS) or apt-get install p7zip-full (Linux)"
-        )
-    return True
+try:
+    import py7zr
+except ImportError:
+    raise RuntimeError(
+        "py7zr not found. Install with: pip install py7zr==0.21.1"
+    )
 
 
 def get_backup_dir(project_root: str) -> str:
@@ -114,6 +92,7 @@ def backup_vessel(project_root: str, slug: str) -> dict:
     """Create a 7z backup of a vessel instance.
 
     Backs up instances/[slug]/* into backups/[slug]/{slug}_{TIMESTAMP}.7z
+    Excludes .git folder (submodule metadata is preserved separately).
 
     Args:
         project_root: Root path of Kotodama project
@@ -124,10 +103,8 @@ def backup_vessel(project_root: str, slug: str) -> dict:
 
     Raises:
         FileNotFoundError: Vessel instance folder doesn't exist
-        RuntimeError: 7z not available or compression failed
+        RuntimeError: Compression failed
     """
-    _ensure_7z_available()
-
     instances_dir = os.path.join(project_root, 'instances')
     instance_path = os.path.join(instances_dir, slug)
 
@@ -140,16 +117,21 @@ def backup_vessel(project_root: str, slug: str) -> dict:
     backup_filename = f'{slug}_{timestamp}.7z'
     backup_path = os.path.join(vessel_backup_dir, backup_filename)
 
-    # Run 7z compression: compress everything inside instances/[slug]/*
-    # -r = recurse into subdirectories
-    # -x!.git = exclude .git folder (it's a submodule)
+    # Use py7zr to compress everything inside instances/[slug]/*
+    # Excludes .git folder (it's a submodule, preserved separately)
     try:
-        result = _run(
-            ['7z', 'a', '-r', '-x!.git', backup_path, f'{instance_path}/'],
-            cwd=project_root,
-        )
-        if result.returncode != 0:
-            raise RuntimeError(f"7z compression failed: {result.stderr}")
+        with py7zr.SevenZipFile(backup_path, 'w') as archive:
+            # Walk the instance folder and add files (skip .git)
+            for root, dirs, files in os.walk(instance_path):
+                # Modify dirs in-place to skip .git
+                dirs[:] = [d for d in dirs if d != '.git']
+
+                for file in files:
+                    file_path = os.path.join(root, file)
+                    # Arcname = relative path inside archive (no instance_path prefix)
+                    arcname = os.path.relpath(file_path, instance_path)
+                    archive.write(file_path, arcname)
+
     except Exception as e:
         # Clean up partial backup file if it exists
         if os.path.exists(backup_path):
@@ -185,10 +167,8 @@ def restore_vessel(project_root: str, slug: str, backup_filename: str, skip_git:
 
     Raises:
         FileNotFoundError: Backup file not found
-        RuntimeError: 7z extraction failed
+        RuntimeError: Extraction failed
     """
-    _ensure_7z_available()
-
     vessel_backup_dir = get_vessel_backup_dir(project_root, slug)
     backup_path = os.path.join(vessel_backup_dir, backup_filename)
 
@@ -201,20 +181,20 @@ def restore_vessel(project_root: str, slug: str, backup_filename: str, skip_git:
     # Create instance folder if it doesn't exist
     os.makedirs(instance_path, exist_ok=True)
 
-    # Extract 7z: -x skip .git if requested
+    # Extract 7z archive using py7zr
     try:
-        cmd = ['7z', 'x', backup_path, f'-o{instances_dir}/', '-y']
-        if skip_git:
-            cmd.insert(3, '-x!.git')
+        files_restored = 0
+        with py7zr.SevenZipFile(backup_path, 'r') as archive:
+            # Extract all files except .git if skip_git=True
+            namelist = archive.getnames()
+            files_to_extract = namelist if not skip_git else [
+                n for n in namelist if not n.startswith('.git')
+            ]
+            archive.extractall(path=instance_path, targets=files_to_extract)
+            files_restored = len(files_to_extract)
 
-        result = _run(cmd, cwd=project_root)
-        if result.returncode != 0:
-            raise RuntimeError(f"7z extraction failed: {result.stderr}")
     except Exception as e:
         raise RuntimeError(f"Failed to restore from backup: {e}")
-
-    # Count files restored (rough estimate from 7z output)
-    files_restored = result.stdout.count('Extracting') if 'Extracting' in result.stdout else 0
 
     return {
         'status': 'restored',

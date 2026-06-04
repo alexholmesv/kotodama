@@ -401,6 +401,13 @@
                        style="width:15px; height:15px; accent-color:var(--accent);">
                 <span class="caption">Initialize git repository &amp; register submodule</span>
               </label>
+              <label class="flex items-center gap-3" style="cursor:pointer; margin-top:8px; padding:8px; background:rgba(192,57,43,.08); border-radius:3px; border-left:3px solid var(--red, #c0392b);">
+                <input type="checkbox" name="force_clean" value="1"
+                       style="width:15px; height:15px; accent-color:var(--red, #c0392b);">
+                <span class="caption" style="color:var(--red, #c0392b); margin:0;">
+                  <strong>Redeploy Existing Vessel</strong> (clean &amp; overwrite if folder exists)
+                </span>
+              </label>
             </div>
 
             <div class="dialog-foot">
