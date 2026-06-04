@@ -839,3 +839,35 @@ TASK — CSV + XLSX dual-format bulk upload (2026-06-03):
   DEPENDENCY ADDED: openpyxl==3.1.2 (requirements.txt + venv).
 
 ================================================================================
+SESSION 2026-06-04 — BigYes Vessel: Checkbox High-Visibility UI Overhaul
+
+  SCOPE: instances/bigyes/templates/ — global design token stylesheet + all
+  roster-table, cast-picker, and class-picker checkbox occurrences.
+
+  CHANGE SUMMARY:
+  base.html (<style> block) — Added global input[type="checkbox"]:not(.sr-only)
+    CSS rule block:
+    - appearance:none / -webkit-appearance:none — disables native OS rendering.
+    - Dimensions: 15×15 px, border-radius:3px.
+    - Border: 2px solid #000 at all states (unchecked, checked, hover).
+    - Background default: var(--by-bg); on :checked → #FACC15 (yellow-400).
+    - Checkmark: ::after pseudo-element, rotated L-shape in #000.
+    - Focus ring: box-shadow double-ring (white 2px + black 4px) on :focus-visible.
+    - Hover (unchecked): background steps up to var(--by-bg-3).
+    - flex-shrink:0 enforced globally to prevent layout squeeze in flex rows.
+    - sr-only checkboxes (toggle peers) excluded via :not(.sr-only).
+
+  INLINE STYLE CLEANUP — removed conflicting inline declarations from:
+    admin.html:
+      volOnly filter pill        — removed style="background:var(--by-bg)"
+      roster-select-all thead   — removed style="background:var(--by-bg);"
+      bulk-row-check JS string  — removed style="background:var(--by-bg);"
+      cast-pick JS string       — removed style="background:var(--by-bg);"
+      roster-student JS string  — removed accent-color + flex-shrink inline
+    classes.html:
+      cast-pick JS string       — removed style="background:var(--by-bg);"
+      roster-student JS string  — removed accent-color + flex-shrink inline
+    ensemble_room.html:
+      class-picker JS string    — removed accent-color + flex-shrink inline
+
+================================================================================
