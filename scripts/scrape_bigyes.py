@@ -466,11 +466,12 @@ def scrape_classes(tenant=None):
         ).fetchone()
 
         if existing:
-            if fee:
-                db.execute(f"UPDATE {p}_classes SET fee = ? WHERE id = ?", (fee, existing["id"]))
-                updated_count += 1
-            else:
-                skipped += 1
+            # Force the class to clear its soft-delete status and mark it active again
+            db.execute(
+                f"UPDATE {p}_classes SET fee = COALESCE(?, fee), is_active = 1, deleted_at = NULL, restorable_until = NULL WHERE id = ?",
+                (fee, existing["id"])
+            )
+            updated_count += 1
         else:
             class_id = f"cls_{uuid.uuid4().hex[:8]}"
             db.execute(
