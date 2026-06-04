@@ -36,8 +36,8 @@ from vessel_engine.db_helpers import (
     mark_inbox_message_read, add_inbox_reply, send_inbox_message,
     # term helpers
     get_terms, upsert_term, seed_default_terms,
-    # bulk soft-delete + 24-hour undo window
-    soft_delete_members_bulk, soft_delete_shows_bulk, soft_delete_classes_bulk,
+    # bulk soft-delete + 24-hour undo window (members only)
+    soft_delete_members_bulk,
     restore_bulk,
 )
 
@@ -1800,50 +1800,18 @@ def api_members_bulk_delete():
     return jsonify({"ok": True, "deleted": count, "entity_type": "member"})
 
 
-@vessel_bp.route('/api/shows/bulk-delete', methods=['POST'])
-@require_vessel_auth
-def api_shows_bulk_delete():
-    """Soft-delete a list of show IDs; restorable within 24 hours.
-
-    Expects JSON body: {"ids": ["sh_xxxx", ...]}.
-    Returns: {"ok": true, "deleted": <count>, "entity_type": "show"}.
-    """
-    data = request.get_json(silent=True) or {}
-    ids = [str(i) for i in data.get('ids', []) if i]
-    if not ids:
-        return jsonify({"ok": False, "error": "No IDs provided"}), 400
-    count = soft_delete_shows_bulk(g.tenant, ids)
-    return jsonify({"ok": True, "deleted": count, "entity_type": "show"})
-
-
-@vessel_bp.route('/api/classes/bulk-delete', methods=['POST'])
-@require_vessel_auth
-def api_classes_bulk_delete():
-    """Soft-delete a list of class IDs; restorable within 24 hours.
-
-    Expects JSON body: {"ids": ["uuid1", ...]}.
-    Returns: {"ok": true, "deleted": <count>, "entity_type": "class"}.
-    """
-    data = request.get_json(silent=True) or {}
-    ids = [str(i) for i in data.get('ids', []) if i]
-    if not ids:
-        return jsonify({"ok": False, "error": "No IDs provided"}), 400
-    count = soft_delete_classes_bulk(g.tenant, ids)
-    return jsonify({"ok": True, "deleted": count, "entity_type": "class"})
-
-
 @vessel_bp.route('/api/bulk-restore', methods=['POST'])
 @require_vessel_auth
 def api_bulk_restore():
-    """Restore soft-deleted rows if still within the 24-hour window.
+    """Restore soft-deleted members within the 24-hour window.
 
-    Expects JSON body: {"ids": [...], "entity_type": "member"|"show"|"class"}.
+    Expects JSON body: {"ids": [...], "entity_type": "member"}.
     Returns: {"ok": true, "restored": <count>}.
     """
     data = request.get_json(silent=True) or {}
     ids = [str(i) for i in data.get('ids', []) if i]
     entity_type = data.get('entity_type', '')
-    if not ids or entity_type not in ('member', 'show', 'class'):
+    if not ids or entity_type != 'member':
         return jsonify({"ok": False, "error": "Invalid payload"}), 400
     count = restore_bulk(g.tenant, entity_type, ids)
     return jsonify({"ok": True, "restored": count})
