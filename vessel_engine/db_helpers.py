@@ -1222,20 +1222,61 @@ def send_inbox_message(tenant: dict, sender_email: str, sender_name: str,
 
 
 def get_inbox_messages(tenant: dict, recipient_email: str) -> list[dict]:
-    """Return all inbox messages for a recipient, newest first, with replies."""
+    """Return all inbox messages for a user (received + sent), newest first, with replies.
+
+    Received rows have ``recipient_email = current_user``; sent rows have
+    ``sender_email = current_user AND recipient_email != current_user``.  Both
+    are merged and sorted by ``created_at`` DESC so the user sees a unified view.
+    A ``_is_sent`` bool flag is added to each row so the UI can label sent items.
+
+    Args:
+        tenant:          Vessel tenant dict.
+        recipient_email: Email of the inbox owner.
+
+    Returns:
+        List of message dicts, each with a ``replies`` list and ``_is_sent`` bool.
+    """
     _ensure_inbox_schema(tenant)
     p, db = _p(tenant), _db(tenant)
-    msgs = fetch_all(
+
+    # Received messages
+    received = fetch_all(
         f"SELECT * FROM {p}_inbox WHERE recipient_email = ? ORDER BY created_at DESC",
         (recipient_email,), db=db
     )
+    # Sent messages (exclude self-to-self)
+    sent = fetch_all(
+        f"SELECT * FROM {p}_inbox "
+        f"WHERE sender_email = ? AND recipient_email != ? "
+        f"ORDER BY created_at DESC",
+        (recipient_email, recipient_email), db=db
+    )
+
+    # Merge, de-duplicate by id (a message could theoretically match both),
+    # then sort newest first
+    seen: set = set()
+    merged = []
+    for m in received:
+        if m['id'] not in seen:
+            seen.add(m['id'])
+            d = dict(m)
+            d['_is_sent'] = False
+            merged.append(d)
+    for m in sent:
+        if m['id'] not in seen:
+            seen.add(m['id'])
+            d = dict(m)
+            d['_is_sent'] = True
+            merged.append(d)
+    merged.sort(key=lambda x: x.get('created_at') or '', reverse=True)
+
+    # Attach replies to each thread
     result = []
-    for m in msgs:
+    for d in merged:
         replies = fetch_all(
             f"SELECT * FROM {p}_inbox_replies WHERE message_id = ? ORDER BY created_at",
-            (m['id'],), db=db
+            (d['id'],), db=db
         )
-        d = dict(m)
         d['replies'] = [dict(r) for r in replies]
         result.append(d)
     return result

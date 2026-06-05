@@ -339,6 +339,8 @@ NEW API ROUTES:
 - GET  /api/reports/volunteer-metrics      — Reports panel (stub)
 - POST /api/shift/claim            — Volunteer shift claim (assign_shift impl)
 - POST /api/shift/drop             — Volunteer shift drop (assign_shift impl)
+- POST /api/shift/respond          — Student accepts/declines an assigned shift (respond_shift impl; awards +20 pts on accept)
+- GET  /api/shift/my-shifts        — Returns shifts assigned to the current student (requested + accepted)
 - GET  /api/challenge/pending      — Challenge system (full impl: returns unresolved challenges per student with acceptance/response/rating status)
 - POST /api/challenge/post         — Teacher posts a challenge (title, description, points)
 - POST /api/challenge/accept       — Challenge system (full impl: student accepts, starts 30s response timer)
@@ -1211,5 +1213,279 @@ ROUTE HOOK — vessel_engine/routes.py — api_shift_admin_assign():
 FILES MODIFIED:
   - shared_backend/services/email_service.py — send_shift_assignment_email() added
   - vessel_engine/routes.py — api_shift_admin_assign() docstring + email hook
+
+================================================================================
+
+
+================================================================================
+SESSION LOG — 2026-06-05: AVATAR SYSTEM, VOLUNTEER FIXES, CLASSMATES, MESSAGING
+================================================================================
+
+---
+
+## 1. Avatar Character System (vessel_engine/renderer.py)
+
+**Problem:** `char_avatars` was hardcoded to `[]`, so the 6 character options in the
+personal-info config modal were invisible. Additionally, `char:N` keys stored in
+`identities.avatar` were passed raw to templates — the `<img src>` received the
+literal string "char:0" instead of a URL.
+
+**Fix — renderer.py:**
+- Added module-level constant `CHAR_AVATARS: list[dict]` with 6 improv-archetype
+  entries. Each entry: `{"name": str, "url": str}`.
+  Characters: The Director, The Thespian, The Method Actor, The Clown,
+              The Storyteller, The Wildcard.
+  Image provider: DiceBear Adventurer v9 via public CDN
+  (`https://api.dicebear.com/9.x/adventurer/svg?seed=<name>&backgroundColor=<hex>`).
+- Resolution logic added before context defaults:
+  - If `raw_avatar.startswith('char:')` and index is valid → `resolved_avatar = CHAR_AVATARS[idx]['url']`
+  - Otherwise `resolved_avatar = raw_avatar` (data URI or Supabase URL pass through)
+- `current_user_avatar` now holds the **resolved URL** (for `<img src>`).
+- `current_user_avatar_raw` retains the **raw DB value** (for character button highlight logic).
+- Context defaults updated: `char_avatars = CHAR_AVATARS`, `char_avatars_json = json.dumps(CHAR_AVATARS)`.
+
+**Template context variables (no change to names, now populated):**
+- `char_avatars`      — list of `{name, url}` dicts (6 entries)
+- `char_avatars_json` — JSON-serialised version for JS `const CHAR_AVATARS = ...`
+- `current_user_avatar` — resolved URL (previously could be "char:0" string — now a real URL)
+- `current_user_avatar_raw` — raw DB string ("char:0", "gradient", "data:…", or Supabase URL)
+
+---
+
+## 2. Supabase Storage Integration (avatar photo uploads)
+
+**New file: shared_backend/utils/supabase_storage.py**
+- `is_configured() -> bool` — returns True when SUPABASE_URL + SUPABASE_SERVICE_KEY are set.
+- `upload_avatar(file_bytes, content_type) -> str` — uploads to `{SUPABASE_AVATAR_BUCKET}/` bucket,
+  returns permanent public URL. Uses `requests.post` (no SDK dependency).
+- `delete_avatar(public_url) -> None` — removes object from Supabase; silently ignores errors.
+- Storage base: `{SUPABASE_URL}/storage/v1/object`
+- Auth header: `Authorization: Bearer {SUPABASE_SERVICE_KEY}`
+
+**New route: POST /api/profile/upload-avatar**
+- File: `vessel_engine/routes.py` → `api_profile_upload_avatar()`
+- Auth: `@require_vessel_auth`
+- Accepts: multipart/form-data with field `avatar` (image/*, max 3 MB)
+- Success: `{"ok": true, "url": "<supabase_public_url>"}`
+- Not configured: `{"ok": false, "error": "...", "fallback": "base64"}` (HTTP 503)
+- Oversized: HTTP 413. Non-image: HTTP 415.
+
+**New .env variables (documented in .env.example):**
+- `SUPABASE_URL`           — project URL from supabase.com → Settings → API
+- `SUPABASE_SERVICE_KEY`   — service-role key (NOT anon key)
+- `SUPABASE_AVATAR_BUCKET` — bucket name (default: `avatars`; create as public bucket)
+
+**Frontend change: _user_config_modal.html — `cfgHandleUpload`**
+- Converted from sync callback to `async function`.
+- Step 1: crops/resizes to 200×200 JPEG locally (unchanged).
+- Step 2: POSTs canvas blob to `/api/profile/upload-avatar` as FormData.
+  - On success (`data.url`): stores Supabase URL in `_cfgUploadData`.
+  - On `data.fallback === 'base64'` (Supabase not configured): stores base64 data URI.
+  - On network error: silently falls back to base64.
+- Backward compatible: vessels without Supabase set up continue storing base64 as before.
+
+---
+
+## 3. Volunteer Shift Name Resolution Fix
+
+**Problem:** Volunteer shift slots in the stage manager view showed raw UUIDs instead of
+names. `admin.html` resolved names via Jinja filter `users | selectattr('id', equalto,
+shift.student_id)`. Superadmin-ghost rows are filtered from `all_users` for non-superadmin
+callers, so ghost-assigned slots fell through to `shift.student_id` (UUID).
+
+**Fix — vessel_engine/db_helpers.py — `get_shifts()`:**
+- Changed `SELECT *` to `SELECT vs.*, c.full_name AS student_name LEFT JOIN {p}_clients c ON c.id = vs.student_id`.
+- `student_name` is now always available in every shift row regardless of which users are
+  visible in the runtime context.
+
+**Fix — admin.html:**
+- Added `{% set display_name = shift.student_name or (vol.name if vol else none) %}`.
+- Renders `{{ display_name or 'Unknown user' }}` — UUID never surfaces.
+
+**Fix — vessel_engine/routes.py (two slot-builder blocks):**
+- Both the student (`/backstage/callboard`) and SM (`/volunteer-shifts`) slot builders
+  previously built a separate `name_map` by querying `_clients IN (claimed_ids)`.
+- Both now use `s.get('student_name')` directly (already resolved by the JOIN in `get_shifts`).
+- Redundant `name_map` dict and extra DB query removed from both code paths.
+
+**New unassign button — admin.html:**
+- Each assigned shift row now has a `✕` button: `onclick="confirmUnassign(shiftId)"`.
+- `confirmUnassign(shiftId)` POSTs to `/api/shift/admin-assign` with `student_id: null`,
+  hitting the existing clear branch (`student_id = NULL, status = 'accepted'`).
+- No backend changes needed; the route already documented this as the clear path.
+
+**Fix — /volunteer-shifts student view (scoped to assigned-only + accept/decline flow):**
+- Route (`vessel_engine/routes.py`) now calls `get_student_shifts(tenant, student_id)` instead
+  of `get_shifts()` + `get_shows()`, so only shifts where `student_id = current_user` are sent
+  to the template. All open/unassigned slots are invisible to students.
+- Data shape changed: `shows_json` now carries `shifts[]` (not `slots[]`) with a `status` field
+  (`'requested'` | `'accepted'`). Shows are derived from the JOIN in `get_student_shifts`.
+- Route also resolves `sm_email` (first `identity='stage_manager'` row) and passes it to the
+  template for the message flow.
+- Template (`volunteer_shifts.html`) fully rewritten:
+  - `requested` → shows Accept + Decline buttons; on accept, awards +20 pts and updates chip
+    in-place; on decline, removes the row from the DOM.
+  - `accepted` → shows "Accepted" chip + "Message Stage Manager" modal button. Decline is
+    locked — students must contact the SM via the in-app message modal.
+  - Modal POSTs to `/api/student/message/send` with `recipient_email = sm_email`.
+  - No page reload required; client-side state mirrors server truth optimistically.
+
+---
+
+## 4. Owner Assignment to Classes (Hidden from Students)
+
+**Problem:** Owner/superadmin ghost rows (emails in `_SUPERADMIN_EMAILS`) were filtered
+from `all_users` in the admin context but NOT in:
+- `/api/class/<class_id>/students` — student-facing class roster API.
+- `get_students_for_messaging()` — messaging contact list.
+
+**Fix — vessel_engine/routes.py — `api_class_students()`:**
+- Added superadmin filter: when caller is not in `_SUPERADMIN_EMAILS`, removes superadmin
+  emails from `all_clients` before building the roster response.
+- Owners enrolled in a class (for challenge/shift access) are now invisible to students.
+
+**Fix — vessel_engine/db_helpers.py — `get_students_for_messaging()`:**
+- Added `hidden_emails: set | None = None` parameter.
+- Rows whose email is in `hidden_emails` are skipped before categorisation.
+- Call sites in `vessel_engine/routes.py` pass `hidden_emails=_SUPERADMIN_EMAILS`
+  when the caller is not a superadmin.
+
+---
+
+## 5. Class Enrollment Seeding
+
+**Script: scripts/seed_bigyes_activity.py — `ensure_enrollments()`**
+
+**Problem:** `ensure_enrollments` bailed immediately if any enrollments existed, leaving
+some classes with zero students.
+
+**Rewrite:**
+- Builds a set of `(client_id, class_id)` pairs already in `{p}_enrollments`.
+- For each active class, counts current enrollment; if below `min_per_class` (default 4),
+  picks random unenrolled students to fill the gap.
+- Uses `INSERT OR IGNORE` — safe to re-run; existing rows are never touched.
+- Prints count of new enrollments added.
+
+**New CLI target:**
+```
+python scripts/seed_bigyes_activity.py enrollments
+```
+Added to `main()` dispatch and docstring. Runs before `attendance` in the `all` pass.
+
+**Current BigYes class enrollment state (after seeding):**
+All 9 classes have ≥ 4 students. Verified via `SELECT c.name, COUNT(e.id) FROM by_classes c LEFT JOIN by_enrollments e...`.
+
+---
+
+## 6. Scoped Messaging — Classmates Only
+
+**vessel_engine/db_helpers.py — `get_students_for_messaging()`**
+
+New parameter: `classmates_only: bool = True`
+- When `True` (default for student callers), resolves the caller's `client_id` and queries
+  all co-enrollees via self-join on `{p}_enrollments`.
+- `students` bucket is restricted to that classmate set; `teachers` and `stage_managers`
+  are always included regardless.
+- When `False` (SM/teacher callers), returns all active students as before.
+
+**Call sites updated (vessel_engine/routes.py):**
+- Student dashboard route: passes `classmates_only = (_caller_identity == 'student')`.
+- `/api/student/contacts` endpoint: same guard.
+- Both also pass `hidden_emails = _SUPERADMIN_EMAILS` when caller is not superadmin.
+
+**New context variable injected per student:**
+- `contacts` dict: `{teachers: [...], students: [...]}` — now classmates-only for students.
+
+---
+
+## 7. Classmates Section in Student Class Cards
+
+**instances/bigyes/templates/profile.html:**
+
+Each class card (`.class-card`) now has a "Classmates" sub-section below the teacher row.
+- Container: `<div id="classmates-<class_id>">` — one per enrolled class.
+- On page load, `loadClassmates()` IIFE iterates all `[id^="classmates-"]` elements,
+  fetches `/api/class/<class_id>/students`, filters out current user by email, renders up to 6.
+- Each classmate row: gradient initials avatar (22px) + name + mail icon button.
+- Mail icon calls `composeMsgTo(email, name)` → opens inbox compose pre-addressed.
+- `_esc()` helper defined locally to sanitise injected strings.
+
+**Context variable required:**
+- `current_user_email` — already in renderer context; used to filter self from classmate list.
+
+---
+
+## 8. Inbox System — Sent Messages + composeMsgTo Fix
+
+### 8a. Sent messages visible in inbox
+
+**vessel_engine/db_helpers.py — `get_inbox_messages()`:**
+- Now returns a merged, de-duplicated UNION of:
+  - Received: `WHERE recipient_email = ?`
+  - Sent: `WHERE sender_email = ? AND recipient_email != ?`
+- Each row gets a `_is_sent: bool` flag.
+- Result sorted by `created_at DESC`.
+- Replies are still attached per thread.
+
+**vessel_engine/routes.py — `api_inbox_messages()`:**
+- Passes `is_sent` and `recipient_email` through to the JSON payload.
+- Each notification object now includes: `is_sent`, `recipient_email`, `recipient_name`.
+
+**instances/bigyes/templates/partials/_inbox_modal.html:**
+- List renderer: unread dot suppressed for sent items; meta line shows `→ recipient@email`
+  for sent items vs `from SenderName` for received.
+- Thread header: shows `To recipient@email · date` for sent items.
+
+### 8b. composeMsgTo race condition fix
+
+**Root cause:** `inboxOpen()` fires an async fetch for messages, then auto-selects the first
+message via `_select()`, which calls `_renderThread()` and overwrites the compose form that
+`composeMsg()` had just rendered.
+
+**Fix — _inbox_modal.html (inside IIFE):**
+- Added `window.inboxOpenBlank()`: opens the panel (backdrop + CSS transform) without
+  triggering the message fetch or auto-select. Safe to call when compose intent is known.
+
+**Fix — composeMsg(preEmail):**
+- Now accepts optional `preEmail` argument.
+- Pre-selection of recipient now happens inside the contacts fetch `.then()` callback —
+  no polling loop needed.
+- Removed `hidden` class from `inbox-thread` in addition to setting inline `display:flex`
+  (prevents Tailwind `hidden` class from fighting inline style).
+
+**Fix — composeMsgTo(email, name):**
+- Now calls `inboxOpenBlank()` + `composeMsg(email)`.
+- Zero race conditions; compose form is rendered and recipient pre-selected cleanly.
+
+### 8c. Teacher mail button in class card
+
+**vessel_engine/routes.py — student dashboard route:**
+- Builds `_teacher_email_map: dict[str, str]` by querying `{p}_clients WHERE identity='teacher'`
+  and mapping `full_name → email`.
+- Each shaped class object now includes `teacher_email` (resolved by name-match; empty string
+  if teacher not found in clients).
+
+**instances/bigyes/templates/profile.html — class card:**
+- Teacher section restructured to `justify-between` flex row.
+- When `c.teacher_email` is set, renders a full labelled "Message" button (larger than the
+  per-student icon buttons) with hover inversion: `border-color:var(--by-ink)` → ink fill.
+- Button calls `composeMsgTo(teacher_email, teacher_name)`.
+
+---
+
+## Summary of All Modified Files (2026-06-05 session)
+
+| File | Change |
+|---|---|
+| `vessel_engine/renderer.py` | `CHAR_AVATARS` constant; `char:N` resolution; context defaults |
+| `shared_backend/utils/supabase_storage.py` | **NEW** — Supabase Storage upload/delete helper |
+| `vessel_engine/routes.py` | `/api/profile/upload-avatar` route; `api_class_students` superadmin filter; messaging `classmates_only`; teacher_email in shaped class; `is_sent`/`recipient_email` in inbox API; two `name_map` removals |
+| `vessel_engine/db_helpers.py` | `get_shifts()` LEFT JOIN; `get_students_for_messaging()` hidden_emails + classmates_only; `get_inbox_messages()` UNION sent+received |
+| `instances/bigyes/templates/admin.html` | `display_name` from `shift.student_name`; unassign `✕` button; `confirmUnassign()` JS |
+| `instances/bigyes/templates/profile.html` | Teacher mail button; classmates container divs; `loadClassmates()` IIFE; `_esc()` helper |
+| `instances/bigyes/templates/partials/_inbox_modal.html` | `inboxOpenBlank()`; `composeMsg(preEmail)`; `composeMsgTo()` rewrite; sent-item list/thread rendering |
+| `instances/bigyes/templates/partials/_user_config_modal.html` | Async `cfgHandleUpload` with Supabase upload + base64 fallback |
+| `scripts/seed_bigyes_activity.py` | `ensure_enrollments()` rewrite (min-per-class guarantee); `enrollments` CLI target |
+| `.env.example` | `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `SUPABASE_AVATAR_BUCKET` documented |
 
 ================================================================================

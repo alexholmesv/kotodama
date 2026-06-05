@@ -1833,6 +1833,16 @@ def profile():
             f"WHERE e.client_id = ? ORDER BY c.name",
             (student_id,), db=db
         )
+        # Build a name→email map for teachers so we can pass teacher_email to the template
+        _teacher_email_map: dict[str, str] = {}
+        from database import fetch_all as _fa_local
+        for _t in _fa_local(
+            f"SELECT full_name, email FROM {_p(g.tenant)}_clients "
+            f"WHERE identity = 'teacher' AND is_active = 1 AND email IS NOT NULL",
+            db=_db(g.tenant)
+        ):
+            _teacher_email_map[(_t['full_name'] or '').strip()] = _t['email'] or ''
+
         for c in rows:
             day = c.get('schedule_day') or ''
             time = c.get('schedule_time') or ''
@@ -1845,6 +1855,7 @@ def profile():
                 'schedule': f"{day} {time}".strip() or 'TBD',
                 'teacher_name': instructor,
                 'teacher_initials': initials,
+                'teacher_email': _teacher_email_map.get(instructor.strip(), ''),
                 'start_date': '',
                 'end_date': '',
             })
@@ -1975,7 +1986,16 @@ def profile():
 @vessel_bp.route('/volunteer-shifts')
 @require_vessel_auth
 def volunteer_shifts():
-    """Render the volunteer shifts page for students — a standalone page."""
+    """Render the volunteer shifts page for students.
+
+    Only shows shifts explicitly assigned to the current student (status in
+    'requested', 'accepted').  All-open shifts are never exposed here — that
+    view belongs to the stage manager admin panel.
+
+    Template receives:
+        shifts_json  – list of shift dicts grouped by show, scoped to this student.
+        sm_email     – stage manager email for the "message SM" flow (str or '').
+    """
     from vessel_engine.db_helpers import _p, _db
     from database import fetch_all, fetch_one
 
@@ -1984,45 +2004,43 @@ def volunteer_shifts():
     client = fetch_one(f"SELECT * FROM {p}_clients WHERE email = ?", (person['email'],), db=db)
     user = dict(client) if client else {'id': '', 'yes_and_points': 0, 'is_volunteer': False}
 
-    # Build shows + shifts for volunteer section.
-    # get_shifts JOINs _clients so student_name is already resolved per row.
-    all_shows = get_shows(g.tenant)
-    all_shifts = get_shifts(g.tenant)
+    # --- Fetch only this student's assigned shifts (requested + accepted) ---
+    my_shifts = get_student_shifts(g.tenant, user.get('id', '')) if user.get('id') else []
 
-    def _initials_sm(name: str) -> str:
-        parts = (name or '').split()
-        return (parts[0][0] + parts[-1][0]).upper() if len(parts) >= 2 else (name or '')[:2].upper()
-
-    shifts_by_show = {}
-    for shift in all_shifts:
-        shifts_by_show.setdefault(shift['show_id'], []).append(shift)
-
-    shows_with_slots = []
-    for show in all_shows:
-        slots = shifts_by_show.get(show['id'], [])
-        shows_with_slots.append({
-            'id':    show['id'],
-            'title': show['title'],
-            'day':   show.get('day') or show.get('date') or '',
-            'time':  show.get('time') or '',
-            'date':  show.get('date') or '',
-            'slots': [
-                {
-                    'id':         s['id'],
-                    'role':       s.get('role') or 'Volunteer',
-                    'student_id': s.get('student_id'),
-                    'who':        s.get('student_name') or '',
-                    'initials':   _initials_sm(s.get('student_name') or ''),
-                }
-                for s in slots
-            ],
+    # Group by show for display; each entry carries show metadata from the JOIN.
+    shows_map: dict = {}
+    for s in my_shifts:
+        sid = s['show_id']
+        if sid not in shows_map:
+            shows_map[sid] = {
+                'id':    sid,
+                'title': s.get('show_title') or '',
+                'day':   s.get('day') or '',
+                'time':  s.get('time') or '',
+                'date':  s.get('date') or '',
+                'shifts': [],
+            }
+        shows_map[sid]['shifts'].append({
+            'id':     s['id'],
+            'role':   s.get('role') or 'Volunteer',
+            'status': s.get('status') or 'requested',  # 'requested' | 'accepted'
         })
+
+    shows_with_shifts = list(shows_map.values())
+
+    # --- Resolve stage manager email for the "message SM" button ---
+    sm_row = fetch_one(
+        f"SELECT email FROM {p}_clients WHERE identity = 'stage_manager' LIMIT 1",
+        db=db,
+    )
+    sm_email = sm_row['email'] if sm_row else ''
 
     return render_vessel_template(
         'volunteer_shifts.html',
         user=user,
         student_id=user.get('id', ''),
-        shows_json=json.dumps(shows_with_slots),
+        shows_json=json.dumps(shows_with_shifts),
+        sm_email=sm_email,
         active_page='volunteer_shifts',
     )
 
@@ -3126,7 +3144,10 @@ def api_inbox_messages():
             'sender_name':  m['sender_name'],
             'sender_email': m['sender_email'],
             'is_read':      bool(m['is_read']),
-            'created_at':   m['created_at'],
+            'created_at':        m['created_at'],
+            'recipient_email':   m.get('recipient_email', ''),
+            'recipient_name':    m.get('recipient_name', ''),
+            'is_sent':           bool(m.get('_is_sent', False)),
             'replies':      [
                 {
                     'sender_name': r['sender_name'],
