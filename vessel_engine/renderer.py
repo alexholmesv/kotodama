@@ -67,6 +67,21 @@ def render_vessel_template(template_name: str, **context) -> str:
 
     env = current_app.jinja_env.overlay(loader=ChoiceLoader(loaders))
 
+    # ── Custom filters ────────────────────────────────────────────────────────
+    def _date_long(value):
+        """Format an ISO date string (YYYY-MM-DD) as 'June 5, 2026'.
+        Returns the original string if parsing fails."""
+        if not value:
+            return ''
+        try:
+            from datetime import datetime
+            dt = datetime.strptime(str(value).strip()[:10], '%Y-%m-%d')
+            return dt.strftime('%B %-d, %Y')
+        except (ValueError, TypeError):
+            return str(value)
+
+    env.filters['date_long'] = _date_long
+
     from shared_backend.services.tenant_service import get_tenant_config
     try:
         config = get_tenant_config(g.tenant)
