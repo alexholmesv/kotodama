@@ -604,7 +604,7 @@ def get_shows(tenant: dict, upcoming_only: bool = False) -> list[dict]:
     return fetch_all(f"SELECT * FROM {p}_shows ORDER BY date DESC, time", db=db)
 
 
-_DEFAULT_SHIFT_ROLES = ['Door', 'Bar', 'House Manager']
+_DEFAULT_SHIFT_ROLES = ['Door', 'Bar', 'Bar', 'House Manager']
 
 
 def create_show(tenant: dict, title: str, day: str = None, time: str = None,
