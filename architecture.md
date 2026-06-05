@@ -1489,6 +1489,24 @@ ever persisted (the blast endpoint is an email-service stub).
 - Group → `/api/comms/send-blast` with `{target_group, subject, message_body}`.
 - Single → `/api/admin/message/send` with `{recipient_id, subject, message_body}`.
 
+### 8e. Inbox badge auto-update via background polling (2026-06-05)
+
+**Problem:** The unread badge on the mailbox icon only updated when the user opened the inbox.
+New messages from the admin were invisible until the student manually opened the panel.
+
+**Fix — vessel_engine/routes.py:**
+- New route `GET /api/inbox/unread-count`: executes a single `COUNT(*)` query via
+  `get_inbox_unread_count()` and returns `{ok, count}`. Cheap alternative to the full
+  `/api/inbox/messages` fetch — used exclusively for background polling.
+
+**Fix — instances/bigyes/templates/partials/_inbox_modal.html:**
+- `_startBadgePoller()` IIFE at the bottom of the modal closure.
+- Fires once immediately on page load (badge correct from first render).
+- Then repeats via `setInterval` every 30 seconds.
+- Skips the fetch while the panel is open (`_open === true`) — `inboxOpen()` already
+  fetches the full message list and calls `_badge()` at that point.
+- Errors caught and discarded silently; a network blip does not surface anything to the user.
+
 ---
 
 ## Summary of All Modified Files (2026-06-05 session)
@@ -1497,11 +1515,11 @@ ever persisted (the blast endpoint is an email-service stub).
 |---|---|
 | `vessel_engine/renderer.py` | `CHAR_AVATARS` constant; `char:N` resolution; context defaults |
 | `shared_backend/utils/supabase_storage.py` | **NEW** — Supabase Storage upload/delete helper |
-| `vessel_engine/routes.py` | `/api/profile/upload-avatar` route; `api_class_students` superadmin filter; messaging `classmates_only`; teacher_email in shaped class; `is_sent`/`recipient_email` in inbox API; two `name_map` removals |
+| `vessel_engine/routes.py` | `/api/profile/upload-avatar` route; `api_class_students` superadmin filter; messaging `classmates_only`; teacher_email in shaped class; `is_sent`/`recipient_email` in inbox API; two `name_map` removals; `POST /api/admin/message/send`; `GET /api/inbox/unread-count` |
 | `vessel_engine/db_helpers.py` | `get_shifts()` LEFT JOIN; `get_students_for_messaging()` hidden_emails + classmates_only; `get_inbox_messages()` UNION sent+received |
-| `instances/bigyes/templates/admin.html` | `display_name` from `shift.student_name`; unassign `✕` button; `confirmUnassign()` JS |
+| `instances/bigyes/templates/admin.html` | `display_name` from `shift.student_name`; unassign `✕` button; `confirmUnassign()` JS; `submitMailModal()` single-user routing fix |
 | `instances/bigyes/templates/profile.html` | Teacher mail button; classmates container divs; `loadClassmates()` IIFE; `_esc()` helper |
-| `instances/bigyes/templates/partials/_inbox_modal.html` | `inboxOpenBlank()`; `composeMsg(preEmail)`; `composeMsgTo()` rewrite; sent-item list/thread rendering |
+| `instances/bigyes/templates/partials/_inbox_modal.html` | `inboxOpenBlank()`; `composeMsg(preEmail)`; `composeMsgTo()` rewrite; sent-item list/thread rendering; `_startBadgePoller()` 30s unread-count poll |
 | `instances/bigyes/templates/partials/_user_config_modal.html` | Async `cfgHandleUpload` with Supabase upload + base64 fallback |
 | `scripts/seed_bigyes_activity.py` | `ensure_enrollments()` rewrite (min-per-class guarantee); `enrollments` CLI target |
 | `.env.example` | `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `SUPABASE_AVATAR_BUCKET` documented |
