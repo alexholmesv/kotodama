@@ -59,6 +59,23 @@ def _db(tenant=None):
     return conn
 
 
+def _ensure_soft_delete_cols(db, table_name: str):
+    """Idempotent migration: add deleted_at / restorable_until columns to a table.
+
+    The scraper runs against vessel databases that may predate the soft-delete
+    feature.  These columns are referenced directly in UPDATE statements below
+    (scrape_classes), so we ensure they exist before any query touches them.
+
+    SQLite does not support ``ADD COLUMN IF NOT EXISTS``, so we catch the
+    OperationalError raised when the column already exists.
+    """
+    for col in ('deleted_at', 'restorable_until'):
+        try:
+            db.execute(f"ALTER TABLE {table_name} ADD COLUMN {col} TIMESTAMP")
+        except sqlite3.OperationalError:
+            pass  # column already present
+
+
 # ── Date parsing ─────────────────────────────────────────────────────────────
 
 _MONTHS = {
@@ -446,6 +463,7 @@ def scrape_classes(tenant=None):
     print(f"[classes] Extracted {len(classes)} classes from page")
 
     db = _db(tenant)
+    _ensure_soft_delete_cols(db, f'{p}_classes')
     new_count = updated_count = skipped = 0
 
     for cls_data in classes:
