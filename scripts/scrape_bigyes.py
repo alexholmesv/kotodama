@@ -59,6 +59,38 @@ def _db(tenant=None):
     return conn
 
 
+def _backfill_shift_slots(db, prefix: str) -> int:
+    """Create default volunteer shift slots for shows that lack them.
+
+    Shows created by earlier scraper runs (before the auto-slot fix) have zero
+    entries in {prefix}_volunteer_shifts.  This idempotent backfill creates the
+    four standard slots (Door, Bar×2, House Manager) for every show that has
+    none, so volunteer assignment works immediately on production databases that
+    were populated before the scraper was updated.
+
+    Returns:
+        Number of shows that received slots.
+    """
+    shows_without_slots = db.execute(
+        f"SELECT s.id FROM {prefix}_shows s "
+        f"LEFT JOIN {prefix}_volunteer_shifts vs ON vs.show_id = s.id "
+        f"WHERE vs.id IS NULL"
+    ).fetchall()
+
+    for row in shows_without_slots:
+        for role in ('Door', 'Bar', 'Bar', 'House Manager'):
+            shift_id = f"vs_{uuid.uuid4().hex[:8]}"
+            db.execute(
+                f"INSERT INTO {prefix}_volunteer_shifts (id, show_id, role) VALUES (?, ?, ?)",
+                (shift_id, row['id'], role)
+            )
+
+    count = len(shows_without_slots)
+    if count:
+        print(f"[shows] Backfilled slots for {count} pre-existing show(s)")
+    return count
+
+
 def _ensure_soft_delete_cols(db, table_name: str):
     """Idempotent migration: add deleted_at / restorable_until columns to a table.
 
@@ -196,6 +228,7 @@ def scrape_shows(tenant=None):
     print(f"[shows] Extracted {len(events)} events from page")
 
     db = _db(tenant)
+    _backfill_shift_slots(db, p)  # fix shows scraped before auto-slot generation
     new_types = new_shows = skipped = 0
 
     for event in events:
@@ -245,6 +278,15 @@ def scrape_shows(tenant=None):
                 "VALUES (?,?,?,?,?,?,?)",
                 (show_id, title, day, "20:00", st_id, iso_date, datetime.utcnow().isoformat())
             )
+            # Auto-generate default volunteer shift slots for this show
+            # (Door ×1, Bar ×2, House Manager ×1).  Without these slots the
+            # volunteer panel shows "No shifts" even though shows exist.
+            for role in ('Door', 'Bar', 'Bar', 'House Manager'):
+                shift_id = f"vs_{uuid.uuid4().hex[:8]}"
+                db.execute(
+                    f"INSERT INTO {p}_volunteer_shifts (id, show_id, role) VALUES (?, ?, ?)",
+                    (shift_id, show_id, role)
+                )
             new_shows += 1
             print(f"  [new show]  {title}  {iso_date}")
 
