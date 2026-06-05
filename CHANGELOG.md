@@ -24,6 +24,26 @@ Format: [SemVer](https://semver.org/) — MAJOR.MINOR.PATCH
 
 ---
 
+## [0.6.0] — 2026-06-05
+
+### Fixed
+- **Ensemble Room messaging delivers real inbox messages** — `/api/teacher/message` was a stub returning `{"ok": True}` without persisting anything. Replaced with full implementation: resolves class UUIDs to enrolled students, individual UUIDs to emails, deduplicates recipients, and calls `send_inbox_message()` for real inbox delivery with `is_read=0`.
+- **Scraper auto-generates volunteer shift slots** — `scripts/scrape_bigyes.py` now creates 4 default slots (Door, Bar×2, House Manager) per scraped show. Added `_backfill_shift_slots()` that runs on every scraper invocation to fix pre-existing shows that were scraped before this fix.
+- **Scraper ensures soft-delete columns exist** — `scratch_bigyes.py:scrape_classes()` wrote to `deleted_at`/`restorable_until` columns on production DBs that predate soft-delete. Added `_ensure_soft_delete_cols()` idempotent ALTER TABLE migration before the UPDATE statement.
+
+### Added
+- `_backfill_shift_slots(db, prefix)` — idempotent; detects shows with zero `{p}_volunteer_shifts` rows and creates the 4 standard slots
+- `fetch_all` and `current_app` added to top-level `vessel_engine/routes.py` imports (required by new `/api/teacher/message` implementation)
+
+### Changed
+- `vessel_engine/routes.py:api_teacher_message()` — from 4-line stub to 77-line multi-target inbox delivery with class expansion and deduplication
+- `scripts/scrape_bigyes.py:scrape_classes()` — calls `_ensure_soft_delete_cols()` before updating `deleted_at`/`restorable_until` columns
+- `scripts/scrape_bigyes.py:scrape_shows()` — calls `_backfill_shift_slots()` at top; auto-generates 4 shift slots per new show
+
+- Commits: `734ca3b`, `2bbe48f`, `872435e`
+
+---
+
 ## [0.5.0] — 2026-06-05
 
 ### Added

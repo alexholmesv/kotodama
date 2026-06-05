@@ -1524,4 +1524,51 @@ New messages from the admin were invisible until the student manually opened the
 | `scripts/seed_bigyes_activity.py` | `ensure_enrollments()` rewrite (min-per-class guarantee); `enrollments` CLI target |
 | `.env.example` | `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `SUPABASE_AVATAR_BUCKET` documented |
 
+SESSION LOG — 2026-06-05: ENSEMBLE ROOM MESSAGING + SCRAPER FIXES
+
+## 1. /api/teacher/message — Stub Replaced with Real Inbox Delivery
+
+**Problem:** `sendTeacherMessage()` in `ensemble_room.html` POSTed to `/api/teacher/message`,
+which was a 4-line stub returning ``{"ok": True}`` without persisting anything. Teacher messages
+vanished into the void — students never received them and unread badges never lit up.
+
+**Fix (`vessel_engine/routes.py`):**
+- Replaced stub with full 77-line implementation.
+- Resolves each target UUID: class UUIDs expand to all enrolled students via
+  ``{p}_enrollments JOIN {p}_clients``; individual UUIDs resolve 1:1.
+- Deduplicates recipients via ``set[str]`` — no one gets the same message twice.
+- Calls ``send_inbox_message()`` for every unique recipient, writing rows to
+  ``{p}_inbox`` with ``is_read = 0`` (unread badge lights up).
+- Returns ``{ok, sent, targets, message}`` so the JS toast shows real delivery counts.
+- Added ``fetch_all`` and ``current_app`` to top-level imports to support the new code.
+
+## 2. Scraper — Auto-Generate Volunteer Shift Slots
+
+**Problem:** ``scripts/scrape_bigyes.py`` inserted shows via raw SQL but never created
+``{p}_volunteer_shifts`` rows. ``create_show()`` in ``db_helpers.py`` auto-generates the 4
+standard slots (Door ×1, Bar ×2, House Manager ×1), but the scraper bypassed it entirely.
+The volunteer panel showed "No shifts" for every show on production because zero slots existed.
+
+**Fix (`scripts/scrape_bigyes.py`):**
+- New function ``_backfill_shift_slots(db, prefix)`` — idempotent; detects shows with zero
+  slots via ``LEFT JOIN {p}_volunteer_shifts WHERE vs.id IS NULL`` and creates the 4 standard
+  slots. Called at the top of every ``scrape_shows()`` invocation, so pre-existing production
+  shows are fixed on the next scraper run.
+- New scraped shows now auto-generate the 4 slots inline after the ``INSERT INTO {p}_shows``
+  statement.
+- ``_ensure_soft_delete_cols(db, table_name)`` — idempotent ``ALTER TABLE`` migration that
+  adds ``deleted_at`` and ``restorable_until`` TIMESTAMP columns to ``{p}_classes``. Called
+  before ``scrape_classes()``'s UPDATE statement which references those columns. Production
+  DBs predate soft-delete and would crash with ``OperationalError: no such column: deleted_at``
+  without this guard.
+
+## Summary of Modified Files (2026-06-05 session)
+
+| File | Change |
+|---|---|
+| `vessel_engine/routes.py` | Replaced `/api/teacher/message` stub with full inbox delivery; added `fetch_all` + `current_app` imports |
+| `scripts/scrape_bigyes.py` | Added `_backfill_shift_slots()` + `_ensure_soft_delete_cols()`; auto-generate 4 slots per new show; idempotent backfill for existing shows |
+| `CHANGELOG.md` | Added [0.6.0] entry documenting all three fixes |
+| `instances/bigyes/bigyes-changelog.md` | Added [1.1.0] entry documenting ensemble room messaging + scraper fixes |
+
 ================================================================================
