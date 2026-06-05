@@ -5,6 +5,20 @@ from jinja2 import FileSystemLoader, ChoiceLoader
 from flask import current_app, g
 from database import fetch_one
 
+# ── Default character avatars (DiceBear v9 Adventurer style) ─────────────────
+# Each entry: {"name": str, "url": str}
+# These are displayed in the personal-info config modal when a user doesn't want
+# to upload a custom photo. The `url` is a stable public CDN endpoint; the key
+# stored in `identities.avatar` is `char:<index>` (e.g. "char:0").
+CHAR_AVATARS: list[dict] = [
+    {"name": "The Director",      "url": "https://api.dicebear.com/9.x/adventurer/svg?seed=Director&backgroundColor=ffd5dc"},
+    {"name": "The Thespian",      "url": "https://api.dicebear.com/9.x/adventurer/svg?seed=Thespian&backgroundColor=d1f0e0"},
+    {"name": "The Method Actor",  "url": "https://api.dicebear.com/9.x/adventurer/svg?seed=Method&backgroundColor=dde4ff"},
+    {"name": "The Clown",         "url": "https://api.dicebear.com/9.x/adventurer/svg?seed=Clown&backgroundColor=fff3cd"},
+    {"name": "The Storyteller",   "url": "https://api.dicebear.com/9.x/adventurer/svg?seed=Storyteller&backgroundColor=e8d5f5"},
+    {"name": "The Wildcard",      "url": "https://api.dicebear.com/9.x/adventurer/svg?seed=Wildcard&backgroundColor=fce4d6"},
+]
+
 
 def _get_vessel_supported_locales(slug: str) -> list:
     """Scan instances/<slug>/translations/ and return all locales with compiled .mo files.
@@ -100,11 +114,24 @@ def render_vessel_template(template_name: str, **context) -> str:
     raw_avatar = (identity['avatar'] if identity else None) or ''
     active_role = (identity['identity_type'] if identity else None) or ''
 
+    # Resolve char:N keys to their public URL for use in <img src>.
+    # The raw key is preserved separately so the template can highlight the
+    # active character button without a string-comparison against a full URL.
+    if raw_avatar.startswith('char:') and raw_avatar[5:].isdigit():
+        char_idx = int(raw_avatar[5:])
+        resolved_avatar = (
+            CHAR_AVATARS[char_idx]['url']
+            if 0 <= char_idx < len(CHAR_AVATARS)
+            else ''
+        )
+    else:
+        resolved_avatar = raw_avatar
+
     context.setdefault('current_user_name', full_name)
     context.setdefault('current_user_initials', initials)
     context.setdefault('current_user_email', (person['email'] if person else '') or '')
-    context.setdefault('current_user_avatar', raw_avatar)
-    context.setdefault('current_user_avatar_raw', raw_avatar)
+    context.setdefault('current_user_avatar', resolved_avatar)   # resolved URL (or '' / data URI)
+    context.setdefault('current_user_avatar_raw', raw_avatar)    # raw DB value (char:N / data: / gradient / '')
     context.setdefault('current_user_bio', (identity['bio'] if identity else None) or '')
     context.setdefault('current_user_tint', ['#FFC629', '#E5A800'])
     context.setdefault('current_user_tint_idx', 0)
@@ -217,7 +244,7 @@ def render_vessel_template(template_name: str, **context) -> str:
         ['#A78BFA', '#FBBF24'],
     ]
     context.setdefault('nav_tints_json', json.dumps(nav_tints))
-    context.setdefault('char_avatars_json', json.dumps([]))
-    context.setdefault('char_avatars', [])
+    context.setdefault('char_avatars_json', json.dumps(CHAR_AVATARS))
+    context.setdefault('char_avatars', CHAR_AVATARS)
 
     return env.get_template(template_name).render(**context)

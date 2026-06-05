@@ -24,6 +24,37 @@ Format: [SemVer](https://semver.org/) — MAJOR.MINOR.PATCH
 
 ---
 
+## [0.5.0] — 2026-06-05
+
+### Added
+- **Owner Multi-View Auto-Provisioning** — `_ensure_owner_client()` in `vessel_engine/routes.py` creates/updates a `{prefix}_clients` row for the owner so they can participate as any role
+  - Switching to **Student** → sets `identity='student'`, `is_volunteer=1`, enrolls in every active class
+  - Switching to **Teacher** → sets `identity='teacher'`, enrolled in every active class
+  - Switching to **Stage Manager** → sets `identity='stage_manager'`
+  - Called automatically by `/switch-view/<role>` for owners and stage managers
+- **Owner Client Visibility Filter** — `_build_bigyes_context()` filters superadmin-emailed users from all_users / roster_json when the current viewer is not a superadmin; non-owner users never see owner-client rows in rosters, class pickers, or volunteer assignment lists
+- **Email Redirect for Owner Testing** — `_resolve_recipient()` in `shared_backend/services/email_service.py` redirects emails sent to owner-aliased addresses to a real deliverable inbox
+  - `OWNER_REAL_EMAIL` env var (default: `niimai@hotmail.com`)
+  - `OWNER_EMAIL_ALIASES` env var (default: `admin@bigyes.com, admin@bigyes.local`)
+- **Activity Seed Script** — `scripts/seed_bigyes_activity.py` populates attendance, challenges, challenge responses, ratings, shows, and volunteer shifts with realistic improv-flavoured data; supports targeted re-seed per table
+
+### Changed
+- **Profile route dynamic points breakdown** — `vessel_engine/routes.py:profile()` now queries real activity data from `{p}_attendance`, `{p}_challenge_responses`, `{p}_challenge_ratings`, and `{p}_volunteer_shifts`; passes `points_breakdown` context with per-activity counts, points, and progress bar widths
+- **Challenge points scoring** — updated from `submissions × 15` to `submissions × 1 + wins × 10` in profile route
+- **Student Profile nav** — BigYes sidebar + mobile tab "Profile" links fixed from `href="/"` to `href="/profile"`; dead Achievements/Settings nav items removed
+
+### Fixed
+- **Volunteer shift names showing codes in SM view** — stale seed data assigned synthetic `student_id='s2'` values that didn't match any `by_clients` UUID; re-seeded shifts with valid UUIDs
+- **`UnboundLocalError` in `_ensure_owner_client` on role switch** — `import uuid as _uuid` was scoped inside the `else` branch (new-client creation) but `_uuid.uuid4()` was also called unconditionally in the enrollment loop for `student`/`teacher` roles; moved the import before the `if existing:` / `else:` block so `_uuid` is always available
+- **`OperationalError: no such column: winner_email` / `is_resolved` on student view** — `api_class_challenge_responses` in `routes.py` created a barebones `{p}_challenges` table (only `id, class_id, difficulty, prompt, deployed_at, is_active`) that blocked `_ensure_challenge_schema()`'s full `CREATE TABLE IF NOT EXISTS` from ever running; replaced the ad-hoc table creation with a call to `_ensure_challenge_schema()` so all columns (`is_resolved`, `winner_email`, `winner_name`, `title`, `description`, `points`, etc.) are present regardless of which route initializes the table first
+
+- Commits: pending
+
+---
+- Commits: `3a04fff`
+
+---
+
 ## [0.2.0] — 2026-06-04
 
 ### Added
@@ -86,12 +117,37 @@ Format: [SemVer](https://semver.org/) — MAJOR.MINOR.PATCH
 
 ---
 
-## [Unreleased]
+## [0.4.0] — 2026-06-04
 
 ### Added
+- **BigYes Challenge System (full implementation)** — replaced all challenge stubs in `vessel_engine/routes.py` with real endpoints:
+  - `GET /api/challenge/pending` — returns unresolved challenges with per-student acceptance/response/rating status
+  - `POST /api/challenge/post` — teachers/stage managers post challenges (title, description, points)
+  - `POST /api/challenge/accept` — students accept (starts 30s response window)
+  - `POST /api/challenge/submit` — students submit response text (validates 30s window)
+  - `GET /api/challenge/responses/<id>` — returns responses with favorite/rating counts
+  - `POST /api/challenge/rate` — favorite a response (one rating per person per challenge)
+  - `POST /api/challenge/resolve/<id>` — auto-resolve winner by most favorites (48h maturity check)
+  - 4 new DB tables: `{p}_challenges`, `{p}_challenge_acceptances`, `{p}_challenge_responses`, `{p}_challenge_ratings`
+- **Trophy / Achievement System (BigYes)** — 9 trophy definitions with automatic condition checking:
+  - `TROPHY_DEFINITIONS` in `vessel_engine/db_helpers.py`: `first_yes`, `rising_star`, `improv_adept`, `improv_master`, `challenge_winner`, `crowd_favorite`, `social_butterfly`, `iron_will`, `dedicated`
+  - `_check_and_award_trophies()` — evaluates all conditions on challenge submit or profile load
+  - `GET /api/trophies` — student's earned trophies
+  - `GET /api/trophies/all` — all definitions with earned counts
+  - Dynamic trophy grid in `profile.html` rendered from server context
+- **Student-to-Student/Teacher Messaging (BigYes)**:
+  - `GET /api/student/contacts` — categorized list of messageable people (teachers + students, excludes self)
+  - `POST /api/student/message/send` — send message via existing inbox infrastructure
+  - `GET /api/student/messages/sent` — outbox view
+  - "+" compose button in inbox modal with recipient dropdown, subject, body fields
 
 ### Changed
+- **`instances/bigyes/templates/profile.html`** — removed entire `{% if mock_preview %}...{% endif %}` design mockup block; removed "Demo: toggle volunteer" button and its JS handler; replaced static badge tiles with live dynamic trophy grid from DB
+- **Profile route** (`vessel_engine/routes.py:profile()`) — now passes `trophies` and `contacts_json` context variables; `mock_preview` parameter removed
+- **Challenge JS** in `profile.html` — updated `renderAvailable()`, `loadChallenges()`, `acceptChallenge()`, `startLive()` to match new API shapes (uses `title`/`description`/`accepted`/`responded`/`total_responders`/`posted_by_name`/`points` instead of legacy `difficulty`/`prompt`/`class_title`/`status`)
+- **Inbox modal** (`_inbox_modal.html`) — added "+" compose button in header with `composeMsg()` and `sendCompose()` functions
 
 ### Fixed
-
-### Removed
+- `rate_challenge_response()` — replaced non-existent `(execute.IntegrityError, execute.OperationalError)` with proper broad exception catch
+- `api_challenge_accept` and `api_challenge_submit` — added missing `from vessel_engine.db_helpers import _p, _db` imports in function scope
+- Profile route — removed redundant `from vessel_engine.db_helpers import (...)` reimport that caused pylint warnings

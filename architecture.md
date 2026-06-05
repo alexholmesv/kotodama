@@ -339,10 +339,19 @@ NEW API ROUTES:
 - GET  /api/reports/volunteer-metrics      — Reports panel (stub)
 - POST /api/shift/claim            — Volunteer shift claim (assign_shift impl)
 - POST /api/shift/drop             — Volunteer shift drop (assign_shift impl)
-- GET  /api/challenge/pending      — Challenge system (stub)
-- POST /api/challenge/accept       — Challenge system (stub)
-- POST /api/challenge/deploy       — Challenge system (stub)
-- POST /api/challenge/submit       — Challenge system (stub)
+- GET  /api/challenge/pending      — Challenge system (full impl: returns unresolved challenges per student with acceptance/response/rating status)
+- POST /api/challenge/post         — Teacher posts a challenge (title, description, points)
+- POST /api/challenge/accept       — Challenge system (full impl: student accepts, starts 30s response timer)
+- POST /api/challenge/submit       — Challenge system (full impl: validate 30s window, save response, award trophies)
+- POST /api/challenge/deploy       — Legacy deploy alias → now calls post_challenge()
+- GET  /api/challenge/responses/<id> — Returns responses with favorite/rating counts
+- POST /api/challenge/rate         — Favorite a response (one rating per person per challenge)
+- POST /api/challenge/resolve/<id> — Auto-resolve winner by most favorites (48h maturity check)
+- GET  /api/trophies               — Student's earned trophies
+- GET  /api/trophies/all           — All trophy definitions with earned counts
+- GET  /api/student/contacts       — Categorized list of messageable people (teachers + students, excludes self)
+- POST /api/student/message/send   — Send message via inbox infrastructure
+- GET  /api/student/messages/sent  — Outbox view
 - POST /api/class/assign-teacher   — Updates instructor on _classes (full impl)
 - POST /api/classes/unenroll       — Deletes enrollment row (full impl)
 - GET  /api/class/<id>/finances    — Class-level financials (stub)
@@ -1160,5 +1169,47 @@ SESSION 2026-06-04 — Bulk Upload Soft-Delete Revival Collision Fix
     Execution continues after revival — update_client_extended() +
     _bulk_apply_password() + get_clients_as_users() roster bind all fire as usual,
     ensuring the revived member appears immediately in the roster list view.
+
+================================================================================
+
+================================================================================
+SESSION 2026-06-04 — Volunteer Shift Assignment Email (Transactional Notification)
+================================================================================
+
+TRIGGER: Stage manager calls POST /api/shift/admin-assign with {shift_id, student_id}.
+  After assign_shift() sets status='requested', the route dispatches a notification
+  email to the assigned student requesting their accept/decline response.
+
+NEW FUNCTION — shared_backend/services/email_service.py:
+  send_shift_assignment_email(
+      to_email:      str,       # Student's email address
+      student_name:  str,       # Student display name
+      tenant_name:   str,       # Vessel name (e.g. "BigYes Theatre")
+      show_title:    str,       # Show the shift belongs to
+      shift_role:    str,       # Shift role (Door | Bar | House Manager)
+      show_date:     str,       # YYYY-MM-DD or formatted date string
+      show_time:     str,       # Show time string
+      profile_url:   str,       # Absolute URL to student profile page
+      vessel_config: dict|None  # Vessel Runes for per-vessel Resend key
+  ) -> bool
+  Subject: "You've been assigned a volunteer shift — {tenant_name}"
+  Design: BigYes brand tokens — parchment (#F4EEE2) body, night (#141210) header,
+          marigold (#FFC629) accent + CTA button. Shift details in a bordered card.
+
+ROUTE HOOK — vessel_engine/routes.py — api_shift_admin_assign():
+  - Email is only sent when student_id is non-null (assignment, not clearance).
+  - Fetches student via get_client(g.tenant, student_id).
+  - Fetches shift+show details via get_student_shifts(g.tenant, student_id),
+    filters to the matching shift_id for show_title, role, date, time.
+  - profile_url = request.host_url.rstrip('/') + '/profile'
+  - Email failure is caught and logged as WARNING — never blocks the JSON response.
+  - Transport: follows existing email_service._send() priority
+      1. SMTP (SMTP_SERVER env var)  — Render production path
+      2. Resend API key              — per-vessel Runes or RESEND_API_KEY env
+      3. Dev log                     — no-op stdout preview
+
+FILES MODIFIED:
+  - shared_backend/services/email_service.py — send_shift_assignment_email() added
+  - vessel_engine/routes.py — api_shift_admin_assign() docstring + email hook
 
 ================================================================================

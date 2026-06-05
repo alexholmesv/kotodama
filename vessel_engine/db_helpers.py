@@ -669,28 +669,132 @@ def delete_all_shows(tenant: dict) -> int:
 
 
 # ---------------------------------------------------------------------------
-# Volunteer Shifts
+# Volunteer Shifts (request/accept flow)
 # ---------------------------------------------------------------------------
 
+def _ensure_shift_status_col(tenant: dict) -> None:
+    """Idempotently add status column to volunteer_shifts table if missing."""
+    p, db = _p(tenant), _db(tenant)
+    if not _table_exists(db, f'{p}_volunteer_shifts'):
+        return
+    cols = {row[1] for row in db.execute(f"PRAGMA table_info({p}_volunteer_shifts)")}
+    if 'status' not in cols:
+        try:
+            db.execute(f"ALTER TABLE {p}_volunteer_shifts ADD COLUMN status TEXT NOT NULL DEFAULT 'accepted'")
+            db.commit()
+        except Exception:
+            pass
+
+
 def get_shifts(tenant: dict) -> list[dict]:
+    """Return all volunteer shift rows, enriched with the assigned student's name.
+
+    Joins ``{p}_clients`` so that ``student_name`` is always populated when a
+    student is assigned, regardless of whether that client is filtered from the
+    runtime ``users`` context list (e.g. soft-deleted or owner-ghost rows).
+
+    Args:
+        tenant: Vessel tenant dict.
+
+    Returns:
+        List of shift dicts, each including a ``student_name`` key (str or None).
+    """
     p, db = _p(tenant), _db(tenant)
     if not _table_exists(db, f'{p}_volunteer_shifts'):
         return []
-    return fetch_all(f"SELECT * FROM {p}_volunteer_shifts ORDER BY show_id, id", db=db)
+    _ensure_shift_status_col(tenant)
+    sql = (
+        f"SELECT vs.*, c.full_name AS student_name "
+        f"FROM {p}_volunteer_shifts vs "
+        f"LEFT JOIN {p}_clients c ON c.id = vs.student_id "
+        f"ORDER BY vs.show_id, vs.id"
+    )
+    return fetch_all(sql, db=db)
 
 
 def assign_shift(tenant: dict, shift_id: str, student_id: str | None) -> bool:
+    """Assign a student to a shift (stage manager action). Sets status='requested'.
+
+    Args:
+        tenant: Vessel tenant dict.
+        shift_id: Shift UUID to assign.
+        student_id: Student UUID to assign, or None to clear.
+
+    Returns:
+        True if the shift was found and updated.
+    """
     p, db = _p(tenant), _db(tenant)
+    _ensure_shift_status_col(tenant)
     if not _table_exists(db, f'{p}_volunteer_shifts'):
         return False
     shift = fetch_one(f"SELECT * FROM {p}_volunteer_shifts WHERE id = ?", (shift_id,), db=db)
     if not shift:
         return False
-    execute(
-        f"UPDATE {p}_volunteer_shifts SET student_id = ? WHERE id = ?",
-        (student_id, shift_id), db=db
-    )
+    if student_id:
+        # Stage manager assigning: set status to 'requested'
+        execute(
+            f"UPDATE {p}_volunteer_shifts SET student_id = ?, status = 'requested' WHERE id = ?",
+            (student_id, shift_id), db=db
+        )
+    else:
+        # Clearing: remove student, reset status
+        execute(
+            f"UPDATE {p}_volunteer_shifts SET student_id = NULL, status = 'accepted' WHERE id = ?",
+            (shift_id,), db=db
+        )
     return True
+
+
+def respond_shift(tenant: dict, shift_id: str, student_id: str, status: str) -> bool:
+    """Student accepts or declines a requested shift assignment.
+
+    Args:
+        tenant: Vessel tenant dict.
+        shift_id: Shift UUID.
+        student_id: Student UUID (must match the shift's assigned student_id).
+        status: 'accepted' or 'declined'.
+
+    Returns:
+        True if the shift was found, matches the student, and was updated.
+    """
+    if status not in ('accepted', 'declined'):
+        return False
+    p, db = _p(tenant), _db(tenant)
+    _ensure_shift_status_col(tenant)
+    if not _table_exists(db, f'{p}_volunteer_shifts'):
+        return False
+    shift = fetch_one(
+        f"SELECT * FROM {p}_volunteer_shifts WHERE id = ? AND student_id = ? AND status = 'requested'",
+        (shift_id, student_id), db=db
+    )
+    if not shift:
+        return False
+    execute(
+        f"UPDATE {p}_volunteer_shifts SET status = ? WHERE id = ?",
+        (status, shift_id), db=db
+    )
+    # If declined, clear the student so the slot is free again
+    if status == 'declined':
+        execute(
+            f"UPDATE {p}_volunteer_shifts SET student_id = NULL WHERE id = ?",
+            (shift_id,), db=db
+        )
+    return True
+
+
+def get_student_shifts(tenant: dict, student_id: str) -> list[dict]:
+    """Return shifts where a student is assigned (requested or accepted)."""
+    p, db = _p(tenant), _db(tenant)
+    _ensure_shift_status_col(tenant)
+    if not _table_exists(db, f'{p}_volunteer_shifts'):
+        return []
+    return fetch_all(
+        f"SELECT vs.*, s.title AS show_title, s.day, s.time, s.date "
+        f"FROM {p}_volunteer_shifts vs "
+        f"JOIN {p}_shows s ON s.id = vs.show_id "
+        f"WHERE vs.student_id = ? ORDER BY s.date, s.time",
+        (student_id,), db=db
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -1104,6 +1208,7 @@ def _ensure_inbox_schema(tenant: dict) -> None:
 
 def send_inbox_message(tenant: dict, sender_email: str, sender_name: str,
                        recipient_email: str, subject: str, body: str) -> str:
+    # pylint: disable=too-many-arguments
     """Insert a message into the recipient's inbox. Returns the new message id."""
     _ensure_inbox_schema(tenant)
     p, db = _p(tenant), _db(tenant)
@@ -1264,8 +1369,6 @@ def get_reporting_kpi(tenant: dict) -> dict:
     prev_month_start = prev_month_end.replace(day=1).isoformat()
     year_start = today.replace(month=1, day=1).isoformat()
     d30 = (today - _td(days=30)).isoformat()
-    d60 = (today - _td(days=60)).isoformat()
-    d90 = (today - _td(days=90)).isoformat()
 
     # ── BUSINESS KPIs ────────────────────────────────────────────────
     rev_month  = _sum("entry_type='revenue' AND DATE(recorded_at) >= ?", (month_start,))
@@ -1468,3 +1571,735 @@ def get_reporting_kpi(tenant: dict) -> dict:
         },
     }
 
+
+# ---------------------------------------------------------------------------
+# Challenge System (BigYes — improvisation challenges)
+# ---------------------------------------------------------------------------
+
+def _ensure_challenge_schema(tenant: dict) -> None:
+    """Create the challenge system tables if they don't exist yet."""
+    p, db = _p(tenant), _db(tenant)
+    # Challenges posted by teachers/stage managers
+    db.execute(f"""
+        CREATE TABLE IF NOT EXISTS {p}_challenges (
+            id          TEXT PRIMARY KEY,
+            title       TEXT NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            posted_by   TEXT NOT NULL,          -- email of teacher/SM
+            posted_by_name TEXT NOT NULL,
+            points      INTEGER NOT NULL DEFAULT 20,
+            created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            expires_at  TIMESTAMP NOT NULL,      -- 48h after creation
+            is_resolved INTEGER NOT NULL DEFAULT 0,
+            winner_email TEXT,                    -- set when resolved
+            winner_name  TEXT
+        )
+    """)
+    # Migrations for columns added after initial creation — also rescue
+    # schemas poisoned by the barebones CREATE TABLE in api_class_challenge_responses
+    for col, col_type, default in [
+        # Always-needed columns (may be missing from barebones table)
+        ('title',          'TEXT',    "''"),
+        ('description',    'TEXT',    "''"),
+        ('posted_by',      'TEXT',    "''"),
+        ('posted_by_name', 'TEXT',    "''"),
+        ('points',         'INTEGER', '20'),
+        ('created_at',     'TIMESTAMP', 'CURRENT_TIMESTAMP'),
+        ('expires_at',     'TIMESTAMP', "datetime('now','+48 hours')"),
+        ('is_resolved',    'INTEGER', '0'),
+        ('winner_email',   'TEXT',    None),
+        ('winner_name',    'TEXT',    None),
+    ]:
+        try:
+            if default is not None:
+                db.execute(
+                    f"ALTER TABLE {p}_challenges ADD COLUMN {col} {col_type} DEFAULT {default}"
+                )
+            else:
+                db.execute(
+                    f"ALTER TABLE {p}_challenges ADD COLUMN {col} {col_type}"
+                )
+        except Exception:
+            pass  # column already exists
+    # Challenge acceptances (which student accepted, and their 30s response window)
+    db.execute(f"""
+        CREATE TABLE IF NOT EXISTS {p}_challenge_acceptances (
+            id            TEXT PRIMARY KEY,
+            challenge_id  TEXT NOT NULL REFERENCES {p}_challenges(id),
+            student_email TEXT NOT NULL,
+            student_name  TEXT NOT NULL,
+            accepted_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            response_due  TIMESTAMP NOT NULL,     -- accepted_at + 30s
+            responded     INTEGER NOT NULL DEFAULT 0
+        )
+    """)
+    # Submitted responses (video URL or text)
+    db.execute(f"""
+        CREATE TABLE IF NOT EXISTS {p}_challenge_responses (
+            id            TEXT PRIMARY KEY,
+            challenge_id  TEXT NOT NULL REFERENCES {p}_challenges(id),
+            student_email TEXT NOT NULL,
+            student_name  TEXT NOT NULL,
+            response_text TEXT NOT NULL DEFAULT '',
+            created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    # Migrate columns that may be missing from the barebones
+    # {p}_challenge_responses table created by api_class_challenge_responses
+    # (which used student_id / submitted_at instead of student_email / created_at)
+    for col, col_type, default in [
+        ('student_email', 'TEXT',   "''"),
+        ('student_name',  'TEXT',   "''"),
+        ('created_at',    'TIMESTAMP', 'CURRENT_TIMESTAMP'),
+    ]:
+        try:
+            if default is not None:
+                db.execute(
+                    f"ALTER TABLE {p}_challenge_responses ADD COLUMN {col} {col_type} DEFAULT {default}"
+                )
+            else:
+                db.execute(
+                    f"ALTER TABLE {p}_challenge_responses ADD COLUMN {col} {col_type}"
+                )
+        except Exception:
+            pass  # column already exists
+    # Peer ratings (favorite / upvote)
+    db.execute(f"""
+        CREATE TABLE IF NOT EXISTS {p}_challenge_ratings (
+            id            TEXT PRIMARY KEY,
+            challenge_id  TEXT NOT NULL REFERENCES {p}_challenges(id),
+            response_id   TEXT NOT NULL REFERENCES {p}_challenge_responses(id),
+            rater_email   TEXT NOT NULL,
+            is_favorite   INTEGER NOT NULL DEFAULT 0,
+            created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(challenge_id, rater_email)
+        )
+    """)
+    db.commit()
+
+
+def get_pending_challenges(tenant: dict, student_email: str = None) -> list[dict]:
+    """Return all unresolved challenges with the student's acceptance/response status.
+
+    Each challenge dict includes:
+      - id, title, description, points, posted_by_name, created_at, expires_at
+      - accepted: bool — whether this student accepted
+      - responded: bool — whether this student responded (if accepted)
+      - total_responders: int — count of students who responded
+      - user_rated: bool — whether this student has rated
+
+    If ``student_email`` is None, only base challenge info is returned.
+    """
+    _ensure_challenge_schema(tenant)
+    p, db = _p(tenant), _db(tenant)
+    now = datetime.now(timezone.utc).isoformat(timespec='seconds')
+
+    challenges = fetch_all(
+        f"SELECT * FROM {p}_challenges WHERE is_resolved = 0 AND expires_at > ? "
+        f"ORDER BY created_at DESC",
+        (now,), db=db
+    )
+
+    result = []
+    for ch in challenges:
+        d = dict(ch)
+
+        # Count responders
+        row = fetch_one(
+            f"SELECT COUNT(*) AS cnt FROM {p}_challenge_responses WHERE challenge_id = ?",
+            (ch['id'],), db=db
+        )
+        d['total_responders'] = row['cnt'] if row else 0
+
+        if student_email:
+            # Check if this student accepted
+            acc = fetch_one(
+                f"SELECT * FROM {p}_challenge_acceptances "
+                f"WHERE challenge_id = ? AND student_email = ?",
+                (ch['id'], student_email), db=db
+            )
+            d['accepted'] = acc is not None
+            d['responded'] = bool(acc and acc['responded']) if acc else False
+            # Check if this student rated
+            rat = fetch_one(
+                f"SELECT id FROM {p}_challenge_ratings "
+                f"WHERE challenge_id = ? AND rater_email = ?",
+                (ch['id'], student_email), db=db
+            )
+            d['user_rated'] = rat is not None
+        else:
+            d['accepted'] = False
+            d['responded'] = False
+            d['user_rated'] = False
+
+        result.append(d)
+
+    return result
+
+
+def get_all_challenges(tenant: dict, limit: int = 50) -> list[dict]:
+    """Return all challenges (resolved and unresolved), newest first."""
+    _ensure_challenge_schema(tenant)
+    p, db = _p(tenant), _db(tenant)
+    return fetch_all(
+        f"SELECT * FROM {p}_challenges ORDER BY created_at DESC LIMIT ?",
+        (limit,), db=db
+    )
+
+
+def post_challenge(tenant: dict, title: str, description: str,
+                   posted_by: str, posted_by_name: str,
+                   points: int = 20, expires_hours: int = 48) -> str:
+    """Post a new challenge. Returns the challenge id."""
+    _ensure_challenge_schema(tenant)
+    p, db = _p(tenant), _db(tenant)
+    ch_id = str(uuid.uuid4())
+    now = datetime.now(timezone.utc)
+    expires = (now + timedelta(hours=expires_hours)).isoformat(timespec='seconds')
+    execute(
+        f"INSERT INTO {p}_challenges "
+        f"(id, title, description, posted_by, posted_by_name, points, expires_at) "
+        f"VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (ch_id, title, description, posted_by, posted_by_name, points, expires),
+        db=db
+    )
+    return ch_id
+
+
+def accept_challenge(tenant: dict, challenge_id: str, student_email: str,
+                     student_name: str, duration_seconds: int = 30) -> bool:
+    """Accept a challenge. Returns False if already accepted or challenge is resolved."""
+    _ensure_challenge_schema(tenant)
+    p, db = _p(tenant), _db(tenant)
+
+    # Check challenge exists and is not resolved
+    ch = fetch_one(
+        f"SELECT id, is_resolved FROM {p}_challenges WHERE id = ?",
+        (challenge_id,), db=db
+    )
+    if not ch or ch['is_resolved']:
+        return False
+
+    # Check not already accepted
+    existing = fetch_one(
+        f"SELECT id FROM {p}_challenge_acceptances "
+        f"WHERE challenge_id = ? AND student_email = ?",
+        (challenge_id, student_email), db=db
+    )
+    if existing:
+        return False
+
+    now = datetime.now(timezone.utc)
+    response_due = (now + timedelta(seconds=duration_seconds)).isoformat(timespec='seconds')
+    acc_id = str(uuid.uuid4())
+    execute(
+        f"INSERT INTO {p}_challenge_acceptances "
+        f"(id, challenge_id, student_email, student_name, response_due) "
+        f"VALUES (?, ?, ?, ?, ?)",
+        (acc_id, challenge_id, student_email, student_name, response_due),
+        db=db
+    )
+    return True
+
+
+def submit_challenge_response(tenant: dict, challenge_id: str,
+                              student_email: str, student_name: str,
+                              response_text: str) -> bool:
+    """Submit a response for an accepted challenge within the 30s window.
+
+    Returns False if the student hasn't accepted, the window expired,
+    or they already responded.
+    """
+    _ensure_challenge_schema(tenant)
+    p, db = _p(tenant), _db(tenant)
+
+    # Check acceptance exists and within window
+    acc = fetch_one(
+        f"SELECT * FROM {p}_challenge_acceptances "
+        f"WHERE challenge_id = ? AND student_email = ?",
+        (challenge_id, student_email), db=db
+    )
+    if not acc:
+        return False
+    if acc['responded']:
+        return False
+
+    now = datetime.now(timezone.utc).isoformat(timespec='seconds')
+    if now > acc['response_due']:
+        return False  # window expired
+
+    # Insert response
+    resp_id = str(uuid.uuid4())
+    execute(
+        f"INSERT INTO {p}_challenge_responses "
+        f"(id, challenge_id, student_email, student_name, response_text) "
+        f"VALUES (?, ?, ?, ?, ?)",
+        (resp_id, challenge_id, student_email, student_name, response_text),
+        db=db
+    )
+
+    # Mark acceptance as responded
+    execute(
+        f"UPDATE {p}_challenge_acceptances SET responded = 1 "
+        f"WHERE id = ?",
+        (acc['id'],), db=db
+    )
+    return True
+
+
+def get_challenge_responses(tenant: dict, challenge_id: str) -> list[dict]:
+    """Return all responses for a challenge, with rating info."""
+    _ensure_challenge_schema(tenant)
+    p, db = _p(tenant), _db(tenant)
+    responses = fetch_all(
+        f"SELECT * FROM {p}_challenge_responses WHERE challenge_id = ? ORDER BY created_at",
+        (challenge_id,), db=db
+    )
+    result = []
+    for r in responses:
+        d = dict(r)
+        # Count favorites
+        fav_row = fetch_one(
+            f"SELECT COUNT(*) AS cnt FROM {p}_challenge_ratings "
+            f"WHERE response_id = ? AND is_favorite = 1",
+            (r['id'],), db=db
+        )
+        d['favorite_count'] = fav_row['cnt'] if fav_row else 0
+        # Total ratings count
+        rat_row = fetch_one(
+            f"SELECT COUNT(*) AS cnt FROM {p}_challenge_ratings "
+            f"WHERE response_id = ?",
+            (r['id'],), db=db
+        )
+        d['rating_count'] = rat_row['cnt'] if rat_row else 0
+        result.append(d)
+    return result
+
+
+def rate_challenge_response(tenant: dict, challenge_id: str,
+                            rater_email: str, response_id: str,
+                            is_favorite: bool = True) -> bool:
+    # pylint: disable=broad-exception-caught
+    """Rate (favorite) a challenge response. One rating per person per challenge."""
+    _ensure_challenge_schema(tenant)
+    p, db = _p(tenant), _db(tenant)
+    try:
+        rat_id = str(uuid.uuid4())
+        execute(
+            f"INSERT OR REPLACE INTO {p}_challenge_ratings "
+            f"(id, challenge_id, response_id, rater_email, is_favorite) "
+            f"VALUES (?, ?, ?, ?, ?)",
+            (rat_id, challenge_id, response_id, rater_email, 1 if is_favorite else 0),
+            db=db
+        )
+        return True
+    except Exception:
+        return False
+
+
+def resolve_challenge_winner(tenant: dict, challenge_id: str) -> dict | None:
+    """Resolve a challenge by finding the response with the most favorites.
+
+    Awards points to the winner. Only works if 48h have passed since creation.
+    Returns the winner dict or None if no eligible winner.
+    """
+    _ensure_challenge_schema(tenant)
+    p, db = _p(tenant), _db(tenant)
+
+    ch = fetch_one(
+        f"SELECT * FROM {p}_challenges WHERE id = ? AND is_resolved = 0",
+        (challenge_id,), db=db
+    )
+    if not ch:
+        return None
+
+    now = datetime.now(timezone.utc).isoformat(timespec='seconds')
+    if now < ch['expires_at']:
+        return None  # not yet ready
+
+    # Find response with most favorites
+    responses = get_challenge_responses(tenant, challenge_id)
+    if not responses:
+        return None
+
+    # Sort by favorite_count descending
+    responses.sort(key=lambda r: r['favorite_count'], reverse=True)
+    winner_resp = responses[0]
+
+    # Award points to winner
+    winner_email = winner_resp['student_email']
+    winner_name = winner_resp['student_name']
+
+    # Update client points
+    execute(
+        f"UPDATE {p}_clients SET points = COALESCE(points, 0) + ? WHERE email = ?",
+        (ch['points'], winner_email), db=db
+    )
+
+    # Mark challenge resolved
+    execute(
+        f"UPDATE {p}_challenges SET is_resolved = 1, winner_email = ?, winner_name = ? "
+        f"WHERE id = ?",
+        (winner_email, winner_name, challenge_id), db=db
+    )
+
+    return {
+        'challenge_id': challenge_id,
+        'winner_email': winner_email,
+        'winner_name': winner_name,
+        'points_awarded': ch['points'],
+        'response': winner_resp,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Trophy / Achievement System (BigYes)
+# ---------------------------------------------------------------------------
+
+TROPHY_DEFINITIONS = [
+    # (slug, name, description, icon_emoji, condition)
+    # condition keys: 'points_threshold', 'challenges_won', 'responses_given',
+    #                 'attendance_count', 'volunteer_count', 'first_challenge'
+    {
+        'slug': 'first_yes',
+        'name': 'First "Yes, And…"',
+        'description': 'Complete your first challenge',
+        'icon': '🎭',
+        'condition': {'first_challenge': True},
+    },
+    {
+        'slug': 'rising_star',
+        'name': 'Rising Star',
+        'description': 'Earn 50 points total',
+        'icon': '⭐',
+        'condition': {'points_threshold': 50},
+    },
+    {
+        'slug': 'improv_adept',
+        'name': 'Improv Adept',
+        'description': 'Earn 150 points total',
+        'icon': '🌟',
+        'condition': {'points_threshold': 150},
+    },
+    {
+        'slug': 'improv_master',
+        'name': 'Improv Master',
+        'description': 'Earn 300 points total',
+        'icon': '👑',
+        'condition': {'points_threshold': 300},
+    },
+    {
+        'slug': 'challenge_winner',
+        'name': 'Challenge Champion',
+        'description': 'Win 3 challenges',
+        'icon': '🏆',
+        'condition': {'challenges_won': 3},
+    },
+    {
+        'slug': 'crowd_favorite',
+        'name': 'Crowd Favorite',
+        'description': 'Get 10 favorites on your responses',
+        'icon': '💫',
+        'condition': {'responses_given': 10, 'min_favorites': 10},
+    },
+    {
+        'slug': 'social_butterfly',
+        'name': 'Social Butterfly',
+        'description': 'Rate 5 different challenges',
+        'icon': '🦋',
+        'condition': {'challenges_rated': 5},
+    },
+    {
+        'slug': 'iron_will',
+        'name': 'Iron Will',
+        'description': 'Respond within 10 seconds of accepting',
+        'icon': '⚡',
+        'condition': {'speed_response': True},
+    },
+    {
+        'slug': 'dedicated',
+        'name': 'Dedicated Patron',
+        'description': 'Attend 20 classes',
+        'icon': '🎯',
+        'condition': {'attendance_count': 20},
+    },
+]
+
+
+def _ensure_trophy_schema(tenant: dict) -> None:
+    """Create the trophies table if it doesn't exist yet."""
+    p, db = _p(tenant), _db(tenant)
+    db.execute(f"""
+        CREATE TABLE IF NOT EXISTS {p}_trophies (
+            id           TEXT PRIMARY KEY,
+            client_email TEXT NOT NULL,
+            slug         TEXT NOT NULL,
+            name         TEXT NOT NULL,
+            description  TEXT NOT NULL DEFAULT '',
+            icon         TEXT NOT NULL DEFAULT '🏆',
+            awarded_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(client_email, slug)
+        )
+    """)
+    db.commit()
+
+
+def _check_and_award_trophies(tenant: dict, client_email: str) -> list[dict]:
+    # pylint: disable=too-many-locals
+    """Check all trophy conditions for a student and award any newly earned trophies.
+
+    Returns a list of newly awarded trophy dicts (empty if none new).
+    """
+    _ensure_trophy_schema(tenant)
+    _ensure_challenge_schema(tenant)
+    p, db = _p(tenant), _db(tenant)
+
+    # Get student data
+    student = fetch_one(
+        f"SELECT * FROM {p}_clients WHERE email = ?",
+        (client_email,), db=db
+    )
+    if not student:
+        return []
+
+    points = student.get('points') or 0
+
+    # Get existing trophy slugs for this student
+    existing_rows = fetch_all(
+        f"SELECT slug FROM {p}_trophies WHERE client_email = ?",
+        (client_email,), db=db
+    )
+    existing_slugs = {r['slug'] for r in existing_rows}
+
+    # Count challenges won by this student
+    ch_won_row = fetch_one(
+        f"SELECT COUNT(*) AS cnt FROM {p}_challenges "
+        f"WHERE winner_email = ? AND is_resolved = 1",
+        (client_email,), db=db
+    )
+    challenges_won = ch_won_row['cnt'] if ch_won_row else 0
+
+    # Count responses given
+    resp_row = fetch_one(
+        f"SELECT COUNT(*) AS cnt FROM {p}_challenge_responses "
+        f"WHERE student_email = ?",
+        (client_email,), db=db
+    )
+    responses_given = resp_row['cnt'] if resp_row else 0
+
+    # Count total favorites received
+    fav_row = fetch_one(
+        f"SELECT COUNT(*) AS cnt FROM {p}_challenge_ratings cr "
+        f"JOIN {p}_challenge_responses r ON r.id = cr.response_id "
+        f"WHERE r.student_email = ? AND cr.is_favorite = 1",
+        (client_email,), db=db
+    )
+    total_favorites = fav_row['cnt'] if fav_row else 0
+
+    # Count distinct challenges rated
+    rated_row = fetch_one(
+        f"SELECT COUNT(DISTINCT challenge_id) AS cnt FROM {p}_challenge_ratings "
+        f"WHERE rater_email = ?",
+        (client_email,), db=db
+    )
+    challenges_rated = rated_row['cnt'] if rated_row else 0
+
+    # Count attendance
+    att_row = fetch_one(
+        f"SELECT COUNT(*) AS cnt FROM {p}_attendance a "
+        f"JOIN {p}_clients c ON c.id = a.client_id "
+        f"WHERE c.email = ?",
+        (client_email,), db=db
+    )
+    attendance_count = att_row['cnt'] if att_row else 0
+
+    # Check if any responses were submitted within 10 seconds (speed response)
+    # Wrapped in try/except to tolerate barebones response tables that may
+    # still be missing student_email / created_at columns before migration runs.
+    try:
+        speed_row = fetch_one(
+            f"SELECT COUNT(*) AS cnt FROM {p}_challenge_acceptances ac "
+            f"JOIN {p}_challenge_responses r ON r.challenge_id = ac.challenge_id "
+            f"   AND r.student_email = ac.student_email "
+            f"WHERE ac.student_email = ? "
+            f"   AND (julianday(r.created_at) - julianday(ac.accepted_at)) * 86400 <= 10",
+            (client_email,), db=db
+        )
+        speed_count = speed_row['cnt'] if speed_row else 0
+    except Exception:
+        speed_count = 0
+
+    newly_awarded: list[dict] = []
+
+    for trophy in TROPHY_DEFINITIONS:
+        if trophy['slug'] in existing_slugs:
+            continue  # already awarded
+
+        cond = trophy['condition']
+        earned = False
+
+        if 'points_threshold' in cond and points >= cond['points_threshold']:
+            earned = True
+        elif 'first_challenge' in cond and responses_given >= 1:
+            earned = True
+        elif 'challenges_won' in cond and challenges_won >= cond['challenges_won']:
+            earned = True
+        elif 'responses_given' in cond and 'min_favorites' in cond:
+            if responses_given >= cond['responses_given'] and total_favorites >= cond['min_favorites']:
+                earned = True
+        elif 'challenges_rated' in cond and challenges_rated >= cond['challenges_rated']:
+            earned = True
+        elif 'speed_response' in cond and speed_count >= 1:
+            earned = True
+        elif 'attendance_count' in cond and attendance_count >= cond['attendance_count']:
+            earned = True
+
+        if earned:
+            trophy_id = str(uuid.uuid4())
+            execute(
+                f"INSERT OR IGNORE INTO {p}_trophies "
+                f"(id, client_email, slug, name, description, icon) "
+                f"VALUES (?, ?, ?, ?, ?, ?)",
+                (trophy_id, client_email, trophy['slug'], trophy['name'],
+                 trophy['description'], trophy['icon']),
+                db=db
+            )
+            newly_awarded.append({
+                'id': trophy_id,
+                'slug': trophy['slug'],
+                'name': trophy['name'],
+                'description': trophy['description'],
+                'icon': trophy['icon'],
+            })
+
+    return newly_awarded
+
+
+def get_student_trophies(tenant: dict, client_email: str) -> list[dict]:
+    """Return all trophies earned by a student."""
+    _ensure_trophy_schema(tenant)
+    p, db = _p(tenant), _db(tenant)
+    return fetch_all(
+        f"SELECT * FROM {p}_trophies WHERE client_email = ? ORDER BY awarded_at DESC",
+        (client_email,), db=db
+    )
+
+
+def get_all_trophies(tenant: dict) -> list[dict]:
+    """Return all trophy definitions with earned count per trophy."""
+    _ensure_trophy_schema(tenant)
+    p, db = _p(tenant), _db(tenant)
+
+    result = []
+    for trophy in TROPHY_DEFINITIONS:
+        row = fetch_one(
+            f"SELECT COUNT(*) AS cnt FROM {p}_trophies WHERE slug = ?",
+            (trophy['slug'],), db=db
+        )
+        earned_count = row['cnt'] if row else 0
+        result.append({
+            **trophy,
+            'earned_count': earned_count,
+        })
+    return result
+
+
+# ---------------------------------------------------------------------------
+# Student Messaging Helpers (BigYes)
+# ---------------------------------------------------------------------------
+
+def send_student_message(tenant: dict, sender_email: str, sender_name: str,
+                         recipient_email: str, subject: str, body: str) -> str:
+    # pylint: disable=too-many-arguments
+    """Send a message from one student/teacher to another.
+
+    Reuses the existing inbox infrastructure. Returns the new message id.
+    """
+    return send_inbox_message(
+        tenant, sender_email, sender_name,
+        recipient_email, subject, body
+    )
+
+
+def get_sent_messages(tenant: dict, sender_email: str) -> list[dict]:
+    """Return messages sent by a specific email address."""
+    _ensure_inbox_schema(tenant)
+    p, db = _p(tenant), _db(tenant)
+    return fetch_all(
+        f"SELECT * FROM {p}_inbox WHERE sender_email = ? ORDER BY created_at DESC",
+        (sender_email,), db=db
+    )
+
+
+def get_students_for_messaging(
+    tenant: dict,
+    current_email: str,
+    hidden_emails: set | None = None,
+    classmates_only: bool = True,
+) -> dict:
+    """Return categorized list of people the current user can message.
+
+    For student callers (``classmates_only=True``), the ``students`` bucket is
+    restricted to people who share at least one enrolled class with the caller.
+    Teachers and stage managers are always included regardless of shared classes.
+
+    Args:
+        tenant:          Vessel tenant dict.
+        current_email:   Email of the requesting user (excluded from results).
+        hidden_emails:   Set of email addresses to suppress (e.g. owner ghosts).
+        classmates_only: When True, student recipients are limited to classmates
+                         of the current user. Pass False to restore the old
+                         all-students behaviour (e.g. for SM/teacher callers).
+
+    Returns:
+        {
+            'teachers': [{'email': ..., 'name': ..., 'identity': ...}, ...],
+            'students': [{'email': ..., 'name': ..., 'identity': ...}, ...],
+        }
+    """
+    p, db = _p(tenant), _db(tenant)
+
+    _hidden = hidden_emails or set()
+
+    # Resolve the caller's client row so we can look up their enrollments
+    caller_row = None
+    if classmates_only and _table_exists(db, f'{p}_enrollments'):
+        caller_row = db.execute(
+            f"SELECT id FROM {p}_clients WHERE email = ? AND is_active = 1 LIMIT 1",
+            (current_email,),
+        ).fetchone()
+
+    # Build the set of classmate client IDs (shared enrolled classes)
+    classmate_ids: set | None = None
+    if caller_row and classmates_only:
+        classmate_rows = db.execute(
+            f"SELECT DISTINCT e2.client_id "
+            f"FROM {p}_enrollments e1 "
+            f"JOIN {p}_enrollments e2 ON e2.class_id = e1.class_id "
+            f"WHERE e1.client_id = ? AND e2.client_id != e1.client_id",
+            (caller_row['id'],),
+        ).fetchall()
+        classmate_ids = {r[0] for r in classmate_rows}
+
+    rows = fetch_all(
+        f"SELECT id, email, full_name, identity FROM {p}_clients "
+        f"WHERE email IS NOT NULL AND email != '' AND email != ? AND is_active = 1 "
+        f"ORDER BY full_name",
+        (current_email,), db=db
+    )
+
+    teachers = []
+    students = []
+    for r in rows:
+        if r['email'] in _hidden:
+            continue
+        person = {'email': r['email'], 'name': r['full_name'], 'identity': r['identity']}
+        if r['identity'] in ('teacher', 'stage_manager'):
+            teachers.append(person)
+        else:
+            # If classmate filtering is active, only include students who share a class
+            if classmate_ids is not None and r['id'] not in classmate_ids:
+                continue
+            students.append(person)
+
+    return {'teachers': teachers, 'students': students}

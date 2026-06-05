@@ -42,6 +42,18 @@ from vessel_engine.db_helpers import (
     revive_soft_deleted_client,
     # secondary IntegrityError rescue: purge soft-delete + overwrite attributes
     revive_and_overwrite_soft_deleted_client,
+    # challenge system (bigyes)
+    get_pending_challenges, get_all_challenges, post_challenge,
+    accept_challenge, submit_challenge_response,
+    get_challenge_responses, rate_challenge_response,
+    resolve_challenge_winner,
+    # volunteer shift system (bigyes — request/accept flow)
+    get_student_shifts, respond_shift,
+    # trophy / achievement system (bigyes)
+    get_student_trophies, get_all_trophies,
+    _check_and_award_trophies,
+    # student messaging helpers (bigyes)
+    send_student_message, get_sent_messages, get_students_for_messaging,
 )
 
 vessel_bp = Blueprint('vessel', __name__)
@@ -69,6 +81,15 @@ def _build_bigyes_context(tenant, **overrides) -> dict:
     all_shows = get_shows(tenant)
     all_shifts = get_shifts(tenant)
     all_show_types = get_show_types(tenant)
+
+    # Hide ghost owner-client rows from non-superadmin viewers so owners can
+    # assign themselves to classes / volunteer pools without leaking their
+    # admin address into every roster.
+    person = getattr(g, 'current_person', None)
+    person_email = (person['email'] if person else '') or ''
+    is_superadmin = person_email in _SUPERADMIN_EMAILS
+    if not is_superadmin:
+        all_users = [u for u in all_users if u['email'] not in _SUPERADMIN_EMAILS]
 
     today = _date.today()
     week_start = today - _td(days=today.weekday())
@@ -128,10 +149,6 @@ def _build_bigyes_context(tenant, **overrides) -> dict:
         }
         for u in all_users
     ]
-
-    person = getattr(g, 'current_person', None)
-    person_email = (person['email'] if person else '') or ''
-    is_superadmin = person_email in _SUPERADMIN_EMAILS
 
     ctx = {
         "shows":                  all_shows,
@@ -1373,18 +1390,120 @@ def switch_role(role):
     return redirect(ROLE_REDIRECT.get(role, '/dashboard'))
 
 
+def _ensure_owner_client(tenant: dict, person: dict, target_role: str) -> None:
+    """Upsert a by_clients row for the owner so they can fully participate in
+    every view without a separate account.
+
+    Called whenever an owner (or stage manager with switch access) changes their
+    active role via the scene-switcher.  The identity column is set to the target
+    role so that every query that filters by identity (messaging, callboard
+    all_students blast, etc.) naturally includes the owner.
+
+    Side-effects when switching to 'student':
+      - is_volunteer is set to 1 (they can claim shifts)
+      - the owner is enrolled in every active class so they receive challenges
+        targeted at any class
+
+    Side-effects when switching to 'teacher':
+      - enrolled in every active class so they can see and deploy challenges
+        in the context of any class
+
+    Parameters
+    ----------
+    tenant      Current vessel tenant dict (from g.tenant).
+    person      Current person dict (from g.current_person).
+    target_role One of the VALID_ROLES strings ('student', 'teacher', etc.).
+    """
+    from vessel_engine.db_helpers import _p, _db
+    from database import fetch_one as _fetch_one, fetch_all as _fetch_all, execute as _exec
+
+    p, db = _p(tenant), _db(tenant)
+    email     = person['email']
+    full_name = person.get('full_name') or email.split('@')[0].replace('.', ' ').title()
+
+    # Map scene-switcher role names to by_clients identity values
+    identity_map = {
+        'student':       'student',
+        'teacher':       'teacher',
+        'stage_manager': 'stage_manager',
+        'owner':         'stage_manager',  # owner falls back to SM identity
+    }
+    identity = identity_map.get(target_role, 'stage_manager')
+
+    import uuid as _uuid
+
+    existing = _fetch_one(
+        f"SELECT id FROM {p}_clients WHERE email = ?", (email,), db=db
+    )
+
+    if existing:
+        client_id = existing['id']
+        # Update identity to reflect the new active role; always keep is_active
+        _exec(
+            f"UPDATE {p}_clients SET identity = ?, full_name = ?, is_active = 1 "
+            f"WHERE email = ?",
+            (identity, full_name, email), db=db
+        )
+    else:
+        client_id = str(_uuid.uuid4())
+        _exec(
+            f"INSERT INTO {p}_clients "
+            f"(id, full_name, email, identity, role_type, is_volunteer, points, "
+            f"must_change_password, is_active, created_at) "
+            f"VALUES (?, ?, ?, ?, ?, 0, 0, 0, 1, CURRENT_TIMESTAMP)",
+            (client_id, full_name, email, identity, 'Company_Player'), db=db
+        )
+
+    # Mark as volunteer in student mode so the shift pool is accessible
+    if target_role == 'student':
+        _exec(
+            f"UPDATE {p}_clients SET is_volunteer = 1 WHERE id = ?",
+            (client_id,), db=db
+        )
+
+    # Enroll in all active classes when acting as student or teacher so they
+    # can receive/deploy challenges in any class context.
+    # First check which classes the owner is NOT already enrolled in, then
+    # insert only the missing ones.  This avoids duplicate rows regardless of
+    # whether a UNIQUE constraint exists on the enrollments table.
+    if target_role in ('student', 'teacher'):
+        class_ids = _fetch_all(
+            f"SELECT id FROM {p}_classes WHERE is_active = 1", (), db=db
+        )
+        existing = {
+            row['class_id']
+            for row in _fetch_all(
+                f"SELECT class_id FROM {p}_enrollments WHERE client_id = ?",
+                (client_id,), db=db
+            )
+        }
+        for cls in class_ids:
+            if cls['id'] not in existing:
+                _exec(
+                    f"INSERT INTO {p}_enrollments (id, client_id, class_id) "
+                    f"VALUES (?, ?, ?)",
+                    (str(_uuid.uuid4()), client_id, cls['id']), db=db
+                )
+
+
 @vessel_bp.route('/switch-view/<role>')
 @require_vessel_auth
 def switch_view(role):
     """Alias for /switch-role used by the _scene_switcher partial.
 
-    Permitted for vessel owners and stage managers.
+    Permitted for vessel owners and stage managers. When an owner or stage
+    manager switches views, their by_clients record is upserted to match the
+    target role so the entire UI (profile, messaging, challenges, callboard
+    blasts) treats them as a real participant in that role.
     """
     if role not in VALID_ROLES:
         abort(404)
     if not _can_switch_view(g.current_identity):
         abort(403)
     session['vessel_active_role'] = role
+    # Provision / sync the owner's vessel client record for the target role
+    if g.current_person:
+        _ensure_owner_client(g.tenant, g.current_person, role)
     return redirect(ROLE_REDIRECT.get(role, '/dashboard'))
 
 
@@ -1734,19 +1853,11 @@ def profile():
     all_shows = get_shows(g.tenant)
     all_shifts = get_shifts(g.tenant)
 
-    # Build a name lookup for any claimed shift
-    claimed_ids = [s['student_id'] for s in all_shifts if s.get('student_id')]
-    name_map: dict = {}
-    if claimed_ids:
-        placeholders = ','.join('?' * len(claimed_ids))
-        for row in fetch_all(
-            f"SELECT id, full_name FROM {p}_clients WHERE id IN ({placeholders})",
-            tuple(claimed_ids), db=db
-        ):
-            name = row['full_name'] or ''
-            parts = name.split()
-            initials = (parts[0][0] + parts[-1][0]).upper() if len(parts) >= 2 else name[:2].upper()
-            name_map[row['id']] = (name, initials)
+    # get_shifts now JOINs _clients, so student_name is already resolved per row.
+    # Build initials locally for the JS avatar chip.
+    def _initials(name: str) -> str:
+        parts = (name or '').split()
+        return (parts[0][0] + parts[-1][0]).upper() if len(parts) >= 2 else (name or '')[:2].upper()
 
     shifts_by_show: dict = {}
     for shift in all_shifts:
@@ -1766,21 +1877,153 @@ def profile():
                     'id':         s['id'],
                     'role':       s.get('role') or 'Volunteer',
                     'student_id': s.get('student_id'),
-                    'who':        name_map.get(s['student_id'], ('', ''))[0] if s.get('student_id') else '',
-                    'initials':   name_map.get(s['student_id'], ('', ''))[1] if s.get('student_id') else '',
+                    'who':        s.get('student_name') or '',
+                    'initials':   _initials(s.get('student_name') or ''),
+                }
+                for s in slots
+            ],
+        })
+
+    # Fetch trophies and contacts for the current student.
+    # Pass superadmin emails as hidden so owner-ghost rows don't appear in
+    # the messaging dropdown for regular students.
+    _check_and_award_trophies(g.tenant, person['email'])
+    trophies = get_student_trophies(g.tenant, person['email'])
+    _caller_is_superadmin = person.get('email', '') in _SUPERADMIN_EMAILS
+    _caller_identity = (g.current_identity or {}).get('identity_type', 'student')
+    contacts = get_students_for_messaging(
+        g.tenant, person['email'],
+        hidden_emails=None if _caller_is_superadmin else _SUPERADMIN_EMAILS,
+        classmates_only=(_caller_identity == 'student'),
+    )
+
+    # ── Points breakdown stats ──────────────────────────────────────────────
+    # Count real activity rows so the profile stats bars reflect actual data.
+    # Points per action: attendance +10, challenge response +15, shift +20.
+    attendance_count   = 0
+    challenges_count   = 0
+    shifts_claimed     = 0
+    if student_id:
+        row = fetch_one(
+            f"SELECT COUNT(*) AS n FROM {p}_attendance WHERE client_id = ?",
+            (student_id,), db=db
+        )
+        attendance_count = row['n'] if row else 0
+
+        row = fetch_one(
+            f"SELECT COUNT(*) AS n FROM {p}_challenge_responses WHERE student_id = ?",
+            (student_id,), db=db
+        )
+        challenges_count = row['n'] if row else 0
+
+        # Wins = responses by this student marked as favorite by a teacher
+        row = fetch_one(
+            f"SELECT COUNT(*) AS n FROM {p}_challenge_ratings r "
+            f"JOIN {p}_challenge_responses cr ON cr.id = r.response_id "
+            f"WHERE cr.student_id = ? AND r.is_favorite = 1",
+            (student_id,), db=db
+        )
+        challenges_wins = row['n'] if row else 0
+
+        row = fetch_one(
+            f"SELECT COUNT(*) AS n FROM {p}_volunteer_shifts "
+            f"WHERE student_id = ? AND status = 'accepted'",
+            (student_id,), db=db
+        )
+        shifts_claimed = row['n'] if row else 0
+
+    attendance_pts  = attendance_count * 10
+    # +1 pt per submission, +10 pts per win (teacher-marked favourite)
+    challenge_pts   = challenges_count * 1 + challenges_wins * 10
+    shift_pts       = shifts_claimed   * 20
+    total_pts       = user.get('yes_and_points', 0)
+
+    # Bar width: each bar shows the activity's contribution as a % of 100-pt
+    # milestone, capped at 100 so the bar never overflows.
+    def _bar(pts: int) -> int:
+        """Return bar fill percentage (0–100) for a single activity bucket."""
+        return min(pts % 100 or (100 if pts >= 100 else 0), 100)
+
+    points_breakdown = {
+        'attendance_count':  attendance_count,
+        'attendance_pts':    attendance_pts,
+        'attendance_bar':    _bar(attendance_pts),
+        'challenges_count':  challenges_count,
+        'challenges_wins':   challenges_wins,
+        'challenge_pts':     challenge_pts,
+        'challenge_bar':     _bar(challenge_pts),
+        'shifts_claimed':    shifts_claimed,
+        'shift_pts':         shift_pts,
+        'shift_bar':         _bar(shift_pts),
+        'total_pts':         total_pts,
+        'total_bar':         min(total_pts % 100 or (100 if total_pts >= 100 else 0), 100),
+    }
+
+    return render_vessel_template(
+        'profile.html',
+        user=user,
+        student_id=student_id,
+        classes=shaped_classes,
+        shows_json=json.dumps(shows_with_slots),
+        trophies=trophies,
+        contacts_json=json.dumps(contacts),
+        points_breakdown=points_breakdown,
+        active_page='profile',
+    )
+
+
+@vessel_bp.route('/volunteer-shifts')
+@require_vessel_auth
+def volunteer_shifts():
+    """Render the volunteer shifts page for students — a standalone page."""
+    from vessel_engine.db_helpers import _p, _db
+    from database import fetch_all, fetch_one
+
+    person = g.current_person
+    p, db = _p(g.tenant), _db(g.tenant)
+    client = fetch_one(f"SELECT * FROM {p}_clients WHERE email = ?", (person['email'],), db=db)
+    user = dict(client) if client else {'id': '', 'yes_and_points': 0, 'is_volunteer': False}
+
+    # Build shows + shifts for volunteer section.
+    # get_shifts JOINs _clients so student_name is already resolved per row.
+    all_shows = get_shows(g.tenant)
+    all_shifts = get_shifts(g.tenant)
+
+    def _initials_sm(name: str) -> str:
+        parts = (name or '').split()
+        return (parts[0][0] + parts[-1][0]).upper() if len(parts) >= 2 else (name or '')[:2].upper()
+
+    shifts_by_show = {}
+    for shift in all_shifts:
+        shifts_by_show.setdefault(shift['show_id'], []).append(shift)
+
+    shows_with_slots = []
+    for show in all_shows:
+        slots = shifts_by_show.get(show['id'], [])
+        shows_with_slots.append({
+            'id':    show['id'],
+            'title': show['title'],
+            'day':   show.get('day') or show.get('date') or '',
+            'time':  show.get('time') or '',
+            'date':  show.get('date') or '',
+            'slots': [
+                {
+                    'id':         s['id'],
+                    'role':       s.get('role') or 'Volunteer',
+                    'student_id': s.get('student_id'),
+                    'who':        s.get('student_name') or '',
+                    'initials':   _initials_sm(s.get('student_name') or ''),
                 }
                 for s in slots
             ],
         })
 
     return render_vessel_template(
-        'profile.html',
+        'volunteer_shifts.html',
         user=user,
-        student_id=student_id,
-        mock_preview=False,
-        classes=shaped_classes,
+        student_id=user.get('id', ''),
         shows_json=json.dumps(shows_with_slots),
-        active_page='profile',
+        active_page='volunteer_shifts',
     )
 
 
@@ -1945,13 +2188,36 @@ def api_members_bulk_delete():
 
     Expects JSON body: {"ids": ["uuid1", "uuid2", ...]}.
     Returns: {"ok": true, "deleted": <count>, "entity_type": "member"}.
+
+    Superadmin / owner email rows are silently excluded from deletion to
+    prevent the owner from accidentally nuking their own vessel account.
     """
     data = request.get_json(silent=True) or {}
     ids = [str(i) for i in data.get('ids', []) if i]
     if not ids:
         return jsonify({"ok": False, "error": "No IDs provided"}), 400
-    count = soft_delete_members_bulk(g.tenant, ids)
-    return jsonify({"ok": True, "deleted": count, "entity_type": "member"})
+
+    # Resolve superadmin client IDs so the owner can never be bulk-deleted
+    from vessel_engine.db_helpers import _p, _db, _table_exists as _tbl_exists
+    from database import fetch_all as _fetch_all
+    p, db = _p(g.tenant), _db(g.tenant)
+    superadmin_emails = _SUPERADMIN_EMAILS
+    placeholders = ','.join('?' * len(superadmin_emails))
+    superadmin_ids = {
+        row['id']
+        for row in _fetch_all(
+            f"SELECT id FROM {p}_clients WHERE email IN ({placeholders})",
+            tuple(superadmin_emails), db=db
+        )
+    } if _tbl_exists(db, f'{p}_clients') else set()
+
+    safe_ids = [i for i in ids if i not in superadmin_ids]
+    if not safe_ids:
+        return jsonify({"ok": False, "error": "Cannot delete the owner accounts."}), 400
+
+    count = soft_delete_members_bulk(g.tenant, safe_ids)
+    skipped = len(ids) - len(safe_ids)
+    return jsonify({"ok": True, "deleted": count, "skipped": skipped, "entity_type": "member"})
 
 
 @vessel_bp.route('/api/bulk-restore', methods=['POST'])
@@ -1984,6 +2250,8 @@ def api_show_types():
 @vessel_bp.route('/api/volunteer/designate', methods=['POST'])
 @require_vessel_auth
 def api_volunteer_designate():
+    if not _can_switch_view(g.current_identity):
+        return jsonify({"ok": False, "error": "Only a stage manager can manage the volunteer pool."}), 403
     data = request.get_json(silent=True) or {}
     student_id = (data.get('student_id') or '').strip()
     if not student_id:
@@ -1995,6 +2263,8 @@ def api_volunteer_designate():
 @vessel_bp.route('/api/volunteer/remove', methods=['POST'])
 @require_vessel_auth
 def api_volunteer_remove():
+    if not _can_switch_view(g.current_identity):
+        return jsonify({"ok": False, "error": "Only a stage manager can manage the volunteer pool."}), 403
     data = request.get_json(silent=True) or {}
     student_id = (data.get('student_id') or '').strip()
     if not student_id:
@@ -2006,6 +2276,15 @@ def api_volunteer_remove():
 @vessel_bp.route('/api/shift/admin-assign', methods=['POST'])
 @require_vessel_auth
 def api_shift_admin_assign():
+    """Assign (or clear) a student on a volunteer shift.
+
+    When a student_id is provided the shift status is set to 'requested' and
+    a transactional email is dispatched notifying the student that a response
+    is needed.  Passing student_id=null (or omitting it) clears the assignment
+    without sending any email.
+
+    Expects JSON: {shift_id, student_id}
+    """
     data = request.get_json(silent=True) or {}
     shift_id = (data.get('shift_id') or '').strip()
     student_id = (data.get('student_id') or '').strip() or None
@@ -2014,6 +2293,42 @@ def api_shift_admin_assign():
     ok = assign_shift(g.tenant, shift_id, student_id)
     if not ok:
         return jsonify({"ok": False, "error": "Shift not found."}), 404
+
+    # -- Email notification (assignment only; not sent when clearing a shift) ---
+    if student_id:
+        try:
+            from shared_backend.services.email_service import send_shift_assignment_email
+            from vessel_engine.db_helpers import get_shifts
+
+            # Fetch the student's contact details from the vessel roster
+            student = get_client(g.tenant, student_id)
+
+            # Locate the updated shift row (joined with show via get_student_shifts)
+            shift_rows = get_student_shifts(g.tenant, student_id)
+            shift_row  = next((s for s in shift_rows if s['id'] == shift_id), None)
+
+            if student and shift_row and student.get('email'):
+                vessel_config = get_tenant_config(g.tenant)
+                # Build absolute profile URL so the student lands on the right page
+                profile_url = request.host_url.rstrip('/') + '/profile'
+                send_shift_assignment_email(
+                    to_email     = student['email'],
+                    student_name = student.get('full_name') or student.get('name', 'there'),
+                    tenant_name  = g.tenant.get('name', 'BigYes Theatre'),
+                    show_title   = shift_row.get('show_title', ''),
+                    shift_role   = shift_row.get('role', ''),
+                    show_date    = shift_row.get('date', ''),
+                    show_time    = shift_row.get('time', ''),
+                    profile_url  = profile_url,
+                    vessel_config= vessel_config,
+                )
+        except Exception as exc:
+            # Email failure must never block the assignment response
+            import logging
+            logging.getLogger(__name__).warning(
+                "[api_shift_admin_assign] Email dispatch failed: %s", exc
+            )
+
     return jsonify({"ok": True})
 
 
@@ -2486,6 +2801,49 @@ def api_profile_update_self():
     initials = (parts[0][0] + parts[-1][0]).upper() if len(parts) >= 2 else (full_name[:2].upper() if full_name else '')
     avatar_raw = (g.current_identity or {}).get('avatar') or ''
     return jsonify({"ok": True, "name": full_name, "initials": initials, "avatar_url": avatar_raw or None})
+
+
+@vessel_bp.route('/api/profile/upload-avatar', methods=['POST'])
+@require_vessel_auth
+def api_profile_upload_avatar():
+    """Upload a profile photo to Supabase Storage and return the public URL.
+
+    Accepts a multipart/form-data POST with a single ``avatar`` file field
+    (JPEG or PNG, server-side limit: 3 MB).  Falls back gracefully with a
+    descriptive error when Supabase env vars are not configured — the client
+    can then store the base64 data URI locally instead.
+
+    Returns:
+        JSON {"ok": true, "url": "<public_url>"} on success.
+        JSON {"ok": false, "error": "<reason>"} on failure.
+    """
+    from shared_backend.utils.supabase_storage import is_configured, upload_avatar
+
+    if not is_configured():
+        return jsonify({
+            "ok":    False,
+            "error": "Supabase storage is not configured on this server.",
+            "fallback": "base64",
+        }), 503
+
+    file = request.files.get('avatar')
+    if not file:
+        return jsonify({"ok": False, "error": "No file provided."}), 400
+
+    file_bytes = file.read()
+    if len(file_bytes) > 3 * 1024 * 1024:
+        return jsonify({"ok": False, "error": "File too large (max 3 MB)."}), 413
+
+    content_type = file.mimetype or 'image/jpeg'
+    if not content_type.startswith('image/'):
+        return jsonify({"ok": False, "error": "Only image files are accepted."}), 415
+
+    try:
+        public_url = upload_avatar(file_bytes, content_type)
+    except RuntimeError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 502
+
+    return jsonify({"ok": True, "url": public_url})
 
 
 @vessel_bp.route('/api/profile/change-password', methods=['POST'])
@@ -3032,28 +3390,32 @@ def api_class_finances_fee(class_id):
 @vessel_bp.route('/api/shift/claim', methods=['POST'])
 @require_vessel_auth
 def api_shift_claim():
-    """Claim an open volunteer shift for the current user."""
+    """Claim an open volunteer shift (stage manager / owner only).
+
+    Volunteer shifts can only be assigned by a stage manager. Self-service claim
+    by students is disabled; use /api/shift/admin-assign instead.
+    """
+    if not _can_switch_view(g.current_identity):
+        return jsonify({"ok": False, "error": "Only a stage manager can assign volunteer shifts."}), 403
+
     data = request.get_json(silent=True) or {}
     shift_id = (data.get('shift_id') or '').strip()
+    student_id = (data.get('student_id') or '').strip() or None
     if not shift_id:
         return jsonify({"ok": False, "error": "shift_id required"}), 400
-
-    from vessel_engine.db_helpers import _p, _db
-    p, db = _p(g.tenant), _db(g.tenant)
-    person = g.current_person
-    client = fetch_one(f"SELECT id FROM {p}_clients WHERE email = ?", (person['email'],), db=db)
-    student_id = client['id'] if client else None
     if not student_id:
-        return jsonify({"ok": False, "error": "No client record found for this account."}), 400
+        return jsonify({"ok": False, "error": "student_id required"}), 400
+
+    from vessel_engine.db_helpers import _p, _db, execute as _vexec
+    p, db = _p(g.tenant), _db(g.tenant)
 
     ok = assign_shift(g.tenant, shift_id, student_id)
+    new_balance = 0
     if ok:
-        # Award 20 Yes-And points for claiming a volunteer shift
-        update_client_extended(g.tenant, student_id, points=None)  # read current first
+        update_client_extended(g.tenant, student_id, points=None)
         row = fetch_one(f"SELECT COALESCE(points,0) AS pts FROM {p}_clients WHERE id = ?", (student_id,), db=db)
         current = row['pts'] if row else 0
         new_balance = current + 20
-        from vessel_engine.db_helpers import execute as _vexec
         _vexec(f"UPDATE {p}_clients SET points = ? WHERE id = ?", (new_balance, student_id), db=db)
     else:
         row = fetch_one(f"SELECT COALESCE(points,0) AS pts FROM {p}_clients WHERE id = ?", (student_id,), db=db) if student_id else None
@@ -3064,7 +3426,14 @@ def api_shift_claim():
 @vessel_bp.route('/api/shift/drop', methods=['POST'])
 @require_vessel_auth
 def api_shift_drop():
-    """Drop (unclaim) a volunteer shift held by the current user."""
+    """Drop (unclaim) a volunteer shift (stage manager / owner only).
+
+    Volunteer shifts can only be cleared by a stage manager. Self-service drop
+    by students is disabled; use /api/shift/admin-assign with student_id=null instead.
+    """
+    if not _can_switch_view(g.current_identity):
+        return jsonify({"ok": False, "error": "Only a stage manager can unassign volunteer shifts."}), 403
+
     from vessel_engine.db_helpers import _p, _db, execute as _vexec
     data = request.get_json(silent=True) or {}
     shift_id = (data.get('shift_id') or '').strip()
@@ -3072,82 +3441,321 @@ def api_shift_drop():
         return jsonify({"ok": False, "error": "shift_id required"}), 400
 
     p, db = _p(g.tenant), _db(g.tenant)
-    person = g.current_person
-    client = fetch_one(f"SELECT id, COALESCE(points,0) AS pts FROM {p}_clients WHERE email = ?",
-                       (person['email'],), db=db)
+    # Deduct points from whichever student was assigned to the shift (if any)
+    shift_row = fetch_one(
+        f"SELECT student_id FROM {p}_volunteer_shifts WHERE id = ?",
+        (shift_id,), db=db
+    )
+    dropped_student_id = shift_row['student_id'] if shift_row else None
     ok = assign_shift(g.tenant, shift_id, None)
     new_balance = 0
-    if client and ok:
-        new_balance = max(0, client['pts'] - 20)
-        _vexec(f"UPDATE {p}_clients SET points = ? WHERE id = ?", (new_balance, client['id']), db=db)
-    elif client:
-        new_balance = client['pts']
+    if dropped_student_id and ok:
+        row = fetch_one(f"SELECT COALESCE(points,0) AS pts FROM {p}_clients WHERE id = ?",
+                        (dropped_student_id,), db=db)
+        new_balance = max(0, (row['pts'] if row else 0) - 20)
+        _vexec(f"UPDATE {p}_clients SET points = ? WHERE id = ?", (new_balance, dropped_student_id), db=db)
     return jsonify({"ok": ok, "new_balance": new_balance})
 
 
+@vessel_bp.route('/api/shift/respond', methods=['POST'])
+@require_vessel_auth
+def api_shift_respond():
+    """Student accepts or declines a requested volunteer shift assignment.
+
+    Expects JSON: {shift_id, status: 'accepted'|'declined'}.
+    """
+    data = request.get_json(silent=True) or {}
+    shift_id = (data.get('shift_id') or '').strip()
+    status = (data.get('status') or '').strip()
+    if not shift_id or status not in ('accepted', 'declined'):
+        return jsonify({"ok": False, "error": "shift_id and status (accepted|declined) required"}), 400
+
+    person = g.current_person
+    from vessel_engine.db_helpers import _p, _db
+    p, db = _p(g.tenant), _db(g.tenant)
+    client = fetch_one(f"SELECT id, COALESCE(points,0) AS pts FROM {p}_clients WHERE email = ?",
+                       (person['email'],), db=db)
+    if not client:
+        return jsonify({"ok": False, "error": "No client record found."}), 400
+
+    ok = respond_shift(g.tenant, shift_id, client['id'], status)
+    if not ok:
+        return jsonify({"ok": False, "error": "Shift not found, not assigned to you, or not in requested status."}), 400
+
+    new_balance = client['pts']
+    # Award points on accept
+    if status == 'accepted':
+        new_balance = client['pts'] + 20
+        from vessel_engine.db_helpers import execute as _vexec
+        _vexec(f"UPDATE {p}_clients SET points = ? WHERE id = ?", (new_balance, client['id']), db=db)
+
+    return jsonify({"ok": True, "new_balance": new_balance, "status": status})
+
+
+@vessel_bp.route('/api/shift/my-shifts', methods=['GET'])
+@require_vessel_auth
+def api_shift_my_shifts():
+    """Return all shifts assigned to the current student (requested + accepted)."""
+    person = g.current_person
+    from vessel_engine.db_helpers import _p, _db
+    p, db = _p(g.tenant), _db(g.tenant)
+    client = fetch_one(f"SELECT id FROM {p}_clients WHERE email = ?",
+                       (person['email'],), db=db)
+    if not client:
+        return jsonify({"ok": True, "shifts": []})
+    shifts = get_student_shifts(g.tenant, client['id'])
+    return jsonify({"ok": True, "shifts": shifts})
+
+
 # ---------------------------------------------------------------------------
-# API — Challenge system (stub)
+# API — Challenge system (BigYes)
 # ---------------------------------------------------------------------------
 
 @vessel_bp.route('/api/challenge/pending', methods=['GET'])
 @require_vessel_auth
 def api_challenge_pending():
-    """Return pending challenges for the current user (stub)."""
-    return jsonify({"ok": True, "challenges": []})
+    """Return pending challenges for the current user."""
+    person = g.current_person
+    if not person:
+        return jsonify({"ok": True, "challenges": []})
+    challenges = get_pending_challenges(g.tenant, student_email=person['email'])
+    return jsonify({"ok": True, "challenges": challenges})
+
+
+@vessel_bp.route('/api/challenge/post', methods=['POST'])
+@require_vessel_auth
+def api_challenge_post():
+    """Post a new challenge (teacher/stage manager only).
+
+    Expects JSON: {title, description, points (optional, default 20)}.
+    """
+    data = request.get_json(silent=True) or {}
+    title = (data.get('title') or '').strip()
+    description = (data.get('description') or '').strip()
+    if not title:
+        return jsonify({"ok": False, "error": "title required"}), 400
+    points = int(data.get('points', 20))
+    person = g.current_person
+    ch_id = post_challenge(
+        g.tenant, title, description,
+        posted_by=person['email'],
+        posted_by_name=person.get('full_name', 'Teacher'),
+        points=points,
+    )
+    return jsonify({"ok": True, "challenge_id": ch_id})
 
 
 @vessel_bp.route('/api/challenge/accept', methods=['POST'])
 @require_vessel_auth
 def api_challenge_accept():
-    """Accept a challenge — return enough data for profile.html to start the timer."""
-    import uuid as _uuid
+    """Accept a challenge — start the 30s response timer.
+
+    Expects JSON: {challenge_id}.
+    Returns seconds_left for the timer.
+    """
+    from vessel_engine.db_helpers import _p, _db
     data = request.get_json(silent=True) or {}
-    return jsonify({
-        "ok": True,
-        "challenge_id":  (data.get('challenge_id') or str(_uuid.uuid4())),
-        "prompt":        data.get('prompt') or "Perform a two-minute scene.",
-        "difficulty":    data.get('difficulty') or "medium",
-        "seconds_left":  120,
-    })
+    challenge_id = (data.get('challenge_id') or '').strip()
+    if not challenge_id:
+        return jsonify({"ok": False, "error": "challenge_id required"}), 400
+
+    person = g.current_person
+    client = fetch_one(
+        f"SELECT full_name FROM {_p(g.tenant)}_clients WHERE email = ?",
+        (person['email'],), db=_db(g.tenant)
+    )
+    student_name = client['full_name'] if client else person.get('full_name', 'Student')
+
+    ok = accept_challenge(g.tenant, challenge_id, person['email'], student_name)
+    if not ok:
+        return jsonify({"ok": False, "error": "Challenge not found, already accepted, or resolved."}), 400
+
+    return jsonify({"ok": True, "seconds_left": 30})
+
+
+@vessel_bp.route('/api/challenge/submit', methods=['POST'])
+@require_vessel_auth
+def api_challenge_submit():
+    """Submit a response for an accepted challenge (within 30s window).
+
+    Expects JSON: {challenge_id, response_text}.
+    """
+    from vessel_engine.db_helpers import _p, _db
+    data = request.get_json(silent=True) or {}
+    challenge_id = (data.get('challenge_id') or '').strip()
+    response_text = (data.get('response_text') or '').strip()
+
+    if not challenge_id or not response_text:
+        return jsonify({'ok': False, 'error': 'challenge_id and response_text required'}), 400
+
+    person = g.current_person
+    client = fetch_one(
+        f"SELECT full_name FROM {_p(g.tenant)}_clients WHERE email = ?",
+        (person['email'],), db=_db(g.tenant)
+    )
+    student_name = client['full_name'] if client else person.get('full_name', 'Student')
+
+    ok = submit_challenge_response(g.tenant, challenge_id, person['email'], student_name, response_text)
+    if not ok:
+        return jsonify({"ok": False, "error": "Not accepted, already responded, or response window expired (30s)"}), 400
+
+    # Check and award trophies after submitting challenge response
+    _check_and_award_trophies(g.tenant, person['email'])
+
+    return jsonify({"ok": True})
+
+
+@vessel_bp.route('/api/challenge/responses/<challenge_id>', methods=['GET'])
+@require_vessel_auth
+def api_challenge_get_responses(challenge_id):
+    """Return all responses for a challenge, with rating info."""
+    responses = get_challenge_responses(g.tenant, challenge_id)
+    return jsonify({"ok": True, "responses": responses})
+
+
+@vessel_bp.route('/api/challenge/rate', methods=['POST'])
+@require_vessel_auth
+def api_challenge_rate():
+    """Rate (favorite) a challenge response.
+
+    Expects JSON: {challenge_id, response_id, is_favorite (optional, default True)}.
+    """
+    data = request.get_json(silent=True) or {}
+    challenge_id = (data.get('challenge_id') or '').strip()
+    response_id = (data.get('response_id') or '').strip()
+    is_favorite = data.get('is_favorite', True)
+
+    if not challenge_id or not response_id:
+        return jsonify({"ok": False, "error": "challenge_id and response_id required"}), 400
+
+    person = g.current_person
+    ok = rate_challenge_response(g.tenant, challenge_id, person['email'], response_id, bool(is_favorite))
+    return jsonify({"ok": ok})
+
+
+@vessel_bp.route('/api/challenge/resolve/<challenge_id>', methods=['POST'])
+@require_vessel_auth
+def api_challenge_resolve(challenge_id):
+    """Manually trigger resolving a challenge (finds winner by most favorites).
+
+    Only works if 48h have passed since creation.
+    """
+    result = resolve_challenge_winner(g.tenant, challenge_id)
+    if not result:
+        return jsonify({"ok": False, "error": "Cannot resolve yet or no responses"}), 400
+
+    # Check and award trophies for the winner
+    _check_and_award_trophies(g.tenant, result['winner_email'])
+
+    return jsonify({"ok": True, "winner": result})
 
 
 @vessel_bp.route('/api/challenge/deploy', methods=['POST'])
 @require_vessel_auth
 def api_challenge_deploy():
-    """Deploy a challenge to all students enrolled in a class.
+    """Legacy deploy endpoint — now posts a challenge.
 
-    Expects JSON: {class_id, difficulty, prompt (optional)}.
-    Creates a record in {prefix}_challenges; returns challenge_id + prompt.
+    Expects JSON: {title (or prompt), description, class_id (ignored, kept for compat), points}.
     """
-    import uuid as _uuid
-    from vessel_engine.db_helpers import _p, _db
-    data      = request.get_json(silent=True) or {}
-    class_id  = (data.get('class_id') or '').strip()
-    difficulty = (data.get('difficulty') or 'medium').strip()
-    prompt    = (data.get('prompt') or 'Perform a two-minute improv scene.').strip()
-
-    if not class_id:
-        return jsonify({'ok': False, 'error': 'class_id required'}), 400
-
-    p, db = _p(g.tenant), _db(g.tenant)
-    db.execute(f"""CREATE TABLE IF NOT EXISTS {p}_challenges (
-        id TEXT PRIMARY KEY,
-        class_id TEXT,
-        difficulty TEXT,
-        prompt TEXT,
-        deployed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        is_active INTEGER DEFAULT 1
-    )""")
-    db.commit()
-
-    challenge_id = str(_uuid.uuid4())
-    db.execute(
-        f"INSERT INTO {p}_challenges (id, class_id, difficulty, prompt) VALUES (?, ?, ?, ?)",
-        (challenge_id, class_id, difficulty, prompt),
+    data = request.get_json(silent=True) or {}
+    title = (data.get('title') or data.get('prompt') or '').strip()
+    description = (data.get('description') or title or '').strip()
+    if not title:
+        return jsonify({'ok': False, 'error': 'title required'}), 400
+    points = int(data.get('points', 20))
+    person = g.current_person
+    ch_id = post_challenge(
+        g.tenant, title, description,
+        posted_by=person['email'],
+        posted_by_name=person.get('full_name', 'Teacher'),
+        points=points,
     )
-    db.commit()
-    return jsonify({'ok': True, 'challenge_id': challenge_id,
-                    'prompt': prompt, 'difficulty': difficulty})
+    return jsonify({'ok': True, 'challenge_id': ch_id, 'prompt': title})
+
+
+# ---------------------------------------------------------------------------
+# API — Trophy / Achievement System (BigYes)
+# ---------------------------------------------------------------------------
+
+@vessel_bp.route('/api/trophies', methods=['GET'])
+@require_vessel_auth
+def api_trophies():
+    """Return all trophies for the current student."""
+    person = g.current_person
+    if not person:
+        return jsonify({"ok": True, "trophies": []})
+    # Award any newly earned trophies first
+    _check_and_award_trophies(g.tenant, person['email'])
+    trophies = get_student_trophies(g.tenant, person['email'])
+    return jsonify({"ok": True, "trophies": trophies})
+
+
+@vessel_bp.route('/api/trophies/all', methods=['GET'])
+@require_vessel_auth
+def api_trophies_all():
+    """Return all trophy definitions with earned counts."""
+    all_trophies = get_all_trophies(g.tenant)
+    return jsonify({"ok": True, "trophies": all_trophies})
+
+
+# ---------------------------------------------------------------------------
+# API — Student Messaging (BigYes)
+# ---------------------------------------------------------------------------
+
+@vessel_bp.route('/api/student/contacts', methods=['GET'])
+@require_vessel_auth
+def api_student_contacts():
+    """Return list of people the current user can message (teachers + students)."""
+    person = g.current_person
+    if not person:
+        return jsonify({"ok": True, "teachers": [], "students": []})
+    _caller_email = person.get('email', '')
+    _caller_is_superadmin = _caller_email in _SUPERADMIN_EMAILS
+    _caller_identity = (g.current_identity or {}).get('identity_type', 'student')
+    contacts = get_students_for_messaging(
+        g.tenant, _caller_email,
+        hidden_emails=None if _caller_is_superadmin else _SUPERADMIN_EMAILS,
+        classmates_only=(_caller_identity == 'student'),
+    )
+    return jsonify({"ok": True, **contacts})
+
+
+@vessel_bp.route('/api/student/message/send', methods=['POST'])
+@require_vessel_auth
+def api_student_message_send():
+    """Send a message from the current user to another student/teacher.
+
+    Expects JSON: {recipient_email, subject, body}.
+    """
+    data = request.get_json(silent=True) or {}
+    recipient_email = (data.get('recipient_email') or '').strip()
+    subject = (data.get('subject') or '').strip()
+    body = (data.get('body') or '').strip()
+
+    if not recipient_email or not subject or not body:
+        return jsonify({"ok": False, "error": "recipient_email, subject, and body required"}), 400
+
+    person = g.current_person
+    msg_id = send_student_message(
+        g.tenant,
+        sender_email=person['email'],
+        sender_name=person.get('full_name', 'Student'),
+        recipient_email=recipient_email,
+        subject=subject,
+        body=body,
+    )
+    return jsonify({"ok": True, "message_id": msg_id})
+
+
+@vessel_bp.route('/api/student/messages/sent', methods=['GET'])
+@require_vessel_auth
+def api_student_messages_sent():
+    """Return messages sent by the current user."""
+    person = g.current_person
+    if not person:
+        return jsonify({"ok": True, "messages": []})
+    messages = get_sent_messages(g.tenant, person['email'])
+    return jsonify({"ok": True, "messages": messages})
 
 
 @vessel_bp.route('/api/class/<class_id>/students')
@@ -3158,6 +3766,14 @@ def api_class_students(class_id):
     Response: {ok, students: [{id, name, initials, pts, streak, tint, email, identity}]}
     """
     all_clients = get_clients_as_users(g.tenant)
+    # Hide owner/superadmin ghost rows from student-facing class rosters so
+    # owners enrolled for challenge/class access don't leak to classmates.
+    person = getattr(g, 'current_person', None)
+    person_email = (person['email'] if person else '') or ''
+    is_superadmin = person_email in _SUPERADMIN_EMAILS
+    if not is_superadmin:
+        all_clients = [c for c in all_clients if c.get('email') not in _SUPERADMIN_EMAILS]
+
     students = []
     for client in all_clients:
         for ec in client.get('enrolled_classes', []):
@@ -3187,23 +3803,11 @@ def api_class_challenge_responses(class_id):
     from database import fetch_all as _fa
     p, db = _p(g.tenant), _db(g.tenant)
 
-    # Ensure tables exist before querying
-    db.execute(f"""CREATE TABLE IF NOT EXISTS {p}_challenges (
-        id TEXT PRIMARY KEY,
-        class_id TEXT,
-        difficulty TEXT,
-        prompt TEXT,
-        deployed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        is_active INTEGER DEFAULT 1
-    )""")
-    db.execute(f"""CREATE TABLE IF NOT EXISTS {p}_challenge_responses (
-        id TEXT PRIMARY KEY,
-        challenge_id TEXT REFERENCES {p}_challenges(id),
-        student_id TEXT,
-        response_text TEXT,
-        submitted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-    )""")
-    db.commit()
+    # Ensure tables exist before querying — delegate to the canonical
+    # schema helper so all columns (is_resolved, winner_email, etc.) are
+    # present regardless of which route touches the table first.
+    from vessel_engine.db_helpers import _ensure_challenge_schema
+    _ensure_challenge_schema(g.tenant)
 
     challenges = _fa(
         f"SELECT * FROM {p}_challenges WHERE class_id = ? AND is_active = 1 "
@@ -3224,47 +3828,6 @@ def api_class_challenge_responses(class_id):
     )
     return jsonify({'ok': True, 'challenge': ch,
                     'responses': [dict(r) for r in responses]})
-
-
-@vessel_bp.route('/api/challenge/submit', methods=['POST'])
-@require_vessel_auth
-def api_challenge_submit():
-    """Submit a challenge response from the current user.
-
-    Expects JSON: {challenge_id, response_text}.
-    Stores in {prefix}_challenge_responses and awards points.
-    """
-    import uuid as _uuid
-    from vessel_engine.db_helpers import _p, _db
-    data          = request.get_json(silent=True) or {}
-    challenge_id  = (data.get('challenge_id') or '').strip()
-    response_text = (data.get('response_text') or '').strip()
-
-    if not challenge_id or not response_text:
-        return jsonify({'ok': False, 'error': 'challenge_id and response_text required'}), 400
-
-    p, db = _p(g.tenant), _db(g.tenant)
-    db.execute(f"""CREATE TABLE IF NOT EXISTS {p}_challenge_responses (
-        id TEXT PRIMARY KEY,
-        challenge_id TEXT,
-        student_id TEXT,
-        response_text TEXT,
-        submitted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-    )""")
-    db.commit()
-
-    person       = g.current_person
-    client_row   = fetch_one(f"SELECT id FROM {p}_clients WHERE email = ?",
-                             (person['email'],), db=db)
-    student_id   = client_row['id'] if client_row else person['id']
-
-    db.execute(
-        f"INSERT OR IGNORE INTO {p}_challenge_responses (id, challenge_id, student_id, response_text) "
-        f"VALUES (?, ?, ?, ?)",
-        (str(_uuid.uuid4()), challenge_id, student_id, response_text),
-    )
-    db.commit()
-    return jsonify({'ok': True})
 
 
 # ---------------------------------------------------------------------------
@@ -3306,6 +3869,7 @@ def api_terms_update():
 @vessel_bp.route('/api/spontaneity/pool/<pool_id>', methods=['GET', 'PUT', 'DELETE'])
 @require_vessel_auth
 def api_spontaneity_pool_item(pool_id):
+    # pylint: disable=unused-argument
     """Get, update, or delete a single spontaneity pool item (stub)."""
     if request.method == 'DELETE':
         return jsonify({"ok": True})
