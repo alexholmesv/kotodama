@@ -1008,11 +1008,17 @@ def class_edit(class_id):
         abort(404)
 
     if request.method == 'POST':
+        capacity_raw = request.form.get('capacity', '').strip()
+        try:
+            capacity = int(capacity_raw) if capacity_raw else 0
+        except ValueError:
+            capacity = 0
         fields = {
             'name': request.form.get('name', '').strip(),
             'instructor': request.form.get('instructor', '').strip() or None,
             'schedule_day': request.form.get('schedule_day', '').strip() or None,
             'schedule_time': request.form.get('schedule_time', '').strip() or None,
+            'capacity': capacity,
         }
         if 'deactivate' in request.form:
             fields['is_active'] = 0
@@ -2975,6 +2981,29 @@ def api_class_enroll():
 def api_class_delete(class_id):
     update_class(g.tenant, class_id, is_active=0)
     return jsonify({"ok": True})
+
+
+@vessel_bp.route('/api/class/<class_id>/update', methods=['POST'])
+@require_vessel_auth
+def api_class_update(class_id):
+    """Update editable class fields from the stage manager class panel."""
+    data = request.get_json(silent=True) or {}
+    fields = {}
+
+    if 'capacity' in data:
+        try:
+            capacity = int(data.get('capacity') or 0)
+        except (TypeError, ValueError):
+            return jsonify({"ok": False, "error": "Capacity must be a whole number."}), 400
+        if capacity < 0:
+            return jsonify({"ok": False, "error": "Capacity cannot be negative."}), 400
+        fields['capacity'] = capacity
+
+    if not fields:
+        return jsonify({"ok": False, "error": "No editable fields supplied."}), 400
+
+    update_class(g.tenant, class_id, **fields)
+    return jsonify({"ok": True, **fields})
 
 
 # ---------------------------------------------------------------------------
