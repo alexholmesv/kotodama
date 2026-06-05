@@ -3768,6 +3768,56 @@ def api_student_message_send():
     return jsonify({"ok": True, "message_id": msg_id})
 
 
+@vessel_bp.route('/api/admin/message/send', methods=['POST'])
+@require_vessel_auth
+def api_admin_message_send():
+    """Send a direct in-app message from the admin to a single client by client ID.
+
+    Used by the Scrying Pool mail modal when targeting an individual person
+    (``target_group`` is a client UUID, not a group keyword).  Writes directly
+    into the tenant inbox table so the recipient sees it immediately.
+
+    Expects JSON: {recipient_id, subject, message_body}.
+
+    Returns:
+        JSON with ok, status='yes_and', count=1 on success.
+    """
+    data = request.get_json(silent=True) or {}
+    recipient_id  = (data.get('recipient_id')  or '').strip()
+    subject       = (data.get('subject')       or '').strip()
+    body          = (data.get('message_body')  or '').strip()
+
+    if not recipient_id or not subject or not body:
+        return jsonify({"ok": False, "error": "recipient_id, subject, and message_body required"}), 400
+
+    from vessel_engine.db_helpers import _p, _db, fetch_one as _fetch_one, send_inbox_message
+    p, db = _p(g.tenant), _db(g.tenant)
+
+    # Look up the recipient to get their email address
+    row = _fetch_one(
+        f"SELECT full_name, email FROM {p}_clients WHERE id = ?",
+        (recipient_id,), db=db
+    )
+    if not row:
+        return jsonify({"ok": False, "error": "Recipient not found"}), 404
+
+    sender = g.current_person
+    send_inbox_message(
+        g.tenant,
+        sender_email=sender['email'],
+        sender_name=sender.get('full_name', 'Admin'),
+        recipient_email=row['email'],
+        subject=subject,
+        body=body,
+    )
+    return jsonify({
+        "ok":      True,
+        "status":  "yes_and",
+        "count":   1,
+        "message": f"Message delivered to {row['full_name'] or row['email']}.",
+    })
+
+
 @vessel_bp.route('/api/student/messages/sent', methods=['GET'])
 @require_vessel_auth
 def api_student_messages_sent():

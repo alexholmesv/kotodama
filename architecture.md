@@ -1471,6 +1471,24 @@ message via `_select()`, which calls `_renderThread()` and overwrites the compos
   per-student icon buttons) with hover inversion: `border-color:var(--by-ink)` → ink fill.
 - Button calls `composeMsgTo(teacher_email, teacher_name)`.
 
+### 8d. Admin mail modal — direct inbox delivery (bugfix 2026-06-05)
+
+**Root cause:** `submitMailModal()` in admin.html always POSTed to `/api/comms/send-blast`
+even when targeting a single person.  The blast backend checked `target.startswith('u')` to
+detect a single-user target, but client IDs are UUIDs which rarely start with `'u'`, so the
+branch never triggered — count fell through to `len(all_users)` (11), and no message was
+ever persisted (the blast endpoint is an email-service stub).
+
+**Fix — vessel_engine/routes.py:**
+- New route `POST /api/admin/message/send`: looks up recipient by client UUID, calls
+  `send_inbox_message()`, returns `{ok, status:'yes_and', count:1}`.
+
+**Fix — instances/bigyes/templates/admin.html — `submitMailModal()`:**
+- Detects group targets (`all_members`, `all_teachers`) vs single-user targets (any other
+  value, i.e. a UUID).
+- Group → `/api/comms/send-blast` with `{target_group, subject, message_body}`.
+- Single → `/api/admin/message/send` with `{recipient_id, subject, message_body}`.
+
 ---
 
 ## Summary of All Modified Files (2026-06-05 session)
