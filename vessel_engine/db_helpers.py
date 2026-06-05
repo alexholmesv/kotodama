@@ -1654,17 +1654,19 @@ def _ensure_challenge_schema(tenant: dict) -> None:
     # Challenges posted by teachers/stage managers
     db.execute(f"""
         CREATE TABLE IF NOT EXISTS {p}_challenges (
-            id          TEXT PRIMARY KEY,
-            title       TEXT NOT NULL,
-            description TEXT NOT NULL DEFAULT '',
-            posted_by   TEXT NOT NULL,          -- email of teacher/SM
+            id             TEXT PRIMARY KEY,
+            title          TEXT NOT NULL,
+            description    TEXT NOT NULL DEFAULT '',
+            posted_by      TEXT NOT NULL,          -- email of teacher/SM
             posted_by_name TEXT NOT NULL,
-            points      INTEGER NOT NULL DEFAULT 20,
-            created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            expires_at  TIMESTAMP NOT NULL,      -- 48h after creation
-            is_resolved INTEGER NOT NULL DEFAULT 0,
-            winner_email TEXT,                    -- set when resolved
-            winner_name  TEXT
+            class_id       TEXT NOT NULL DEFAULT '', -- class this challenge belongs to
+            points         INTEGER NOT NULL DEFAULT 20,
+            created_at     TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            expires_at     TIMESTAMP NOT NULL,      -- 48h after creation
+            is_resolved    INTEGER NOT NULL DEFAULT 0,
+            is_active      INTEGER NOT NULL DEFAULT 1, -- 1 while open
+            winner_email   TEXT,                    -- set when resolved
+            winner_name    TEXT
         )
     """)
     # Migrations for columns added after initial creation — also rescue
@@ -1675,10 +1677,12 @@ def _ensure_challenge_schema(tenant: dict) -> None:
         ('description',    'TEXT',    "''"),
         ('posted_by',      'TEXT',    "''"),
         ('posted_by_name', 'TEXT',    "''"),
+        ('class_id',       'TEXT',    "''"),
         ('points',         'INTEGER', '20'),
         ('created_at',     'TIMESTAMP', 'CURRENT_TIMESTAMP'),
         ('expires_at',     'TIMESTAMP', "datetime('now','+48 hours')"),
         ('is_resolved',    'INTEGER', '0'),
+        ('is_active',      'INTEGER', '1'),
         ('winner_email',   'TEXT',    None),
         ('winner_name',    'TEXT',    None),
     ]:
@@ -1750,27 +1754,61 @@ def _ensure_challenge_schema(tenant: dict) -> None:
     db.commit()
 
 
-def get_pending_challenges(tenant: dict, student_email: str = None) -> list[dict]:
-    """Return all unresolved challenges with the student's acceptance/response status.
+def get_pending_challenges(tenant: dict, student_email: str = None,
+                           class_id: str = '') -> list[dict]:
+    """Return all unresolved, non-expired challenges for a class.
+
+    Also performs lazy resolution: any challenge whose expires_at has passed
+    but is still marked unresolved will be resolved (winner chosen) before the
+    result list is built, so students always see an up-to-date state.
 
     Each challenge dict includes:
       - id, title, description, points, posted_by_name, created_at, expires_at
+      - class_id: the class this challenge belongs to
       - accepted: bool — whether this student accepted
       - responded: bool — whether this student responded (if accepted)
       - total_responders: int — count of students who responded
       - user_rated: bool — whether this student has rated
 
-    If ``student_email`` is None, only base challenge info is returned.
+    Args:
+        tenant:       Vessel tenant dict.
+        student_email: If provided, adds per-student acceptance/response flags.
+        class_id:      If provided, limits results to this class.
     """
     _ensure_challenge_schema(tenant)
     p, db = _p(tenant), _db(tenant)
     now = datetime.now(timezone.utc).isoformat(timespec='seconds')
 
-    challenges = fetch_all(
-        f"SELECT * FROM {p}_challenges WHERE is_resolved = 0 AND expires_at > ? "
-        f"ORDER BY created_at DESC",
+    # ── Lazy resolution: close any expired-but-still-open challenges ─────
+    expired = fetch_all(
+        f"SELECT id FROM {p}_challenges WHERE is_resolved = 0 AND expires_at <= ?",
         (now,), db=db
     )
+    for row in expired:
+        # resolve_challenge_winner returns None if no responses; either way
+        # mark it resolved so it stops appearing in the pending list.
+        result = resolve_challenge_winner(tenant, row['id'])
+        if result is None:
+            # No responses — just mark it closed without a winner.
+            execute(
+                f"UPDATE {p}_challenges SET is_resolved = 1, is_active = 0 WHERE id = ?",
+                (row['id'],), db=db
+            )
+
+    # ── Fetch live challenges ─────────────────────────────────────────────
+    if class_id:
+        challenges = fetch_all(
+            f"SELECT * FROM {p}_challenges "
+            f"WHERE is_resolved = 0 AND expires_at > ? AND class_id = ? "
+            f"ORDER BY created_at DESC",
+            (now, class_id), db=db
+        )
+    else:
+        challenges = fetch_all(
+            f"SELECT * FROM {p}_challenges WHERE is_resolved = 0 AND expires_at > ? "
+            f"ORDER BY created_at DESC",
+            (now,), db=db
+        )
 
     result = []
     for ch in challenges:
@@ -1821,8 +1859,20 @@ def get_all_challenges(tenant: dict, limit: int = 50) -> list[dict]:
 
 def post_challenge(tenant: dict, title: str, description: str,
                    posted_by: str, posted_by_name: str,
-                   points: int = 20, expires_hours: int = 48) -> str:
-    """Post a new challenge. Returns the challenge id."""
+                   points: int = 20, expires_hours: int = 48,
+                   class_id: str = '') -> str:
+    """Post a new challenge scoped to a class. Returns the challenge id.
+
+    Args:
+        tenant:          Vessel tenant dict.
+        title:           The challenge prompt text shown to students.
+        description:     Extended description (defaults to title if omitted).
+        posted_by:       Email of the posting teacher/SM.
+        posted_by_name:  Display name of the poster.
+        points:          Points awarded to the winner (default 20).
+        expires_hours:   Hours until the challenge closes (default 48).
+        class_id:        ID of the class this challenge is sent to.
+    """
     _ensure_challenge_schema(tenant)
     p, db = _p(tenant), _db(tenant)
     ch_id = str(uuid.uuid4())
@@ -1830,9 +1880,9 @@ def post_challenge(tenant: dict, title: str, description: str,
     expires = (now + timedelta(hours=expires_hours)).isoformat(timespec='seconds')
     execute(
         f"INSERT INTO {p}_challenges "
-        f"(id, title, description, posted_by, posted_by_name, points, expires_at) "
-        f"VALUES (?, ?, ?, ?, ?, ?, ?)",
-        (ch_id, title, description, posted_by, posted_by_name, points, expires),
+        f"(id, title, description, posted_by, posted_by_name, class_id, points, expires_at) "
+        f"VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (ch_id, title, description, posted_by, posted_by_name, class_id, points, expires),
         db=db
     )
     return ch_id
@@ -1970,11 +2020,20 @@ def rate_challenge_response(tenant: dict, challenge_id: str,
 
 
 def resolve_challenge_winner(tenant: dict, challenge_id: str) -> dict | None:
-    """Resolve a challenge by finding the response with the most favorites.
+    """Resolve a challenge by finding the response with the most votes.
 
-    Awards points to the winner. Only works if 48h have passed since creation.
-    Returns the winner dict or None if no eligible winner.
+    If multiple responses are tied for most votes, the winner is chosen
+    randomly among the tied entries.  Awards 20 pts (ch['points']) to the
+    winner's client record.  Marks the challenge is_resolved=1, is_active=0.
+
+    Returns the winner dict or None if the challenge is not yet expired,
+    already resolved, or has no responses.
+
+    Args:
+        tenant:       Vessel tenant dict.
+        challenge_id: ID of the challenge to resolve.
     """
+    import random as _random
     _ensure_challenge_schema(tenant)
     p, db = _p(tenant), _db(tenant)
 
@@ -1987,40 +2046,46 @@ def resolve_challenge_winner(tenant: dict, challenge_id: str) -> dict | None:
 
     now = datetime.now(timezone.utc).isoformat(timespec='seconds')
     if now < ch['expires_at']:
-        return None  # not yet ready
+        return None  # challenge still running
 
-    # Find response with most favorites
+    # ── Find winner: most votes, random tie-break ─────────────────────────
     responses = get_challenge_responses(tenant, challenge_id)
     if not responses:
+        # No responses — mark resolved with no winner so it stops appearing
+        execute(
+            f"UPDATE {p}_challenges SET is_resolved = 1, is_active = 0 WHERE id = ?",
+            (challenge_id,), db=db
+        )
         return None
 
-    # Sort by favorite_count descending
-    responses.sort(key=lambda r: r['favorite_count'], reverse=True)
-    winner_resp = responses[0]
+    max_votes = max(r['favorite_count'] for r in responses)
+    tied = [r for r in responses if r['favorite_count'] == max_votes]
+    winner_resp = _random.choice(tied)  # random pick among tied leaders
 
-    # Award points to winner
     winner_email = winner_resp['student_email']
-    winner_name = winner_resp['student_name']
+    winner_name  = winner_resp['student_name']
+    points       = ch.get('points') or 20
 
-    # Update client points
+    # Award 20 pts to winner's client record
     execute(
         f"UPDATE {p}_clients SET points = COALESCE(points, 0) + ? WHERE email = ?",
-        (ch['points'], winner_email), db=db
+        (points, winner_email), db=db
     )
 
-    # Mark challenge resolved
+    # Mark challenge resolved and inactive
     execute(
-        f"UPDATE {p}_challenges SET is_resolved = 1, winner_email = ?, winner_name = ? "
+        f"UPDATE {p}_challenges "
+        f"SET is_resolved = 1, is_active = 0, winner_email = ?, winner_name = ? "
         f"WHERE id = ?",
         (winner_email, winner_name, challenge_id), db=db
     )
 
     return {
-        'challenge_id': challenge_id,
-        'winner_email': winner_email,
-        'winner_name': winner_name,
-        'points_awarded': ch['points'],
-        'response': winner_resp,
+        'challenge_id':  challenge_id,
+        'winner_email':  winner_email,
+        'winner_name':   winner_name,
+        'points_awarded': points,
+        'response':      winner_resp,
     }
 
 

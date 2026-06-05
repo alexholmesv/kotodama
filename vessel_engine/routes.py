@@ -3552,11 +3552,20 @@ def api_shift_my_shifts():
 @vessel_bp.route('/api/challenge/pending', methods=['GET'])
 @require_vessel_auth
 def api_challenge_pending():
-    """Return pending challenges for the current user."""
+    """Return pending challenges for the current user.
+
+    Optional query param: class_id — filters to a specific class.
+    Lazy-resolves any expired unresolved challenges before returning.
+    """
     person = g.current_person
     if not person:
         return jsonify({"ok": True, "challenges": []})
-    challenges = get_pending_challenges(g.tenant, student_email=person['email'])
+    class_id = (request.args.get('class_id') or '').strip()
+    challenges = get_pending_challenges(
+        g.tenant,
+        student_email=person['email'],
+        class_id=class_id,
+    )
     return jsonify({"ok": True, "challenges": challenges})
 
 
@@ -3565,11 +3574,12 @@ def api_challenge_pending():
 def api_challenge_post():
     """Post a new challenge (teacher/stage manager only).
 
-    Expects JSON: {title, description, points (optional, default 20)}.
+    Expects JSON: {title, description, class_id, points (optional, default 20)}.
     """
     data = request.get_json(silent=True) or {}
     title = (data.get('title') or '').strip()
     description = (data.get('description') or '').strip()
+    class_id = (data.get('class_id') or '').strip()
     if not title:
         return jsonify({"ok": False, "error": "title required"}), 400
     points = int(data.get('points', 20))
@@ -3579,6 +3589,7 @@ def api_challenge_post():
         posted_by=person['email'],
         posted_by_name=person.get('full_name', 'Teacher'),
         points=points,
+        class_id=class_id,
     )
     return jsonify({"ok": True, "challenge_id": ch_id})
 
@@ -3691,15 +3702,19 @@ def api_challenge_resolve(challenge_id):
 @vessel_bp.route('/api/challenge/deploy', methods=['POST'])
 @require_vessel_auth
 def api_challenge_deploy():
-    """Legacy deploy endpoint — now posts a challenge.
+    """Deploy (post) a challenge to a class from the ensemble room.
 
-    Expects JSON: {title (or prompt), description, class_id (ignored, kept for compat), points}.
+    Expects JSON: {prompt (or title), class_id, points (optional, default 20)}.
+    Returns: {ok, challenge_id, prompt}.
     """
     data = request.get_json(silent=True) or {}
-    title = (data.get('title') or data.get('prompt') or '').strip()
-    description = (data.get('description') or title or '').strip()
+    title = (data.get('prompt') or data.get('title') or '').strip()
+    description = title  # description mirrors prompt for challenges
+    class_id = (data.get('class_id') or '').strip()
     if not title:
-        return jsonify({'ok': False, 'error': 'title required'}), 400
+        return jsonify({'ok': False, 'error': 'prompt required'}), 400
+    if not class_id:
+        return jsonify({'ok': False, 'error': 'class_id required'}), 400
     points = int(data.get('points', 20))
     person = g.current_person
     ch_id = post_challenge(
@@ -3707,6 +3722,7 @@ def api_challenge_deploy():
         posted_by=person['email'],
         posted_by_name=person.get('full_name', 'Teacher'),
         points=points,
+        class_id=class_id,
     )
     return jsonify({'ok': True, 'challenge_id': ch_id, 'prompt': title})
 
@@ -3899,21 +3915,23 @@ def api_class_challenge_responses(class_id):
     from vessel_engine.db_helpers import _ensure_challenge_schema
     _ensure_challenge_schema(g.tenant)
 
+    from datetime import datetime, timezone
+    now = datetime.now(timezone.utc).isoformat(timespec='seconds')
     challenges = _fa(
-        f"SELECT * FROM {p}_challenges WHERE class_id = ? AND is_active = 1 "
-        f"ORDER BY deployed_at DESC LIMIT 1",
-        (class_id,), db=db,
+        f"SELECT * FROM {p}_challenges "
+        f"WHERE class_id = ? AND is_resolved = 0 AND expires_at > ? "
+        f"ORDER BY created_at DESC LIMIT 1",
+        (class_id, now), db=db,
     )
     if not challenges:
         return jsonify({'ok': True, 'challenge': None, 'responses': []})
 
     ch = dict(challenges[0])
+    # Join against challenge_responses (student_email stored directly — no FK to clients)
     responses = _fa(
-        f"SELECT r.id, r.student_id, r.response_text, r.submitted_at, "
-        f"       c.full_name AS student_name "
+        f"SELECT r.id, r.student_email, r.student_name, r.response_text, r.created_at AS submitted_at "
         f"FROM {p}_challenge_responses r "
-        f"JOIN {p}_clients c ON c.id = r.student_id "
-        f"WHERE r.challenge_id = ? ORDER BY r.submitted_at DESC",
+        f"WHERE r.challenge_id = ? ORDER BY r.created_at DESC",
         (ch['id'],), db=db,
     )
     return jsonify({'ok': True, 'challenge': ch,

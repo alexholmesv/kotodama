@@ -20,6 +20,11 @@ def require_vessel_auth(f):
         if not person_id or vessel_slug != g.tenant['vessel_slug']:
             session.pop('vessel_person_id', None)
             session.pop('vessel_slug', None)
+            # API endpoints must never return an HTML redirect — the fetch()
+            # caller expects JSON and would choke on the login page HTML.
+            if request.path.startswith('/api/'):
+                from flask import jsonify
+                return jsonify({"ok": False, "error": "Authentication required"}), 401
             return redirect(url_for('vessel.login', next=request.path))
 
         person = fetch_one(
@@ -29,6 +34,9 @@ def require_vessel_auth(f):
         if not person:
             session.pop('vessel_person_id', None)
             session.pop('vessel_slug', None)
+            if request.path.startswith('/api/'):
+                from flask import jsonify
+                return jsonify({"ok": False, "error": "Authentication required"}), 401
             return redirect(url_for('vessel.login'))
 
         # KamiSama is completely invisible to vessel-level code
