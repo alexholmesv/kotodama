@@ -3162,6 +3162,23 @@ def api_inbox_messages():
     return jsonify({"ok": True, "notifications": notifications})
 
 
+@vessel_bp.route('/api/inbox/unread-count', methods=['GET'])
+@require_vessel_auth
+def api_inbox_unread_count():
+    """Return the number of unread inbox messages for the current user.
+
+    Cheaper than fetching full messages — used for background badge polling.
+
+    Returns:
+        JSON {ok, count} where count is the number of unread received messages.
+    """
+    person = g.current_person
+    if not person:
+        return jsonify({"ok": True, "count": 0})
+    count = get_inbox_unread_count(g.tenant, person['email'])
+    return jsonify({"ok": True, "count": count})
+
+
 @vessel_bp.route('/api/inbox/reply', methods=['POST'])
 @require_vessel_auth
 def api_inbox_reply():
@@ -3790,11 +3807,13 @@ def api_admin_message_send():
     if not recipient_id or not subject or not body:
         return jsonify({"ok": False, "error": "recipient_id, subject, and message_body required"}), 400
 
-    from vessel_engine.db_helpers import _p, _db, fetch_one as _fetch_one, send_inbox_message
+    # _p/_db are from vessel_engine.db_helpers; fetch_one + send_inbox_message
+    # are already imported at module level — no inline imports needed.
+    from vessel_engine.db_helpers import _p, _db
     p, db = _p(g.tenant), _db(g.tenant)
 
     # Look up the recipient to get their email address
-    row = _fetch_one(
+    row = fetch_one(
         f"SELECT full_name, email FROM {p}_clients WHERE id = ?",
         (recipient_id,), db=db
     )
