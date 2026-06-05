@@ -686,6 +686,36 @@ def _ensure_shift_status_col(tenant: dict) -> None:
             pass
 
 
+def _ensure_bar_slots(tenant: dict) -> None:
+    """Idempotently backfill a second Bar slot for every existing show.
+
+    Any show that has exactly one Bar row in ``{p}_volunteer_shifts`` receives a
+    second one so the roster matches ``_DEFAULT_SHIFT_ROLES`` (Door × 1,
+    Bar × 2, House Manager × 1).  Shows with zero or already two+ Bar slots are
+    left untouched.
+
+    Args:
+        tenant: Vessel tenant dict.
+    """
+    p, db = _p(tenant), _db(tenant)
+    if not _table_exists(db, f'{p}_volunteer_shifts') or not _table_exists(db, f'{p}_shows'):
+        return
+    # Count Bar slots per show; insert the missing slot where count == 1.
+    rows = fetch_all(
+        f"SELECT show_id, COUNT(*) AS bar_count "
+        f"FROM {p}_volunteer_shifts WHERE role = 'Bar' GROUP BY show_id",
+        db=db
+    )
+    for row in rows:
+        if row['bar_count'] < 2:
+            for _ in range(2 - row['bar_count']):
+                shift_id = f"vs_{uuid.uuid4().hex[:8]}"
+                execute(
+                    f"INSERT INTO {p}_volunteer_shifts (id, show_id, role) VALUES (?, ?, ?)",
+                    (shift_id, row['show_id'], 'Bar'), db=db
+                )
+
+
 def get_shifts(tenant: dict) -> list[dict]:
     """Return all volunteer shift rows, enriched with the assigned student's name.
 
@@ -703,6 +733,7 @@ def get_shifts(tenant: dict) -> list[dict]:
     if not _table_exists(db, f'{p}_volunteer_shifts'):
         return []
     _ensure_shift_status_col(tenant)
+    _ensure_bar_slots(tenant)  # backfill second Bar slot for pre-existing shows
     sql = (
         f"SELECT vs.*, c.full_name AS student_name "
         f"FROM {p}_volunteer_shifts vs "
