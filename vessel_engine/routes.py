@@ -3,10 +3,10 @@ import bcrypt
 from shared_backend.utils.parsers import parse_bulk_upload_file
 from flask import (
     Blueprint, request, session, redirect, url_for,
-    g, flash, abort, Response, jsonify
+    g, flash, abort, Response, jsonify, current_app
 )
 from extensions import limiter
-from database import fetch_one, revive_soft_deleted_person, get_platform_db
+from database import fetch_one, fetch_all, revive_soft_deleted_person, get_platform_db
 from shared_backend.auth.permissions import is_kamisama
 from shared_backend.services.tenant_service import get_tenant_config
 from vessel_engine.auth import require_vessel_auth, require_finance_access, require_owner_access
@@ -3974,10 +3974,82 @@ def api_class_challenge_responses(class_id):
 @vessel_bp.route('/api/teacher/message', methods=['POST'])
 @require_vessel_auth
 def api_teacher_message():
-    """Send a message to selected targets (stub — email service integration pending)."""
+    """Send in-app messages to selected targets via inbox infrastructure.
+
+    Called by the Ensemble Room message drawer (``sendTeacherMessage()``).
+    Each target may be a student client UUID or class UUID.  Class targets are
+    expanded to all enrolled students; duplicate recipients are collapsed so no
+    one gets the same message twice.
+
+    Expects JSON: {targets: [string], subject: string, body: string}.
+
+    Returns:
+        JSON with ok, sent (unique recipients), targets (raw input count).
+    """
     data = request.get_json(silent=True) or {}
-    targets = data.get('targets') or []
-    return jsonify({"ok": True, "sent": len(targets), "targets": len(targets), "message": "Message queued."})
+    target_ids  = data.get('targets') or []
+    subject     = (data.get('subject') or '').strip()
+    body        = (data.get('body')    or '').strip()
+
+    if not target_ids or not subject or not body:
+        return jsonify({"ok": False, "error": "targets, subject, and body required"}), 400
+
+    from vessel_engine.db_helpers import _p, _db
+    p, db = _p(g.tenant), _db(g.tenant)
+    sender = g.current_person
+
+    # Resolve target IDs to unique recipient emails.  Class-type targets expand
+    # to all enrolled students; student-type targets resolve 1:1.
+    recipient_emails: set[str] = set()
+    unique_ids = list(dict.fromkeys(target_ids))  # preserve order, drop dups
+    for tid in unique_ids:
+        # Check if this is a class → expand to all enrolled students
+        enrolled = fetch_all(
+            f"SELECT c.email FROM {p}_enrollments e "
+            f"JOIN {p}_clients c ON c.id = e.client_id "
+            f"WHERE e.class_id = ? AND c.is_active = 1",
+            (tid,), db=db
+        )
+        if enrolled:
+            for row in enrolled:
+                if row['email']:
+                    recipient_emails.add(row['email'])
+            continue
+
+        # Not a class — treat as individual student UUID
+        row = fetch_one(
+            f"SELECT email FROM {p}_clients WHERE id = ? AND is_active = 1",
+            (tid,), db=db
+        )
+        if row and row.get('email'):
+            recipient_emails.add(row['email'])
+
+    if not recipient_emails:
+        return jsonify({"ok": False, "error": "No valid recipients found"}), 400
+
+    sent = 0
+    for email in recipient_emails:
+        try:
+            send_inbox_message(
+                g.tenant,
+                sender_email=sender['email'],
+                sender_name=sender.get('full_name', 'Teacher'),
+                recipient_email=email,
+                subject=subject,
+                body=body,
+            )
+            sent += 1
+        except Exception:
+            current_app.logger.exception(
+                f"Failed to inbox-deliver message to {email}"
+            )
+
+    return jsonify({
+        "ok":      True,
+        "sent":    sent,
+        "targets": len(target_ids),
+        "message": f"Message delivered to {sent} recipient{'s' if sent != 1 else ''}.",
+    })
 
 
 @vessel_bp.route('/api/terms/update', methods=['POST'])
