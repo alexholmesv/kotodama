@@ -1680,7 +1680,11 @@ def _ensure_challenge_schema(tenant: dict) -> None:
         ('class_id',       'TEXT',    "''"),
         ('points',         'INTEGER', '20'),
         ('created_at',     'TIMESTAMP', 'CURRENT_TIMESTAMP'),
-        ('expires_at',     'TIMESTAMP', "datetime('now','+48 hours')"),
+        # SQLite does not allow function expressions in ALTER TABLE ADD COLUMN
+        # defaults (only NULL, literal constants, or CURRENT_TIMESTAMP).
+        # post_challenge() always supplies an explicit expires_at value, so
+        # NULL is safe here.
+        ('expires_at',     'TIMESTAMP', None),
         ('is_resolved',    'INTEGER', '0'),
         ('is_active',      'INTEGER', '1'),
         ('winner_email',   'TEXT',    None),
