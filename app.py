@@ -208,6 +208,19 @@ def create_app() -> Flask:
                     candidate.stat().st_mtime
                 ).strftime('%Y-%m-%dT%H:%M:%S')
 
+        # Expose the deployed git commit SHA so production vs local can be
+        # verified at a glance — compare with `git rev-parse HEAD` locally.
+        import subprocess as _sp
+        try:
+            git_sha = _sp.check_output(
+                ['git', 'rev-parse', 'HEAD'],
+                cwd=app.root_path,
+                stderr=_sp.DEVNULL,
+                text=True,
+            ).strip()
+        except Exception:
+            git_sha = 'unavailable'
+
         return {
             'ok':               True,
             'pid':              _os.getpid(),
@@ -218,6 +231,7 @@ def create_app() -> Flask:
             'templates_auto_reload': app.config.get('TEMPLATES_AUTO_RELOAD'),
             'jinja_auto_reload':     app.jinja_env.auto_reload,
             'jinja_cache_empty':     app.jinja_env.cache == {},
+            'git_sha':          git_sha,
             'profile_path':     profile_path,
             'profile_mtime':    profile_mtime,
             'python':           _pf.python_version(),

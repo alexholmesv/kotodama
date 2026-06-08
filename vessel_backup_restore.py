@@ -185,12 +185,14 @@ def restore_vessel(project_root: str, slug: str, backup_filename: str, skip_git:
     try:
         files_restored = 0
         with py7zr.SevenZipFile(backup_path, 'r') as archive:
-            # Extract all files except .git if skip_git=True
+            # Extract all files except .git if skip_git=True.
+            # NOTE: use archive.extract() (supports `targets`) NOT archive.extractall()
+            # (extractall only accepts `path` and `callback` — no targets param).
             namelist = archive.getnames()
             files_to_extract = namelist if not skip_git else [
                 n for n in namelist if not n.startswith('.git')
             ]
-            archive.extractall(path=instance_path, targets=files_to_extract)
+            archive.extract(path=instance_path, targets=files_to_extract)
             files_restored = len(files_to_extract)
 
     except Exception as e:

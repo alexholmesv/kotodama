@@ -358,7 +358,7 @@
             </button>
           </div>
 
-          <form method="POST" action="{{ url_for('admin.conjure_vessel') }}">
+          <form method="POST" action="{{ url_for('admin.conjure_vessel') }}" enctype="multipart/form-data">
             <div class="dialog-body">
               <div class="grid grid-cols-2 gap-4">
                 <div class="field">
@@ -396,7 +396,15 @@
                 <label>Custom Domain</label>
                 <input type="text" name="custom_domain" placeholder="e.g. bigyes.com (optional)"/>
               </div>
-              <label class="flex items-center gap-3" style="cursor:pointer; margin-top:4px;">
+              <!-- Seed from backup: optional .7z that overwrites archetype files post-provision -->
+              <div class="field" style="margin-top:12px; padding:10px; background:var(--paper-1); border:1px dashed var(--line-ink); border-radius:3px;">
+                <label style="color:var(--ink-mid);">Seed from Backup <span style="color:var(--ink-lo); font-weight:400;">(optional)</span></label>
+                <input type="file" name="seed_backup" accept=".7z" style="margin-top:6px;" />
+                <p style="font-size:11px; color:var(--ink-lo); margin-top:4px;">
+                  Upload a .7z backup to overwrite the archetype template files after conjuring.
+                </p>
+              </div>
+              <label class="flex items-center gap-3" style="cursor:pointer; margin-top:8px;">
                 <input type="checkbox" name="enable_git" value="1" checked
                        style="width:15px; height:15px; accent-color:var(--accent);">
                 <span class="caption">Initialize git repository &amp; register submodule</span>

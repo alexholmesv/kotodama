@@ -95,10 +95,14 @@ def scrying_pool():
 @admin_bp.route('/conjure', methods=['POST'])
 @require_kamisama
 def conjure_vessel():
-    """Conjure (provision) a new vessel.
+    """Conjure (provision) a new vessel, with optional backup seeding.
 
     If the instance folder already exists, requires force_clean=True to overwrite.
     This enables safe redeployment of existing vessels.
+
+    Optional: if a .7z file is attached as 'seed_backup', it is saved to
+    backups/[slug]/ and extracted over the archetype files after provisioning,
+    letting you seed a new vessel from an existing backup rather than a bare template.
     """
     slug = request.form.get('slug', '').strip()
     name = request.form.get('name', '').strip()
@@ -110,6 +114,13 @@ def conjure_vessel():
 
     if not all([slug, name, subdomain, archetype]):
         flash('Slug, name, subdomain, and archetype are all required.', 'error')
+        return redirect(url_for('admin.scrying_pool'))
+
+    # Validate optional seed backup before doing any heavy work
+    seed_file = request.files.get('seed_backup')
+    has_seed = bool(seed_file and seed_file.filename)
+    if has_seed and not seed_file.filename.endswith('.7z'):
+        flash('Seed backup must be a .7z archive.', 'error')
         return redirect(url_for('admin.scrying_pool'))
 
     try:
@@ -125,20 +136,39 @@ def conjure_vessel():
         )
 
         mode = "redeployed" if force_clean else "conjured"
+
+        # --- Optional: overwrite archetype files with uploaded backup ---
+        seed_note = ''
+        if has_seed:
+            try:
+                from datetime import datetime as _dt
+                from vessel_backup_restore import get_vessel_backup_dir, restore_vessel
+                timestamp = _dt.now().strftime('%Y%m%d_%H%M%S')
+                safe_filename = f'{slug}_seed_{timestamp}.7z'
+                vessel_backup_dir = get_vessel_backup_dir(current_app.root_path, slug)
+                backup_path = os.path.join(vessel_backup_dir, safe_filename)
+                seed_file.save(backup_path)
+                restore_vessel(current_app.root_path, slug, safe_filename, skip_git=True)
+                seed_note = f' Files seeded from backup {safe_filename}.'
+            except Exception as seed_exc:
+                flash(f'Vessel {mode} but backup seeding failed: {seed_exc}', 'warning')
+
         log_platform_audit(
             actor_email=get_audit_actor(g.current_person),
             action='conjure_vessel',
             tenant_slug=slug,
-            details=f'name={name} archetype={archetype} subdomain={subdomain} force_clean={force_clean}',
+            details=(
+                f'name={name} archetype={archetype} subdomain={subdomain} '
+                f'force_clean={force_clean} seeded={bool(seed_note)}'
+            ),
             ip_address=request.remote_addr,
         )
         flash(
-            f'Vessel "{name}" ({slug}) has been {mode} and bound to the registry. '
+            f'Vessel "{name}" ({slug}) has been {mode} and bound to the registry.{seed_note} '
             'Restart the application to load the new instance.',
             'success'
         )
-    except FileExistsError as exc:
-        # Folder exists but force_clean wasn't set. Offer redeploy option.
+    except FileExistsError:
         flash(
             f'Instance folder already exists for "{slug}". '
             'Click "Redeploy Existing Vessel" to overwrite with a clean template.',
