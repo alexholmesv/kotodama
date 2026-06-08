@@ -1,5 +1,15 @@
 Read architechure.md in the root, changelog for the base app. In the instances subfolder, read all the architecture documents for each vessel, as well as their changelogs.
 
+**MANDATORY — Read `GIT_WORKFLOW.md` before every session.** It defines the commit/push/verify protocol that all AIs must follow exactly. The short version is below; the full rules (parallel AI coordination, production verification, manual deploy steps) are in that file.
+
+## Session Start — Always Run First
+
+```bash
+git fetch origin
+git status          # must be clean before touching anything
+git log --oneline -5
+```
+
 ## Repo Structure
 
 Kotodama is the **parent repo** (`github.com/alexholmesv/kotodama`). Each vessel instance is a **git submodule** living under `instances/`:
