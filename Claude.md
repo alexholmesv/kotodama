@@ -5,8 +5,9 @@ Read architechure.md in the root, changelog for the base app. In the instances s
 ## Session Start — Always Run First
 
 ```bash
+bash scripts/git-clean.sh   # clear stale lock files before anything else
 git fetch origin
-git status          # must be clean before touching anything
+git status                  # must be clean before touching anything
 git log --oneline -5
 ```
 

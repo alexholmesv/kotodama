@@ -65,8 +65,9 @@ def create_app() -> Flask:
     # -----------------------------------------------------------------------
     # Idempotent schema migration: ensure persons table has reset-token columns.
     # Safe to run on every cold start — ALTER TABLE is skipped when cols exist.
-    from db_init import migrate_persons_reset_columns
+    from db_init import migrate_persons_reset_columns, migrate_activity_log_all_vessels
     migrate_persons_reset_columns()
+    migrate_activity_log_all_vessels()  # idempotent — creates activity_log on all vessel DBs
 
     # -----------------------------------------------------------------------
     # Blueprints
@@ -236,6 +237,30 @@ def create_app() -> Flask:
             'profile_mtime':    profile_mtime,
             'python':           _pf.python_version(),
         }
+
+    # -----------------------------------------------------------------------
+    # Public health check — returns git SHA for deploy verification.
+    # Used by GIT_WORKFLOW.md to confirm production matches latest push.
+    # -----------------------------------------------------------------------
+    @app.route('/health')
+    def health():
+        """Minimal public health check. Returns git_sha for deploy verification.
+
+        Compare output against ``git rev-parse --short HEAD`` locally to confirm
+        production is running the expected commit.
+        """
+        import subprocess as _sp
+        try:
+            git_sha = _sp.check_output(
+                ['git', 'rev-parse', 'HEAD'],
+                cwd=app.root_path,
+                stderr=_sp.DEVNULL,
+                text=True,
+            ).strip()
+        except Exception:
+            git_sha = 'unavailable'
+
+        return {'ok': True, 'git_sha': git_sha}
 
     @app.route('/')
     def index():

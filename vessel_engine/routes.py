@@ -54,9 +54,31 @@ from vessel_engine.db_helpers import (
     _check_and_award_trophies,
     # student messaging helpers (bigyes)
     send_student_message, get_sent_messages, get_students_for_messaging,
+    # activity audit log
+    log_action, get_activity_log,
 )
 
 vessel_bp = Blueprint('vessel', __name__)
+
+
+def _actor() -> tuple[str, str, str]:
+    """Return (email, full_name, role) for the currently authenticated person.
+
+    Safe to call inside any @require_vessel_auth route — g.current_person and
+    g.current_identity are guaranteed to be set by the decorator.
+
+    Returns:
+        Tuple of (actor_email, actor_name, actor_role) strings. Empty strings
+        on any unexpected missing state so log_action never raises.
+    """
+    p = getattr(g, 'current_person', None) or {}
+    i = getattr(g, 'current_identity', None) or {}
+    return (
+        p.get('email', ''),
+        p.get('full_name', ''),
+        i.get('identity_type', ''),
+    )
+
 
 _STUDIO_SCHEDULE = [
     {"id": "ss001", "days": "Mon & Wed", "time": "7–9 PM",  "level": "L1",
@@ -225,6 +247,16 @@ def login():
                     session.clear()
                     session['vessel_person_id'] = person['id']
                     session['vessel_slug'] = g.tenant['vessel_slug']
+                    # Log successful login
+                    log_action(
+                        g.tenant,
+                        actor_email=person['email'],
+                        actor_name=person.get('full_name'),
+                        actor_role=identity.get('role'),
+                        action='login',
+                        detail='Successful login',
+                        ip_address=request.remote_addr,
+                    )
                     # If the member has a pending forced password change, bypass
                     # any ?next= redirect and go straight to dashboard where the
                     # forced-change modal will fire automatically.
@@ -1601,15 +1633,38 @@ def backstage_reports():
 @vessel_bp.route('/backstage/activity-log')
 @require_vessel_auth
 def backstage_activity_log():
-    filter_role = request.args.get('role') or None
-    filter_name = request.args.get('name', '').strip()
-    filter_date_from = request.args.get('date_from', '')
-    filter_date_to = request.args.get('date_to', '')
+    """Render the activity audit log with optional name/role/date filters.
+
+    Only accessible to stage_manager and owner roles via require_vessel_auth.
+    Query params:
+        name      – substring match on actor name or email
+        role      – exact match on actor_role
+        date_from – ISO date lower bound (inclusive)
+        date_to   – ISO date upper bound (inclusive)
+    """
+    filter_role      = request.args.get('role', '').strip() or None
+    filter_name      = request.args.get('name', '').strip()
+    filter_date_from = request.args.get('date_from', '').strip()
+    filter_date_to   = request.args.get('date_to', '').strip()
+
+    entries = get_activity_log(
+        g.tenant,
+        name_query=filter_name or None,
+        role_filter=filter_role,
+        date_from=filter_date_from or None,
+        date_to=filter_date_to or None,
+    )
+
+    # Normalise for template: rename created_at → timestamp, action → message
+    for e in entries:
+        e['timestamp'] = e.get('created_at', '')
+        e['message']   = e.get('action', '') + (f' — {e["detail"]}' if e.get('detail') else '')
+        e['actor_name'] = e.get('actor_name') or e.get('actor_email', '—')
+
     return render_vessel_template(
         'activity_log.html',
-        logs=[],
-        entries=[],
-        filter_role=filter_role,
+        entries=entries,
+        filter_role=filter_role or '',
         filter_name=filter_name,
         filter_date_from=filter_date_from,
         filter_date_to=filter_date_to,
@@ -1796,6 +1851,31 @@ def ensemble_room():
         'identity': u.get('identity', 'student'),
     } for u in all_clients if u.get('identity') in ('student', 'teacher')])
 
+    # Fetch recent challenges for the teacher's review panel.
+    # Build a clean subset of fields so no Undefined values leak into JSON.
+    recent_challenges = []
+    try:
+        from vessel_engine.db_helpers import _p, _db
+        _pre, _vdb = _p(g.tenant), _db(g.tenant)
+        rows = _vdb.execute(
+            f"SELECT id, title, prompt, posted_by_name, class_id, created_at "
+            f"FROM {_pre}_challenges ORDER BY created_at DESC LIMIT 50"
+        ).fetchall()
+        for r in rows:
+            title = r['title'] or r['prompt'] or ''
+            recent_challenges.append({
+                'id': r['id'] or '',
+                'title': title,
+                'prompt': title,
+                'posted_by_name': r['posted_by_name'] or '',
+                'class_id': r['class_id'] or '',
+                'created_at': r['created_at'] or '',
+            })
+    except Exception:
+        # If the challenges table doesn't exist or has schema issues,
+        # just pass an empty list rather than crashing the whole page.
+        pass
+
     return render_vessel_template(
         'ensemble_room.html',
         classes=shaped,
@@ -1806,6 +1886,8 @@ def ensemble_room():
         classes_json=classes_json,
         all_students_json=all_students_json,
         students=all_clients,
+        recent_challenges=recent_challenges,
+        recent_challenges_json=json.dumps(recent_challenges),
         active_page='ensemble_room',
     )
 
@@ -2169,6 +2251,8 @@ def api_show_create():
         capacity=int(data['capacity']) if data.get('capacity') else 0,
         cast_ids=data.get('cast_ids') or [],
     )
+    ae, an, ar = _actor()
+    log_action(g.tenant, ae, an, ar, 'show_created', f'Show "{title}" created', request.remote_addr)
     return jsonify({"ok": True, "show_id": show_id})
 
 
@@ -2190,6 +2274,8 @@ def api_show_update(show_id):
 @vessel_bp.route('/api/show/delete/<show_id>', methods=['POST'])
 @require_vessel_auth
 def api_show_delete(show_id):
+    ae, an, ar = _actor()
+    log_action(g.tenant, ae, an, ar, 'show_deleted', f'Show {show_id} deleted', request.remote_addr)
     delete_show(g.tenant, show_id)
     return jsonify({"ok": True})
 
@@ -2474,6 +2560,10 @@ def api_person_create():
 
     user = next((u for u in get_clients_as_users(g.tenant, include_inactive=True)
                  if u['id'] == client_id), None)
+    ae, an, ar = _actor()
+    log_action(g.tenant, ae, an, ar, 'person_created',
+               f'Created member {name} ({email}) as {identity}',
+               request.remote_addr)
     return jsonify({"ok": True, "user": user})
 
 
@@ -2493,6 +2583,10 @@ def api_person_update_details():
     update_client_extended(g.tenant, user_id, **fields)
     user = next((u for u in get_clients_as_users(g.tenant, include_inactive=True)
                  if u['id'] == user_id), None)
+    ae, an, ar = _actor()
+    log_action(g.tenant, ae, an, ar, 'person_updated',
+               f'Updated details for {user["name"] if user else user_id}',
+               request.remote_addr)
     return jsonify({"ok": True, "name": user['name'] if user else '', "bio": user['bio'] if user else ''})
 
 
@@ -2512,6 +2606,10 @@ def api_person_set_role():
         fields['role_type'] = role_type
     if fields:
         update_client_extended(g.tenant, user_id, **fields)
+    ae, an, ar = _actor()
+    log_action(g.tenant, ae, an, ar, 'person_role_changed',
+               f'Set member {user_id} → identity={identity or "—"} role_type={role_type or "—"}',
+               request.remote_addr)
     return jsonify({"ok": True})
 
 
@@ -2524,6 +2622,10 @@ def api_person_set_active():
         return jsonify({"ok": False, "error": "user_id required"}), 400
     is_active = 1 if data.get('is_active') else 0
     update_client_extended(g.tenant, user_id, is_active=is_active)
+    ae, an, ar = _actor()
+    log_action(g.tenant, ae, an, ar, 'person_active_changed',
+               f'Member {user_id} set is_active={is_active}',
+               request.remote_addr)
     return jsonify({"ok": True})
 
 
@@ -2948,6 +3050,8 @@ def api_class_create():
     if term_id:
         update_class(g.tenant, class_id, term_id=term_id)
 
+    ae, an, ar = _actor()
+    log_action(g.tenant, ae, an, ar, 'class_created', f'Class "{name}" created', request.remote_addr)
     return jsonify({"ok": True, "class_id": class_id})
 
 
@@ -2973,12 +3077,18 @@ def api_class_enroll():
     _ex(f"INSERT INTO {tbl} (id, client_id, class_id) VALUES (?, ?, ?)",
         (enroll_id, student_id, class_id), db=db)
     cls = _f1(f"SELECT name FROM {p}_classes WHERE id = ?", (class_id,), db=db)
-    return jsonify({"ok": True, "class_title": cls['name'] if cls else ''})
+    class_title = cls['name'] if cls else class_id
+    ae, an, ar = _actor()
+    log_action(g.tenant, ae, an, ar, 'class_enrolled',
+               f'Enrolled member {student_id} in "{class_title}"', request.remote_addr)
+    return jsonify({"ok": True, "class_title": class_title})
 
 
 @vessel_bp.route('/api/class/delete/<class_id>', methods=['POST'])
 @require_vessel_auth
 def api_class_delete(class_id):
+    ae, an, ar = _actor()
+    log_action(g.tenant, ae, an, ar, 'class_deleted', f'Class {class_id} archived', request.remote_addr)
     update_class(g.tenant, class_id, is_active=0)
     return jsonify({"ok": True})
 
@@ -3087,6 +3197,10 @@ def api_comms_send_blast():
     else:
         count = len(all_users)
     import uuid as _uuid
+    ae, an, ar = _actor()
+    # Subject/body excluded — metadata only per GDPR minimisation
+    log_action(g.tenant, ae, an, ar, 'comms_blast_sent',
+               f'Blast to target "{target}" — ~{count} recipient(s)', request.remote_addr)
     return jsonify({"ok": True, "status": "yes_and", "count": count,
                     "log_id": str(_uuid.uuid4()),
                     "message": "Email blast queued (email service not configured)."})
@@ -3148,8 +3262,13 @@ def api_attendance_mark():
 
     from vessel_engine.db_helpers import _p, _db
     p, db = _p(g.tenant), _db(g.tenant)
-    row = fetch_one(f"SELECT points FROM {p}_clients WHERE id = ?", (student_id,), db=db)
+    row = fetch_one(f"SELECT points, full_name FROM {p}_clients WHERE id = ?", (student_id,), db=db)
     new_balance = row['points'] if row else 0
+    ae, an, ar = _actor()
+    log_action(g.tenant, ae, an, ar, 'attendance_marked',
+               f'{row["full_name"] if row else student_id} marked {status}'
+               + (f' in class {class_id}' if class_id else ''),
+               request.remote_addr)
     return jsonify({"ok": True, "new_balance": new_balance})
 
 
@@ -3420,12 +3539,17 @@ def api_classes_unenroll():
     if not user_id or not class_id:
         return jsonify({"ok": False, "error": "user_id and class_id required"}), 400
 
-    from vessel_engine.db_helpers import _p, _db, execute as _vexec
+    from vessel_engine.db_helpers import _p, _db, execute as _vexec, fetch_one as _f1
     p, db = _p(g.tenant), _db(g.tenant)
+    cls = _f1(f"SELECT name FROM {p}_classes WHERE id = ?", (class_id,), db=db)
     _vexec(
         f"DELETE FROM {p}_enrollments WHERE client_id = ? AND class_id = ?",
         (user_id, class_id), db=db
     )
+    ae, an, ar = _actor()
+    log_action(g.tenant, ae, an, ar, 'class_unenrolled',
+               f'Removed member {user_id} from "{cls["name"] if cls else class_id}"',
+               request.remote_addr)
     return jsonify({"ok": True, "warnings": []})
 
 
@@ -3620,6 +3744,9 @@ def api_challenge_post():
         points=points,
         class_id=class_id,
     )
+    ae, an, ar = _actor()
+    log_action(g.tenant, ae, an, ar, 'challenge_posted',
+               f'Challenge "{title}" posted ({points} pts)', request.remote_addr)
     return jsonify({"ok": True, "challenge_id": ch_id})
 
 
@@ -3648,6 +3775,9 @@ def api_challenge_accept():
     if not ok:
         return jsonify({"ok": False, "error": "Challenge not found, already accepted, or resolved."}), 400
 
+    ae, an, ar = _actor()
+    log_action(g.tenant, ae, an, ar, 'challenge_accepted',
+               f'{student_name} accepted challenge {challenge_id}', request.remote_addr)
     return jsonify({"ok": True, "seconds_left": 30})
 
 
@@ -3680,6 +3810,10 @@ def api_challenge_submit():
     # Check and award trophies after submitting challenge response
     _check_and_award_trophies(g.tenant, person['email'])
 
+    ae, an, ar = _actor()
+    # response_text intentionally excluded — private creative content, not logged per GDPR minimisation
+    log_action(g.tenant, ae, an, ar, 'challenge_submitted',
+               f'{student_name} submitted response to challenge {challenge_id}', request.remote_addr)
     return jsonify({"ok": True})
 
 
@@ -3725,6 +3859,10 @@ def api_challenge_resolve(challenge_id):
     # Check and award trophies for the winner
     _check_and_award_trophies(g.tenant, result['winner_email'])
 
+    ae, an, ar = _actor()
+    log_action(g.tenant, ae, an, ar, 'challenge_resolved',
+               f'Challenge {challenge_id} resolved — winner: {result.get("winner_name", result["winner_email"])}',
+               request.remote_addr)
     return jsonify({"ok": True, "winner": result})
 
 
@@ -3896,6 +4034,11 @@ def api_student_message_send():
         subject=subject,
         body=body,
     )
+    # Log metadata only — body excluded per GDPR data minimisation
+    ae, an, ar = _actor()
+    log_action(g.tenant, ae, an, ar, 'message_sent',
+               f'Sent inbox message to {recipient_email} — subject: "{subject}"',
+               request.remote_addr)
     return jsonify({"ok": True, "message_id": msg_id})
 
 
@@ -3943,6 +4086,11 @@ def api_admin_message_send():
         subject=subject,
         body=body,
     )
+    # Log metadata only — body excluded per GDPR data minimisation
+    ae, an, ar = _actor()
+    log_action(g.tenant, ae, an, ar, 'admin_message_sent',
+               f'Admin message to {row["full_name"] or row["email"]} — subject: "{subject}"',
+               request.remote_addr)
     return jsonify({
         "ok":      True,
         "status":  "yes_and",

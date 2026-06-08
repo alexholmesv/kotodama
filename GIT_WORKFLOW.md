@@ -31,7 +31,26 @@ exists to prevent — a branch that nobody remembers to merge.
 
 ---
 
-## 2. The Mandatory Commit → Push → Verify Loop
+## 2. Clearing Stale Lock Files
+
+Git lock files (`index.lock`, `HEAD.lock`, `maintenance.lock`) are left behind
+when a git process crashes or is interrupted. They block all subsequent git
+commands. Run this script to clear them before starting any session:
+
+```bash
+bash scripts/git-clean.sh
+```
+
+This script removes every `*.lock` file under `.git/` (parent + all submodule
+git dirs) and then prints `git status` so you know the repo is clean. It is
+safe to run at any time — it never touches your code or history.
+
+**Never manually delete a specific lock file and continue without running
+`git status` first.** The script does both in one step.
+
+---
+
+## 3. The Mandatory Commit → Push → Verify Loop
 
 Every session that touches code **must** complete all three phases. Stopping after
 commit is the root cause of the deployment gap problem.
@@ -102,26 +121,22 @@ git push origin main
 git log --oneline -3
 git status   # should show: nothing to commit, working tree clean
 
-# 2. Check the health endpoint
-curl -s https://kotodamaapp.com/health | python3 -m json.tool
+# 2. Check the health endpoint (returns full SHA)
+curl -s https://kotodamaapp.com/health
+# Expected: {"git_sha": "<full 40-char sha>", "ok": true}
+
+# 3. Compare against your local HEAD
+git rev-parse HEAD
+# Both must match exactly. If not, a deploy failure occurred.
 ```
 
-The health endpoint returns `git_sha`. It must match your latest commit SHA.
-If it doesn't match within 5 minutes of pushing, a deploy failure has occurred.
-
-```bash
-# Get your latest SHA
-git rev-parse --short HEAD
-
-# Compare against what production reports
-# { "git_sha": "b38cea0", ... }
-```
+If the SHAs don't match within 5 minutes of pushing → Render dashboard → Manual Deploy → Deploy latest commit.
 
 If the SHAs don't match → go to Render dashboard → Manual Deploy → Deploy latest commit.
 
 ---
 
-## 3. AI Agent Protocol — Parallel Work Rules
+## 4. AI Agent Protocol — Parallel Work Rules
 
 Multiple AIs can work simultaneously on different tickets. These rules prevent
 overlap and merge conflicts.
@@ -194,7 +209,7 @@ This is why `git fetch origin` at session start and before every push is non-neg
 
 ---
 
-## 4. Human Manual Deployment — Step-by-Step
+## 5. Human Manual Deployment — Step-by-Step
 
 Use this when an AI confirms code is pushed but production hasn't updated.
 
@@ -259,7 +274,7 @@ git push origin main
 
 ---
 
-## 5. The End-of-Session Checklist
+## 6. The End-of-Session Checklist
 
 Every AI session **must** confirm all of these before closing:
 
@@ -278,7 +293,7 @@ If any box is unchecked, the session is not done.
 
 ---
 
-## 6. Commit Message Reference
+## 7. Commit Message Reference
 
 | Type | When to use |
 |------|-------------|
@@ -304,7 +319,7 @@ chore: pin py7zr==1.0.0 in requirements.txt
 
 ---
 
-## 7. What Never to Do
+## 8. What Never to Do
 
 | Don't | Because |
 |-------|---------|
@@ -319,12 +334,13 @@ chore: pin py7zr==1.0.0 in requirements.txt
 
 ---
 
-## 8. Quick Reference Card
+## 9. Quick Reference Card
 
 ```
 SESSION START:
+  bash scripts/git-clean.sh   ← always first; removes stale lock files
   git fetch origin
-  git status          ← must be clean
+  git status                  ← must be clean
   git log --oneline -5
 
 DURING WORK:
@@ -339,6 +355,6 @@ PUSH (vessels first if applicable):
   git push origin main
 
 VERIFY:
-  curl https://kotodamaapp.com/health   ← git_sha must match HEAD
-  git rev-parse --short HEAD
+  curl -s https://kotodamaapp.com/health   ← git_sha must match HEAD
+  git rev-parse HEAD
 ```

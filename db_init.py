@@ -216,7 +216,68 @@ CREATE TABLE IF NOT EXISTS {prefix}_member_payments (
     period_year INTEGER,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+
+-- Activity audit log: every meaningful write action taken inside the vessel.
+-- Message BODY is intentionally excluded — only metadata (sender, recipient, type)
+-- is stored to comply with GDPR data minimisation (Art. 5(1)(c)) and avoid
+-- processing private communication content without explicit consent.
+CREATE TABLE IF NOT EXISTS {prefix}_activity_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    actor_email TEXT NOT NULL,
+    actor_name  TEXT,
+    actor_role  TEXT,
+    action      TEXT NOT NULL,
+    detail      TEXT,
+    ip_address  TEXT,
+    created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%S', 'now'))
+);
+CREATE INDEX IF NOT EXISTS {prefix}_activity_log_actor ON {prefix}_activity_log(actor_email);
+CREATE INDEX IF NOT EXISTS {prefix}_activity_log_ts    ON {prefix}_activity_log(created_at);
 """
+
+
+def migrate_activity_log_all_vessels():
+    """Create the {prefix}_activity_log table on every existing vessel DB.
+
+    Idempotent — CREATE TABLE IF NOT EXISTS and CREATE INDEX IF NOT EXISTS are
+    safe to run on already-migrated databases.  Called from create_app() on
+    every cold start so production DBs that predate the activity log feature
+    are brought in sync automatically without manual intervention.
+
+    Returns:
+        None
+    """
+    from database import open_tenant_db
+    vessels_db = open_platform_db()
+    try:
+        vessels = vessels_db.execute("SELECT vessel_slug, schema_prefix FROM vessels").fetchall()
+    except Exception:
+        vessels = []
+    finally:
+        vessels_db.close()
+
+    for row in vessels:
+        slug   = row[0]
+        prefix = row[1]
+        try:
+            db = open_tenant_db(slug)
+            db.executescript(f"""
+CREATE TABLE IF NOT EXISTS {prefix}_activity_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    actor_email TEXT NOT NULL,
+    actor_name  TEXT,
+    actor_role  TEXT,
+    action      TEXT NOT NULL,
+    detail      TEXT,
+    ip_address  TEXT,
+    created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%S', 'now'))
+);
+CREATE INDEX IF NOT EXISTS {prefix}_activity_log_actor ON {prefix}_activity_log(actor_email);
+CREATE INDEX IF NOT EXISTS {prefix}_activity_log_ts    ON {prefix}_activity_log(created_at);
+""")
+            db.close()
+        except Exception as exc:
+            print(f"[db_init] Warning: activity_log migration skipped for {slug}: {exc}")
 
 
 def migrate_persons_reset_columns():

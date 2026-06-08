@@ -2592,3 +2592,99 @@ def get_students_for_messaging(
             students.append(person)
 
     return {'teachers': teachers, 'students': students}
+
+
+# ---------------------------------------------------------------------------
+# Activity Log
+# ---------------------------------------------------------------------------
+
+def log_action(
+    tenant: dict,
+    actor_email: str,
+    actor_name: str | None,
+    actor_role: str | None,
+    action: str,
+    detail: str | None = None,
+    ip_address: str | None = None,
+) -> None:
+    """Write one audit entry to {prefix}_activity_log.
+
+    Non-blocking: any exception is swallowed so a logging failure never
+    disrupts the actual user action.
+
+    Args:
+        tenant:       Active tenant dict (provides DB connection + prefix).
+        actor_email:  Email of the person performing the action.
+        actor_name:   Display name of the actor (stored at write time).
+        actor_role:   Role string: 'stage_manager', 'teacher', 'student', etc.
+        action:       Short, snake_case verb — e.g. 'login', 'class_created'.
+        detail:       Human-readable context. MUST NOT contain private message
+                      bodies — log metadata only (sender, recipient, type).
+        ip_address:   Remote IP, used for security review. Optional.
+
+    Returns:
+        None
+    """
+    try:
+        p, db = _p(tenant), _db(tenant)
+        db.execute(
+            f"INSERT INTO {p}_activity_log "
+            f"(actor_email, actor_name, actor_role, action, detail, ip_address) "
+            f"VALUES (?, ?, ?, ?, ?, ?)",
+            (actor_email or '', actor_name or '', actor_role or '', action, detail or '', ip_address or ''),
+        )
+        db.commit()
+    except Exception:
+        pass  # never surface logging errors to the user
+
+
+def get_activity_log(
+    tenant: dict,
+    name_query: str | None = None,
+    role_filter: str | None = None,
+    date_from: str | None = None,
+    date_to: str | None = None,
+    limit: int = 500,
+) -> list[dict]:
+    """Fetch activity log entries with optional filters.
+
+    Args:
+        tenant:      Active tenant dict.
+        name_query:  Case-insensitive substring match against actor_name or actor_email.
+        role_filter: Exact match against actor_role ('stage_manager', 'teacher', 'student').
+        date_from:   ISO date string 'YYYY-MM-DD' — include entries on or after this date.
+        date_to:     ISO date string 'YYYY-MM-DD' — include entries on or before this date.
+        limit:       Max rows returned (default 500).
+
+    Returns:
+        List of dicts with keys: id, actor_email, actor_name, actor_role, action,
+        detail, ip_address, created_at. Ordered newest-first.
+    """
+    p, db = _p(tenant), _db(tenant)
+    clauses, params = [], []
+
+    if name_query:
+        clauses.append("(LOWER(actor_name) LIKE ? OR LOWER(actor_email) LIKE ?)")
+        q = f'%{name_query.lower()}%'
+        params += [q, q]
+    if role_filter:
+        clauses.append("actor_role = ?")
+        params.append(role_filter)
+    if date_from:
+        clauses.append("created_at >= ?")
+        params.append(date_from)
+    if date_to:
+        # include the full end day
+        clauses.append("created_at < date(?, '+1 day')")
+        params.append(date_to)
+
+    where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+    params.append(limit)
+
+    rows = fetch_all(
+        f"SELECT id, actor_email, actor_name, actor_role, action, detail, ip_address, created_at "
+        f"FROM {p}_activity_log {where} ORDER BY created_at DESC LIMIT ?",
+        tuple(params),
+        db=db,
+    )
+    return [dict(r) for r in rows]
