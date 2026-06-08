@@ -250,7 +250,7 @@ def migrate_activity_log_all_vessels():
     from database import open_tenant_db
     vessels_db = open_platform_db()
     try:
-        vessels = vessels_db.execute("SELECT vessel_slug, schema_prefix FROM vessels").fetchall()
+        vessels = vessels_db.execute("SELECT vessel_slug, arcana_tier FROM vessels").fetchall()
     except Exception:
         vessels = []
     finally:

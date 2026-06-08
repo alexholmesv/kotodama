@@ -13,7 +13,8 @@ def _db(tenant: dict):
 
 
 def _p(tenant: dict) -> str:
-    return tenant.get('arcana_tier') or tenant['schema_prefix']
+    """Return the table prefix for this vessel (stored in arcana_tier column)."""
+    return tenant.get('arcana_tier') or tenant.get('schema_prefix', '')
 
 
 def _ledger_table(tenant: dict) -> str:
