@@ -1679,11 +1679,11 @@ def _ensure_challenge_schema(tenant: dict) -> None:
         ('posted_by_name', 'TEXT',    "''"),
         ('class_id',       'TEXT',    "''"),
         ('points',         'INTEGER', '20'),
-        ('created_at',     'TIMESTAMP', 'CURRENT_TIMESTAMP'),
         # SQLite does not allow function expressions in ALTER TABLE ADD COLUMN
         # defaults (only NULL, literal constants, or CURRENT_TIMESTAMP).
         # post_challenge() always supplies an explicit expires_at value, so
         # NULL is safe here.
+        ('created_at',     'TIMESTAMP', None),
         ('expires_at',     'TIMESTAMP', None),
         ('is_resolved',    'INTEGER', '0'),
         ('is_active',      'INTEGER', '1'),
@@ -1730,7 +1730,10 @@ def _ensure_challenge_schema(tenant: dict) -> None:
     for col, col_type, default in [
         ('student_email', 'TEXT',   "''"),
         ('student_name',  'TEXT',   "''"),
-        ('created_at',    'TIMESTAMP', 'CURRENT_TIMESTAMP'),
+        # SQLite does not allow function expressions in ALTER TABLE ADD
+        # COLUMN defaults.  Use NULL here — the application always sets
+        # created_at explicitly when inserting via submit_challenge_response().
+        ('created_at',    'TIMESTAMP', None),
     ]:
         try:
             if default is not None:
@@ -1882,11 +1885,12 @@ def post_challenge(tenant: dict, title: str, description: str,
     ch_id = str(uuid.uuid4())
     now = datetime.now(timezone.utc)
     expires = (now + timedelta(hours=expires_hours)).isoformat(timespec='seconds')
+    now_ts = now.isoformat(timespec='seconds')
     execute(
         f"INSERT INTO {p}_challenges "
-        f"(id, title, description, posted_by, posted_by_name, class_id, points, expires_at) "
-        f"VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        (ch_id, title, description, posted_by, posted_by_name, class_id, points, expires),
+        f"(id, title, description, posted_by, posted_by_name, class_id, points, expires_at, created_at) "
+        f"VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (ch_id, title, description, posted_by, posted_by_name, class_id, points, expires, now_ts),
         db=db
     )
     return ch_id
@@ -2100,13 +2104,84 @@ def resolve_challenge_winner(tenant: dict, challenge_id: str) -> dict | None:
 TROPHY_DEFINITIONS = [
     # (slug, name, description, icon_emoji, condition)
     # condition keys: 'points_threshold', 'challenges_won', 'responses_given',
-    #                 'attendance_count', 'volunteer_count', 'first_challenge'
+    #                 'attendance_count', 'volunteer_count', 'first_challenge',
+    #                 'challenges_accepted', 'perfect_attendance'
+    {
+        'slug': 'first_scene',
+        'name': 'First Scene',
+        'description': 'Accept your very first challenge',
+        'icon': '🎬',
+        'condition': {'first_challenge': True},
+    },
     {
         'slug': 'first_yes',
         'name': 'First "Yes, And…"',
-        'description': 'Complete your first challenge',
+        'description': 'Submit your first challenge response',
         'icon': '🎭',
-        'condition': {'first_challenge': True},
+        'condition': {'responses_given': 1},
+    },
+    {
+        'slug': 'challenge_5',
+        'name': 'Scene Veteran',
+        'description': 'Accept 5 challenges',
+        'icon': '🎪',
+        'condition': {'challenges_accepted': 5},
+    },
+    {
+        'slug': 'challenge_10',
+        'name': 'Stage Regular',
+        'description': 'Accept 10 challenges',
+        'icon': '🎯',
+        'condition': {'challenges_accepted': 10},
+    },
+    {
+        'slug': 'challenge_15',
+        'name': 'Daredevil',
+        'description': 'Accept 15 challenges',
+        'icon': '🔥',
+        'condition': {'challenges_accepted': 15},
+    },
+    {
+        'slug': 'challenge_20',
+        'name': 'Unstoppable',
+        'description': 'Accept 20 challenges',
+        'icon': '🌪️',
+        'condition': {'challenges_accepted': 20},
+    },
+    {
+        'slug': 'winner_1',
+        'name': 'Crowd Pleaser',
+        'description': 'Win your first challenge',
+        'icon': '👏',
+        'condition': {'challenges_won': 1},
+    },
+    {
+        'slug': 'winner_5',
+        'name': 'Five-Time Champion',
+        'description': 'Win 5 challenges',
+        'icon': '🥇',
+        'condition': {'challenges_won': 5},
+    },
+    {
+        'slug': 'winner_10',
+        'name': 'Decathlon Victor',
+        'description': 'Win 10 challenges',
+        'icon': '🏆',
+        'condition': {'challenges_won': 10},
+    },
+    {
+        'slug': 'winner_15',
+        'name': 'Fifteen-Laurel Star',
+        'description': 'Win 15 challenges',
+        'icon': '🌟',
+        'condition': {'challenges_won': 15},
+    },
+    {
+        'slug': 'winner_20',
+        'name': 'Grand Champion',
+        'description': 'Win 20 challenges',
+        'icon': '👑',
+        'condition': {'challenges_won': 20},
     },
     {
         'slug': 'rising_star',
@@ -2130,13 +2205,6 @@ TROPHY_DEFINITIONS = [
         'condition': {'points_threshold': 300},
     },
     {
-        'slug': 'challenge_winner',
-        'name': 'Challenge Champion',
-        'description': 'Win 3 challenges',
-        'icon': '🏆',
-        'condition': {'challenges_won': 3},
-    },
-    {
         'slug': 'crowd_favorite',
         'name': 'Crowd Favorite',
         'description': 'Get 10 favorites on your responses',
@@ -2158,11 +2226,11 @@ TROPHY_DEFINITIONS = [
         'condition': {'speed_response': True},
     },
     {
-        'slug': 'dedicated',
-        'name': 'Dedicated Patron',
-        'description': 'Attend 20 classes',
-        'icon': '🎯',
-        'condition': {'attendance_count': 20},
+        'slug': 'perfect_attendance',
+        'name': 'Perfect Attendance',
+        'description': 'Attend every class in a term without missing a single session',
+        'icon': '📋',
+        'condition': {'perfect_attendance': True},
     },
 ]
 
@@ -2245,6 +2313,14 @@ def _check_and_award_trophies(tenant: dict, client_email: str) -> list[dict]:
     )
     challenges_rated = rated_row['cnt'] if rated_row else 0
 
+    # Count challenge acceptances
+    acc_row = fetch_one(
+        f"SELECT COUNT(*) AS cnt FROM {p}_challenge_acceptances "
+        f"WHERE student_email = ?",
+        (client_email,), db=db
+    )
+    challenges_accepted = acc_row['cnt'] if acc_row else 0
+
     # Count attendance
     att_row = fetch_one(
         f"SELECT COUNT(*) AS cnt FROM {p}_attendance a "
@@ -2281,19 +2357,25 @@ def _check_and_award_trophies(tenant: dict, client_email: str) -> list[dict]:
 
         if 'points_threshold' in cond and points >= cond['points_threshold']:
             earned = True
-        elif 'first_challenge' in cond and responses_given >= 1:
-            earned = True
-        elif 'challenges_won' in cond and challenges_won >= cond['challenges_won']:
+        elif 'first_challenge' in cond and challenges_accepted >= 1:
             earned = True
         elif 'responses_given' in cond and 'min_favorites' in cond:
             if responses_given >= cond['responses_given'] and total_favorites >= cond['min_favorites']:
                 earned = True
+        elif 'responses_given' in cond and responses_given >= cond.get('responses_given', 1):
+            earned = True
+        elif 'challenges_won' in cond and challenges_won >= cond['challenges_won']:
+            earned = True
+        elif 'challenges_accepted' in cond and challenges_accepted >= cond['challenges_accepted']:
+            earned = True
         elif 'challenges_rated' in cond and challenges_rated >= cond['challenges_rated']:
             earned = True
         elif 'speed_response' in cond and speed_count >= 1:
             earned = True
         elif 'attendance_count' in cond and attendance_count >= cond['attendance_count']:
             earned = True
+        elif 'perfect_attendance' in cond:
+            earned = _check_perfect_attendance(tenant, client_email)
 
         if earned:
             trophy_id = str(uuid.uuid4())
@@ -2314,6 +2396,72 @@ def _check_and_award_trophies(tenant: dict, client_email: str) -> list[dict]:
             })
 
     return newly_awarded
+
+
+def close_challenge(tenant: dict, challenge_id: str) -> bool:
+    """Teacher manually closes a challenge. Marks is_resolved=1, is_active=0."""
+    _ensure_challenge_schema(tenant)
+    p, db = _p(tenant), _db(tenant)
+    ch = fetch_one(f"SELECT id FROM {p}_challenges WHERE id = ? AND is_resolved = 0", (challenge_id,), db=db)
+    if not ch:
+        return False
+    execute(f"UPDATE {p}_challenges SET is_resolved = 1, is_active = 0 WHERE id = ?", (challenge_id,), db=db)
+    return True
+
+
+def delete_challenge(tenant: dict, challenge_id: str) -> bool:
+    """Teacher deletes a challenge and all associated data."""
+    _ensure_challenge_schema(tenant)
+    p, db = _p(tenant), _db(tenant)
+    ch = fetch_one(f"SELECT id FROM {p}_challenges WHERE id = ?", (challenge_id,), db=db)
+    if not ch:
+        return False
+    execute(f"DELETE FROM {p}_challenge_ratings WHERE challenge_id = ?", (challenge_id,), db=db)
+    execute(f"DELETE FROM {p}_challenge_responses WHERE challenge_id = ?", (challenge_id,), db=db)
+    execute(f"DELETE FROM {p}_challenge_acceptances WHERE challenge_id = ?", (challenge_id,), db=db)
+    execute(f"DELETE FROM {p}_challenges WHERE id = ?", (challenge_id,), db=db)
+    return True
+
+
+def _check_perfect_attendance(tenant: dict, client_email: str) -> bool:
+    """Check if student attended every scheduled class in the current active term without fail."""
+    from datetime import date as _date
+    _ensure_terms_schema(tenant)
+    p, db = _p(tenant), _db(tenant)
+
+    # Find the current active term
+    today = _date.today().isoformat()
+    current_term = fetch_one(
+        f"SELECT * FROM {p}_terms WHERE start_date <= ? AND end_date >= ? ORDER BY start_date DESC LIMIT 1",
+        (today, today), db=db
+    )
+    if not current_term:
+        return False
+
+    # Count how many scheduled class sessions this student was enrolled in during the term
+    enrolled_sessions = fetch_one(
+        f"SELECT COUNT(DISTINCT c.id) AS cnt "
+        f"FROM {p}_enrollments e "
+        f"JOIN {p}_classes c ON c.id = e.class_id AND c.is_active = 1 "
+        f"JOIN {p}_clients cl ON cl.id = e.client_id AND cl.email = ? "
+        f"WHERE c.term_id = ? OR (c.term_id IS NULL AND c.schedule_day != '')",
+        (client_email, current_term['id']), db=db
+    )
+    if not enrolled_sessions or enrolled_sessions['cnt'] == 0:
+        return False
+
+    # Count how many distinct classes this student actually attended in the term
+    attended = fetch_one(
+        f"SELECT COUNT(DISTINCT a.class_id) AS cnt "
+        f"FROM {p}_attendance a "
+        f"JOIN {p}_clients c ON c.id = a.client_id AND c.email = ? "
+        f"JOIN {p}_classes cl ON cl.id = a.class_id",
+        (client_email,), db=db
+    )
+    attended_cnt = attended['cnt'] if attended else 0
+
+    # Perfect attendance = attended all enrolled class sessions
+    return attended_cnt >= enrolled_sessions['cnt']
 
 
 def get_student_trophies(tenant: dict, client_email: str) -> list[dict]:

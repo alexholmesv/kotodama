@@ -23,6 +23,12 @@ def create_app() -> Flask:
     app.config['RENDER_API_KEY'] = os.environ.get('RENDER_API_KEY', '')
     app.config['RENDER_SERVICE_ID'] = os.environ.get('RENDER_SERVICE_ID', '')
 
+    # ── Development: force-disable ALL Flask/Jinja caching for hot-reload ──
+    app.config['TEMPLATES_AUTO_RELOAD'] = True
+    app.config['SEND_FILE_MAX_AGE_DEFAULT'] = 0
+    app.jinja_env.auto_reload = True
+    app.jinja_env.cache = {}  # disables Jinja bytecode cache entirely
+
     limiter.init_app(app)
 
     # -----------------------------------------------------------------------
@@ -169,6 +175,54 @@ def create_app() -> Flask:
     # -----------------------------------------------------------------------
     # Root — redirect to vessel login or admin login
     # -----------------------------------------------------------------------
+    # -----------------------------------------------------------------------
+    # Diagnostic debug-hatch — reveals what's actually loaded in memory
+    # -----------------------------------------------------------------------
+    @app.route('/debug-env')
+    def debug_env():
+        """Diagnostic hatch: prove the running process matches disk code.
+
+        Hit ``http://localhost:5004/debug-env`` to see:
+          - Which Python file is actually executing
+          - Process PID (cross-reference with ``lsof -i :5004``)
+          - The file-system mtime of the active profile.html template
+          - Whether Jinja caching is disabled
+        """
+        from datetime import datetime as _dt
+        import os as _os, platform as _pf
+        import pathlib
+
+        # Resolve the active profile template file on disk
+        profile_path = ''
+        profile_mtime = ''
+        slug = (g.tenant.get('vessel_slug', '') if g.get('tenant') else '')
+        if slug:
+            candidate = pathlib.Path(
+                app.root_path,
+                app.config.get('INSTANCES_DIR', 'instances'),
+                slug, 'templates', 'profile.html'
+            )
+            if candidate.is_file():
+                profile_path = str(candidate)
+                profile_mtime = _dt.fromtimestamp(
+                    candidate.stat().st_mtime
+                ).strftime('%Y-%m-%dT%H:%M:%S')
+
+        return {
+            'ok':               True,
+            'pid':              _os.getpid(),
+            'app_file':         _os.path.abspath(__file__),
+            'root_path':        app.root_path,
+            'instances_dir':    app.config.get('INSTANCES_DIR', 'instances'),
+            'debug':            app.debug,
+            'templates_auto_reload': app.config.get('TEMPLATES_AUTO_RELOAD'),
+            'jinja_auto_reload':     app.jinja_env.auto_reload,
+            'jinja_cache_empty':     app.jinja_env.cache == {},
+            'profile_path':     profile_path,
+            'profile_mtime':    profile_mtime,
+            'python':           _pf.python_version(),
+        }
+
     @app.route('/')
     def index():
         if g.tenant:

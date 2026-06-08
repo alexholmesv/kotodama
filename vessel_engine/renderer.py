@@ -66,6 +66,12 @@ def render_vessel_template(template_name: str, **context) -> str:
         )
 
     env = current_app.jinja_env.overlay(loader=ChoiceLoader(loaders))
+    # The overlay creates its own isolated bytecode cache, completely separate
+    # from app.jinja_env.cache.  Must zero it here or template changes inside
+    # instances/<slug>/templates/ are invisible until the process restarts.
+    env.cache = {}          # python dict — Jinja uses `if not self.cache: skip`
+    env.cache_size = 0      # integer — disables bytecode caching by cap
+    env.auto_reload = True
 
     # ── Custom filters ────────────────────────────────────────────────────────
     def _date_long(value):

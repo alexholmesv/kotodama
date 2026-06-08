@@ -46,7 +46,7 @@ from vessel_engine.db_helpers import (
     get_pending_challenges, get_all_challenges, post_challenge,
     accept_challenge, submit_challenge_response,
     get_challenge_responses, rate_challenge_response,
-    resolve_challenge_winner,
+    resolve_challenge_winner, close_challenge, delete_challenge,
     # volunteer shift system (bigyes — request/accept flow)
     get_student_shifts, respond_shift,
     # trophy / achievement system (bigyes)
@@ -3728,6 +3728,50 @@ def api_challenge_resolve(challenge_id):
     return jsonify({"ok": True, "winner": result})
 
 
+@vessel_bp.route('/api/challenge/debug', methods=['GET'])
+@require_vessel_auth
+def api_challenge_debug():
+    """Diagnostic endpoint: dump raw challenge table state for debugging."""
+    from vessel_engine.db_helpers import _p, _db
+    from datetime import datetime, timezone
+
+    p, db = _p(g.tenant), _db(g.tenant)
+
+    # Check schema
+    cols = [row[1] for row in db.execute(f"PRAGMA table_info({p}_challenges)")]
+
+    now = datetime.now(timezone.utc).isoformat(timespec='seconds')
+
+    # All challenges
+    all_rows = db.execute(
+        f"SELECT id, title, class_id, expires_at, is_resolved, created_at "
+        f"FROM {p}_challenges ORDER BY created_at DESC LIMIT 10"
+    ).fetchall()
+
+    # Live challenges (the actual filter)
+    try:
+        live = db.execute(
+            f"SELECT id, title, class_id, expires_at, is_resolved "
+            f"FROM {p}_challenges "
+            f"WHERE is_resolved = 0 AND expires_at > ? "
+            f"ORDER BY created_at DESC",
+            (now,)
+        ).fetchall()
+    except Exception as e:
+        live = [{"error": str(e)}]
+
+    return jsonify({
+        "ok": True,
+        "now": now,
+        "person_email": g.current_person.get("email", "") if g.current_person else "",
+        "columns": cols,
+        "all_count": len(all_rows),
+        "all": [dict(r) for r in all_rows],
+        "live_count": len(live),
+        "live": [dict(r) if hasattr(r, 'keys') else r for r in live],
+    })
+
+
 @vessel_bp.route('/api/challenge/deploy', methods=['POST'])
 @require_vessel_auth
 def api_challenge_deploy():
@@ -3754,6 +3798,31 @@ def api_challenge_deploy():
         class_id=class_id,
     )
     return jsonify({'ok': True, 'challenge_id': ch_id, 'prompt': title})
+
+
+@vessel_bp.route('/api/challenge/close/<challenge_id>', methods=['POST'])
+@require_vessel_auth
+def api_challenge_close(challenge_id):
+    """Teacher manually closes a challenge.
+
+    Marks is_resolved=1, is_active=0. Automatically resolves winner if possible.
+    """
+    # Try to resolve winner first
+    result = resolve_challenge_winner(g.tenant, challenge_id)
+    if result:
+        _check_and_award_trophies(g.tenant, result['winner_email'])
+        return jsonify({"ok": True, "winner": result})
+    # No responses or can't resolve — just close it
+    ok = close_challenge(g.tenant, challenge_id)
+    return jsonify({"ok": True, "closed": ok})
+
+
+@vessel_bp.route('/api/challenge/delete/<challenge_id>', methods=['POST'])
+@require_vessel_auth
+def api_challenge_delete(challenge_id):
+    """Teacher deletes a challenge and all associated data."""
+    ok = delete_challenge(g.tenant, challenge_id)
+    return jsonify({"ok": ok})
 
 
 # ---------------------------------------------------------------------------

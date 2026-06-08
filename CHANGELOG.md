@@ -71,7 +71,7 @@ Format: [SemVer](https://semver.org/) — MAJOR.MINOR.PATCH
 - Commits: pending
 
 ---
-- Commits: `3a04fff`
+- Commits: pending
 
 ---
 
