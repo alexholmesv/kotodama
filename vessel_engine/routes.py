@@ -56,6 +56,12 @@ from vessel_engine.db_helpers import (
     send_student_message, get_sent_messages, get_students_for_messaging,
     # activity audit log
     log_action, get_activity_log,
+    # callboard transmission log
+    save_callboard_log, get_callboard_logs, get_callboard_log_detail,
+    get_inbox_activity,
+    # external email log + templates
+    get_email_logs, save_email_log,
+    get_email_templates, upsert_email_template,
 )
 
 vessel_bp = Blueprint('vessel', __name__)
@@ -1552,13 +1558,32 @@ def switch_view(role):
 @vessel_bp.route('/backstage/callboard')
 @require_vessel_auth
 def backstage_callboard():
-    classes = get_classes(g.tenant)
+    """Render the callboard page for stage managers.
+
+    Shapes raw class rows into the {title, schedule, id} dict the template
+    expects, loads the transmission log from the DB, and passes all members
+    for the audience search.
+    """
+    raw_classes = get_classes(g.tenant)
+    # Shape: templates use cls.title and cls.schedule (not raw DB column names)
+    all_classes = [
+        {
+            'id':       c['id'],
+            'title':    c.get('name') or c.get('title') or '',
+            'schedule': (
+                f"{c.get('schedule_day', '') or ''} "
+                f"{c.get('schedule_time', '') or ''}".strip()
+            ),
+        }
+        for c in raw_classes
+    ]
     all_members = get_clients_as_users(g.tenant)
+    mail_logs   = get_callboard_logs(g.tenant, limit=200)
     return render_vessel_template(
         'callboard.html',
-        classes=classes,
+        all_classes=all_classes,
         all_members=all_members,
-        mail_logs=[],
+        mail_logs=mail_logs,
         preset_member=None,
         active_page='callboard',
     )
@@ -3185,25 +3210,136 @@ def api_finances_fee_delete(fee_id):
 @vessel_bp.route('/api/comms/send-blast', methods=['POST'])
 @require_vessel_auth
 def api_comms_send_blast():
-    """Queue a comms blast. Returns the status format admin.html and comms.html expect."""
-    data = request.get_json(silent=True) or {}
-    target = data.get('target_group') or 'all_members'
-    # Count approximate recipients
-    all_users = get_clients_as_users(g.tenant)
+    """Dispatch a callboard blast to the resolved recipient set.
+
+    Expands the ``target_group`` value into a deduplicated set of recipient
+    emails, writes one inbox message per recipient, then saves a single
+    callboard_log record for the transmission log.
+
+    Target resolution rules:
+    - ``all_members``    → every active client regardless of identity
+    - ``all_students``   → active clients with identity == 'student'
+    - ``all_teachers``   → active clients with identity == 'teacher'
+    - ``<class UUID>``   → all clients enrolled in that class (active only)
+    - ``u<client UUID>`` → the single client whose id == target[1:]
+
+    Expects JSON: {target_group, subject, message_body}.
+
+    Returns:
+        JSON with ok, status='yes_and', count (unique inboxes reached),
+        log_id (callboard_log UUID), and a human message.
+    """
+    data    = request.get_json(silent=True) or {}
+    target  = (data.get('target_group') or 'all_members').strip()
+    subject = (data.get('subject')      or '').strip()
+    body    = (data.get('message_body') or '').strip()
+
+    if not subject or not body:
+        return jsonify({"ok": False, "error": "subject and message_body required"}), 400
+
+    from vessel_engine.db_helpers import _p, _db
+    p, db = _p(g.tenant), _db(g.tenant)
+
+    # ── Resolve recipient emails from target ──────────────────────────────
+    recipient_emails: set[str] = set()
+
     if target.startswith('u'):
-        count = 1
-    elif target == 'all_teachers':
-        count = sum(1 for u in all_users if u['identity'] == 'teacher')
+        # Individual client: strip the 'u' prefix to get the UUID
+        client_id = target[1:]
+        row = fetch_one(
+            f"SELECT email FROM {p}_clients WHERE id = ? AND is_active = 1",
+            (client_id,), db=db,
+        )
+        if row and row['email']:
+            recipient_emails.add(row['email'])
+    elif target in ('all_members', 'all_students', 'all_teachers'):
+        identity_filter = {
+            'all_members':  None,
+            'all_students': 'student',
+            'all_teachers': 'teacher',
+        }[target]
+        sql    = f"SELECT email FROM {p}_clients WHERE is_active = 1"
+        params: tuple = ()
+        if identity_filter:
+            sql   += " AND identity = ?"
+            params = (identity_filter,)
+        rows = fetch_all(sql, params, db=db)
+        for row in rows:
+            if row['email']:
+                recipient_emails.add(row['email'])
     else:
-        count = len(all_users)
-    import uuid as _uuid
+        # Assume it's a class UUID — expand to enrolled active students
+        enrolled = fetch_all(
+            f"SELECT c.email FROM {p}_enrollments e "
+            f"JOIN {p}_clients c ON c.id = e.client_id "
+            f"WHERE e.class_id = ? AND c.is_active = 1",
+            (target,), db=db,
+        )
+        if enrolled:
+            for row in enrolled:
+                if row['email']:
+                    recipient_emails.add(row['email'])
+        else:
+            # Fall back: treat as unknown target → all members
+            rows = fetch_all(
+                f"SELECT email FROM {p}_clients WHERE is_active = 1", (), db=db
+            )
+            for row in rows:
+                if row['email']:
+                    recipient_emails.add(row['email'])
+
+    if not recipient_emails:
+        return jsonify({"ok": False, "error": "No valid recipients found for that target."}), 400
+
+    # ── Deliver to each inbox ─────────────────────────────────────────────
+    sender    = g.current_person
+    s_email   = sender['email']
+    s_name    = sender.get('full_name') or 'Stage Manager'
+    delivered = 0
+    for email in recipient_emails:
+        try:
+            send_inbox_message(
+                g.tenant,
+                sender_email=s_email,
+                sender_name=s_name,
+                recipient_email=email,
+                subject=subject,
+                body=body,
+            )
+            delivered += 1
+        except Exception:
+            current_app.logger.exception(
+                f"[callboard blast] Failed to deliver to {email}"
+            )
+
+    # ── Save transmission log ─────────────────────────────────────────────
+    identity = g.current_identity.get('identity', 'stage_manager') if g.current_identity else 'stage_manager'
+    log_id = save_callboard_log(
+        g.tenant,
+        sender_email=s_email,
+        sender_name=s_name,
+        sender_identity=identity,
+        target_group=target,
+        recipient_count=delivered,
+        subject=subject,
+        body=body,
+        status='sent' if delivered > 0 else 'failed',
+    )
+
     ae, an, ar = _actor()
-    # Subject/body excluded — metadata only per GDPR minimisation
-    log_action(g.tenant, ae, an, ar, 'comms_blast_sent',
-               f'Blast to target "{target}" — ~{count} recipient(s)', request.remote_addr)
-    return jsonify({"ok": True, "status": "yes_and", "count": count,
-                    "log_id": str(_uuid.uuid4()),
-                    "message": "Email blast queued (email service not configured)."})
+    log_action(
+        g.tenant, ae, an, ar, 'comms_blast_sent',
+        f'Callboard blast "{subject}" to "{target}" — {delivered} inbox(es) reached',
+        request.remote_addr,
+    )
+
+    return jsonify({
+        "ok":      True,
+        "status":  "yes_and",
+        "count":   delivered,
+        "log_id":  log_id,
+        "message": f"Dispatched to {delivered} inbox{'es' if delivered != 1 else ''}.",
+    })
 
 
 @vessel_bp.route('/api/backstage/reports/export', methods=['POST'])
@@ -3361,20 +3497,107 @@ def api_comms_mark_read():
 @vessel_bp.route('/api/comms/log/<log_id>', methods=['GET'])
 @require_vessel_auth
 def api_comms_log_detail(log_id):
-    """Return a single comms log entry (stub — no DB table yet)."""
-    person = g.current_person
-    log = {
-        "id":             log_id,
-        "subject":        "—",
-        "body":           "(Log content not available — email service not configured.)",
-        "sender_name":    person.get('full_name', '') if person else '',
-        "recipient_name": None,
-        "recipient_group": "all_members",
-        "status":         "sent",
-        "created_at":     "",
-        "threads":        [],
-    }
+    """Return a single callboard transmission log entry with per-recipient thread data.
+
+    Calls get_callboard_log_detail which joins against {p}_inbox to collect
+    read/reply state for every inbox row spawned by this blast.
+
+    Returns:
+        JSON with ok and log (all callboard_log columns + threads list).
+    """
+    log = get_callboard_log_detail(g.tenant, log_id)
+    if not log:
+        return jsonify({"ok": False, "error": "Log entry not found."}), 404
     return jsonify({"ok": True, "log": log})
+
+
+@vessel_bp.route('/api/comms/inbox-activity', methods=['GET'])
+@require_vessel_auth
+def api_comms_inbox_activity():
+    """Return all inbox messages across the vessel for SM oversight.
+
+    Only accessible to stage managers and owners. Returns metadata rows
+    only — body is excluded for privacy. Used by the Callboard
+    'All Inbox Activity' tab.
+
+    Returns:
+        JSON with ok and messages list (id, sender, recipient, subject,
+        is_read, sender_identity, created_at).
+    """
+    identity = g.current_identity.get('identity', '') if g.current_identity else ''
+    if identity not in ('stage_manager', 'owner'):
+        return jsonify({"ok": False, "error": "Forbidden"}), 403
+    messages = get_inbox_activity(g.tenant, limit=300)
+    return jsonify({"ok": True, "messages": messages})
+
+
+@vessel_bp.route('/api/comms/email-log', methods=['GET'])
+@require_vessel_auth
+def api_comms_email_log():
+    """Return the external email send history (Resend / SMTP).
+
+    Restricted to stage managers and owners.
+
+    Returns:
+        JSON with ok and logs list (all email_log columns).
+    """
+    identity = g.current_identity.get('identity', '') if g.current_identity else ''
+    if identity not in ('stage_manager', 'owner'):
+        return jsonify({"ok": False, "error": "Forbidden"}), 403
+    logs = get_email_logs(g.tenant, limit=200)
+    return jsonify({"ok": True, "logs": logs})
+
+
+@vessel_bp.route('/api/comms/email-templates', methods=['GET'])
+@require_vessel_auth
+def api_comms_email_templates_list():
+    """Return all saved email templates for the vessel.
+
+    Returns:
+        JSON with ok and templates list (all email_templates columns).
+    """
+    templates = get_email_templates(g.tenant)
+    return jsonify({"ok": True, "templates": templates})
+
+
+@vessel_bp.route('/api/comms/email-templates/save', methods=['POST'])
+@require_vessel_auth
+def api_comms_email_templates_save():
+    """Create or update an email template by slug.
+
+    Expects JSON: {slug, name, subject, html_body, preview_text (opt),
+                   is_active (opt), template_id (opt — forces update of
+                   that specific row even if slug changed)}.
+
+    Returns:
+        JSON with ok and template_id of the created/updated row.
+    """
+    data         = request.get_json(silent=True) or {}
+    slug         = (data.get('slug')         or '').strip()
+    name         = (data.get('name')         or '').strip()
+    subject      = (data.get('subject')      or '').strip()
+    html_body    = (data.get('html_body')    or '').strip()
+    preview_text = (data.get('preview_text') or '').strip()
+    is_active    = bool(data.get('is_active', True))
+    template_id  = (data.get('template_id')  or '').strip() or None
+
+    if not slug or not name or not subject:
+        return jsonify({"ok": False, "error": "slug, name, and subject required"}), 400
+
+    tid = upsert_email_template(
+        g.tenant,
+        slug=slug,
+        name=name,
+        subject=subject,
+        html_body=html_body,
+        preview_text=preview_text,
+        is_active=is_active,
+        template_id=template_id,
+    )
+    ae, an, ar = _actor()
+    log_action(g.tenant, ae, an, ar, 'email_template_saved',
+               f'Email template "{name}" (slug: {slug}) saved', request.remote_addr)
+    return jsonify({"ok": True, "template_id": tid})
 
 
 # ---------------------------------------------------------------------------
