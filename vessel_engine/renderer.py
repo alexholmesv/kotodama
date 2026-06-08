@@ -175,20 +175,28 @@ def render_vessel_template(template_name: str, **context) -> str:
         bool(is_owner or (identity and identity.get('can_view_finances'))),
     )
 
-    # ── Forced password change flag (reads from vessel client record by email) ─
-    must_change = False
-    if person and 'must_change_password' not in context:
+    # ── Forced password change flag + inbox unread count ─────────────────────
+    # Both read from the vessel DB keyed by person.email.  Bundled into one
+    # try/except so a missing table (fresh vessel) silently falls back to 0/False.
+    must_change       = False
+    inbox_unread_init = 0
+    if person and ('must_change_password' not in context or 'inbox_unread_count' not in context):
         try:
-            from vessel_engine.db_helpers import _p, _db  # local to avoid circular import
+            from vessel_engine.db_helpers import _p, _db, get_inbox_unread_count
             p_prefix, vdb = _p(g.tenant), _db(g.tenant)
             client_row = fetch_one(
                 f"SELECT must_change_password FROM {p_prefix}_clients WHERE email = ?",
                 (person['email'],), db=vdb
             )
             must_change = bool(client_row and client_row.get('must_change_password'))
+            # Unread count for the inbox badge — rendered server-side so the
+            # badge is correct on first paint, before the JS poller fires.
+            inbox_unread_init = get_inbox_unread_count(g.tenant, person['email'])
         except Exception:
             pass
     context.setdefault('must_change_password', must_change)
+    # Expose to _inbox_btn.html — JS _badge() poller will keep it fresh after load
+    context.setdefault('inbox_unread_count', inbox_unread_init)
 
     # ── Permissions ─────────────────────────────────────────────────────────
     context.setdefault('is_superadmin', False)
