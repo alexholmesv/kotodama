@@ -2635,8 +2635,15 @@ def log_action(
             (actor_email or '', actor_name or '', actor_role or '', action, detail or '', ip_address or ''),
         )
         db.commit()
-    except Exception:
-        pass  # never surface logging errors to the user
+    except Exception as _log_exc:
+        # Non-blocking: never surface logging errors to the user.
+        # Log at ERROR level so the exception appears in production logs
+        # (Render, gunicorn stderr) without raising.
+        import logging as _logging
+        _logging.getLogger('kotodama.activity_log').error(
+            'log_action failed [%s/%s]: %s', _p(tenant) if tenant else '?', action, _log_exc,
+            exc_info=True,
+        )
 
 
 def get_activity_log(
