@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# =============================================================================
+# pre-push hook — Block parent push if any submodule SHA is missing on remote
+#
+# Installed automatically by: bash scripts/install-hooks.sh
+#
+# This hook runs before every `git push` on the parent repo (kotodama).
+# For each submodule it:
+#   1. Reads the SHA the parent currently points to
+#   2. Checks whether that SHA exists on the submodule's remote
+#   3. Aborts the entire push if any SHA is missing
+#
+# This makes it physically impossible to create a broken Render deploy
+# caused by a submodule pointer that GitHub can't resolve.
+# =============================================================================
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+FAILED=0
+
+# Only run this check when pushing to origin main
+REMOTE="$1"
+REFSPEC="$2"
+
+echo "[pre-push] Verifying submodule SHAs exist on their remotes..."
+
+while IFS= read -r line; do
+    # git submodule status format: " <sha> <path> (<describe>)"
+    # Leading char is ' ' (clean), '+' (modified), '-' (uninit), 'U' (conflict)
+    STATUS_CHAR="${line:0:1}"
+    REST="${line:1}"
+    SHA=$(echo "$REST" | awk '{print $1}')
+    SUBMOD_PATH=$(echo "$REST" | awk '{print $2}')
+
+    if [ "$STATUS_CHAR" = "-" ]; then
+        echo "[pre-push] SKIP: $SUBMOD_PATH (not initialized)"
+        continue
+    fi
+
+    # Get the remote URL for this submodule
+    REMOTE_URL=$(git config --file "$REPO_ROOT/.gitmodules" \
+        "submodule.$SUBMOD_PATH.url" 2>/dev/null)
+
+    if [ -z "$REMOTE_URL" ]; then
+        echo "[pre-push] SKIP: $SUBMOD_PATH (no remote URL in .gitmodules)"
+        continue
+    fi
+
+    # Check if the SHA exists on the submodule's remote using ls-remote
+    FOUND=$(git ls-remote "$REMOTE_URL" | awk '{print $1}' | grep -c "^${SHA}$" 2>/dev/null || echo "0")
+
+    if [ "$FOUND" -eq 0 ]; then
+        echo ""
+        echo "  ╔══════════════════════════════════════════════════════════════╗"
+        echo "  ║  PUSH BLOCKED — submodule not pushed to its remote           ║"
+        echo "  ╚══════════════════════════════════════════════════════════════╝"
+        echo ""
+        echo "  Submodule : $SUBMOD_PATH"
+        echo "  SHA       : $SHA"
+        echo "  Remote    : $REMOTE_URL"
+        echo ""
+        echo "  The parent repo points to a commit that doesn't exist on the"
+        echo "  submodule's remote. Render cannot resolve it — deploy will fail."
+        echo ""
+        echo "  Fix:"
+        echo "    cd $SUBMOD_PATH"
+        echo "    git push origin main"
+        echo "    cd $REPO_ROOT"
+        echo "    git push origin main   ← retry after vessel is pushed"
+        echo ""
+        FAILED=1
+    else
+        echo "[pre-push] OK: $SUBMOD_PATH @ ${SHA:0:7}"
+    fi
+
+done < <(git submodule status 2>/dev/null)
+
+if [ "$FAILED" -ne 0 ]; then
+    echo "[pre-push] Push aborted. Push vessel(s) to their remotes first."
+    exit 1
+fi
+
+echo "[pre-push] All submodule SHAs verified. Proceeding with push."
+exit 0

@@ -127,8 +127,29 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# Step 5 — Status
+# Step 5 — Ensure pre-push hook is installed
 # ---------------------------------------------------------------------------
+echo ""
+echo ">> Checking git hooks..."
+HOOK_SRC="$REPO_ROOT/scripts/hooks/pre-push"
+HOOK_DST="$REPO_ROOT/.git/hooks/pre-push"
+if [ -f "$HOOK_SRC" ]; then
+    if [ ! -f "$HOOK_DST" ] || ! diff -q "$HOOK_SRC" "$HOOK_DST" &>/dev/null; then
+        cp "$HOOK_SRC" "$HOOK_DST"
+        chmod +x "$HOOK_DST"
+        echo "   pre-push hook installed/updated"
+    else
+        echo "   pre-push hook up to date"
+    fi
+fi
+
+# ---------------------------------------------------------------------------
+# Step 6 — Status
+# ---------------------------------------------------------------------------
+echo ""
+echo ">> Submodule status:"
+git -C "$REPO_ROOT" submodule status
+
 echo ""
 echo ">> Git status:"
 GIT_OPTIONAL_LOCKS=0 git -C "$REPO_ROOT" status

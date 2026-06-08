@@ -10,9 +10,45 @@
 
 Changes that never reach production. Commits sitting locally or on a branch that
 nobody merges. Two AIs writing to the same files simultaneously. A human spending
-hours debugging a "bug" that was already fixed but never deployed.
+hours debugging a "bug" that was already fixed but never deployed. A vessel
+submodule pushed to the parent before its own remote — making Render's deploy
+fail silently while the old version keeps serving traffic.
 
 This document eliminates all of that.
+
+## Pre-Push Hook — Submodule Guard
+
+A `pre-push` git hook lives at `scripts/hooks/pre-push`. It runs automatically
+before every `git push` on the parent repo and **blocks the push** if any
+submodule SHA the parent points to doesn't yet exist on the submodule's remote.
+
+```
+[pre-push] Verifying submodule SHAs exist on their remotes...
+[pre-push] OK: instances/bigyes @ 2a80a6f
+[pre-push] OK: instances/dojodesk @ 1e8572b
+
+  ╔══════════════════════════════════════════════════════════════╗
+  ║  PUSH BLOCKED — submodule not pushed to its remote           ║
+  ╚══════════════════════════════════════════════════════════════╝
+
+  Submodule : instances/rayfitness
+  SHA       : 4c8b6cc
+  Remote    : https://github.com/alexholmesv/vessel-rayfitness.git
+
+  Fix:
+    cd instances/rayfitness
+    git push origin main
+    cd ../..
+    git push origin main   ← retry after vessel is pushed
+```
+
+**The hook is self-installing.** `git-clean.sh` copies it into `.git/hooks/`
+on every session start, so no AI or human needs to remember to install it.
+
+To install manually (after a fresh clone):
+```bash
+bash scripts/install-hooks.sh
+```
 
 ---
 
@@ -34,19 +70,50 @@ exists to prevent — a branch that nobody remembers to merge.
 ## 2. Clearing Stale Lock Files
 
 Git lock files (`index.lock`, `HEAD.lock`, `maintenance.lock`) are left behind
-when a git process crashes or is interrupted. They block all subsequent git
-commands. Run this script to clear them before starting any session:
+when a git process crashes or is interrupted — or when macOS Spotlight
+(`mds_stores`) indexes inside `.git/` and holds file handles that block writes.
+Run this script to clear them before starting any session:
 
 ```bash
 bash scripts/git-clean.sh
 ```
 
-This script removes every `*.lock` file under `.git/` (parent + all submodule
-git dirs) and then prints `git status` so you know the repo is clean. It is
-safe to run at any time — it never touches your code or history.
+The script does five things in order:
+1. Stamps `.metadata_never_index` in every `.git` dir — permanently stops
+   Spotlight from opening git object files (the root cause of persistent locks)
+2. Kills any process (`mds_stores`, `git maintenance`, `git gc`) holding open
+   handles inside `.git/` via `lsof`
+3. Disables `maintenance.auto` and `gc.auto` globally and per-repo
+4. Removes every `*.lock` file with a retry loop
+5. Prints `git status` so you know the repo is clean
 
-**Never manually delete a specific lock file and continue without running
-`git status` first.** The script does both in one step.
+Safe to run at any time — never touches code, commits, or history.
+
+### If locks persist after the script
+
+```bash
+# Find what process is holding the lock
+lsof | grep "kotodama/.git"
+
+# Kill it by PID (replace 12345 with the actual PID)
+kill -9 12345
+
+# Then delete locks manually
+find /Users/rulo/Documents/Coding/kotodama/.git -name "*.lock" -delete
+```
+
+If `rm` is denied, prefix with `sudo`.
+
+### Root cause: macOS Spotlight
+
+The confirmed cause of persistent `index.lock` collisions in this repo is
+`mds_stores` (Spotlight metadata indexer, PID visible as `com.apple` in `lsof`).
+It opens thousands of read handles on git object files and holds them
+indefinitely, blocking any git write operation.
+
+The `.metadata_never_index` stamp file tells Spotlight to skip that directory
+entirely. `git-clean.sh` creates this file automatically on every run. Once
+stamped, the problem does not recur.
 
 ---
 

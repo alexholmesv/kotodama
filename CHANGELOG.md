@@ -5,6 +5,24 @@ Format: [SemVer](https://semver.org/) — MAJOR.MINOR.PATCH
 
 ---
 
+## [Unreleased] — 2026-06-08
+
+### Added
+- **`scripts/hooks/pre-push`** — git hook that blocks `git push` on the parent repo if any submodule SHA doesn't exist on its remote. Prevents Render deploy failures caused by unresolvable submodule pointers. Self-installs via `git-clean.sh` on every session start.
+- **`scripts/install-hooks.sh`** — one-shot hook installer for fresh clones.
+- **`scripts/git-clean.sh`** — session-start script that eliminates git lock collisions. Stamps `.metadata_never_index` in every `.git` dir (blocks macOS Spotlight from holding lock files), kills `mds_stores`/`git maintenance` processes via `lsof`, disables `gc.auto` and `maintenance.auto` globally and per-repo, removes all `*.lock` files with retry, then prints `git status`.
+- **`scripts/git-session.sh`** — source in any terminal session to export `GIT_OPTIONAL_LOCKS=0`, suppressing advisory locks on git read operations.
+- **`GIT_WORKFLOW.md`** — AI coordination protocol: single-branch rule, mandatory commit→push→verify loop, parallel AI work rules, human manual deploy guide, end-of-session checklist, and commit message reference. Required reading for every AI session.
+- **`/health` endpoint** — public route returning `{"ok": true, "git_sha": "<sha>"}` for deploy verification. Compare against `git rev-parse HEAD` to confirm production matches latest push.
+
+### Fixed
+- **macOS Spotlight lock collision** — `mds_stores` (PID surfaced as `com.apple` in `lsof`) was opening thousands of read handles on git object files inside `.git/modules/instances/bigyes/`, causing persistent `index.lock` conflicts on every git write operation. Fix: `.metadata_never_index` stamp files placed in all `.git` dirs via `git-clean.sh`.
+
+### Changed
+- `Claude.md` — added mandatory session-start commands (`bash scripts/git-clean.sh`, `git fetch origin`, `git status`, `git log`) and reference to `GIT_WORKFLOW.md`.
+
+---
+
 ## [0.3.0] — 2026-06-04
 
 ### Added
