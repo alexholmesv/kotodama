@@ -1572,3 +1572,70 @@ The volunteer panel showed "No shifts" for every show on production because zero
 | `instances/bigyes/bigyes-changelog.md` | Added [1.1.0] entry documenting ensemble room messaging + scraper fixes |
 
 ================================================================================
+
+## Vessel Activity Log — Audit System (2026-06-08)
+
+### Overview
+Each vessel DB contains a `{prefix}_activity_log` table recording every meaningful
+write action inside the vessel. Created by `migrate_activity_log_all_vessels()` at
+startup from `create_app()` — idempotent on every cold start.
+
+### Schema
+```sql
+CREATE TABLE {prefix}_activity_log (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    actor_email TEXT NOT NULL,
+    actor_name  TEXT,
+    actor_role  TEXT,
+    action      TEXT NOT NULL,   -- snake_case verb (see catalogue below)
+    detail      TEXT,            -- human-readable context; NO private message bodies
+    ip_address  TEXT,
+    created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%S', 'now'))
+);
+```
+
+### Logged Action Catalogue
+| Action | Trigger |
+|---|---|
+| `login` | Successful vessel login |
+| `show_created` | New show added |
+| `show_deleted` | Show soft-deleted |
+| `person_created` | New person/member added |
+| `person_updated` | Profile fields changed |
+| `person_role_changed` | Identity type reassigned |
+| `person_active_changed` | Member activated or deactivated |
+| `class_created` | New class added |
+| `class_enrolled` | Member enrolled in class |
+| `class_deleted` | Class archived |
+| `class_unenrolled` | Member removed from class |
+| `comms_blast_sent` | Bulk message sent to a group |
+| `attendance_marked` | Attendance recorded for a session |
+| `challenge_posted` | Teacher posted a challenge |
+| `challenge_accepted` | Student accepted a challenge |
+| `challenge_submitted` | Student submitted a response |
+| `challenge_resolved` | Teacher resolved/graded a challenge |
+| `message_sent` | Direct message sent by a member |
+| `admin_message_sent` | Stage manager sent a message via admin panel |
+
+### Key Implementation Notes
+- **`log_action()`** — non-blocking; exceptions swallowed so logging never disrupts
+  the user action. Uses `_db(tenant)` for the tenant connection and `_p(tenant)` for prefix.
+- **`_p(tenant)`** — returns `tenant.get('arcana_tier')`, which stores the schema prefix
+  (e.g. `'by'`, `'dd'`). The DB column is `arcana_tier`; do not reference `schema_prefix`
+  as a column name — it does not exist in the `vessels` table.
+- **UI**: `/backstage/activity-log` — filterable table with right-slide detail drawer.
+
+### Bug Fixed (2026-06-08)
+`migrate_activity_log_all_vessels()` queried `SELECT vessel_slug, schema_prefix FROM vessels`
+but the column is named `arcana_tier`. Threw `OperationalError`, fell to `vessels=[]`, never
+created tables in production. Every `log_action()` call silently failed. Fixed: query now
+uses `arcana_tier`. On next deploy, startup migration auto-creates tables on all vessel DBs.
+
+## Summary of Modified Files (2026-06-08 session)
+
+| File | Change |
+|---|---|
+| `db_init.py` | `migrate_activity_log_all_vessels`: `schema_prefix` → `arcana_tier` in SELECT |
+| `vessel_engine/db_helpers.py` | `_p()`: dead `tenant['schema_prefix']` hard key → safe `.get()` |
+
+================================================================================
