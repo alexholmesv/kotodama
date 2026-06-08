@@ -207,6 +207,14 @@ def _build_bigyes_context(tenant, **overrides) -> dict:
         "week_sessions":          week_sessions,
         "student_count":          sum(1 for u in all_users if u['identity'] == 'student'),
         "teacher_count":          sum(1 for u in all_users if u['identity'] == 'teacher'),
+        # Shows whose date falls within the current Mon–Sun ISO calendar week.
+        # Used by the dashboard card to show only this week's shift coverage.
+        "this_week_shows":        [
+            s for s in all_shows
+            if s.get('date') and week_start.isoformat() <= s['date'] <= week_end.isoformat()
+        ],
+        "week_start_iso":         week_start.isoformat(),
+        "week_end_iso":           week_end.isoformat(),
     }
     ctx.update(overrides)
     return ctx
@@ -2158,6 +2166,36 @@ def volunteer_shifts():
     )
 
 
+@vessel_bp.route('/backstage/volunteer-shifts')
+@require_vessel_auth
+def backstage_volunteer_shifts():
+    """Stage manager view: full volunteer shift roster across all shows.
+
+    Unlike the student-facing /volunteer-shifts page (which scopes to the
+    logged-in student's own assignments), this view surfaces every show and
+    every shift slot so the stage manager can assign, reassign, or clear
+    volunteers across the entire season.
+
+    Template receives:
+        shows           – all shows ordered by date DESC.
+        shifts          – all shift rows, JOIN-resolved with student_name.
+        users           – all active clients for the assign modal dropdown.
+        roster_json     – JSON-serialised user list for the assign modal.
+        active_page     – 'backstage_volunteer_shifts'.
+    """
+    ctx = _build_bigyes_context(
+        g.tenant,
+        active_page='backstage_volunteer_shifts',
+    )
+    # all_shows ordered DESC already; re-order ASC for the roster page so the
+    # nearest upcoming show is at the top and stage managers read chronologically.
+    ctx['shows'] = sorted(
+        ctx['shows'],
+        key=lambda s: (s.get('date') or '9999-12-31', s.get('time') or ''),
+    )
+    return render_vessel_template('backstage_volunteer_shifts.html', **ctx)
+
+
 @vessel_bp.route('/privacy')
 def privacy():
     """Render the privacy policy page (public — no auth required)."""
@@ -3524,8 +3562,9 @@ def api_comms_inbox_activity():
         JSON with ok and messages list (id, sender, recipient, subject,
         is_read, sender_identity, created_at).
     """
-    identity = g.current_identity.get('identity', '') if g.current_identity else ''
-    if identity not in ('stage_manager', 'owner'):
+    _id = g.current_identity or {}
+    _real_type = getattr(g, 'original_identity_type', _id.get('identity_type', ''))
+    if not (_id.get('is_owner') or _real_type == 'stage_manager' or _id.get('can_view_finances')):
         return jsonify({"ok": False, "error": "Forbidden"}), 403
     messages = get_inbox_activity(g.tenant, limit=300)
     return jsonify({"ok": True, "messages": messages})
@@ -3541,8 +3580,9 @@ def api_comms_email_log():
     Returns:
         JSON with ok and logs list (all email_log columns).
     """
-    identity = g.current_identity.get('identity', '') if g.current_identity else ''
-    if identity not in ('stage_manager', 'owner'):
+    _id = g.current_identity or {}
+    _real_type = getattr(g, 'original_identity_type', _id.get('identity_type', ''))
+    if not (_id.get('is_owner') or _real_type == 'stage_manager' or _id.get('can_view_finances')):
         return jsonify({"ok": False, "error": "Forbidden"}), 403
     logs = get_email_logs(g.tenant, limit=200)
     return jsonify({"ok": True, "logs": logs})
