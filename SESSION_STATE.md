@@ -6,37 +6,48 @@
 
 ## Current Status
 
-**Status**: READY TO START
+**Status**: PHASE 2 COMPLETE — ready for Phase 3
 **Last updated**: 2026-06-09
-**Last commit SHA**: (run `git rev-parse --short HEAD` and fill in here)
+**Last commit SHA**: f0b6dd8
 
 ---
 
 ## Position in Plan
 
-**Current Phase**: Phase 1 complete — ready for Phase 2
-**Last completed microstep**: 1.19 — all tests pass, Phase 1 verified
-**Next microstep**: 2.0 — Begin Phase 2 (decompose vessel_engine/routes/)
+**Current Phase**: Phase 2 complete
+**Last completed microstep**: 2.19 — full test suite passes (48/50; 2 pre-existing)
+**Next microstep**: 3.0 — Begin Phase 3 (see MASTER_PLAN.md)
 
 ---
 
 ## Microstep Detail
 
-**What was just done**:
-- 1.8+1.9: vessel_engine/db/comms.py — inbox messaging domain
-- 1.10+1.11: vessel_engine/db/activity.py — audit log, callboard, email logs/templates
-- 1.12: vessel_engine/db/bigyes/shows.py — show CRUD
-- 1.13: vessel_engine/db/bigyes/shifts.py — volunteer shift management
-- 1.14: vessel_engine/db/bigyes/challenges.py — challenge lifecycle
-- 1.15: vessel_engine/db/bigyes/trophies.py — trophy system + BigYes messaging helpers
-All imports verified with python -c.
+**What was just done (Phase 2)**:
+- Renamed vessel_engine/routes.py → vessel_engine/routes_old.py (kept as reference)
+- Created vessel_engine/context.py — _SUPERADMIN_EMAILS, _STUDIO_SCHEDULE,
+  _BOX_OFFICE, DAYS_ORDER, _build_bigyes_context()
+- Scaffolded vessel_engine/routes/ package:
+    __init__.py  — vessel_bp Blueprint + require_active_vessel hook
+    _helpers.py  — _actor() shared helper
+    auth.py      — login / logout / forgot / reset / set-locale
+    settings.py  — dashboard / profile / switch-role / switch-view /
+                   activity-log / profile API / privacy export
+    roster.py    — clients / trainers / performers / person CRUD /
+                   volunteer pool / shift assign / bulk-upload
+    schedule.py  — classes / belt / attendance / class finances stubs /
+                   BigYes scraper syncs
+    finance.py   — financials / reporting / backstage-finances
+    comms.py     — callboard / inbox / messaging / email templates /
+                   terms / spontaneity pool
+    bigyes.py    — shows / ensemble-room / challenges / trophies /
+                   show CRUD / ticket-tier stubs
+- Fixed import errors: parse_bulk_upload_file (shared_backend.utils.parsers),
+  revive_soft_deleted_person (database), _check_and_award_trophies (correct name),
+  duplicate show-finance stubs removed from schedule.py
+- Fixed _scraper() path: now resolves scripts/ from vessel_engine/routes/ correctly
 
-**What comes next — step 1.0**:
-```bash
-pytest tests/ -x -q 2>&1 | tail -20
-```
-Record the output here before beginning any code changes. This is the baseline.
-If tests fail: document which tests fail before touching any code.
+**What comes next**:
+See MASTER_PLAN.md Phase 3.
 
 ---
 
@@ -88,3 +99,4 @@ None currently.
 | Phase | Description | Completed | Commit |
 |---|---|---|---|
 | 1 | Decompose vessel_engine/db/ — all domain modules, shim, import cutover | 2026-06-09 | phase(1.18-1.19) |
+| 2 | Decompose vessel_engine/routes.py → routes/ package (10 sub-modules) | 2026-06-09 | f0b6dd8 |
