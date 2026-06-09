@@ -15,18 +15,21 @@
 ## Position in Plan
 
 **Current Phase**: Phase 1 — Decompose `vessel_engine/db/`
-**Last completed microstep**: 1.3 — Comment standard verified on db/roster.py
-**Next microstep**: 1.4 — Create vessel_engine/db/schedule.py
+**Last completed microstep**: 1.15 — vessel_engine/db/bigyes/trophies.py created and verified
+**Next microstep**: 1.16 — Verify vessel_engine/db/_helpers.py completeness (already created ahead of plan)
 
 ---
 
 ## Microstep Detail
 
 **What was just done**:
-- AI_LAWS.md written (universal AI contract)
-- MASTER_PLAN.md written (full phased plan with microsteps)
-- SESSION_STATE.md written (this file)
-- CLAUDE.md updated to reference new documents
+- 1.8+1.9: vessel_engine/db/comms.py — inbox messaging domain
+- 1.10+1.11: vessel_engine/db/activity.py — audit log, callboard, email logs/templates
+- 1.12: vessel_engine/db/bigyes/shows.py — show CRUD
+- 1.13: vessel_engine/db/bigyes/shifts.py — volunteer shift management
+- 1.14: vessel_engine/db/bigyes/challenges.py — challenge lifecycle
+- 1.15: vessel_engine/db/bigyes/trophies.py — trophy system + BigYes messaging helpers
+All imports verified with python -c.
 
 **What comes next — step 1.0**:
 ```bash
