@@ -282,6 +282,13 @@ def login():
                     )
                     if client_row and client_row.get('must_change_password'):
                         return redirect(url_for('vessel.dashboard'))
+                    # Stage managers land directly on the performers roster
+                    # rather than the dashboard to match their day-to-day workflow.
+                    if identity.get('identity_type') == 'stage_manager':
+                        next_url = request.args.get('next')
+                        return redirect(
+                            next_url if next_url and next_url.startswith('/') else url_for('vessel.performers')
+                        )
                     next_url = request.args.get('next')
                     return redirect(
                         next_url if next_url and next_url.startswith('/') else url_for('vessel.dashboard')
@@ -2393,6 +2400,51 @@ def api_members_bulk_delete():
     return jsonify({"ok": True, "deleted": count, "skipped": skipped, "entity_type": "member"})
 
 
+@vessel_bp.route('/api/person/delete', methods=['POST'])
+@require_vessel_auth
+def api_person_delete():
+    """Soft-delete a single member from the edit-user modal.
+
+    Wraps the bulk-delete logic; protected so only callers with finance access
+    (can_view_finances or is_owner) can proceed — all others receive 403.
+    Superadmin rows are excluded from deletion (same guard as bulk-delete).
+
+    Args (JSON body):
+        person_id (str): Vessel client row id to soft-delete.
+    Returns:
+        {"ok": true}  on success.
+        {"ok": false, "error": "..."} on failure.
+    """
+    from vessel_engine.auth import require_finance_access as _rfa
+    from vessel_engine.db_helpers import _p, _db, _table_exists as _tbl
+
+    # Finance-access guard — mirrors the bulk-delete permission model.
+    identity = getattr(g, 'current_identity', None) or {}
+    is_owner = bool(identity.get('is_owner'))
+    has_finance = bool(identity.get('can_view_finances'))
+    if not (is_owner or has_finance):
+        return jsonify({"ok": False, "error": "Finance access required."}), 403
+
+    data = request.get_json(silent=True) or {}
+    person_id = (data.get('person_id') or data.get('user_id') or '').strip()
+    if not person_id:
+        return jsonify({"ok": False, "error": "person_id required"}), 400
+
+    # Block deletion of superadmin rows.
+    p, db = _p(g.tenant), _db(g.tenant)
+    if _tbl(db, f'{p}_clients'):
+        row = fetch_one(f"SELECT email FROM {p}_clients WHERE id = ?", (person_id,), db=db)
+        if row and (row.get('email', '') in _SUPERADMIN_EMAILS):
+            return jsonify({"ok": False, "error": "Cannot delete the owner account."}), 400
+
+    count = soft_delete_members_bulk(g.tenant, [person_id])
+    ae, an, ar = _actor()
+    log_action(g.tenant, ae, an, ar, 'person_deleted',
+               f'Soft-deleted member {person_id}',
+               request.remote_addr)
+    return jsonify({"ok": True, "deleted": count})
+
+
 @vessel_bp.route('/api/bulk-restore', methods=['POST'])
 @require_vessel_auth
 def api_bulk_restore():
@@ -2633,29 +2685,104 @@ def api_person_create():
 @vessel_bp.route('/api/person/update-details', methods=['POST'])
 @require_vessel_auth
 def api_person_update_details():
+    """Update name, bio, and (superadmin-only) email for a vessel member.
+
+    Email changes are written to both the vessel {prefix}_clients row and the
+    platform persons row so login credentials stay in sync.  Only callers
+    whose email appears in _SUPERADMIN_EMAILS may mutate the email field;
+    all other callers silently ignore an 'email' key in the payload.
+
+    Args (JSON body):
+        user_id / person_id (str): Vessel client row id.
+        name  (str, optional): Display name.
+        bio   (str, optional): Short bio.
+        email (str, optional): New e-mail — honoured only for superadmin callers.
+    """
     data = request.get_json(silent=True) or {}
     # Accept person_id (from admin.html) or user_id (legacy)
     user_id = (data.get('user_id') or data.get('person_id') or '').strip()
     if not user_id:
         return jsonify({"ok": False, "error": "user_id required"}), 400
+
+    # Determine whether the calling user has system-wide admin privileges.
+    caller = getattr(g, 'current_person', None)
+    caller_email = (caller['email'] if caller else '').lower()
+    caller_is_superadmin = caller_email in {e.lower() for e in _SUPERADMIN_EMAILS}
+
     fields = {}
     if 'name' in data:
         fields['full_name'] = (data['name'] or '').strip()
     if 'bio' in data:
         fields['bio'] = (data['bio'] or '').strip()
+
+    # Email mutation — superadmins only.  Update both vessel client row and the
+    # platform persons row so the login credential stays in sync.
+    new_email = None
+    if 'email' in data and caller_is_superadmin:
+        new_email = (data['email'] or '').strip().lower()
+        if not new_email:
+            return jsonify({"ok": False, "error": "email cannot be empty"}), 400
+        fields['email'] = new_email
+
     update_client_extended(g.tenant, user_id, **fields)
+
+    # Propagate email change to the platform persons table so login works.
+    if new_email:
+        from vessel_engine.db_helpers import _p, _db
+        p_prefix, vdb = _p(g.tenant), _db(g.tenant)
+        old_email_row = fetch_one(
+            f"SELECT email FROM {p_prefix}_clients WHERE id = ?",
+            (user_id,), db=vdb
+        )
+        # Fetch old email before commit; fall back to querying platform db by client id.
+        old_email = (old_email_row['email'] if old_email_row else None) or new_email
+        platform_db = get_platform_db()
+        try:
+            platform_db.execute(
+                "UPDATE persons SET email = ? WHERE LOWER(email) = LOWER(?)",
+                (new_email, old_email),
+            )
+            # Keep identities tenant binding consistent.
+            platform_db.execute(
+                "UPDATE identities SET person_id = ("
+                "  SELECT id FROM persons WHERE LOWER(email) = LOWER(?)"
+                ") WHERE person_id = ("
+                "  SELECT id FROM persons WHERE LOWER(email) = LOWER(?)"
+                ")",
+                (new_email, old_email),
+            )
+            platform_db.commit()
+        finally:
+            platform_db.close()
+
     user = next((u for u in get_clients_as_users(g.tenant, include_inactive=True)
                  if u['id'] == user_id), None)
     ae, an, ar = _actor()
     log_action(g.tenant, ae, an, ar, 'person_updated',
                f'Updated details for {user["name"] if user else user_id}',
                request.remote_addr)
-    return jsonify({"ok": True, "name": user['name'] if user else '', "bio": user['bio'] if user else ''})
+    return jsonify({
+        "ok":    True,
+        "name":  user['name']  if user else '',
+        "bio":   user['bio']   if user else '',
+        "email": user['email'] if user else '',
+    })
 
 
 @vessel_bp.route('/api/person/set-role', methods=['POST'])
 @require_vessel_auth
 def api_person_set_role():
+    """Update a member's identity (student / teacher / stage_manager) and/or role_type.
+
+    Writes to the vessel {prefix}_clients.identity column AND syncs the platform
+    identities.identity_type so the login redirect (stage_manager → /performers)
+    takes effect immediately without requiring the member to be deleted and re-added.
+
+    Args (JSON body):
+        user_id / person_id (str): Vessel client row id.
+        identity  (str, optional): One of student | teacher | stage_manager.
+        role_type (str, optional): Patron | Company_Player | Mocatriz | Stage_Manager.
+    """
     data = request.get_json(silent=True) or {}
     user_id = (data.get('user_id') or data.get('person_id') or '').strip()
     identity = (data.get('identity') or '').strip()
@@ -2669,6 +2796,30 @@ def api_person_set_role():
         fields['role_type'] = role_type
     if fields:
         update_client_extended(g.tenant, user_id, **fields)
+
+    # Sync identity_type in the platform identities table so auth routing
+    # (e.g. stage_manager → /performers redirect) works without re-provisioning.
+    if identity in {'student', 'teacher', 'stage_manager'}:
+        from vessel_engine.db_helpers import _p, _db
+        p_prefix, vdb = _p(g.tenant), _db(g.tenant)
+        email_row = fetch_one(
+            f"SELECT email FROM {p_prefix}_clients WHERE id = ?",
+            (user_id,), db=vdb
+        )
+        if email_row and email_row.get('email'):
+            platform_db = get_platform_db()
+            try:
+                platform_db.execute(
+                    "UPDATE identities SET identity_type = ? "
+                    "WHERE tenant_slug = ? AND person_id = ("
+                    "  SELECT id FROM persons WHERE LOWER(email) = LOWER(?)"
+                    ")",
+                    (identity, g.tenant['vessel_slug'], email_row['email']),
+                )
+                platform_db.commit()
+            finally:
+                platform_db.close()
+
     ae, an, ar = _actor()
     log_action(g.tenant, ae, an, ar, 'person_role_changed',
                f'Set member {user_id} → identity={identity or "—"} role_type={role_type or "—"}',

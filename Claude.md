@@ -1,58 +1,72 @@
-Read architechure.md in the root, changelog for the base app. In the instances subfolder, read all the architecture documents for each vessel, as well as their changelogs.
+# CLAUDE.md — Kotodama AI Session Entry Point
+# This file is intentionally thin. All laws and procedures live in dedicated documents.
+# Read in the order listed below. Do not skip steps.
 
-**MANDATORY — Read `GIT_WORKFLOW.md` before every session.** It defines the commit/push/verify protocol that all AIs must follow exactly. The short version is below; the full rules (parallel AI coordination, production verification, manual deploy steps) are in that file.
+---
 
-## Session Start — Always Run First
+## Step 1 — Read AI_LAWS.md (mandatory, every session)
 
-```bash
-bash scripts/git-clean.sh   # clear stale lock files before anything else
-git fetch origin
-git status                  # must be clean before touching anything
-git log --oneline -5
-```
+`AI_LAWS.md` contains the universal law file for this project.
+It is valid for Claude, DeepSeek, and any other AI working on this codebase.
+All code quality laws, session management rules, model selection guidance,
+and the AI handoff protocol live there.
+
+## Step 2 — Read SESSION_STATE.md
+
+`SESSION_STATE.md` tells you exactly where the last session ended and what comes next.
+Find the current phase and microstep before reading any code files.
+
+## Step 3 — Read MASTER_PLAN.md (current phase only)
+
+`MASTER_PLAN.md` contains the full phased refactor plan with atomic microsteps.
+Read only the section for the current phase. Targeted reads save tokens.
+
+## Step 4 — Read only what the current microstep requires
+
+Each microstep in `MASTER_PLAN.md` lists which files to read.
+Do not read files speculatively. Read only what is listed.
+
+---
+
+## Design Authority (unchanged)
+
+Two fully isolated design systems. Never mix them.
+
+| Context | Authority file |
+|---|---|
+| Engine UI (Scrying Pool / KamiSama) | `ENGINE_DESIGN.md` |
+| Any vessel frontend | `instances/<vessel>/<VESSEL>_DESIGN.md` |
+
+- Engine templates: read `ENGINE_DESIGN.md` first.
+- Vessel templates: read the vessel's design doc first. If none exists, create it before writing any markup.
+- CSS tokens: `instances/<vessel>/static/css/tokens.css`. No hardcoded hex values in components.
+- Overrides: `instances/<vessel>/static/css/overrides.css` only. Every rule needs a `/* WHY: */` comment.
 
 ## Repo Structure
 
-Kotodama is the **parent repo** (`github.com/alexholmesv/kotodama`). Each vessel instance is a **git submodule** living under `instances/`:
+Parent repo: `github.com/alexholmesv/kotodama`
+Vessel submodules under `instances/`:
 
-| Vessel     | Submodule path        | Remote                                    |
-|------------|-----------------------|-------------------------------------------|
-| bigyes     | instances/bigyes      | github.com/alexholmesv/vessel-bigyes      |
-| dojodesk   | instances/dojodesk    | github.com/alexholmesv/vessel-dojodesk    |
-| rayfitness | instances/rayfitness  | github.com/alexholmesv/vessel-rayfitness  |
-
-The parent repo stores a **SHA pointer** to each submodule's current commit. If that SHA doesn't exist in the submodule's remote yet, any clone or deploy of the parent will fail.
+| Vessel | Remote |
+|---|---|
+| bigyes | github.com/alexholmesv/vessel-bigyes |
+| dojodesk | github.com/alexholmesv/vessel-dojodesk |
+| rayfitness | github.com/alexholmesv/vessel-rayfitness |
 
 ## Push Order — Non-Negotiable
 
-**Always push the vessel (submodule) before pushing the parent.**
+Always push the vessel submodule before the parent. See `GIT_WORKFLOW.md` for full rules.
 
-```
-# 1. Commit and push inside the vessel first
+```bash
+# 1. Inside the vessel
 cd instances/<vessel>
-git add -A
-git commit -m "..."
-git push origin main          # vessel SHA must exist on remote BEFORE step 2
+git add -A && git commit -m "..." && git push origin main
 
-# 2. Then update and push the parent pointer
-cd ../..                      # back to kotodama root
+# 2. Back in parent
+cd ../..
 git add instances/<vessel>
 git commit -m "vessel(<vessel>): advance submodule pointer"
 git push origin main
 ```
 
-If multiple vessels changed in the same session, push **all vessels first**, then commit all pointer updates in the parent in a single pass.
-
-## Why This Order Matters
-
-The parent commit records a fixed SHA. If the parent is pushed first, production (Render) will try to checkout a submodule SHA that doesn't exist on the vessel's remote yet — the deploy breaks with a submodule resolution error. Vessel push first eliminates this entirely.
-
-## Handling Older Commits
-
-When a vessel has multiple unpushed commits, push them as-is (`git push origin main`). Never rebase or amend commits that already exist locally just to linearize — push the full history in chronological order. Rewriting history on a shared branch causes divergence between local, the submodule remote, and the parent's stored pointer.
-
-If commits are already out of order (vessel remote is ahead of local pointer), run:
-```
-cd instances/<vessel> && git pull --rebase origin main
-```
-then re-push the vessel before updating the parent pointer.
+Multiple vessels changed: push all vessels first, then one parent commit for all pointer updates.
