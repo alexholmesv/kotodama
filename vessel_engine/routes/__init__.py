@@ -1,0 +1,46 @@
+"""vessel_engine/routes/__init__.py — Route package entry point.
+
+Defines the single ``vessel_bp`` Blueprint shared by all sub-modules, registers
+the ``require_active_vessel`` before-request hook, then imports each sub-module
+to trigger route registration.
+
+Import order matters:
+  1. vessel_bp must be defined BEFORE sub-module imports.
+  2. Sub-module imports at the bottom trigger each module's @vessel_bp.route
+     decorators, registering routes on the Blueprint.
+  3. app.py does ``from vessel_engine.routes import vessel_bp`` — this file
+     is the authoritative source of that name.
+"""
+
+from flask import Blueprint, abort, g
+
+vessel_bp = Blueprint('vessel', __name__)
+
+
+@vessel_bp.before_request
+def require_active_vessel():
+    """Abort 404 if no tenant was resolved for this request.
+
+    The vessel middleware (in app.py before_request) sets g.tenant for every
+    request that matches a known vessel slug or custom domain.  Any request
+    that slips through without a tenant (e.g. direct IP access) is rejected
+    here before reaching any route handler.
+    """
+    if not getattr(g, 'tenant', None):
+        abort(404)
+
+
+# ---------------------------------------------------------------------------
+# Sub-module imports — MUST come after vessel_bp is defined.
+# Each import executes the module's top-level @vessel_bp.route decorators,
+# registering routes on the shared Blueprint.
+# ---------------------------------------------------------------------------
+from vessel_engine.routes import (  # noqa: E402, F401
+    auth,
+    roster,
+    schedule,
+    finance,
+    comms,
+    settings,
+    bigyes,
+)
