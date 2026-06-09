@@ -2405,9 +2405,8 @@ def api_members_bulk_delete():
 def api_person_delete():
     """Soft-delete a single member from the edit-user modal.
 
-    Wraps the bulk-delete logic; protected so only callers with finance access
-    (can_view_finances or is_owner) can proceed — all others receive 403.
-    Superadmin rows are excluded from deletion (same guard as bulk-delete).
+    Wraps the bulk-delete logic; accessible to owners, finance-enabled users,
+    and stage managers. Superadmin rows are excluded from deletion.
 
     Args (JSON body):
         person_id (str): Vessel client row id to soft-delete.
@@ -2418,12 +2417,13 @@ def api_person_delete():
     from vessel_engine.auth import require_finance_access as _rfa
     from vessel_engine.db_helpers import _p, _db, _table_exists as _tbl
 
-    # Finance-access guard — mirrors the bulk-delete permission model.
+    # Access guard — owners, finance-enabled users, and stage managers may delete.
     identity = getattr(g, 'current_identity', None) or {}
-    is_owner = bool(identity.get('is_owner'))
+    is_owner   = bool(identity.get('is_owner'))
     has_finance = bool(identity.get('can_view_finances'))
-    if not (is_owner or has_finance):
-        return jsonify({"ok": False, "error": "Finance access required."}), 403
+    is_sm      = identity.get('identity_type') == 'stage_manager'
+    if not (is_owner or has_finance or is_sm):
+        return jsonify({"ok": False, "error": "Permission denied."}), 403
 
     data = request.get_json(silent=True) or {}
     person_id = (data.get('person_id') or data.get('user_id') or '').strip()
