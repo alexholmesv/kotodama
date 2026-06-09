@@ -3,7 +3,7 @@
 
 These are implementation details — import them within this package only.
 """
-from database import get_tenant_db, fetch_one, execute
+from database import get_tenant_db, fetch_one, execute, fetch_all
 
 
 def _db(tenant: dict):
@@ -23,6 +23,18 @@ def _table_exists(db, table_name: str) -> bool:
         (table_name,), db=db
     )
     return row is not None
+
+
+def _ledger_table(tenant: dict) -> str:
+    """Return the correct financial ledger table name, supporting both old and new schema.
+
+    Prefers {prefix}_wealth_tapestry when it exists; falls back to
+    {prefix}_financial_ledger for vessels provisioned before the rename.
+    """
+    p, db = _p(tenant), _db(tenant)
+    if _table_exists(db, f'{p}_wealth_tapestry'):
+        return f'{p}_wealth_tapestry'
+    return f'{p}_financial_ledger'
 
 
 def _ensure_soft_delete_cols(db, table_name: str) -> None:
