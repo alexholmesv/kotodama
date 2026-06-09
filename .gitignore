@@ -42,6 +42,9 @@ logs/
 .DS_Store
 Thumbs.db
 
+# FUSE filesystem artifacts (created by sandbox mounts — never commit)
+.fuse_hidden*
+
 # IDE
 .vscode/
 .idea/
