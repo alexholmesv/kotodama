@@ -50,3 +50,6 @@ Thumbs.db
 .idea/
 *.swp
 backups/
+
+# Human-facing docs — local reference only, never deployed to production
+HUMAN_GIT_GUIDE.md

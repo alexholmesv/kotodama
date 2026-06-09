@@ -3,24 +3,26 @@
 > **Audience:** Any AI agent (Claude, DeepSeek, Gemini, etc.) or human developer
 > working on Kotodama. This document is the single source of truth for how code
 > moves from local edits to production. Follow it exactly. No exceptions.
+>
+> **Human developer?** Also read `HUMAN_GIT_GUIDE.md` — it covers the same
+> workflow in plain language with exact copy-paste commands.
 
 ---
 
 ## The Core Problem This Document Solves
 
-Changes that never reach production. Commits sitting locally or on a branch that
-nobody merges. Two AIs writing to the same files simultaneously. A human spending
-hours debugging a "bug" that was already fixed but never deployed. A vessel
-submodule pushed to the parent before its own remote — making Render's deploy
-fail silently while the old version keeps serving traffic.
+Changes that never reach production. Commits sitting on a branch that nobody
+merges. A vessel submodule pushed to the parent before its own remote — making
+Render's deploy fail silently while the old version keeps serving traffic.
+Engine changes shipped to live clients without a review gate.
 
 This document eliminates all of that.
 
 ## Pre-Push Hook — Submodule Guard
 
 A `pre-push` git hook lives at `scripts/hooks/pre-push`. It runs automatically
-before every `git push` on the parent repo and **blocks the push** if any
-submodule SHA the parent points to doesn't yet exist on the submodule's remote.
+before every `git push` and **blocks the push** if any submodule SHA the parent
+points to doesn't yet exist on the submodule's remote.
 
 ```
 [pre-push] Verifying submodule SHAs exist on their remotes...
@@ -39,11 +41,11 @@ submodule SHA the parent points to doesn't yet exist on the submodule's remote.
     cd instances/rayfitness
     git push origin main
     cd ../..
-    git push origin main   ← retry after vessel is pushed
+    git push origin staging   ← retry after vessel is pushed
 ```
 
 **The hook is self-installing.** `git-clean.sh` copies it into `.git/hooks/`
-on every session start, so no AI or human needs to remember to install it.
+on every session start.
 
 To install manually (after a fresh clone):
 ```bash
@@ -52,18 +54,35 @@ bash scripts/install-hooks.sh
 
 ---
 
-## 1. Branch Strategy — Simple and Strict
+## 1. Branch Strategy
 
-**There is one branch: `main`.**
+**Two branches. That's it.**
 
-- All AIs and humans work directly on `main`.
-- No feature branches. No `fix/` prefixes. No `ai-claude-session-xyz` branches.
-- If you created a branch, merge it to `main` and delete it immediately.
-- `main` is always deployable. Every push to `main` triggers a Render auto-deploy.
+| Branch | Purpose | Who touches it | Render deploys? |
+|---|---|---|---|
+| `staging` | All development — AI work, refactors, experiments | AI + human | **No** |
+| `main` | Production baseline | Merge from staging only | **Yes — every push goes live** |
 
-**Why no feature branches?** Because Kotodama has a single developer and multiple
-AI agents. Feature branches create exactly the "ghost commit" problem this doc
-exists to prevent — a branch that nobody remembers to merge.
+### Rules
+
+- **All work happens on `staging`.** Every commit, refactor, and experiment
+  lands on `staging` first.
+- **`main` is never committed to directly.** It is only updated by a
+  `git merge --no-ff staging` after explicit review and a passing test suite.
+- **No feature branches.** Solo project. Feature branches create ghost commits
+  that never get merged.
+- **`staging` is always ahead of or equal to `main`.** If `main` is ahead of
+  `staging`, something went wrong — investigate before continuing.
+
+### What this means for vessel submodules
+
+Vessels (`instances/bigyes`, etc.) still commit and push to their own `main`
+branch — vessel pushes don't trigger Render. The kotodama parent advances
+its submodule pointer on `staging` during development. That pointer only
+reaches Render when kotodama's `staging` is merged into `main`.
+
+This means vessel changes are automatically gated behind the staging→main
+review. No special vessel branching needed.
 
 ---
 
@@ -71,23 +90,19 @@ exists to prevent — a branch that nobody remembers to merge.
 
 Git lock files (`index.lock`, `HEAD.lock`, `maintenance.lock`) are left behind
 when a git process crashes or is interrupted — or when macOS Spotlight
-(`mds_stores`) indexes inside `.git/` and holds file handles that block writes.
+(`mds_stores`) indexes inside `.git/` and holds file handles.
 Run this script to clear them before starting any session:
 
 ```bash
 bash scripts/git-clean.sh
 ```
 
-The script does five things in order:
-1. Stamps `.metadata_never_index` in every `.git` dir — permanently stops
-   Spotlight from opening git object files (the root cause of persistent locks)
-2. Kills any process (`mds_stores`, `git maintenance`, `git gc`) holding open
-   handles inside `.git/` via `lsof`
+The script:
+1. Stamps `.metadata_never_index` in every `.git` dir — stops Spotlight permanently
+2. Kills any process holding open handles inside `.git/` via `lsof`
 3. Disables `maintenance.auto` and `gc.auto` globally and per-repo
 4. Removes every `*.lock` file with a retry loop
 5. Prints `git status` so you know the repo is clean
-
-Safe to run at any time — never touches code, commits, or history.
 
 ### If locks persist after the script
 
@@ -95,268 +110,196 @@ Safe to run at any time — never touches code, commits, or history.
 # Find what process is holding the lock
 lsof | grep "kotodama/.git"
 
-# Kill it by PID (replace 12345 with the actual PID)
+# Kill it (replace 12345 with actual PID)
 kill -9 12345
 
-# Then delete locks manually
+# Delete locks manually
 find /Users/rulo/Documents/Coding/kotodama/.git -name "*.lock" -delete
 ```
 
 If `rm` is denied, prefix with `sudo`.
 
-### Root cause: macOS Spotlight
-
-The confirmed cause of persistent `index.lock` collisions in this repo is
-`mds_stores` (Spotlight metadata indexer, PID visible as `com.apple` in `lsof`).
-It opens thousands of read handles on git object files and holds them
-indefinitely, blocking any git write operation.
-
-The `.metadata_never_index` stamp file tells Spotlight to skip that directory
-entirely. `git-clean.sh` creates this file automatically on every run. Once
-stamped, the problem does not recur.
-
 ---
 
-## 3. The Mandatory Commit → Push → Verify Loop
+## 3. Daily Development — Commit and Push to Staging
 
-Every session that touches code **must** complete all three phases. Stopping after
-commit is the root cause of the deployment gap problem.
+Every session that touches code follows this loop.
 
-### Phase 1 — Commit
+### Phase 1 — Confirm clean state
 
 ```bash
-# From the repo root (kotodama/)
+bash scripts/git-clean.sh
+git fetch origin
+git checkout staging          # must always be on staging
+git status                    # must show: nothing to commit, working tree clean
+git log --oneline -5
+```
+
+If `git status` shows uncommitted changes you didn't make: **stop.** Do not
+commit or push until the source is known.
+
+### Phase 2 — Commit
+
+```bash
 git add -A
-git status          # READ THIS. Confirm every changed file is staged.
-git commit -m "type(scope): concise description"
+git status          # READ THIS. Confirm every staged file is intentional.
+git commit -m "type(scope): description"
 ```
 
 Commit message format: `type(scope): description`
-- `fix(dojodesk): correct schedule overlap query`
+- `fix(bigyes): correct weekly calendar timezone offset`
 - `feat(admin): add reprovision checkbox to conjure dialog`
-- `chore: update architecture.md`
+- `refactor(engine): decompose routes.py into routes/ package`
 
-**AI rule:** Never commit with `git add .` without first running `git status`.
-Verify staged files match the actual changes made in this session.
+**Never use `git add .` without reading `git status` first.** You will commit
+`.env`, `.db` files, or venv directories.
 
-### Phase 2 — Push (Order is Non-Negotiable for Vessel Work)
+### Phase 3 — Push to staging
 
-#### If changes are only in the parent repo (kotodama/):
+#### Parent repo only (no vessel changes):
 
 ```bash
-git push origin main
+git push origin staging
 ```
 
-#### If changes touch a vessel (instances/<vessel>/):
+#### Vessel changes (submodule push order is non-negotiable):
 
 ```bash
-# Step A — push the vessel submodule FIRST
+# Step A — push the vessel FIRST
 cd instances/<vessel>
 git add -A
 git commit -m "fix(vessel): description"
-git push origin main
+git push origin main          # vessels always push to their own main
 
-# Step B — update and push the parent pointer
+# Step B — advance the parent pointer on staging
 cd ../..
 git add instances/<vessel>
 git commit -m "vessel(<vessel>): advance submodule pointer"
-git push origin main
+git push origin staging       # parent pointer advances on staging
 ```
 
-**Never push the parent before the vessel.** Render will try to check out a
-submodule SHA that doesn't exist on the vessel's remote and the deploy will fail.
+**Never push the parent pointer before the vessel is pushed.**
 
-#### If changes touch multiple vessels:
+#### Multiple vessels changed:
 
 ```bash
 # Push ALL vessels first
 cd instances/bigyes && git push origin main && cd ../..
 cd instances/dojodesk && git push origin main && cd ../..
 
-# Then advance all parent pointers in one commit
+# Then advance all pointers in one parent commit
 git add instances/bigyes instances/dojodesk
 git commit -m "vessel(bigyes, dojodesk): advance submodule pointers"
-git push origin main
+git push origin staging
 ```
-
-### Phase 3 — Verify Production
-
-**This step is mandatory.** Do not close the session without confirming deployment.
-
-```bash
-# 1. Confirm local push succeeded
-git log --oneline -3
-git status   # should show: nothing to commit, working tree clean
-
-# 2. Check the health endpoint (returns full SHA)
-curl -s https://kotodamaapp.com/health
-# Expected: {"git_sha": "<full 40-char sha>", "ok": true}
-
-# 3. Compare against your local HEAD
-git rev-parse HEAD
-# Both must match exactly. If not, a deploy failure occurred.
-```
-
-If the SHAs don't match within 5 minutes of pushing → Render dashboard → Manual Deploy → Deploy latest commit.
-
-If the SHAs don't match → go to Render dashboard → Manual Deploy → Deploy latest commit.
 
 ---
 
-## 4. AI Agent Protocol — Parallel Work Rules
+## 4. Releasing to Production — staging → main
 
-Multiple AIs can work simultaneously on different tickets. These rules prevent
-overlap and merge conflicts.
+This is the only time `main` is touched. Do not rush this section.
 
-### Before Starting Any Work
+### Prerequisites (all must be true before merging)
 
-An AI **must** run these three commands before touching any file:
+```bash
+# 1. Tests pass on staging
+python -m pytest tests/ -q
+# Must show: N passed, 0 failed (pre-existing failures documented)
+
+# 2. staging is clean — no uncommitted work
+git status   # must be clean
+
+# 3. You are on staging
+git branch   # staging should have * next to it
+```
+
+### The merge
+
+```bash
+# Switch to main
+git checkout main
+
+# Pull latest main (in case any hotfix was applied directly — rare, emergency-only)
+git pull origin main
+
+# Preview what you are about to merge
+git log main..staging --oneline
+# Read this list. Every line is a commit that will go live.
+
+# Merge with a merge commit (preserves history, shows when each release landed)
+git merge --no-ff staging -m "release: merge staging → main — <brief description>"
+
+# Push main → triggers Render deploy
+git push origin main
+```
+
+### Verify production
+
+```bash
+# Check the health endpoint — must match local HEAD
+curl -s https://kotodamaapp.com/health
+git rev-parse HEAD
+# Both git_sha values must match exactly.
+```
+
+If SHAs don't match within 5 minutes → Render dashboard → Manual Deploy → Deploy latest commit.
+
+### After the merge — sync staging back up
+
+```bash
+# Keep staging in sync with main after the merge commit
+git checkout staging
+git merge main
+git push origin staging
+```
+
+---
+
+## 5. AI Agent Protocol — Parallel Work Rules
+
+Multiple AIs can work simultaneously. These rules prevent overlap.
+
+### Before starting any work
 
 ```bash
 git fetch origin
-git status
+git checkout staging
+git status                       # must be clean
 git log --oneline -5
 ```
 
-- `git fetch origin` — pulls remote state without merging. Tells you if another
-  AI pushed while you were working.
-- `git status` — confirms you're on `main` with a clean working tree.
-- `git log --oneline -5` — shows the last 5 commits so you know what's already done.
+If `git status` shows uncommitted changes that you didn't make: **stop.**
 
-If `git status` shows uncommitted changes that you didn't make: **stop**. Tell the
-human. Do not commit or push until the source of those changes is known.
-
-### Claiming a Ticket
-
-Since AIs can't lock files, the coordination rule is: **one AI per file set at a time**.
-
-Before starting, state in your session which files you will modify. Example:
-> "I will be modifying: `vessel_engine/routes.py`, `vessel_engine/db_helpers.py`,
-> `instances/dojodesk/templates/schedule.html`"
-
-If another AI is already modifying those files in an open session, wait or work
-on a different ticket.
-
-### Before Finishing — Sync Check
-
-Before committing, always run:
+### Sync check before pushing
 
 ```bash
 git fetch origin
-git status
-git diff origin/main..HEAD --name-only
+git diff origin/staging..HEAD --name-only    # your unpushed changes
+git diff HEAD..origin/staging --name-only    # changes pushed by others while you worked
 ```
 
-If `origin/main` is ahead of your local branch (another AI pushed while you worked):
-
+If `origin/staging` is ahead of your local branch:
 ```bash
-git pull --rebase origin main
-# Resolve any conflicts manually
-# Then continue with Phase 2 (push)
+git pull --rebase origin staging
+# Resolve any conflicts, then push
 ```
 
-Never use `git pull` (merge). Always `git pull --rebase origin main` to keep
-history linear.
-
-### The "Other AI Finished First" Scenario
-
-AI-A finishes ticket 1 and pushes. AI-B is still working on ticket 2 and doesn't
-know ticket 1 was merged.
-
-AI-B's mandatory pre-push check:
-```bash
-git fetch origin
-git log origin/main..HEAD --oneline   # shows YOUR unpushed commits
-git log HEAD..origin/main --oneline   # shows THEIR commits you don't have
-```
-
-If the second command shows commits: `git pull --rebase origin main` before pushing.
-
-This is why `git fetch origin` at session start and before every push is non-negotiable.
+Never use `git pull` (merge). Always `git pull --rebase origin staging`.
 
 ---
 
-## 5. Human Manual Deployment — Step-by-Step
-
-Use this when an AI confirms code is pushed but production hasn't updated.
-
-### Check Current Production SHA
-
-1. Visit `https://kotodamaapp.com/health` in your browser
-2. Look for `"git_sha"` in the JSON response
-3. Compare against GitHub: `https://github.com/alexholmesv/kotodama/commits/main`
-   — the top commit SHA should match
-
-### Trigger a Manual Deploy on Render
-
-1. Go to [dashboard.render.com](https://dashboard.render.com)
-2. Click on the **kotodama** service
-3. Click **Manual Deploy** (top right) → **Deploy latest commit**
-4. Watch the **Logs** tab — a successful deploy ends with:
-   ```
-   [INFO] Booting worker with pid: ...
-   [INFO] Worker booting (pid: ...)
-   ```
-5. Refresh `https://kotodamaapp.com/health` — the `git_sha` should now match
-
-### If the Deploy Fails
-
-Look for the error in the Render Logs tab. Common causes:
-
-| Error | Fix |
-|-------|-----|
-| `Submodule ... not found` | A vessel was committed in the parent before being pushed. Push the vessel repo first, then re-trigger deploy. |
-| `ModuleNotFoundError` | A new Python dependency wasn't added to `requirements.txt`. Add it, commit, push. |
-| `db_init error` | Check `/var/data/` permissions in the Render Shell tab. |
-| Build timeout | Render free tier has a 15-minute build limit. Optimize if needed. |
-
-### Check Submodule State
-
-If you suspect a submodule pointer problem:
-
-```bash
-# Local check
-git submodule status
-
-# Output format:
-# +abc1234 instances/bigyes (heads/main)   ← + means pointer is ahead of local commit
-#  abc1234 instances/bigyes (heads/main)   ← clean
-# -abc1234 instances/bigyes (heads/main)   ← - means not initialized
-```
-
-If any line shows `+` or `-`, something is out of sync. Fix:
-
-```bash
-# Reinitialize (for -)
-git submodule update --init --recursive
-
-# For + (parent pointer ahead of vessel remote)
-cd instances/<vessel>
-git push origin main
-cd ../..
-git add instances/<vessel>
-git commit -m "vessel(<vessel>): sync submodule pointer"
-git push origin main
-```
-
----
-
-## 6. The End-of-Session Checklist
+## 6. End-of-Session Checklist
 
 Every AI session **must** confirm all of these before closing:
 
 ```
 [ ] git status shows: nothing to commit, working tree clean
-[ ] git log --oneline -3 shows my commits at the top
-[ ] git push origin main completed with no errors
+[ ] git log --oneline -3 shows my commits at the top of staging
+[ ] git push origin staging completed with no errors
 [ ] For vessel changes: vessel was pushed before parent pointer
-[ ] Production health SHA matches local HEAD SHA
-    OR a Render manual deploy was triggered and confirmed
-[ ] architecture.md updated if routes, schema, or modules changed
-[ ] CHANGELOG.md entry added for this session's changes
+[ ] SESSION_STATE.md updated with current microstep and next step
+[ ] If this was a production release: health SHA matches HEAD
 ```
-
-If any box is unchecked, the session is not done.
 
 ---
 
@@ -368,21 +311,13 @@ If any box is unchecked, the session is not done.
 | `fix` | Bug fix |
 | `chore` | Config, tooling, dependency updates |
 | `docs` | Documentation only |
-| `refactor` | Code restructure, no behavior change |
+| `refactor` | Code restructure, no behaviour change |
 | `vessel` | Advancing a submodule pointer in the parent |
 | `db` | Schema migration or database change |
+| `release` | The staging→main merge commit only |
 
 Scope is the affected area: `admin`, `bigyes`, `dojodesk`, `rayfitness`,
 `engine`, `auth`, `health`, etc.
-
-Examples:
-```
-feat(admin): add force_clean reprovision checkbox to conjure dialog
-fix(dojodesk): prevent double-booking on recurring class schedules
-vessel(bigyes, rayfitness): advance submodule pointers after fee fix
-db(engine): add expires_at column to challenge_entries
-chore: pin py7zr==1.0.0 in requirements.txt
-```
 
 ---
 
@@ -390,38 +325,48 @@ chore: pin py7zr==1.0.0 in requirements.txt
 
 | Don't | Because |
 |-------|---------|
-| `git add .` without reading `git status` | You'll commit unintended files (venv, .env, .db) |
-| `git commit` without `git push` at session end | Creates exactly the ghost-commit problem |
+| Commit or push directly to `main` | Bypasses the review gate; goes live immediately |
+| `git add .` without reading `git status` | Commits `.env`, `.db`, venv files |
 | Push parent before vessel | Breaks the Render deploy |
 | `git pull` (merge) | Creates merge commits that pollute history |
 | Create a feature branch | Creates an unmerged branch that rots |
 | Rebase or amend pushed commits | Rewrites shared history, causes divergence |
-| Assume production updated automatically | Always verify with the health endpoint |
 | `git stash` across sessions | Stashes are invisible to other AIs and get lost |
+| Assume production updated automatically | Always verify with the health endpoint |
+| Merge staging→main without running tests | Client code goes live untested |
 
 ---
 
 ## 9. Quick Reference Card
 
 ```
-SESSION START:
-  bash scripts/git-clean.sh   ← always first; removes stale lock files
+SESSION START (always):
+  bash scripts/git-clean.sh
   git fetch origin
-  git status                  ← must be clean
-  git log --oneline -5
+  git checkout staging
+  git status             ← must be clean
 
-DURING WORK:
+DAILY DEV WORK (commit to staging):
   git add -A
-  git status          ← read it
+  git status             ← read it
   git commit -m "type(scope): description"
+  git push origin staging
 
-PUSH (vessels first if applicable):
-  cd instances/<vessel> && git push origin main && cd ../..
+VESSEL CHANGES (submodule push order):
+  cd instances/<vessel>
+  git push origin main
+  cd ../..
   git add instances/<vessel>
   git commit -m "vessel(<vessel>): advance pointer"
-  git push origin main
+  git push origin staging
 
-VERIFY:
-  curl -s https://kotodamaapp.com/health   ← git_sha must match HEAD
-  git rev-parse HEAD
+RELEASE (staging → main → production):
+  python -m pytest tests/ -q          ← tests must pass
+  git checkout main
+  git pull origin main
+  git log main..staging --oneline     ← read what's going live
+  git merge --no-ff staging -m "release: ..."
+  git push origin main
+  curl -s https://kotodamaapp.com/health   ← verify SHA
+  git checkout staging && git merge main && git push origin staging
 ```
