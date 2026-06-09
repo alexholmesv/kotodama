@@ -15,8 +15,8 @@
 ## Position in Plan
 
 **Current Phase**: Phase 1 — Decompose `vessel_engine/db/`
-**Last completed microstep**: 1.0 — Baseline test suite run, recorded (50 passed)
-**Next microstep**: 1.1 — Scaffold vessel_engine/db/ directory structure
+**Last completed microstep**: 1.3 — Comment standard verified on db/roster.py
+**Next microstep**: 1.4 — Create vessel_engine/db/schedule.py
 
 ---
 
