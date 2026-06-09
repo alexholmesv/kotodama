@@ -7,6 +7,16 @@
 # When the migration (step 1.18) is complete and all callers import directly
 # from domain modules, this shim can be thinned or removed.
 
+# ── Shared private helpers (re-exported for routes/renderer that need raw access)
+from vessel_engine.db._helpers import (
+    _p,
+    _db,
+    _table_exists,
+    _ledger_table,
+    _ensure_soft_delete_cols,
+)
+from database import fetch_one, execute, fetch_all
+
 # ── Roster ────────────────────────────────────────────────────────────────────
 from vessel_engine.db.roster import (
     get_clients,
@@ -142,6 +152,9 @@ from vessel_engine.db.bigyes.trophies import (
 )
 
 __all__ = [
+    # shared helpers
+    '_p', '_db', '_table_exists', '_ledger_table', '_ensure_soft_delete_cols',
+    'fetch_one', 'execute', 'fetch_all',
     # roster
     'get_clients', 'get_client', 'create_client', 'update_client',
     'get_trainers', 'create_trainer', 'get_clients_as_users',

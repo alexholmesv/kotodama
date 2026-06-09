@@ -14,14 +14,9 @@
 
 ## Position in Plan
 
-**Current Phase**: Phase 1 — Decompose `vessel_engine/db/`
-**Last completed microstep**: 1.17 — vessel_engine/db/__init__.py shim built and verified
-**Next microstep**: 1.18 — Import cutover (routes.py + renderer.py) — DEFERRED
-
-**NOTE**: Step 1.18 was attempted and reverted. All db/ domain modules and the shim exist
-and import cleanly. routes.py intentionally imports from db_helpers (original path) until
-cutover is tested end-to-end against bigyes locally. Do NOT re-attempt 1.18 without
-running the full vessel manually first.
+**Current Phase**: Phase 1 complete — ready for Phase 2
+**Last completed microstep**: 1.19 — all tests pass, Phase 1 verified
+**Next microstep**: 2.0 — Begin Phase 2 (decompose vessel_engine/routes/)
 
 ---
 
@@ -90,8 +85,6 @@ None currently.
 
 ## Completed Phases
 
-*(Move phases here as they finish)*
-
 | Phase | Description | Completed | Commit |
 |---|---|---|---|
-| — | — | — | — |
+| 1 | Decompose vessel_engine/db/ — all domain modules, shim, import cutover | 2026-06-09 | phase(1.18-1.19) |

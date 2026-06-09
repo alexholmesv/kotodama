@@ -182,7 +182,7 @@ def render_vessel_template(template_name: str, **context) -> str:
     inbox_unread_init = 0
     if person and ('must_change_password' not in context or 'inbox_unread_count' not in context):
         try:
-            from vessel_engine.db_helpers import _p, _db, get_inbox_unread_count
+            from vessel_engine.db import _p, _db, get_inbox_unread_count
             p_prefix, vdb = _p(g.tenant), _db(g.tenant)
             client_row = fetch_one(
                 f"SELECT must_change_password FROM {p_prefix}_clients WHERE email = ?",

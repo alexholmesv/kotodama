@@ -11,7 +11,7 @@ from shared_backend.auth.permissions import is_kamisama
 from shared_backend.services.tenant_service import get_tenant_config
 from vessel_engine.auth import require_vessel_auth, require_finance_access, require_owner_access
 from vessel_engine.renderer import render_vessel_template
-from vessel_engine.db_helpers import (
+from vessel_engine.db import (
     get_clients, get_client, create_client, update_client,
     get_classes, get_class, create_class, update_class,
     get_schedule_by_day,
@@ -274,7 +274,7 @@ def login():
                     # If the member has a pending forced password change, bypass
                     # any ?next= redirect and go straight to dashboard where the
                     # forced-change modal will fire automatically.
-                    from vessel_engine.db_helpers import _p, _db
+                    from vessel_engine.db import _p, _db
                     client_row = fetch_one(
                         f"SELECT must_change_password FROM {_p(g.tenant)}_clients "
                         f"WHERE LOWER(email) = LOWER(?)",
@@ -1473,7 +1473,7 @@ def _ensure_owner_client(tenant: dict, person: dict, target_role: str) -> None:
     person      Current person dict (from g.current_person).
     target_role One of the VALID_ROLES strings ('student', 'teacher', etc.).
     """
-    from vessel_engine.db_helpers import _p, _db
+    from vessel_engine.db import _p, _db
     from database import fetch_one as _fetch_one, fetch_all as _fetch_all, execute as _exec
 
     p, db = _p(tenant), _db(tenant)
@@ -1619,7 +1619,7 @@ def performers():
 @vessel_bp.route('/backstage/shows')
 @require_vessel_auth
 def backstage_shows():
-    from vessel_engine.db_helpers import _p, _db, _table_exists
+    from vessel_engine.db import _p, _db, _table_exists
     from database import fetch_all as _fetch_all
 
     ctx = _build_bigyes_context(
@@ -1895,7 +1895,7 @@ def ensemble_room():
     # Build a clean subset of fields so no Undefined values leak into JSON.
     recent_challenges = []
     try:
-        from vessel_engine.db_helpers import _p, _db
+        from vessel_engine.db import _p, _db
         _pre, _vdb = _p(g.tenant), _db(g.tenant)
         rows = _vdb.execute(
             f"SELECT id, title, prompt, posted_by_name, class_id, created_at "
@@ -1940,7 +1940,7 @@ def ensemble_room():
 @require_vessel_auth
 def profile():
     """Render the current user's profile page."""
-    from vessel_engine.db_helpers import _p, _db
+    from vessel_engine.db import _p, _db
 
     from database import fetch_all
     person = g.current_person
@@ -2124,7 +2124,7 @@ def volunteer_shifts():
         shifts_json  – list of shift dicts grouped by show, scoped to this student.
         sm_email     – stage manager email for the "message SM" flow (str or '').
     """
-    from vessel_engine.db_helpers import _p, _db
+    from vessel_engine.db import _p, _db
     from database import fetch_all, fetch_one
 
     person = g.current_person
@@ -2378,7 +2378,7 @@ def api_members_bulk_delete():
         return jsonify({"ok": False, "error": "No IDs provided"}), 400
 
     # Resolve superadmin client IDs so the owner can never be bulk-deleted
-    from vessel_engine.db_helpers import _p, _db, _table_exists as _tbl_exists
+    from vessel_engine.db import _p, _db, _table_exists as _tbl_exists
     from database import fetch_all as _fetch_all
     p, db = _p(g.tenant), _db(g.tenant)
     superadmin_emails = _SUPERADMIN_EMAILS
@@ -2415,7 +2415,7 @@ def api_person_delete():
         {"ok": false, "error": "..."} on failure.
     """
     from vessel_engine.auth import require_finance_access as _rfa
-    from vessel_engine.db_helpers import _p, _db, _table_exists as _tbl
+    from vessel_engine.db import _p, _db, _table_exists as _tbl
 
     # Access guard — owners, finance-enabled users, and stage managers may delete.
     identity = getattr(g, 'current_identity', None) or {}
@@ -2523,7 +2523,7 @@ def api_shift_admin_assign():
     if student_id:
         try:
             from shared_backend.services.email_service import send_shift_assignment_email
-            from vessel_engine.db_helpers import get_shifts
+            from vessel_engine.db import get_shifts
 
             # Fetch the student's contact details from the vessel roster
             student = get_client(g.tenant, student_id)
@@ -2728,7 +2728,7 @@ def api_person_update_details():
 
     # Propagate email change to the platform persons table so login works.
     if new_email:
-        from vessel_engine.db_helpers import _p, _db
+        from vessel_engine.db import _p, _db
         p_prefix, vdb = _p(g.tenant), _db(g.tenant)
         old_email_row = fetch_one(
             f"SELECT email FROM {p_prefix}_clients WHERE id = ?",
@@ -2800,7 +2800,7 @@ def api_person_set_role():
     # Sync identity_type in the platform identities table so auth routing
     # (e.g. stage_manager → /performers redirect) works without re-provisioning.
     if identity in {'student', 'teacher', 'stage_manager'}:
-        from vessel_engine.db_helpers import _p, _db
+        from vessel_engine.db import _p, _db
         p_prefix, vdb = _p(g.tenant), _db(g.tenant)
         email_row = fetch_one(
             f"SELECT email FROM {p_prefix}_clients WHERE id = ?",
@@ -3084,7 +3084,7 @@ def api_person_bulk_upload():
 @vessel_bp.route('/api/profile/update-self', methods=['POST'])
 @require_vessel_auth
 def api_profile_update_self():
-    from vessel_engine.db_helpers import _p, _db
+    from vessel_engine.db import _p, _db
     data = request.get_json(silent=True) or {}
     person = getattr(g, 'current_person', None)
     if not person:
@@ -3272,7 +3272,7 @@ def api_class_create():
 @vessel_bp.route('/api/class/enroll', methods=['POST'])
 @require_vessel_auth
 def api_class_enroll():
-    from vessel_engine.db_helpers import _p, _db, _table_exists, fetch_one as _f1, execute as _ex
+    from vessel_engine.db import _p, _db, _table_exists, fetch_one as _f1, execute as _ex
     data = request.get_json(silent=True) or {}
     class_id = (data.get('class_id') or '').strip()
     student_id = (data.get('student_id') or '').strip()
@@ -3426,7 +3426,7 @@ def api_comms_send_blast():
     if not subject or not body:
         return jsonify({"ok": False, "error": "subject and message_body required"}), 400
 
-    from vessel_engine.db_helpers import _p, _db
+    from vessel_engine.db import _p, _db
     p, db = _p(g.tenant), _db(g.tenant)
 
     # ── Resolve recipient emails from target ──────────────────────────────
@@ -3585,7 +3585,7 @@ def api_attendance_mark():
     if status in ('present', 'late'):
         record_attendance(g.tenant, student_id, class_id=class_id, notes=status)
 
-    from vessel_engine.db_helpers import _p, _db
+    from vessel_engine.db import _p, _db
     p, db = _p(g.tenant), _db(g.tenant)
     row = fetch_one(f"SELECT points, full_name FROM {p}_clients WHERE id = ?", (student_id,), db=db)
     new_balance = row['points'] if row else 0
@@ -3816,8 +3816,8 @@ def api_profile_forced_password_change():
     db.commit()
     db.close()
 
-    from vessel_engine.db_helpers import _p, _db as _vdb
-    from vessel_engine.db_helpers import execute as _vexec
+    from vessel_engine.db import _p, _db as _vdb
+    from vessel_engine.db import execute as _vexec
     p, vdb = _p(g.tenant), _vdb(g.tenant)
     try:
         _vexec(
@@ -3879,7 +3879,7 @@ def api_reports_top_spenders():
     """Return top-spender list.
     reports.html reads: students[] (each with name, email, total, points, etc.)
     """
-    from vessel_engine.db_helpers import _p, _db
+    from vessel_engine.db import _p, _db
     from database import fetch_all
     limit = min(int(request.args.get('limit', 50)), 999)
     p, db = _p(g.tenant), _db(g.tenant)
@@ -3935,7 +3935,7 @@ def api_class_assign_teacher():
     if not class_id or not teacher_id:
         return jsonify({"ok": False, "error": "class_id and teacher_id required"}), 400
 
-    from vessel_engine.db_helpers import _p, _db, execute as _vexec
+    from vessel_engine.db import _p, _db, execute as _vexec
     p, db = _p(g.tenant), _db(g.tenant)
     teacher = fetch_one(f"SELECT full_name FROM {p}_clients WHERE id = ?", (teacher_id,), db=db)
     teacher_name = teacher['full_name'] if teacher else ''
@@ -3953,7 +3953,7 @@ def api_classes_unenroll():
     if not user_id or not class_id:
         return jsonify({"ok": False, "error": "user_id and class_id required"}), 400
 
-    from vessel_engine.db_helpers import _p, _db, execute as _vexec, fetch_one as _f1
+    from vessel_engine.db import _p, _db, execute as _vexec, fetch_one as _f1
     p, db = _p(g.tenant), _db(g.tenant)
     cls = _f1(f"SELECT name FROM {p}_classes WHERE id = ?", (class_id,), db=db)
     _vexec(
@@ -4011,7 +4011,7 @@ def api_shift_claim():
     if not student_id:
         return jsonify({"ok": False, "error": "student_id required"}), 400
 
-    from vessel_engine.db_helpers import _p, _db, execute as _vexec
+    from vessel_engine.db import _p, _db, execute as _vexec
     p, db = _p(g.tenant), _db(g.tenant)
 
     ok = assign_shift(g.tenant, shift_id, student_id)
@@ -4039,7 +4039,7 @@ def api_shift_drop():
     if not _can_switch_view(g.current_identity):
         return jsonify({"ok": False, "error": "Only a stage manager can unassign volunteer shifts."}), 403
 
-    from vessel_engine.db_helpers import _p, _db, execute as _vexec
+    from vessel_engine.db import _p, _db, execute as _vexec
     data = request.get_json(silent=True) or {}
     shift_id = (data.get('shift_id') or '').strip()
     if not shift_id:
@@ -4076,7 +4076,7 @@ def api_shift_respond():
         return jsonify({"ok": False, "error": "shift_id and status (accepted|declined) required"}), 400
 
     person = g.current_person
-    from vessel_engine.db_helpers import _p, _db
+    from vessel_engine.db import _p, _db
     p, db = _p(g.tenant), _db(g.tenant)
     client = fetch_one(f"SELECT id, COALESCE(points,0) AS pts FROM {p}_clients WHERE email = ?",
                        (person['email'],), db=db)
@@ -4091,7 +4091,7 @@ def api_shift_respond():
     # Award points on accept
     if status == 'accepted':
         new_balance = client['pts'] + 20
-        from vessel_engine.db_helpers import execute as _vexec
+        from vessel_engine.db import execute as _vexec
         _vexec(f"UPDATE {p}_clients SET points = ? WHERE id = ?", (new_balance, client['id']), db=db)
 
     return jsonify({"ok": True, "new_balance": new_balance, "status": status})
@@ -4102,7 +4102,7 @@ def api_shift_respond():
 def api_shift_my_shifts():
     """Return all shifts assigned to the current student (requested + accepted)."""
     person = g.current_person
-    from vessel_engine.db_helpers import _p, _db
+    from vessel_engine.db import _p, _db
     p, db = _p(g.tenant), _db(g.tenant)
     client = fetch_one(f"SELECT id FROM {p}_clients WHERE email = ?",
                        (person['email'],), db=db)
@@ -4172,7 +4172,7 @@ def api_challenge_accept():
     Expects JSON: {challenge_id}.
     Returns seconds_left for the timer.
     """
-    from vessel_engine.db_helpers import _p, _db
+    from vessel_engine.db import _p, _db
     data = request.get_json(silent=True) or {}
     challenge_id = (data.get('challenge_id') or '').strip()
     if not challenge_id:
@@ -4202,7 +4202,7 @@ def api_challenge_submit():
 
     Expects JSON: {challenge_id, response_text}.
     """
-    from vessel_engine.db_helpers import _p, _db
+    from vessel_engine.db import _p, _db
     data = request.get_json(silent=True) or {}
     challenge_id = (data.get('challenge_id') or '').strip()
     response_text = (data.get('response_text') or '').strip()
@@ -4284,7 +4284,7 @@ def api_challenge_resolve(challenge_id):
 @require_vessel_auth
 def api_challenge_debug():
     """Diagnostic endpoint: dump raw challenge table state for debugging."""
-    from vessel_engine.db_helpers import _p, _db
+    from vessel_engine.db import _p, _db
     from datetime import datetime, timezone
 
     p, db = _p(g.tenant), _db(g.tenant)
@@ -4478,9 +4478,9 @@ def api_admin_message_send():
     if not recipient_id or not subject or not body:
         return jsonify({"ok": False, "error": "recipient_id, subject, and message_body required"}), 400
 
-    # _p/_db are from vessel_engine.db_helpers; fetch_one + send_inbox_message
+    # _p/_db are from vessel_engine.db; fetch_one + send_inbox_message
     # are already imported at module level — no inline imports needed.
-    from vessel_engine.db_helpers import _p, _db
+    from vessel_engine.db import _p, _db
     p, db = _p(g.tenant), _db(g.tenant)
 
     # Look up the recipient to get their email address
@@ -4565,14 +4565,14 @@ def api_class_challenge_responses(class_id):
 
     Response: {ok, challenge: {...}|null, responses: [{student_name, response_text, submitted_at}]}
     """
-    from vessel_engine.db_helpers import _p, _db
+    from vessel_engine.db import _p, _db
     from database import fetch_all as _fa
     p, db = _p(g.tenant), _db(g.tenant)
 
     # Ensure tables exist before querying — delegate to the canonical
     # schema helper so all columns (is_resolved, winner_email, etc.) are
     # present regardless of which route touches the table first.
-    from vessel_engine.db_helpers import _ensure_challenge_schema
+    from vessel_engine.db import _ensure_challenge_schema
     _ensure_challenge_schema(g.tenant)
 
     from datetime import datetime, timezone
@@ -4625,7 +4625,7 @@ def api_teacher_message():
     if not target_ids or not subject or not body:
         return jsonify({"ok": False, "error": "targets, subject, and body required"}), 400
 
-    from vessel_engine.db_helpers import _p, _db
+    from vessel_engine.db import _p, _db
     p, db = _p(g.tenant), _db(g.tenant)
     sender = g.current_person
 
@@ -4726,7 +4726,7 @@ def api_spontaneity_pool_item(pool_id):
 @require_vessel_auth
 def api_privacy_export():
     """Return all personal data for the current user as a downloadable JSON file."""
-    from vessel_engine.db_helpers import _p, _db
+    from vessel_engine.db import _p, _db
     from database import fetch_all
 
     person = g.current_person
