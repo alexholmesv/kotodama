@@ -1,13 +1,33 @@
+"""Authorization decorators for vessel-level routes.
+
+Enforces active identity validation, vessel ownership checks, and finance access.
+"""
 from functools import wraps
 from flask import session, g, redirect, url_for, request, abort
 from database import fetch_one
 from shared_backend.auth.permissions import is_kamisama
 
 
+# ── Vessel Access Gates ─────────────────────────────────────────────────────
+
 def require_vessel_auth(f):
-    """
-    Gate vessel routes: verify vessel_person_id session belongs to an active
-    identity in the current tenant. Blocks KamiSama from vessel-level access.
+    """Verify session person_id belongs to an active identity in the current vessel.
+
+    Gate function. Validates:
+    - vessel_person_id exists and matches current tenant
+    - Person row is is_active=1
+    - Person has an identity record for this vessel
+    - Person is not KamiSama (platform admins are blocked from vessel access)
+
+    Side effects on decorated function:
+    - Sets g.current_person (persons row)
+    - Sets g.current_identity (identities row)
+    - Sets g.original_identity_type (for renderer to detect role overrides)
+    - Applies vessel_active_role override if owner or stage_manager
+
+    Returns:
+        Decorated function. Returns 401 JSON or login redirect if auth fails.
+        Returns 403 if person found but is KamiSama or has no identity in vessel.
     """
     @wraps(f)
     def decorated(*args, **kwargs):
@@ -67,7 +87,13 @@ def require_vessel_auth(f):
 
 
 def require_owner_access(f):
-    """Additional gate for owner-only routes (finances, settings)."""
+    """Restrict route access to vessel owners only.
+
+    Stacks on require_vessel_auth. After identity validation, checks is_owner flag.
+
+    Returns:
+        Decorated function. Returns 403 if person is not a vessel owner.
+    """
     @wraps(f)
     @require_vessel_auth
     def decorated(*args, **kwargs):
@@ -78,11 +104,16 @@ def require_owner_access(f):
 
 
 def require_finance_access(f):
-    """Gate finance routes: owners pass unconditionally; non-owners need can_view_finances.
+    """Restrict route access to owners or persons with can_view_finances permission.
 
-    An owner must never be locked out by their own identity row's can_view_finances
-    flag — they are the ones who grant that flag to others.  Platform proxy callers
-    (KamiSama) are blocked upstream by require_vessel_auth before reaching this gate.
+    Stacks on require_vessel_auth. Owners always pass (they grant permissions to others).
+    Non-owners must have can_view_finances=1 in their identity row.
+
+    Note: KamiSama (platform admins) are blocked by require_vessel_auth upstream and
+    never reach this gate.
+
+    Returns:
+        Decorated function. Returns 403 if person lacks both owner status and finance permission.
     """
     @wraps(f)
     @require_vessel_auth
