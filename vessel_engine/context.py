@@ -1,26 +1,14 @@
-"""vessel_engine/context.py — Shared vessel context data and builder.
+"""Shared vessel context data and context builder for BigYes templates.
 
-Extracted from vessel_engine/routes.py (phase 2.18).  Lives outside the
-routes package so both the routes layer and any future task/worker code can
-import it without circular-import risk.
+Extracted from vessel_engine/routes.py (Phase 2.18).  Lives outside routes/
+so both routes layer and task/worker code can import without circular-import risk.
 
-Exports
--------
-_SUPERADMIN_EMAILS : set[str]
-    Hard-coded BigYes operator email addresses that receive elevated privileges
-    and are hidden from non-superadmin roster views.
-
-_STUDIO_SCHEDULE : list[dict]
-    Static fallback schedule card data (used when DB returns no rows).
-
-_BOX_OFFICE : dict
-    Default box-office summary used as a placeholder before real data is loaded.
-
-DAYS_ORDER : list[str]
-    Canonical Mon–Sun order used for week-grid builders.
-
-_build_bigyes_context(tenant, **overrides) -> dict
-    Build the full context dict that admin.html / ensemble_room.html need.
+Exports:
+- _SUPERADMIN_EMAILS: Hard-coded BigYes operator emails (elevated privileges, hidden from non-superadmins)
+- _STUDIO_SCHEDULE: Static fallback schedule card data (placeholder when DB empty)
+- _BOX_OFFICE: Default box-office summary (placeholder before real data loads)
+- DAYS_ORDER: Canonical Mon–Sun order for week-grid builders
+- _build_bigyes_context(): Full context dict for admin.html / ensemble_room.html
 """
 
 import json
@@ -34,9 +22,7 @@ from vessel_engine.db import (
     get_show_types,
 )
 
-# ---------------------------------------------------------------------------
-# Module-level constants
-# ---------------------------------------------------------------------------
+# ── Module Constants ────────────────────────────────────────────────────────
 
 _SUPERADMIN_EMAILS: set[str] = {'admin@bigyes.com', 'ella@bigyes.com', 'kiva@bigyes.com'}
 
@@ -61,24 +47,23 @@ DAYS_ORDER: list[str] = [
 ]
 
 
-# ---------------------------------------------------------------------------
-# Context builder
-# ---------------------------------------------------------------------------
+# ── BigYes Context Builder ──────────────────────────────────────────────────
 
 def _build_bigyes_context(tenant: dict, **overrides) -> dict:
-    """Build the full context dict that admin.html needs (mirrors bigyes _sm_context).
+    """Build full template context for BigYes admin.html / ensemble_room.html.
 
     Fetches all live vessel data (users, classes, shows, shifts, show_types),
     filters superadmin ghost rows from non-superadmin viewers, builds week-grid
-    data, and serialises JSON blobs for client-side templates.
+    and calendar data, and serializes JSON blobs for client-side rendering.
 
     Args:
-        tenant:    Active vessel tenant dict (from g.tenant).
-        **overrides: Any key/value pairs merged into the returned context last,
-                     allowing callers to add or replace individual keys.
+        tenant: Active vessel tenant dict (from g.tenant, requires keys: vessel_slug, vessel_db_path)
+        **overrides: Key/value pairs merged into returned context last (allows callers to override)
 
     Returns:
-        dict: Full template context ready to be unpacked into render_vessel_template.
+        dict: Full template context ready to unpack into render_vessel_template().
+              Keys include: shows, classes, users, shifts, week_days, week_sessions, roster_json,
+              is_superadmin, box_office_json, student_count, teacher_count, terms, etc.
     """
     from datetime import date as _date, timedelta as _td
 

@@ -1,3 +1,8 @@
+"""Tenant (vessel) registration and configuration management.
+
+Handles vessel creation, config (Runes) storage/retrieval (encrypted),
+feature flag toggling, and API key lookup with platform-wide fallback.
+"""
 import json
 import uuid
 import os
@@ -30,6 +35,21 @@ def create_tenant(
     custom_domain: str = None,
     config_overrides: dict = None,
 ) -> str:
+    """Register a new vessel (tenant) in the platform.
+
+    Args:
+        slug: unique vessel identifier (e.g. 'bigyes')
+        name: display name (e.g. 'Big Yes Theatre')
+        subdomain: DNS subdomain (e.g. 'bigyes')
+        business_type: elemental affinity (school/dojo/gym/retailer/producer)
+        schema_prefix: database table prefix (e.g. 'yes')
+        instance_path: filesystem path to vessel submodule
+        custom_domain: optional custom domain for this vessel
+        config_overrides: optional dict to merge into default Runes
+
+    Returns:
+        Vessel UUID (id)
+    """
     config = {**DEFAULT_CONFIG}
     if config_overrides:
         config.update(config_overrides)
@@ -53,7 +73,14 @@ def create_tenant(
 
 
 def get_tenant_config(tenant: dict) -> dict:
-    """Decrypt and parse tenant runes; falls back to defaults if absent."""
+    """Decrypt and parse tenant Runes (configuration).
+
+    Args:
+        tenant: vessel dict (must have 'runes' or 'config' key with encrypted blob)
+
+    Returns:
+        dict: decrypted config (defaults to DEFAULT_CONFIG if absent)
+    """
     raw = tenant.get('runes') or tenant.get('config')
     if not raw:
         return {**DEFAULT_CONFIG}
@@ -61,7 +88,15 @@ def get_tenant_config(tenant: dict) -> dict:
 
 
 def update_tenant_config(tenant_slug: str, config_updates: dict):
-    """Deep-merge config_updates into the existing vessel runes and re-encrypt."""
+    """Merge updates into vessel Runes and persist (re-encrypted).
+
+    Args:
+        tenant_slug: vessel slug
+        config_updates: dict to merge into existing config (shallow merge)
+
+    Raises:
+        ValueError: if vessel_slug not found
+    """
     db = open_platform_db()
     row = db.execute("SELECT runes FROM vessels WHERE vessel_slug = ?", (tenant_slug,)).fetchone()
     if not row:
@@ -81,7 +116,15 @@ def update_tenant_config(tenant_slug: str, config_updates: dict):
 
 
 def toggle_multirole_views(tenant_slug: str, enabled: bool):
-    """Flip the use_multirole_views plan flag for on-the-fly plan upgrades."""
+    """Enable/disable multirole view support (Arcana plan upgrade).
+
+    Args:
+        tenant_slug: vessel slug
+        enabled: True to enable Major Arcana (multirole views), False for Minor
+
+    Returns:
+        None
+    """
     update_tenant_config(tenant_slug, {"use_multirole_views": enabled})
 
 
@@ -117,7 +160,19 @@ def get_vessel_api_key(config: dict, key_name: str, env_fallback: str | None = N
 
 
 def toggle_feature(tenant_slug: str, feature_key: str, enabled: bool):
-    """Activate or dispel a named feature rune for a vessel."""
+    """Enable/disable a feature flag in vessel Runes.
+
+    Args:
+        tenant_slug: vessel slug
+        feature_key: feature name (e.g. 'wealth_tapestry', 'email_notifications')
+        enabled: True to enable, False to disable
+
+    Raises:
+        ValueError: if vessel_slug not found
+
+    Returns:
+        None
+    """
     db = open_platform_db()
     row = db.execute("SELECT runes FROM vessels WHERE vessel_slug = ?", (tenant_slug,)).fetchone()
     if not row:
