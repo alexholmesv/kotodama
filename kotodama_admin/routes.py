@@ -1,3 +1,10 @@
+"""Scrying Pool: The Kotodama master dashboard (KamiSama-only admin interface).
+
+Routes for platform administration: vessel provisioning (Conjure), tenant
+management, backup/restore, account creation, suspension, and audit logging.
+
+All routes require KamiSama authentication (@require_kamisama decorator).
+"""
 import os
 import json
 import bcrypt
@@ -22,13 +29,20 @@ from vessel_backup_restore import (
 admin_bp = Blueprint('admin', __name__, template_folder='templates')
 
 
-# ---------------------------------------------------------------------------
-# Auth
-# ---------------------------------------------------------------------------
+# ── Authentication ──────────────────────────────────────────────────────────
 
 @admin_bp.route('/login', methods=['GET', 'POST'])
 @limiter.limit("10 per minute")
 def login():
+    """KamiSama login page and form handler.
+
+    Rate-limited to 10/min. On POST, validates email/password against platform
+    admin accounts (role='kotodama_admin'). On success, sets session['person_id']
+    and logs audit entry. Redirects to scrying_pool on success.
+
+    Returns:
+        Rendered template (GET) or redirect to scrying_pool (POST success)
+    """
     if session.get('person_id'):
         return redirect(url_for('admin.scrying_pool'))
 
@@ -59,23 +73,39 @@ def login():
 
 @admin_bp.route('/logout')
 def logout():
+    """Clear session and redirect to login.
+
+    Returns:
+        Redirect to admin.login
+    """
     session.clear()
     return redirect(url_for('admin.login'))
 
 
-# ---------------------------------------------------------------------------
-# The Scrying Pool — master grimoire dashboard
-# ---------------------------------------------------------------------------
+# ── Scrying Pool Dashboard ──────────────────────────────────────────────────
 
 @admin_bp.route('/')
 @require_kamisama
 def dashboard():
+    """Redirect root to the main Scrying Pool dashboard.
+
+    Returns:
+        Redirect to admin.scrying_pool
+    """
     return redirect(url_for('admin.scrying_pool'))
 
 
 @admin_bp.route('/the_scrying_pool')
 @require_kamisama
 def scrying_pool():
+    """Render the main Scrying Pool dashboard: all vessels, configs, audit log.
+
+    Fetches all tenants, decrypts their Runes (configs), and displays them
+    alongside a 20-entry audit log in the admin template.
+
+    Returns:
+        Rendered base_admin.html with tenants list and audit log
+    """
     raw_tenants = get_all_tenants()
     tenants = []
     for t in raw_tenants:
@@ -88,21 +118,27 @@ def scrying_pool():
     return render_template('base_admin.html', tenants=tenants, audit=audit, section='scrying_pool')
 
 
-# ---------------------------------------------------------------------------
-# Conjure — provision a new vessel via the UI
-# ---------------------------------------------------------------------------
+# ── Vessel Provisioning (Conjure) ──────────────────────────────────────────
 
 @admin_bp.route('/conjure', methods=['POST'])
 @require_kamisama
 def conjure_vessel():
-    """Conjure (provision) a new vessel, with optional backup seeding.
+    """Provision a new vessel (Conjure), optionally seeding from backup.
 
-    If the instance folder already exists, requires force_clean=True to overwrite.
-    This enables safe redeployment of existing vessels.
+    Form params:
+    - slug: vessel slug (unique identifier)
+    - name: display name
+    - subdomain: DNS subdomain
+    - archetype: template type (school/dojo/gym/retailer/producer)
+    - custom_domain: optional custom domain
+    - enable_git: checkbox to initialize git submodule
+    - force_clean: checkbox to overwrite existing instance folder
 
-    Optional: if a .7z file is attached as 'seed_backup', it is saved to
-    backups/[slug]/ and extracted over the archetype files after provisioning,
-    letting you seed a new vessel from an existing backup rather than a bare template.
+    Optional file upload 'seed_backup' (.7z archive) seeds the new vessel
+    with data from an existing backup, overwriting archetype template files.
+
+    Returns:
+        Redirect to scrying_pool on success; flash error and redirect on failure
     """
     slug = request.form.get('slug', '').strip()
     name = request.form.get('name', '').strip()
@@ -186,9 +222,16 @@ def conjure_vessel():
 # Vessel registry
 # ---------------------------------------------------------------------------
 
+# ── Vessel Management ──────────────────────────────────────────────────────
+
 @admin_bp.route('/vessels')
 @require_kamisama
 def vessels():
+    """List all vessels with their decrypted configs.
+
+    Returns:
+        Rendered tenant_detail.html with all vessels
+    """
     tenants = get_all_tenants()
     enriched = []
     for t in tenants:
@@ -203,6 +246,14 @@ def vessels():
 @admin_bp.route('/vessels/<slug>')
 @require_kamisama
 def vessel_detail(slug):
+    """Render detail view for a single vessel (config, owners, audit log).
+
+    Args:
+        slug: vessel slug
+
+    Returns:
+        Rendered vessel_detail.html or 404 if not found
+    """
     tenant = get_tenant_by_slug(slug)
     if not tenant:
         abort(404)
@@ -225,6 +276,13 @@ def vessel_detail(slug):
 @admin_bp.route('/vessels/<vessel_slug>/owner/delete', methods=['POST'])
 @require_kamisama
 def dismiss_owner(vessel_slug):
+    """Remove a vessel owner and purge their records.
+
+    Form param: person_id (owner to delete)
+
+    Returns:
+        Redirect to vessel_detail
+    """
     tenant = get_tenant_by_slug(vessel_slug)
     if not tenant:
         abort(404)
@@ -246,6 +304,13 @@ def dismiss_owner(vessel_slug):
 @admin_bp.route('/vessels/<slug>/suspend', methods=['POST'])
 @require_kamisama
 def vessel_suspend(slug):
+    """Suspend a vessel (block all access until reactivated).
+
+    Form param: reason (suspension reason)
+
+    Returns:
+        Redirect to vessel_detail
+    """
     reason = request.form.get('reason', 'Suspended by KamiSama').strip()
     suspend_tenant(slug, reason, g.current_person)
     flash(f'Vessel "{slug}" suspended.', 'warning')
@@ -255,22 +320,28 @@ def vessel_suspend(slug):
 @admin_bp.route('/vessels/<slug>/reactivate', methods=['POST'])
 @require_kamisama
 def vessel_reactivate(slug):
+    """Reactivate a suspended vessel.
+
+    Returns:
+        Redirect to vessel_detail
+    """
     reactivate_tenant(slug, g.current_person)
     flash(f'Vessel "{slug}" reactivated.', 'success')
     return redirect(url_for('admin.vessel_detail', slug=slug))
 
 
-# ---------------------------------------------------------------------------
-# Backup & Restore — snapshot and recover vessel state
-# ---------------------------------------------------------------------------
+# ── Backup & Restore ───────────────────────────────────────────────────────
 
 @admin_bp.route('/vessels/<slug>/backup', methods=['GET', 'POST'])
 @require_kamisama
 def vessel_backup(slug):
-    """Show backup interface or trigger new backup.
+    """Show backup interface or trigger new 7z backup.
 
     GET: Display list of existing backups and backup button.
-    POST: Create new 7z backup of instances/[slug]/*.
+    POST: Create new 7z archive of instances/[slug]/ directory.
+
+    Returns:
+        Rendered vessel_backup.html (GET) or redirect after backup (POST)
     """
     tenant = get_tenant_by_slug(slug)
     if not tenant:
@@ -308,10 +379,13 @@ def vessel_backup(slug):
 @admin_bp.route('/vessels/<slug>/restore', methods=['GET', 'POST'])
 @require_kamisama
 def vessel_restore(slug):
-    """Show restore interface or trigger restore from backup.
+    """Show restore interface or restore from a backup file.
 
     GET: Display list of available backups and file upload form.
-    POST: Restore vessel from selected backup file (dropdown) or uploaded file (multipart).
+    POST: Restore vessel from selected backup (dropdown) or uploaded .7z file.
+
+    Returns:
+        Rendered vessel_restore.html (GET) or redirect after restore (POST)
     """
     tenant = get_tenant_by_slug(slug)
     if not tenant:
@@ -387,10 +461,16 @@ def vessel_restore(slug):
 @admin_bp.route('/vessels/<slug>/redeploy', methods=['GET', 'POST'])
 @require_kamisama
 def vessel_redeploy(slug):
-    """Show redeploy interface or trigger clean redeploy.
+    """Redeploy vessel: backup, clean folder, reprovision from archetype.
 
-    GET: Display confirmation prompt for redeploy.
-    POST: Clean instance folder and reprovision from archetype.
+    Requires confirmation (confirm_redeploy=yes in form). Creates pre-redeploy
+    backup and preserves .git history during clean.
+
+    GET: Display confirmation prompt.
+    POST: Execute redeploy (backup, clean, reprovision).
+
+    Returns:
+        Rendered vessel_redeploy.html (GET) or redirect to vessel_detail (POST)
     """
     tenant = get_tenant_by_slug(slug)
     if not tenant:
@@ -450,13 +530,22 @@ def vessel_redeploy(slug):
     )
 
 
-# ---------------------------------------------------------------------------
-# Inscribe Runes — tenant config editor
-# ---------------------------------------------------------------------------
+# ── Configuration (Inscribe Runes) ──────────────────────────────────────────
 
 @admin_bp.route('/vessels/<slug>/inscribe', methods=['GET', 'POST'])
 @require_kamisama
 def inscribe_runes(slug):
+    """Edit vessel Runes (encrypted configuration): i18n, API keys, features.
+
+    GET: Display config editor form.
+    POST: Merge config updates and persist (re-encrypted).
+
+    Sections: multirole views (Arcana tier), base_language, allow_multilang,
+    core/optional features, API keys (Resend, Google Drive).
+
+    Returns:
+        Rendered template (GET) or redirect (POST)
+    """
     tenant = get_tenant_by_slug(slug)
     if not tenant:
         abort(404)
@@ -551,13 +640,19 @@ def inscribe_runes(slug):
                            section='vessels')
 
 
-# ---------------------------------------------------------------------------
-# Summon Owner — provision vessel owner account
-# ---------------------------------------------------------------------------
+# ── Owner Provisioning ─────────────────────────────────────────────────────
 
 @admin_bp.route('/vessels/<slug>/summon-owner', methods=['GET', 'POST'])
 @require_kamisama
 def summon_owner(slug):
+    """Provision a first owner account for a vessel.
+
+    Form params: email, full_name.
+    POST: Generate one-time temp password (not stored), send invite email.
+
+    Returns:
+        Rendered summon_owner.html with temp password (GET/POST)
+    """
     from shared_backend.services.email_service import send_owner_invite
 
     tenant = get_tenant_by_slug(slug)
@@ -605,13 +700,16 @@ def summon_owner(slug):
     )
 
 
-# ---------------------------------------------------------------------------
-# Template Forge
-# ---------------------------------------------------------------------------
+# ── Template Forge (Archetype Management) ───────────────────────────────────
 
 @admin_bp.route('/templates')
 @require_kamisama
 def templates_forge():
+    """List all vessel archetypes (seed templates) with metadata and template counts.
+
+    Returns:
+        Rendered templates_dashboard.html with archetype list
+    """
     forge_dir = os.path.join(current_app.root_path, 'templates_forge')
     archetypes = []
     if os.path.isdir(forge_dir):
@@ -635,6 +733,13 @@ def templates_forge():
 @admin_bp.route('/templates/<archetype>/edit', methods=['POST'])
 @require_kamisama
 def templates_edit(archetype):
+    """Edit archetype metadata (description in config.json).
+
+    Form param: description (archetype description text).
+
+    Returns:
+        Redirect to templates_forge on success, 404 if archetype not found
+    """
     forge_dir = os.path.join(current_app.root_path, 'templates_forge')
     arch_path = os.path.join(forge_dir, archetype)
     if not os.path.isdir(arch_path):
@@ -663,13 +768,18 @@ def templates_edit(archetype):
     return redirect(url_for('admin.templates_forge'))
 
 
-# ---------------------------------------------------------------------------
-# Audit log
-# ---------------------------------------------------------------------------
+# ── Audit Log ──────────────────────────────────────────────────────────────
 
 @admin_bp.route('/audit')
 @require_kamisama
 def audit_log():
+    """Display platform audit log (optional filter by vessel).
+
+    Query param: vessel (optional vessel slug to filter)
+
+    Returns:
+        Rendered audit_log.html with 200 most recent audit entries
+    """
     slug = request.args.get('vessel')
     entries = get_audit_log(limit=200, tenant_slug=slug)
     return render_template('audit_log.html', entries=entries, vessel_filter=slug, section='audit_log')
