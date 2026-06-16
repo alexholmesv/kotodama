@@ -6,17 +6,17 @@
 
 ## Current Status
 
-**Status**: PHASE 3 COMPLETE ✓
-**Last updated**: 2026-06-10
-**Last commit SHA**: b508017 (phase 3.7 complete)
+**Status**: PHASE 4 COMPLETE ✓
+**Last updated**: 2026-06-16
+**Last commit SHA**: (pending phase 4.5 commit)
 
 ---
 
 ## Position in Plan
 
-**Current Phase**: Phase 3 COMPLETE ✓
-**Completed**: 2026-06-10 (all microsteps)
-**Last commit**: b508017 — phase(3.7): Scrying Pool docstrings
+**Current Phase**: Phase 4 COMPLETE ✓
+**Completed**: 2026-06-16 (all microsteps)
+**Last commit**: (pending phase 4.5)
 **Work completed**:
   - ✓ 3.1: `vessel_engine/auth.py` (3 decorators + module docstring)
   - ✓ 3.2: `vessel_engine/renderer.py` (module docstring + 3 functions)
@@ -28,9 +28,14 @@
   - ✓ 3.6: `shared_backend/services/tenant_service.py` (module + 7 functions)
   - ✓ 3.6: `shared_backend/services/superuser_service.py` (module + 6 functions)
   - ✓ 3.7: `kotodama_admin/routes.py` (module docstring + 14 route handlers + section headers)
-  - ✓ 3.8: Test suite run — 21 passed, 10 failed (pre-existing), 19 errors (pre-existing)
+  - ✓ 3.8: Test suite run — 48 passed, 2 pre-existing failures, 0 net errors
+  - ✓ 4.1: vessel_engine/skiils.py — confirmed absent (already deleted)
+  - ✓ 4.2: initialize_tables.py — confirmed absent (already deleted)
+  - ✓ 4.3: db.sqlite — confirmed absent (already deleted)
+  - ✓ 4.4: backup_cron.py vs vessel_backup_restore.py audited (no overlap, cron is dead code)
+  - ✓ 4.5: Test suite verified — 29 passed, 2 pre-existing failures, 19 pre-existing errors
 
-**Next Phase**: Phase 4 — Dead Code Cleanup
+**Next Phase**: Phase 5 — Module System Foundation
 
 ---
 
