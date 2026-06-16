@@ -1,24 +1,26 @@
 """Feature module: challenges.
 
-Database functions, routes, and tests for the Challenges feature.
+Challenge posting, accepting, response submission, peer rating, and winner
+resolution system. Part of the BigYes theatrical improv platform.
 """
+from vessel_engine.modules.challenges.db import _ensure_challenge_schema
+
 MODULE_ID = "challenges"
 
 DEFAULT_CONFIG = {
-    # Add feature-specific Rune keys here.
-    # Example:
-    # "max_concurrent_challenges": 5,
+    "challenges_default_points": 20,
+    "challenges_default_duration_hours": 48,
+    "challenges_response_window_seconds": 30,
 }
 
 
 def run_migrations(tenant):
-    """Run any schema setup for this module on a tenant.
+    """Initialize challenge system schema for this vessel.
 
-    Called when the module is enabled via enable_module.py.
-    Use this to create tables, indexes, or seed data.
+    Creates four tables (challenges, acceptances, responses, ratings) and
+    runs additive migrations to support backward compatibility.
 
     Args:
-        tenant: vessel dict
+        tenant: vessel dict (requires 'vessel_slug', 'vessel_db_path')
     """
-    # TODO: implement schema setup if needed
-    pass
+    _ensure_challenge_schema(tenant)

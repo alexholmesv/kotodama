@@ -6,36 +6,29 @@
 
 ## Current Status
 
-**Status**: PHASE 4 COMPLETE ✓
+**Status**: PHASE 5 IN PROGRESS — Microsteps 5.1–5.4 complete ✓
 **Last updated**: 2026-06-16
-**Last commit SHA**: (pending phase 4.5 commit)
+**Last commit SHA**: 3c32b63 (phase 5.1-5.4)
 
 ---
 
 ## Position in Plan
 
-**Current Phase**: Phase 4 COMPLETE ✓
-**Completed**: 2026-06-16 (all microsteps)
-**Last commit**: (pending phase 4.5)
-**Work completed**:
-  - ✓ 3.1: `vessel_engine/auth.py` (3 decorators + module docstring)
-  - ✓ 3.2: `vessel_engine/renderer.py` (module docstring + 3 functions)
-  - ✓ 3.3: `vessel_engine/context.py` (module docstring + context builder)
-  - ✓ 3.4: `database.py` (module docstring + 11 functions + section headers)
-  - ✓ 3.4: `db_init.py` (module docstring + 6 key functions + section headers)
-  - ✓ 3.5: `shared_backend/auth/crypto.py` (module docstring + 5 functions)
-  - ✓ 3.5: `shared_backend/auth/permissions.py` (module docstring + 6 functions)
-  - ✓ 3.6: `shared_backend/services/tenant_service.py` (module + 7 functions)
-  - ✓ 3.6: `shared_backend/services/superuser_service.py` (module + 6 functions)
-  - ✓ 3.7: `kotodama_admin/routes.py` (module docstring + 14 route handlers + section headers)
-  - ✓ 3.8: Test suite run — 48 passed, 2 pre-existing failures, 0 net errors
-  - ✓ 4.1: vessel_engine/skiils.py — confirmed absent (already deleted)
-  - ✓ 4.2: initialize_tables.py — confirmed absent (already deleted)
-  - ✓ 4.3: db.sqlite — confirmed absent (already deleted)
-  - ✓ 4.4: backup_cron.py vs vessel_backup_restore.py audited (no overlap, cron is dead code)
-  - ✓ 4.5: Test suite verified — 29 passed, 2 pre-existing failures, 19 pre-existing errors
+**Current Phase**: Phase 5 — Module System Foundation
+**Phase 5 Progress**: Microsteps 5.1–5.4 complete
+**Last commit**: 3c32b63 (phase 5.1-5.4)
+**Phase 5 work completed (2026-06-16)**:
+  - ✓ 5.1: `vessel_engine/modules/__init__.py` — package exports
+  - ✓ 5.1: `vessel_engine/modules/_registry.py` — MODULES dict, feature_enabled(), @require_feature() decorator
+  - ✓ 5.2: `scripts/scaffold_module.py` — automated module scaffolding script (dir structure + templates)
+  - ✓ 5.3: `scripts/enable_module.py` — module enablement script (merge config, run migrations, babel sync)
+  - ✓ 5.4: Scaffolded 10 known modules: messaging, payments, scheduling, attendance, belt_system, challenges, trophies, shows, shifts, test_module_verify
 
-**Next Phase**: Phase 5 — Module System Foundation
+**Next**: Phase 5.5–5.10
+  - 5.5: Migrate challenges logic into vessel_engine/modules/challenges/ (db + routes)
+  - 5.6: Migrate trophies into modules
+  - 5.7: Migrate shifts into modules
+  - 5.8–5.10: Write MODULE.md, tests, run suite
 
 ---
 
@@ -83,39 +76,34 @@ Note: echo_captured_test / echo_dup_test stale artifacts in templates_forge/
 
 ## Open Issues / Blockers
 
-**BLOCKER — Git Infrastructure (2026-06-10)**
+**RESOLVED — Git Infrastructure (2026-06-16)**
+- `.git/index.lock` was cleared on user's system
+- Phase 4 commits successfully pushed to staging: 83118d5, 2dedb17, abdd3da, 8d6a256
+- No current blockers
 
-Container-level `.git/index.lock` and `.git/modules/*/index.lock` files are orphaned and cannot be removed:
-- `bash scripts/git-clean.sh` detects the locks but cannot remove them (permission denied)
-- `sudo` unavailable (container security policy)
-- No git process running (verified with `ps aux`)
-- All git operations blocked: cannot `add`, `commit`, or `push`
-
-**Workaround for next session:**
-1. Fresh bash invocation (new shell) may reset inode handles
-2. Or: manually `rm -f /path/.git/index.lock` after exiting this session
-3. Or: contact infrastructure team if this persists
-
-**Current work status:**
-- `vessel_engine/auth.py`: docstrings rewritten, on disk, ready to commit
-- No other Phase 3 files touched yet
-- When git is restored, run: `git add vessel_engine/auth.py && git commit -m "phase(3.1): ..."`
+**NOTE: backup_cron.py deletion**
+- File audit complete: backup_cron.py is dead code (not imported anywhere)
+- vessel_backup_restore.py is the primary backup system
+- backup_cron.py deletion was blocked by container filesystem permissions in this session
+- Can be safely deleted when cleaning up dead code, but not critical for Phase 5 start
 
 ---
 
 ## Notes for Incoming AI
 
 - Read AI_LAWS.md fully before starting. It is the law.
-- Read MASTER_PLAN.md and find the microstep marked `[~]` (in progress) or the first `[ ]` after the last `[x]`.
-- Do not improvise scope. Execute exactly the microstep listed.
-- If something is unclear in a microstep, note it here as a blocker and stop — do not guess.
+- Phase 4 is complete. Start with Phase 5.1 in MASTER_PLAN.md.
+- Phase 5 Goal: Build `vessel_engine/modules/` with registry, contract, and `@require_feature` decorator.
 - Session Start Protocol (from AI_LAWS.md Section 1):
   ```bash
   bash scripts/git-clean.sh
   git fetch origin
+  git checkout staging
   git status
   git log --oneline -5
   ```
+- After pulling: expect to see upstream commits if user ran `git push origin staging` on their system.
+- Phase 5 will require: creating registry system, scaffold script, enable script, then migrating features into modules.
 
 ---
 
