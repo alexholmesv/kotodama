@@ -4,6 +4,8 @@ Challenge posting, accepting, response submission, peer rating, and winner
 resolution system. Part of the BigYes theatrical improv platform.
 """
 from vessel_engine.modules.challenges.db import _ensure_challenge_schema
+# Import routes to trigger @vessel_bp.route decorators and register HTTP endpoints
+import vessel_engine.modules.challenges.routes  # noqa: F401
 
 MODULE_ID = "challenges"
 

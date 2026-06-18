@@ -1,0 +1,71 @@
+{% extends 'base.html' %}
+{% block title %}Financials — {{ tenant.name }}{% endblock %}
+{% block header %}Financials{% endblock %}
+
+{% block content %}
+<!-- KPI cards -->
+<div class="grid grid-cols-4 gap-4 mb-8">
+  {% for label, value, sub, color in [
+    ('Monthly Recurring Revenue', '$' ~ (kpi.mrr | default(0) | round(2)), 'Subscriptions this month', 'text-emerald-600'),
+    ('Total Revenue', '$' ~ (kpi.total_revenue | default(0) | round(2)), 'All time', 'text-primary-600'),
+    ('Total Expenses', '$' ~ (kpi.total_expenses | default(0) | round(2)), 'All time', 'text-red-500'),
+    ('Net Cash Flow', '$' ~ (kpi.net | default(0) | round(2)), 'Revenue minus expenses', 'text-gray-800'),
+  ] %}
+  <div class="bg-white rounded-xl border border-gray-200 p-5 shadow-sm">
+    <p class="text-xs text-gray-400 uppercase tracking-wider mb-1">{{ label }}</p>
+    <p class="text-2xl font-bold {{ color }}">{{ value }}</p>
+    <p class="text-xs text-gray-400 mt-1">{{ sub }}</p>
+  </div>
+  {% endfor %}
+</div>
+
+<!-- Ledger table -->
+<div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden mb-6">
+  <div class="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
+    <p class="text-sm font-semibold text-gray-800">Ledger</p>
+    <a href="/financials/new"
+       class="text-xs text-primary-600 hover:text-primary-800 font-medium">+ Record Entry</a>
+  </div>
+  {% if ledger %}
+  <table class="w-full text-sm">
+    <thead class="bg-gray-50 border-b border-gray-100">
+      <tr class="text-xs font-medium text-gray-500 uppercase tracking-wider">
+        <th class="text-left px-5 py-3">Date</th>
+        <th class="text-left px-5 py-3">Type</th>
+        <th class="text-left px-5 py-3">Category</th>
+        <th class="text-left px-5 py-3">Description</th>
+        <th class="text-right px-5 py-3">Amount</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-gray-100">
+      {% for entry in ledger %}
+      <tr class="hover:bg-gray-50">
+        <td class="px-5 py-3 text-gray-400 text-xs">
+          {{ entry.recorded_at[:10] if entry.recorded_at else '—' }}
+        </td>
+        <td class="px-5 py-3">
+          {% if entry.entry_type == 'revenue' %}
+            <span class="text-xs text-green-700 bg-green-100 px-2 py-0.5 rounded-full font-medium">Revenue</span>
+          {% else %}
+            <span class="text-xs text-red-600 bg-red-50 px-2 py-0.5 rounded-full font-medium">Expense</span>
+          {% endif %}
+        </td>
+        <td class="px-5 py-3 text-gray-500 text-xs capitalize">{{ entry.category | replace('_', ' ') }}</td>
+        <td class="px-5 py-3 text-gray-700">{{ entry.description or '—' }}</td>
+        <td class="px-5 py-3 text-right font-semibold
+                   {{ 'text-emerald-600' if entry.entry_type == 'revenue' else 'text-red-500' }}">
+          {{ ('+' if entry.entry_type == 'revenue' else '-') }}${{ entry.amount | round(2) }}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="px-5 py-12 text-center">
+    <p class="text-gray-400 text-sm">No financial entries recorded yet.</p>
+    <a href="/financials/new"
+       class="inline-block mt-3 text-xs text-primary-600 hover:underline">Record first entry →</a>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

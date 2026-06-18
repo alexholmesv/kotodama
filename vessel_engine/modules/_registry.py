@@ -13,12 +13,12 @@ from shared_backend.services.tenant_service import get_tenant_config
 # The registry maps features to their metadata.
 
 MODULES = {
-    # "challenges": {
-    #     "name": "Challenges",
-    #     "description": "Challenge posting, submission, and rating system",
-    #     "archetypes": ["school"],
-    #     "default_enabled": True,
-    # },
+    "challenges": {
+        "name": "Challenges",
+        "description": "Challenge posting, submission, and rating system",
+        "archetypes": ["school"],
+        "default_enabled": True,
+    },
     # "trophies": {
     #     "name": "Trophies",
     #     "description": "Achievement and trophy system",

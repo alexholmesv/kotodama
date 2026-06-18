@@ -1,0 +1,97 @@
+{% extends 'base.html' %}
+{% block title %}Students — {{ tenant.name }}{% endblock %}
+{% block header %}Students{% endblock %}
+
+{% block header_actions %}
+<a href="/students/new"
+   class="inline-flex items-center gap-2 px-4 py-2 bg-primary-600 hover:bg-primary-700
+          text-white text-xs font-semibold rounded-lg transition-colors">
+  + Add Student
+</a>
+{% endblock %}
+
+{% block content %}
+<!-- Search & filter bar -->
+<div class="flex items-center gap-4 mb-6">
+  <input type="text" id="search" placeholder="Search students..."
+         oninput="filterTable(this.value)"
+         class="flex-1 max-w-sm border border-gray-300 rounded-lg px-3 py-2 text-sm
+                focus:outline-none focus:ring-2 focus:ring-primary-500"/>
+  <select class="border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-600
+                 focus:outline-none focus:ring-2 focus:ring-primary-500">
+    <option value="">All Status</option>
+    <option value="active">Active</option>
+    <option value="inactive">Inactive</option>
+  </select>
+  <span class="text-sm text-gray-500 ml-auto">{{ students | length }} students</span>
+</div>
+
+{% if students %}
+<div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+  <table class="w-full text-sm" id="student-table">
+    <thead class="bg-gray-50 border-b border-gray-200">
+      <tr class="text-xs font-medium text-gray-500 uppercase tracking-wider">
+        <th class="text-left px-5 py-3">Name</th>
+        <th class="text-left px-5 py-3">Email</th>
+        <th class="text-left px-5 py-3">Phone</th>
+        <th class="text-left px-5 py-3">Status</th>
+        <th class="text-left px-5 py-3">Enrolled</th>
+        <th class="text-right px-5 py-3">Actions</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-gray-100" id="student-rows">
+      {% for s in students %}
+      <tr class="hover:bg-gray-50 transition-colors" data-name="{{ s.full_name | lower }}">
+        <td class="px-5 py-3">
+          <div class="flex items-center gap-3">
+            <div class="w-8 h-8 rounded-full bg-primary-100 flex items-center justify-center
+                        text-primary-700 text-sm font-bold shrink-0">
+              {{ s.full_name[0] | upper }}
+            </div>
+            <span class="font-medium text-gray-800">{{ s.full_name }}</span>
+          </div>
+        </td>
+        <td class="px-5 py-3 text-gray-500">{{ s.email or '—' }}</td>
+        <td class="px-5 py-3 text-gray-500">{{ s.phone or '—' }}</td>
+        <td class="px-5 py-3">
+          {% if s.is_active %}
+            <span class="inline-flex items-center gap-1 text-xs text-green-700 bg-green-100
+                         px-2 py-0.5 rounded-full font-medium">● Active</span>
+          {% else %}
+            <span class="inline-flex items-center gap-1 text-xs text-gray-500 bg-gray-100
+                         px-2 py-0.5 rounded-full font-medium">● Inactive</span>
+          {% endif %}
+        </td>
+        <td class="px-5 py-3 text-gray-400 text-xs">
+          {{ s.created_at[:10] if s.created_at else '—' }}
+        </td>
+        <td class="px-5 py-3 text-right">
+          <a href="/students/{{ s.id }}"
+             class="text-xs text-primary-600 hover:text-primary-800 font-medium">Edit</a>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="bg-white rounded-xl border border-dashed border-gray-300 p-16 text-center shadow-sm">
+  <p class="text-gray-400 mb-2">No students enrolled yet.</p>
+  <a href="/students/new"
+     class="inline-block mt-2 px-4 py-2 bg-primary-600 text-white text-sm
+            rounded-lg hover:bg-primary-700 transition-colors">
+    Add First Student
+  </a>
+</div>
+{% endif %}
+
+<script>
+function filterTable(q) {
+  const rows = document.querySelectorAll('#student-rows tr');
+  rows.forEach(row => {
+    const name = row.dataset.name || '';
+    row.style.display = name.includes(q.toLowerCase()) ? '' : 'none';
+  });
+}
+</script>
+{% endblock %}

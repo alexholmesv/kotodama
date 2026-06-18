@@ -1,0 +1,215 @@
+{% extends 'base.html' %}
+{% block title %}Dashboard — {{ tenant.name }}{% endblock %}
+{% block header %}Dashboard{% endblock %}
+
+{% block header_actions %}
+{% if current_identity.identity_type in ['owner', 'manager'] %}
+<a href="/students/new"
+   class="inline-flex items-center gap-2 px-4 py-2 bg-primary-600 hover:bg-primary-700
+          text-white text-xs font-semibold rounded-lg transition-colors shadow-sm">
+  + Add Student
+</a>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+
+{# ── Multi-role split ──────────────────────────────────────────────── #}
+{% if config.get('use_multirole_views') %}
+
+  {# OWNER / MANAGER VIEW #}
+  {% if current_identity.identity_type in ['owner', 'manager'] %}
+
+  <div class="grid grid-cols-3 gap-5 mb-8">
+    {% for label, value, color in [
+      ('Total Students', stats.total_students | default(0), 'text-primary-600'),
+      ('Active Classes', stats.active_classes | default(0), 'text-green-600'),
+      ('Monthly Revenue', '$' ~ (stats.mrr | default(0) | round(2)), 'text-emerald-600'),
+    ] %}
+    <div class="bg-white rounded-xl border border-gray-200 p-5 shadow-sm">
+      <p class="text-xs text-gray-500 font-medium uppercase tracking-wider mb-1">{{ label }}</p>
+      <p class="text-3xl font-bold {{ color }}">{{ value }}</p>
+    </div>
+    {% endfor %}
+  </div>
+
+  <div class="grid grid-cols-2 gap-5">
+    <div class="bg-white rounded-xl border border-gray-200 p-5 shadow-sm">
+      <p class="text-sm font-semibold text-gray-800 mb-4">Recent Students</p>
+      {% if recent_students %}
+      <ul class="space-y-3">
+        {% for s in recent_students[:5] %}
+        <li class="flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <div class="w-7 h-7 rounded-full bg-primary-100 flex items-center justify-center
+                        text-primary-700 text-xs font-bold">
+              {{ s.full_name[0] | upper }}
+            </div>
+            <span class="text-sm text-gray-700">{{ s.full_name }}</span>
+          </div>
+          <span class="text-xs text-gray-400">{{ s.created_at[:10] if s.created_at else '' }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+      <a href="/students" class="text-xs text-primary-600 hover:underline mt-4 inline-block">
+        View all students →
+      </a>
+      {% else %}
+      <p class="text-sm text-gray-400">No students enrolled yet.</p>
+      <a href="/students/new" class="text-xs text-primary-600 hover:underline mt-2 inline-block">
+        Add first student →
+      </a>
+      {% endif %}
+    </div>
+
+    <div class="bg-white rounded-xl border border-gray-200 p-5 shadow-sm">
+      <p class="text-sm font-semibold text-gray-800 mb-4">Upcoming Classes</p>
+      {% if upcoming_classes %}
+      <ul class="space-y-3">
+        {% for c in upcoming_classes[:5] %}
+        <li class="flex items-center justify-between">
+          <span class="text-sm text-gray-700">{{ c.name }}</span>
+          <span class="text-xs text-gray-400 bg-gray-100 px-2 py-0.5 rounded">{{ c.schedule_day | default('TBD') }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+      <a href="/classes" class="text-xs text-primary-600 hover:underline mt-4 inline-block">
+        View all classes →
+      </a>
+      {% else %}
+      <p class="text-sm text-gray-400">No classes scheduled.</p>
+      <a href="/classes/new" class="text-xs text-primary-600 hover:underline mt-2 inline-block">
+        Schedule a class →
+      </a>
+      {% endif %}
+    </div>
+  </div>
+
+  {# TEACHER VIEW #}
+  {% elif current_identity.identity_type == 'teacher' %}
+
+  <div class="mb-6">
+    <p class="text-sm text-gray-500">Welcome back, {{ current_person.full_name.split()[0] }}.</p>
+  </div>
+
+  <div class="bg-white rounded-xl border border-gray-200 p-5 shadow-sm">
+    <p class="text-sm font-semibold text-gray-800 mb-4">Your Assigned Classes</p>
+    {% if my_classes %}
+    <ul class="divide-y divide-gray-100">
+      {% for c in my_classes %}
+      <li class="py-3 flex items-center justify-between">
+        <div>
+          <p class="text-sm font-medium text-gray-800">{{ c.name }}</p>
+          <p class="text-xs text-gray-400 mt-0.5">{{ c.schedule_day | default('Schedule TBD') }}</p>
+        </div>
+        <a href="/classes/{{ c.id }}"
+           class="text-xs text-primary-600 hover:underline">View →</a>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="text-sm text-gray-400">No classes assigned to you yet.</p>
+    {% endif %}
+  </div>
+
+  {# STUDENT VIEW #}
+  {% elif current_identity.identity_type == 'student' %}
+
+  <div class="bg-white rounded-xl border border-gray-200 p-6 shadow-sm">
+    <p class="text-lg font-semibold text-gray-800 mb-1">
+      Welcome, {{ current_person.full_name.split()[0] }}
+    </p>
+    <p class="text-sm text-gray-500">Here's your schedule at {{ tenant.name }}.</p>
+    <div class="mt-6 border-t border-gray-100 pt-4">
+      <p class="text-xs text-gray-400 uppercase tracking-wider mb-3">Your Classes</p>
+      {% if enrolled_classes %}
+      <ul class="space-y-2">
+        {% for c in enrolled_classes %}
+        <li class="flex items-center gap-3 text-sm text-gray-700">
+          <span class="w-2 h-2 rounded-full bg-primary-400 inline-block shrink-0"></span>
+          {{ c.name }} — {{ c.schedule_day | default('TBD') }}
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="text-sm text-gray-400">You are not enrolled in any classes yet.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  {% endif %}
+
+{# ── Single unified view ───────────────────────────────────────── #}
+{% else %}
+
+  <div class="grid grid-cols-3 gap-5 mb-8">
+    {% for label, value, color in [
+      ('Total Students', stats.total_students | default(0), 'text-primary-600'),
+      ('Active Classes', stats.active_classes | default(0), 'text-green-600'),
+      ('This Month Revenue', '$' ~ (stats.month_revenue | default(0) | round(2)), 'text-emerald-600'),
+    ] %}
+    <div class="bg-white rounded-xl border border-gray-200 p-5 shadow-sm">
+      <p class="text-xs text-gray-500 font-medium uppercase tracking-wider mb-1">{{ label }}</p>
+      <p class="text-3xl font-bold {{ color }}">{{ value }}</p>
+    </div>
+    {% endfor %}
+  </div>
+
+  <div class="grid grid-cols-2 gap-5">
+    <div class="bg-white rounded-xl border border-gray-200 p-5 shadow-sm">
+      <div class="flex items-center justify-between mb-4">
+        <p class="text-sm font-semibold text-gray-800">Students</p>
+        <a href="/students/new" class="text-xs text-primary-600 hover:underline">+ Add</a>
+      </div>
+      {% if recent_students %}
+      <ul class="space-y-2">
+        {% for s in recent_students[:6] %}
+        <li class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <div class="w-6 h-6 rounded-full bg-primary-100 flex items-center justify-center
+                        text-primary-700 text-xs font-bold">
+              {{ s.full_name[0] | upper }}
+            </div>
+            <span class="text-sm text-gray-700">{{ s.full_name }}</span>
+          </div>
+          <span class="text-xs {{ 'text-green-500' if s.is_active else 'text-gray-400' }}">
+            {{ 'Active' if s.is_active else 'Inactive' }}
+          </span>
+        </li>
+        {% endfor %}
+      </ul>
+      <a href="/students" class="text-xs text-primary-600 hover:underline mt-3 inline-block">
+        All students →
+      </a>
+      {% else %}
+      <p class="text-sm text-gray-400">No students yet.</p>
+      {% endif %}
+    </div>
+
+    <div class="bg-white rounded-xl border border-gray-200 p-5 shadow-sm">
+      <div class="flex items-center justify-between mb-4">
+        <p class="text-sm font-semibold text-gray-800">Classes</p>
+        <a href="/classes/new" class="text-xs text-primary-600 hover:underline">+ Schedule</a>
+      </div>
+      {% if upcoming_classes %}
+      <ul class="space-y-2">
+        {% for c in upcoming_classes[:6] %}
+        <li class="flex items-center justify-between">
+          <span class="text-sm text-gray-700">{{ c.name }}</span>
+          <span class="text-xs text-gray-400 bg-gray-100 px-2 py-0.5 rounded">
+            {{ c.schedule_day | default('TBD') }}
+          </span>
+        </li>
+        {% endfor %}
+      </ul>
+      <a href="/classes" class="text-xs text-primary-600 hover:underline mt-3 inline-block">
+        All classes →
+      </a>
+      {% else %}
+      <p class="text-sm text-gray-400">No classes scheduled yet.</p>
+      {% endif %}
+    </div>
+  </div>
+
+{% endif %}
+{% endblock %}
