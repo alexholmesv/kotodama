@@ -6,9 +6,9 @@ Covers:
   - /ensemble-room             — teacher ensemble room
   - /api/backstage/shows       — shows listing JSON
   - /api/show/*                — show CRUD + finances stubs + ticket-tier stubs
-  - /api/trophies[/all]        — trophy system
 
 Note: Challenge routes moved to vessel_engine/modules/challenges/routes.py
+      Trophy routes moved to vessel_engine/modules/trophies/routes.py
       Scraper-backed sync endpoints (sync-classes, box-office/sync, sync-booking)
       live in schedule.py since they were placed there during the initial split.
 """
@@ -23,15 +23,12 @@ from database import fetch_one
 from vessel_engine.auth import require_vessel_auth
 from vessel_engine.context import DAYS_ORDER, _build_bigyes_context
 from vessel_engine.db import (
-    _check_and_award_trophies,
     create_show,
     delete_all_shows,
     delete_show,
-    get_all_trophies,
     get_classes,
     get_clients_as_users,
     get_shows,
-    get_student_trophies,
     log_action,
     update_show,
 )
@@ -409,34 +406,4 @@ def api_finances_fee_delete(fee_id):
     return jsonify({"ok": True})
 
 
-# ---------------------------------------------------------------------------
-# API — Trophy / achievement system
-# ---------------------------------------------------------------------------
 
-@vessel_bp.route('/api/trophies', methods=['GET'])
-@require_vessel_auth
-def api_trophies():
-    """Return all trophies earned by the current student.
-
-    Eagerly evaluates award criteria so any newly earned trophies appear
-    immediately on page load.
-
-    Returns:
-        JSON {ok, trophies: [...]}.
-    """
-    person = g.current_person
-    if not person:
-        return jsonify({"ok": True, "trophies": []})
-    _check_and_award_trophies(g.tenant, person['email'])
-    return jsonify({"ok": True, "trophies": get_student_trophies(g.tenant, person['email'])})
-
-
-@vessel_bp.route('/api/trophies/all', methods=['GET'])
-@require_vessel_auth
-def api_trophies_all():
-    """Return all trophy definitions with earned-count statistics.
-
-    Returns:
-        JSON {ok, trophies: [...]}.
-    """
-    return jsonify({"ok": True, "trophies": get_all_trophies(g.tenant)})

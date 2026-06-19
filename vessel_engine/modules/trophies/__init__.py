@@ -1,24 +1,27 @@
 """Feature module: trophies.
 
-Database functions, routes, and tests for the Trophies feature.
+Trophy/achievement system. Tracks student accomplishments and awards visual
+recognition when award criteria are met.
 """
+from vessel_engine.modules.trophies.db import _ensure_trophy_schema
+# Import routes to trigger @vessel_bp.route decorators and register HTTP endpoints
+import vessel_engine.modules.trophies.routes  # noqa: F401
+
 MODULE_ID = "trophies"
 
 DEFAULT_CONFIG = {
-    # Add feature-specific Rune keys here.
-    # Example:
-    # "max_concurrent_challenges": 5,
+    # Trophy system config flags (currently no feature-level toggles, but
+    # placeholder for future expansion: e.g., "award_minimum_points", etc.)
 }
 
 
 def run_migrations(tenant):
-    """Run any schema setup for this module on a tenant.
+    """Initialize trophy system schema for this vessel.
 
-    Called when the module is enabled via enable_module.py.
-    Use this to create tables, indexes, or seed data.
+    Creates the trophy definitions and student awards tables if absent,
+    runs additive migrations for backward compatibility.
 
     Args:
-        tenant: vessel dict
+        tenant: vessel dict (requires 'vessel_slug', 'vessel_db_path')
     """
-    # TODO: implement schema setup if needed
-    pass
+    _ensure_trophy_schema(tenant)

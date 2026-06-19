@@ -6,29 +6,35 @@
 
 ## Current Status
 
-**Status**: PHASE 5 IN PROGRESS — Microsteps 5.1–5.4 complete ✓
-**Last updated**: 2026-06-16
-**Last commit SHA**: 3c32b63 (phase 5.1-5.4)
+**Status**: PHASE 5 IN PROGRESS — Microsteps 5.1–5.5b complete ✓
+**Last updated**: 2026-06-18
+**Last commit SHA**: b09199d (phase 5.5b)
 
 ---
 
 ## Position in Plan
 
 **Current Phase**: Phase 5 — Module System Foundation
-**Phase 5 Progress**: Microsteps 5.1–5.4 complete
-**Last commit**: 3c32b63 (phase 5.1-5.4)
-**Phase 5 work completed (2026-06-16)**:
+**Phase 5 Progress**: Microsteps 5.1–5.5b complete
+**Last commit**: b09199d (phase 5.5b)
+**Phase 5 work completed (2026-06-18)**:
   - ✓ 5.1: `vessel_engine/modules/__init__.py` — package exports
   - ✓ 5.1: `vessel_engine/modules/_registry.py` — MODULES dict, feature_enabled(), @require_feature() decorator
   - ✓ 5.2: `scripts/scaffold_module.py` — automated module scaffolding script (dir structure + templates)
   - ✓ 5.3: `scripts/enable_module.py` — module enablement script (merge config, run migrations, babel sync)
   - ✓ 5.4: Scaffolded 10 known modules: messaging, payments, scheduling, attendance, belt_system, challenges, trophies, shows, shifts, test_module_verify
+  - ✓ 5.5a: Challenges DB layer migrated (10 functions moved to vessel_engine/modules/challenges/db.py)
+  - ✓ 5.5b: Challenges routes migrated with feature gating (11 routes moved to vessel_engine/modules/challenges/routes.py)
+    - All 10 API endpoints now gated with @require_feature('challenges')
+    - Routes removed from vessel_engine/routes/bigyes.py
+    - challenges module imported in routes/__init__.py for automatic route registration
 
-**Next**: Phase 5.5–5.10
-  - 5.5: Migrate challenges logic into vessel_engine/modules/challenges/ (db + routes)
-  - 5.6: Migrate trophies into modules
-  - 5.7: Migrate shifts into modules
-  - 5.8–5.10: Write MODULE.md, tests, run suite
+**Next**: Phase 5.6–5.10
+  - 5.6: Migrate trophies into vessel_engine/modules/trophies/ (db + routes, same pattern)
+  - 5.7: Migrate shifts into vessel_engine/modules/shifts/ (db + routes, same pattern)
+  - 5.8: Write MODULE.md for challenges, trophies, shifts
+  - 5.9: Write/port tests for challenges module
+  - 5.10: Run full test suite and mark Phase 5 complete
 
 ---
 
