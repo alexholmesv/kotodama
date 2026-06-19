@@ -45,27 +45,11 @@ from vessel_engine.db import (
 )
 from vessel_engine.renderer import render_vessel_template
 from vessel_engine.routes import vessel_bp
-from vessel_engine.routes._helpers import _actor
+from vessel_engine.routes._helpers import _actor, _can_switch_view
 
 # ---------------------------------------------------------------------------
 # Private helpers (module-scoped)
 # ---------------------------------------------------------------------------
-
-def _can_switch_view(identity: dict) -> bool:
-    """Return True if this identity is allowed to perform admin shift / volunteer ops.
-
-    Lazily imported from settings to avoid circular import; duplicated in the
-    settings module for the view-switching use-case.
-
-    Args:
-        identity: Current identity dict.
-
-    Returns:
-        bool: True for owners and stage_managers.
-    """
-    from vessel_engine.routes.settings import _can_switch_view as _csv
-    return _csv(identity)
-
 
 def _provision_platform_person(
     tenant: dict, full_name: str, email: str,

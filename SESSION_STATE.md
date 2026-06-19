@@ -6,9 +6,11 @@
 
 ## Current Status
 
-**Status**: PHASE 5 IN PROGRESS — Microsteps 5.1–5.7 work complete (5.7 staged)
-**Last updated**: 2026-06-18 (late session)
-**Last commit SHA**: 8a89b5d (phase 5.6) | Phase 5.7 staged, awaiting lock clearance
+**Status**: PHASE 6 IN PROGRESS — Per-Vessel CSS Architecture
+**Current Microstep**: 6.2 — Create BigYes tailwind.config.js
+**Last updated**: 2026-06-19 (Session 2, Phase 6.1 complete)
+**Last commit SHA**: 57dabc0 (phase 6.1: advance BigYes submodule pointer)
+**Pushed to**: staging
 
 ---
 
