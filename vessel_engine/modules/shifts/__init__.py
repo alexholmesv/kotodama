@@ -1,24 +1,29 @@
 """Feature module: shifts.
 
-Database functions, routes, and tests for the Shifts feature.
+Volunteer shift management system. Tracks shift assignments, student claims,
+point awards, and shift response status (accepted/declined).
 """
+from vessel_engine.modules.shifts.db import _ensure_shift_status_col, _ensure_bar_slots
+# Import routes to trigger @vessel_bp.route decorators and register HTTP endpoints
+import vessel_engine.modules.shifts.routes  # noqa: F401
+
 MODULE_ID = "shifts"
 
 DEFAULT_CONFIG = {
-    # Add feature-specific Rune keys here.
-    # Example:
-    # "max_concurrent_challenges": 5,
+    # Shift system config flags (currently no feature-level toggles, but
+    # placeholder for future expansion: e.g., "default_points_per_shift", etc.)
 }
 
 
 def run_migrations(tenant):
-    """Run any schema setup for this module on a tenant.
+    """Initialize shift system schema for this vessel.
 
-    Called when the module is enabled via enable_module.py.
-    Use this to create tables, indexes, or seed data.
+    Creates the volunteer_shifts table if absent, runs additive migrations
+    for backward compatibility with prior schema versions.
 
     Args:
-        tenant: vessel dict
+        tenant: vessel dict (requires 'vessel_slug', 'vessel_db_path')
     """
-    # TODO: implement schema setup if needed
-    pass
+    # Ensure all required columns exist in shifts table
+    _ensure_shift_status_col(tenant)
+    _ensure_bar_slots(tenant)

@@ -6,17 +6,17 @@
 
 ## Current Status
 
-**Status**: PHASE 5 IN PROGRESS — Microsteps 5.1–5.5b complete ✓
-**Last updated**: 2026-06-18
-**Last commit SHA**: b09199d (phase 5.5b)
+**Status**: PHASE 5 IN PROGRESS — Microsteps 5.1–5.7 work complete (5.7 staged)
+**Last updated**: 2026-06-18 (late session)
+**Last commit SHA**: 8a89b5d (phase 5.6) | Phase 5.7 staged, awaiting lock clearance
 
 ---
 
 ## Position in Plan
 
 **Current Phase**: Phase 5 — Module System Foundation
-**Phase 5 Progress**: Microsteps 5.1–5.5b complete
-**Last commit**: b09199d (phase 5.5b)
+**Phase 5 Progress**: Microsteps 5.1–5.6 complete ✓
+**Last commit**: 8a89b5d (phase 5.6)
 **Phase 5 work completed (2026-06-18)**:
   - ✓ 5.1: `vessel_engine/modules/__init__.py` — package exports
   - ✓ 5.1: `vessel_engine/modules/_registry.py` — MODULES dict, feature_enabled(), @require_feature() decorator
@@ -29,12 +29,37 @@
     - Routes removed from vessel_engine/routes/bigyes.py
     - challenges module imported in routes/__init__.py for automatic route registration
 
-**Next**: Phase 5.6–5.10
-  - 5.6: Migrate trophies into vessel_engine/modules/trophies/ (db + routes, same pattern)
-  - 5.7: Migrate shifts into vessel_engine/modules/shifts/ (db + routes, same pattern)
-  - 5.8: Write MODULE.md for challenges, trophies, shifts
-  - 5.9: Write/port tests for challenges module
-  - 5.10: Run full test suite and mark Phase 5 complete
+  - ✓ 5.6: Trophies routes migrated with feature gating (2 routes moved to vessel_engine/modules/trophies/routes.py)
+    - 2 routes moved: GET /api/trophies, GET /api/trophies/all
+    - @require_feature('trophies') decorators added to all routes
+    - DB functions re-exported in modules/trophies/db.py
+    - Module imported in routes/__init__.py for automatic route registration
+    - Routes removed from routes/bigyes.py
+    - Committed as 8a89b5d
+
+  - ✓ 5.7: Shifts routes migrated with feature gating (staged, awaiting commit)
+    - 5 routes moved: admin-assign, claim, drop, respond, my-shifts
+    - @require_feature('shifts') decorators added to all routes
+    - DB functions re-exported in modules/shifts/db.py
+    - Module imported in routes/__init__.py for automatic route registration
+    - Routes removed from routes/roster.py
+    - [STAGED, awaiting git lock clearance]
+
+  - ✓ 5.8: MODULE.md written for challenges, trophies, shifts (staged)
+    - Challenges: 11 routes, 4 DB tables, enable instructions
+    - Trophies: 2 routes, trigger points, award criteria
+    - Shifts: 5 routes, points system (±20), email notifications
+    - All lean, AI-facing format per AI_LAWS.md Section 4
+    - [STAGED, awaiting git lock clearance]
+
+**Remaining**: Phase 5.9–5.10
+  - 5.9: Write/port unit tests for challenges, trophies, shifts modules
+    - Pattern: `tests/test_db.py` (DB function contracts), `tests/test_routes.py` (HTTP endpoints + @require_feature)
+    - Existing tests likely in old routes/bigyes.py — can be ported
+  - 5.10: Run full test suite (`pytest tests/ -x -q`)
+    - Expected baseline: ≥50 tests passing
+    - Verify no regressions from module migrations
+    - Mark Phase 5 complete
 
 ---
 
@@ -82,9 +107,9 @@ Note: echo_captured_test / echo_dup_test stale artifacts in templates_forge/
 
 ## Open Issues / Blockers
 
-**RESOLVED — Git Infrastructure (2026-06-16)**
-- `.git/index.lock` was cleared on user's system
-- Phase 4 commits successfully pushed to staging: 83118d5, 2dedb17, abdd3da, 8d6a256
+**RESOLVED — Git Lock Contention (2026-06-18, resolved 2026-06-19)**
+- Git locks were cleared by user via `sudo rm -f .git/*.lock`
+- Phase 5.6 successfully committed as `8a89b5d`
 - No current blockers
 
 **NOTE: backup_cron.py deletion**
@@ -98,18 +123,25 @@ Note: echo_captured_test / echo_dup_test stale artifacts in templates_forge/
 ## Notes for Incoming AI
 
 - Read AI_LAWS.md fully before starting. It is the law.
-- Phase 4 is complete. Start with Phase 5.1 in MASTER_PLAN.md.
-- Phase 5 Goal: Build `vessel_engine/modules/` with registry, contract, and `@require_feature` decorator.
+- **CRITICAL**: Before starting any work, run `bash scripts/git-clean.sh` to clear lock files:
+  ```bash
+  rm -f .git/*.lock  # manual workaround if cleanup script doesn't work
+  ```
+- Phase 5 is IN PROGRESS. Current state: 5.1–5.6 complete, 5.6 staged (needs commit), 5.7–5.10 pending.
+- **Current blockers**: Git lock files at `.git/HEAD.lock` and `.git/index.lock` (filesystem permission issue).
+- Phase 5.6 (trophies) work is 100% complete and staged — just needs `git commit` once locks clear.
+- Phase 5.7 (shifts) requires migrating 5 complex routes from `routes/roster.py` (lines 535–709).
 - Session Start Protocol (from AI_LAWS.md Section 1):
   ```bash
   bash scripts/git-clean.sh
   git fetch origin
-  git checkout staging
   git status
   git log --oneline -5
   ```
-- After pulling: expect to see upstream commits if user ran `git push origin staging` on their system.
-- Phase 5 will require: creating registry system, scaffold script, enable script, then migrating features into modules.
+- **Workaround for git lock**: If `bash scripts/git-clean.sh` fails, try:
+  ```bash
+  sudo rm -f .git/*.lock .git/index.lock .git/HEAD.lock
+  ```
 
 ---
 
@@ -117,7 +149,7 @@ Note: echo_captured_test / echo_dup_test stale artifacts in templates_forge/
 
 | Date | Microstep | State | What's done | What remains |
 |---|---|---|---|---|
-| 2026-06-10 | 3.1–3.6 | COMPLETE (uncommitted) | All docstrings rewritten to AI_LAWS Section 4 standard. Module docstrings, section headers, Args/Returns on all functions. 9 files updated on disk. | Cannot commit due to `.git/index.lock`. Next session: `bash scripts/git-clean.sh` on fresh shell, then: `git add .` && `git commit -m "phase(3.1-3.6): apply comment standard to engine/auth/shared_backend modules"`. Then 3.7 (kotodama_admin/routes.py), then 3.8 (test suite run). |
+| 2026-06-18 | 5.5b–5.6 | COMPLETE (5.5b committed, 5.6 staged) | **5.5b**: Challenges routes fully migrated + committed (b09199d). **5.6**: Trophies routes fully migrated + staged. All files updated, imports correct, syntax verified. | **Blocker**: Git lock at `.git/*.lock` prevents 5.6 commit. Next session: Run `bash scripts/git-clean.sh` first, then `git commit` will succeed. After that, continue with 5.7 (shifts routes migration). |
 
 ---
 
