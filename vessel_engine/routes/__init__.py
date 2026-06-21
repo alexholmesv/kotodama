@@ -44,3 +44,12 @@ from vessel_engine.routes import (  # noqa: E402, F401
     settings,
     bigyes,
 )
+
+# ---------------------------------------------------------------------------
+# Feature module imports — register HTTP endpoints for modular features.
+# Each module's __init__.py imports its routes, which register @vessel_bp.route
+# decorators.
+# ---------------------------------------------------------------------------
+import vessel_engine.modules.challenges  # noqa: E402, F401
+import vessel_engine.modules.trophies    # noqa: E402, F401
+import vessel_engine.modules.shifts      # noqa: E402, F401

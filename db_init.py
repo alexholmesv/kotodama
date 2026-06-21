@@ -1,6 +1,8 @@
-"""
-Initialize platform database schema and seed the KamiSama root account.
-Run once before first launch: python db_init.py
+"""Platform and tenant database initialization.
+
+Idempotent schema setup, key generation, and root account seeding.
+Run once before first launch: `python db_init.py` or call init_platform_db()
+from app startup code.
 """
 import os
 import uuid
@@ -82,7 +84,17 @@ CREATE TABLE IF NOT EXISTS identities (
 """
 
 
+# ── Tenant Schema Factory ───────────────────────────────────────────────────
+
 def get_tenant_schema(prefix: str) -> str:
+    """Generate tenant database schema for a specific vessel (parameterized by prefix).
+
+    Args:
+        prefix: table prefix (e.g. 'yes' for BigYes — tables named yes_clients, yes_shows, etc.)
+
+    Returns:
+        Multi-statement SQL CREATE TABLE script (idempotent)
+    """
     return f"""
 PRAGMA journal_mode = WAL;
 PRAGMA foreign_keys = ON;
@@ -236,13 +248,14 @@ CREATE INDEX IF NOT EXISTS {prefix}_activity_log_ts    ON {prefix}_activity_log(
 """
 
 
-def migrate_activity_log_all_vessels():
-    """Create the {prefix}_activity_log table on every existing vessel DB.
+# ── Idempotent Migrations ───────────────────────────────────────────────────
 
-    Idempotent — CREATE TABLE IF NOT EXISTS and CREATE INDEX IF NOT EXISTS are
-    safe to run on already-migrated databases.  Called from create_app() on
-    every cold start so production DBs that predate the activity log feature
-    are brought in sync automatically without manual intervention.
+def migrate_activity_log_all_vessels():
+    """Create activity_log table on all existing vessel databases.
+
+    Idempotent (CREATE TABLE IF NOT EXISTS, CREATE INDEX IF NOT EXISTS).
+    Called from create_app() on cold start so DBs that predate activity logging
+    are brought in sync without manual intervention.
 
     Returns:
         None
@@ -281,12 +294,10 @@ CREATE INDEX IF NOT EXISTS {prefix}_activity_log_ts    ON {prefix}_activity_log(
 
 
 def migrate_persons_reset_columns():
-    """Add reset_token and reset_token_expiry columns to an existing persons table.
+    """Add reset_token / reset_token_expiry columns to platform persons table.
 
-    Idempotent — uses ALTER TABLE only when the column is absent, so it is safe
-    to run against an already-migrated database.  Call this from create_app()
-    or via `python db_init.py --migrate` to bring live databases in sync with
-    the updated PLATFORM_SCHEMA without a full reinitialisation.
+    Idempotent (uses PRAGMA table_info before ALTER TABLE). Call from create_app()
+    to bring existing databases in sync with PLATFORM_SCHEMA without reinitializing.
 
     Returns:
         None
@@ -306,7 +317,15 @@ def migrate_persons_reset_columns():
 
 
 def _ensure_secret_runes():
-    """Auto-generate KOTODAMA_SECRET_RUNES into .env if missing."""
+    """Auto-generate KOTODAMA_SECRET_RUNES and write to .env if missing.
+
+    Uses Fernet key generation (cryptography library). If .env doesn't exist,
+    prints key to stdout for manual entry. Called from init_platform_db() before
+    seeding KamiSama account.
+
+    Returns:
+        None
+    """
     runes = os.environ.get('KOTODAMA_SECRET_RUNES', '').strip()
     if runes and runes != 'run_generate_keys_script':
         return
@@ -335,7 +354,18 @@ def _ensure_secret_runes():
         print("[db_init] WARNING: No .env file found. Set this value manually.")
 
 
+# ── Initialization Entry Points ─────────────────────────────────────────────
+
 def init_platform_db():
+    """Initialize platform database schema and seed root (KamiSama) account.
+
+    Creates vessels, wealth_tapestry, platform_audit_log, persons, identities tables.
+    Generates encryption key if missing. Seeds KamiSama with default password
+    (must be changed before production use).
+
+    Returns:
+        None
+    """
     _ensure_secret_runes()
 
     db = open_platform_db()
@@ -348,6 +378,17 @@ def init_platform_db():
 
 
 def _seed_kamisama(db: sqlite3.Connection):
+    """Create root platform admin (KamiSama) account if it doesn't exist.
+
+    Hashes password with bcrypt (12 rounds) and inserts into persons table.
+    Idempotent (checks for existing email before inserting).
+
+    Args:
+        db: platform database connection (must be open)
+
+    Returns:
+        None
+    """
     import bcrypt
 
     email = os.environ.get('KAMISAMA_EMAIL', 'kami@kotodama.local')
@@ -371,7 +412,18 @@ def _seed_kamisama(db: sqlite3.Connection):
 
 
 def init_tenant_db(slug: str, prefix: str):
-    """Initialize an isolated SQLite DB for a new tenant vessel."""
+    """Initialize isolated database for a new tenant vessel.
+
+    Creates all tables (clients, classes, shows, attendance, financial ledger, etc.)
+    with table names prefixed by the vessel's table_prefix (e.g. yes_clients for BigYes).
+
+    Args:
+        slug: vessel slug (e.g. 'bigyes')
+        prefix: table prefix (e.g. 'yes')
+
+    Returns:
+        None
+    """
     db = open_tenant_db(slug)
     db.executescript(get_tenant_schema(prefix))
     db.commit()

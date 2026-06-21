@@ -1,3 +1,9 @@
+"""Jinja2 template rendering with vessel-aware template resolution.
+
+Handles template loader priority (instance override → archetype → base),
+context injection (user identity, locale, permissions, data defaults),
+and Jinja2 filter registration (date_long, etc.).
+"""
 import os
 import json
 from datetime import date
@@ -5,11 +11,11 @@ from jinja2 import FileSystemLoader, ChoiceLoader
 from flask import current_app, g
 from database import fetch_one
 
-# ── Default character avatars (DiceBear v9 Adventurer style) ─────────────────
-# Each entry: {"name": str, "url": str}
-# These are displayed in the personal-info config modal when a user doesn't want
-# to upload a custom photo. The `url` is a stable public CDN endpoint; the key
-# stored in `identities.avatar` is `char:<index>` (e.g. "char:0").
+# ── Character Avatars ────────────────────────────────────────────────────────
+# DiceBear v9 Adventurer style. Each entry: {"name": str, "url": str}.
+# Displayed in personal-info config modal when users don't upload custom photos.
+# The `url` is a stable public CDN endpoint. The key stored in `identities.avatar`
+# is `char:<index>` (e.g. "char:0").
 CHAR_AVATARS: list[dict] = [
     {"name": "The Director",      "url": "https://api.dicebear.com/9.x/adventurer/svg?seed=Director&backgroundColor=ffd5dc"},
     {"name": "The Thespian",      "url": "https://api.dicebear.com/9.x/adventurer/svg?seed=Thespian&backgroundColor=d1f0e0"},
@@ -21,10 +27,14 @@ CHAR_AVATARS: list[dict] = [
 
 
 def _get_vessel_supported_locales(slug: str) -> list:
-    """Scan instances/<slug>/translations/ and return all locales with compiled .mo files.
+    """Scan vessel translations directory for compiled locale .mo files.
 
-    Returns a sorted list of locale code strings (e.g. ['ca', 'en', 'es']).
-    An empty list means no translations have been compiled yet for this vessel.
+    Args:
+        slug: vessel slug (e.g. 'bigyes')
+
+    Returns:
+        Sorted list of locale code strings (e.g. ['ca', 'en', 'es']).
+        Empty list if no translations compiled yet for this vessel.
     """
     instances_dir = current_app.config.get('INSTANCES_DIR', 'instances')
     trans_dir = os.path.join(current_app.root_path, instances_dir, slug, 'translations')
@@ -40,13 +50,32 @@ def _get_vessel_supported_locales(slug: str) -> list:
 
 
 def render_vessel_template(template_name: str, **context) -> str:
-    """
-    Render a Jinja2 template with instance-aware priority resolution.
+    """Render a Jinja2 template with vessel-aware loader priority and context injection.
 
-    Search order (first match wins):
-      1. instances/{slug}/templates/   — instance-specific overrides
-      2. templates_forge/{archetype}/templates/   — archetype seed
-      3. templates_forge/base/templates/   — universal fallback
+    Template search order (first match wins):
+    1. instances/{slug}/templates/ — instance-specific overrides
+    2. templates_forge/{archetype}/templates/ — archetype seed
+    3. templates_forge/base/templates/ — universal fallback
+
+    Context injection (via setdefault):
+    - User identity: current_person, current_identity, name/initials/avatar/tint/role
+    - Locale: vessel_current_locale, vessel_base_language, vessel_supported_locales
+    - Permissions: is_owner, is_stage_manager, can_view_finances, is_sm_user
+    - Data containers: shows, classes, users, performers, students, etc. (emptied by route)
+    - Stats defaults: student_count, teacher_count, cast_cp, cast_mo, etc.
+    - Date/time: today, today_label, week_label, month_label, week_start_monday, etc.
+    - JSON blobs: classes_json, shows_json, roster_json, etc. (for | safe rendering)
+    - Misc: tenant, config, terms, notifications, logs, filters
+
+    Jinja bytecode cache is zeroed to ensure template changes in instances/{slug}/
+    are visible without process restart.
+
+    Args:
+        template_name: relative template path (e.g. 'dashboard.html')
+        **context: additional context dict keys to inject
+
+    Returns:
+        Rendered HTML string
     """
     slug = g.tenant.get('vessel_slug') or g.tenant['slug']
     archetype = g.tenant.get('elemental_affinity') or g.tenant['business_type']
@@ -73,10 +102,17 @@ def render_vessel_template(template_name: str, **context) -> str:
     env.cache_size = 0      # integer — disables bytecode caching by cap
     env.auto_reload = True
 
-    # ── Custom filters ────────────────────────────────────────────────────────
+    # ── Custom Filters ──────────────────────────────────────────────────────────
+
     def _date_long(value):
-        """Format an ISO date string (YYYY-MM-DD) as 'June 5, 2026'.
-        Returns the original string if parsing fails."""
+        """Format ISO date string as long prose format (e.g. 'June 5, 2026').
+
+        Args:
+            value: ISO date string (YYYY-MM-DD) or None
+
+        Returns:
+            Formatted prose date, or original value if parsing fails or value is None.
+        """
         if not value:
             return ''
         try:

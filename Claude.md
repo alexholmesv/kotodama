@@ -53,20 +53,27 @@ Vessel submodules under `instances/`:
 | dojodesk | github.com/alexholmesv/vessel-dojodesk |
 | rayfitness | github.com/alexholmesv/vessel-rayfitness |
 
-## Push Order — Non-Negotiable
+## Git Rules — Non-Negotiable
 
-Always push the vessel submodule before the parent. See `GIT_WORKFLOW.md` for full rules.
+Full rules and the release procedure live in `GIT_WORKFLOW.md`. Read that file
+for anything git-related. The two laws every AI must know from memory:
+
+1. **All commits go to `staging`.** Never commit or push directly to `main`.
+   `main` is production. It is only updated by a merge from staging after
+   tests pass.
+
+2. **Vessel push order.** Always push the vessel submodule before advancing
+   the parent pointer. The parent pointer always advances on `staging`.
 
 ```bash
-# 1. Inside the vessel
+# Vessel change — correct order:
 cd instances/<vessel>
-git add -A && git commit -m "..." && git push origin main
+git add -A && git commit -m "..." && git push origin main   # vessel → its own main
 
-# 2. Back in parent
 cd ../..
 git add instances/<vessel>
 git commit -m "vessel(<vessel>): advance submodule pointer"
-git push origin main
+git push origin staging   # parent pointer → staging (NOT main)
 ```
 
 Multiple vessels changed: push all vessels first, then one parent commit for all pointer updates.

@@ -148,10 +148,13 @@ Rules:
 - Feature flags stored in vessel Runes under `features.<module_id>`.
 - Engine modules are vessel-agnostic. Vessel overrides live in `instances/<vessel>/overrides/`.
 
-**Git — push order is non-negotiable:**
-1. Commit and push inside the vessel submodule first.
-2. Then commit and push the parent pointer.
-Reversing this order breaks Render deploys. See `GIT_WORKFLOW.md` for full rules.
+**Git — two rules, both non-negotiable:**
+1. All work commits to `staging`. Never commit or push directly to `main`.
+   `main` is production — it is only updated by a `git merge --no-ff staging`
+   after tests pass and the human has reviewed.
+2. Vessel submodule push order: push the vessel first, then advance the parent
+   pointer on `staging`. Reversing this order breaks Render deploys.
+See `GIT_WORKFLOW.md` for full rules and the release procedure.
 
 ---
 
@@ -255,8 +258,10 @@ If a session ends before a microstep completes:
 
 No AI working on this project may:
 - Rewrite a file in its entirety when a targeted edit suffices.
+- rm -rf a vessel, vessel folder or vessel database at any point in time. This is critical.
 - Add a dependency to `requirements.txt` without a comment explaining why and what it replaces.
 - Rename a function, route, or table that is referenced by vessel templates without updating all references in the same microstep.
+- Commit or push directly to `main` for any reason. `main` is production.
 - Push the parent repo pointer before the vessel submodule is pushed.
 - Merge vessel-specific logic into engine files.
 - Leave a `TODO` without a date and owner: `# TODO(YYYY-MM-DD): description`.

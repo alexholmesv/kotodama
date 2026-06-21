@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Sign In — {{ tenant.name }}</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: { extend: { colors: { primary: {
+        50:"#eef2ff",100:"#e0e7ff",200:"#c7d2fe",300:"#a5b4fc",400:"#818cf8",
+        500:"#6366f1",600:"#4f46e5",700:"#4338ca",800:"#3730a3",900:"#312e81"
+      }}}}
+    }
+  </script>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-primary-950 via-primary-900 to-gray-900
+             flex items-center justify-center p-4">
+
+  <div class="w-full max-w-sm">
+    <div class="text-center mb-8">
+      <div class="w-14 h-14 bg-primary-600 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg">
+        <span class="text-white text-2xl font-bold">
+          {{ tenant.name[0] | upper }}
+        </span>
+      </div>
+      <h1 class="text-white text-xl font-bold">{{ tenant.name }}</h1>
+      <p class="text-primary-300 text-sm mt-1">Sign in to your account</p>
+    </div>
+
+    <div class="bg-white rounded-2xl shadow-xl p-8">
+      {% if error %}
+      <div class="mb-4 px-3 py-2 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">
+        {{ error }}
+      </div>
+      {% endif %}
+
+      <form method="POST" action="/login" autocomplete="on">
+        <div class="mb-4">
+          <label class="block text-xs font-medium text-gray-700 mb-1.5 uppercase tracking-wider">
+            Email
+          </label>
+          <input type="email" name="email" required autofocus
+                 class="w-full border border-gray-300 rounded-lg px-3 py-2.5 text-sm
+                        focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+                 placeholder="you@example.com"/>
+        </div>
+
+        <div class="mb-6">
+          <label class="block text-xs font-medium text-gray-700 mb-1.5 uppercase tracking-wider">
+            Password
+          </label>
+          <input type="password" name="password" required
+                 class="w-full border border-gray-300 rounded-lg px-3 py-2.5 text-sm
+                        focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+                 placeholder="••••••••"/>
+        </div>
+
+        <button type="submit"
+                class="w-full bg-primary-600 hover:bg-primary-700 text-white font-semibold
+                       py-2.5 px-4 rounded-lg text-sm transition-colors duration-150 shadow-sm">
+          Sign In
+        </button>
+      </form>
+
+      <p class="text-center mt-5 text-xs text-gray-400">
+        <a href="/forgot-password" class="hover:text-primary-500 transition-colors">
+          Forgot your password?
+        </a>
+      </p>
+
+      {% if request.args.get('reset') %}
+      <div class="mt-4 px-3 py-2 bg-green-50 border border-green-200 rounded-lg text-green-700 text-sm text-center">
+        Password updated — please sign in with your new credentials.
+      </div>
+      {% endif %}
+    </div>
+
+    <p class="text-center text-primary-400 text-xs mt-6">
+      {{ tenant.name }} · Powered by Kotodama
+    </p>
+  </div>
+
+</body>
+</html>

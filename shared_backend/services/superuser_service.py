@@ -1,3 +1,7 @@
+"""Platform administration: vessel lookup, suspension, and owner provisioning.
+
+KamiSama-only operations for managing tenants and creating first accounts.
+"""
 import uuid
 import secrets
 from datetime import datetime
@@ -6,6 +10,11 @@ from shared_backend.auth.permissions import get_audit_actor
 
 
 def get_all_tenants() -> list[dict]:
+    """Fetch all vessels, ordered by creation date (newest first).
+
+    Returns:
+        list of vessel dicts
+    """
     db = open_platform_db()
     rows = db.execute("SELECT * FROM vessels ORDER BY created_at DESC").fetchall()
     db.close()
@@ -13,6 +22,14 @@ def get_all_tenants() -> list[dict]:
 
 
 def get_tenant_by_slug(slug: str) -> dict | None:
+    """Look up a single vessel by slug.
+
+    Args:
+        slug: vessel slug
+
+    Returns:
+        vessel dict or None if not found
+    """
     db = open_platform_db()
     row = db.execute("SELECT * FROM vessels WHERE vessel_slug = ?", (slug,)).fetchone()
     db.close()
@@ -20,6 +37,11 @@ def get_tenant_by_slug(slug: str) -> dict | None:
 
 
 def get_kamisama_person() -> dict | None:
+    """Fetch the root platform admin (KamiSama) account.
+
+    Returns:
+        persons dict for KamiSama, or None if not seeded
+    """
     db = open_platform_db()
     row = db.execute(
         "SELECT * FROM persons WHERE role = 'kotodama_admin' AND full_name = 'KamiSama' LIMIT 1"
@@ -35,6 +57,18 @@ def log_platform_audit(
     details: str = None,
     ip_address: str = None
 ):
+    """Write an audit log entry to platform_audit_log table.
+
+    Args:
+        actor_email: who performed the action
+        action: action type (e.g. 'suspend_tenant', 'reactivate_tenant')
+        tenant_slug: optional vessel slug (if action targets a tenant)
+        details: optional description (e.g. suspension reason)
+        ip_address: optional client IP
+
+    Returns:
+        None
+    """
     db = open_platform_db()
     db.execute(
         """INSERT INTO platform_audit_log (actor_email, action, tenant_slug, details, ip_address, created_at)
@@ -46,6 +80,16 @@ def log_platform_audit(
 
 
 def suspend_tenant(slug: str, reason: str, actor_person: dict):
+    """Suspend a vessel (block all access until reactivated).
+
+    Args:
+        slug: vessel slug
+        reason: suspension reason (stored as suspension_reason)
+        actor_person: KamiSama person dict (for audit trail)
+
+    Returns:
+        None
+    """
     now = datetime.utcnow().isoformat()
     db = open_platform_db()
     db.execute(
@@ -65,6 +109,15 @@ def suspend_tenant(slug: str, reason: str, actor_person: dict):
 
 
 def reactivate_tenant(slug: str, actor_person: dict):
+    """Reactivate a suspended vessel.
+
+    Args:
+        slug: vessel slug
+        actor_person: KamiSama person dict (for audit trail)
+
+    Returns:
+        None
+    """
     now = datetime.utcnow().isoformat()
     db = open_platform_db()
     db.execute(
