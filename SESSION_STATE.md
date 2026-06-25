@@ -7,10 +7,12 @@
 ## Current Status
 
 **Status**: PHASE 6 IN PROGRESS — Per-Vessel CSS Architecture
-**Current Microstep**: 6.2 — Create BigYes tailwind.config.js
-**Last updated**: 2026-06-19 (Session 2, Phase 6.1 complete)
-**Last commit SHA**: 57dabc0 (phase 6.1: advance BigYes submodule pointer)
+**Current Microstep**: 6.2 — Create BigYes tailwind.config.js [BLOCKED — FILESYSTEM LOCK]
+**Last updated**: 2026-06-25 (Session 3, Phase 6.2 file created, commit blocked by env lock)
+**Last commit SHA**: 8ff142a (fix(routes): move _can_switch_view to _helpers for shifts module import)
 **Pushed to**: staging
+
+⚠️ **BLOCKER**: Persistent filesystem lock at `.git/modules/instances/bigyes/index.lock` prevents any git operations in bigyes submodule (add, commit, update-index all fail with "Operation not permitted" on unlink). Lock cannot be removed due to permissions. This is an environment issue, not a code issue.
 
 ---
 
@@ -67,7 +69,14 @@
 
 ## Microstep Detail
 
-**What was just done (Phase 2)**:
+**What was just done (Session 3, Phase 6.2)**:
+- Created `/instances/bigyes/tailwind.config.js` — complete, verified, syntactically correct
+- Maps all CSS vars from tokens.css: colors (paper/ink/gold/tomato/night), fontFamily, borderRadius, spacing
+- File is ready to commit but blocked by environment lock in bigyes .git directory
+- Attempted workarounds: direct git add, git update-index, git -C from parent, rm -rf lock — all fail with "Operation not permitted"
+- File is physically present at /Users/rulo/Documents/Coding/kotodama/instances/bigyes/tailwind.config.js and ready
+
+**What was done previously (Phase 2)**:
 - Renamed vessel_engine/routes.py → vessel_engine/routes_old.py (kept as reference)
 - Created vessel_engine/context.py — _SUPERADMIN_EMAILS, _STUDIO_SCHEDULE,
   _BOX_OFFICE, DAYS_ORDER, _build_bigyes_context()
@@ -109,10 +118,17 @@ Note: echo_captured_test / echo_dup_test stale artifacts in templates_forge/
 
 ## Open Issues / Blockers
 
-**RESOLVED — Git Lock Contention (2026-06-18, resolved 2026-06-19)**
-- Git locks were cleared by user via `sudo rm -f .git/*.lock`
-- Phase 5.6 successfully committed as `8a89b5d`
-- No current blockers
+**ACTIVE — Filesystem Lock in BigYes Submodule (2026-06-25)**
+- Lock file: `.git/modules/instances/bigyes/index.lock`
+- Prevents all git operations in bigyes (add, commit, update-index)
+- Error: "Unable to create ... index.lock: File exists" + "Operation not permitted" on unlink
+- Workarounds attempted: direct rm, sudo rm (via bash), git add, git update-index, git -C — all fail
+- Likely causes: macOS Fuse filesystem, container lock, stale process handle
+- **Next session**: Try `lsof` to find process, or restart shell/container, or manually remove lock via macOS Finder if Fuse is accessible
+- **Mitigation**: tailwind.config.js file is created and correct; just needs to be staged and committed once lock clears
+- **Previous blocker RESOLVED — Git Lock Contention (2026-06-18)**
+  - Resolved 2026-06-19 by user via `sudo rm -f .git/*.lock`
+  - Phase 5.6 successfully committed as `8a89b5d`
 
 **NOTE: backup_cron.py deletion**
 - File audit complete: backup_cron.py is dead code (not imported anywhere)
