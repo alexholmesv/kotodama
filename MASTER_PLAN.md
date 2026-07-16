@@ -454,12 +454,26 @@
     demo-only and will be deleted/reused as a template — do not invest design effort without asking.
   - DojoDesk: blocked entirely, needs external reimport (see SESSION_STATE.md). Skip until reimport.
 
-- [ ] 6.9 Author real CSS content for BigYes `components.css` and `layout.css`.
-  - Scope this properly before starting — audit current inline `style=` usage across templates
-    to decide what belongs in components.css (reusable component rules) vs layout.css (page
-    structure/grid rules) vs overrides.css (already exists, one-off patches).
-  - Estimate lines first per AI_LAWS Rule S2 (~250 line cap) — likely needs splitting further.
-  - Commit: `phase(6.9): populate BigYes components.css and layout.css`
+- [x] 6.9 Populate BigYes `components.css` and `layout.css` — done 2026-07-16 via relocation,
+  not fresh authoring. Discovered `base.html` had a ~190-line inline `<style>` block that was the
+  *actual* live source of every `--by-*` token/class used across all 1966 `style=` occurrences in
+  bigyes templates — `tokens.css` (unprefixed names) was dead weight. Moved the inline block's
+  content into tokens.css (--by-* tokens), components.css (.by-* classes, select/checkbox resets),
+  and layout.css (body reset, nav dropdown transitions), verbatim/same-behavior except the inline
+  scrollbar rule was dropped in favor of overrides.css's pre-existing one. User visually verified
+  on localhost:5004 — no regressions. Commit: `phase(6.9): relocate base.html inline styles into tokens/components/layout.css`
+
+- [x] 6.9b Consolidate legacy unprefixed tokens to `--by-*` — done 2026-07-16. tokens.css rewritten
+  to a single --by-* namespace (added --by- prefixed business-logic colors that had no prefixed
+  equivalent yet); a one-time script (`_migrate_tokens.py`, deleted after use) renamed all 323
+  remaining `var(--x)` references across 14 templates + overrides.css. Verified via pytest
+  (50 passed) and visual check on localhost:5004 — no regressions. Commit `ececef1` (bigyes),
+  `4248655` (parent pointer).
+
+- [ ] 6.9c Known bug reported by user 2026-07-16: **volunteer shifts feature not working
+  properly** in BigYes. Not yet investigated — unrelated to the CSS relocation work. User wants
+  BigYes fully working before it's used as source material for a reusable "theatre" vessel
+  template (same pattern as rayfitness → "gym" template).
 
 ---
 

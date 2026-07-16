@@ -6,12 +6,12 @@
 
 ## Current Status
 
-**Status**: PHASE 6 IN PROGRESS — 6.8a (tests) and 6.9 (CSS relocation) done; 6.8b (visual, other
-  vessels), 6.9b (token naming consolidation), 6.9c (volunteer shifts bug) still open
-**Current Microstep**: 6.9 complete (see below). Next: pick from 6.8b / 6.9b / 6.9c in MASTER_PLAN.md
-  — none are quick, all need proper scoping before starting.
+**Status**: PHASE 6 IN PROGRESS — 6.8a (tests), 6.9 (CSS relocation), and 6.9b (token naming
+  consolidation) all done; 6.8b (visual, other vessels) and 6.9c (volunteer shifts bug) still open
+**Current Microstep**: 6.9b complete (see below). Next: 6.8b (dojodesk/rayfitness visual — dojodesk
+  blocked pending reimport) or 6.9c (volunteer shifts bug investigation), or start Phase 7 (ND mode).
 **Last updated**: 2026-07-16 (Session 5, end of session)
-**Last commit SHA**: 578ce99 (vessel(bigyes): advance submodule pointer — phase 6.9 CSS relocation)
+**Last commit SHA**: 4248655 (vessel(bigyes): advance submodule pointer — phase 6.9b token consolidation)
 **Branch**: staging
 **Environment**: localhost:5004 venv (no sandbox bash use)
 
@@ -31,12 +31,18 @@ reset + nav dropdown transitions) — same behavior, verified visually on localh
 no regressions. One intentional change: dropped a duplicate inline scrollbar rule in favor of
 overrides.css's pre-existing one. `nd-mode.css` remains empty — correctly Phase 7 scope.
 
-**Still open**: 6.9b — consolidate the legacy unprefixed tokens (--bg, --ink, --success-green, etc.)
-to the --by-* convention, which requires updating the templates that reference them (activity_log.html,
-parts of admin.html, at least). 6.9c — user reported the volunteer shifts feature isn't working
-properly in BigYes; not investigated, unrelated to today's CSS work. User wants BigYes fully working
-before its content becomes the basis for a reusable "theatre" vessel template (mirrors rayfitness →
-"gym" template plan). See phase6_start.md and kotodama_theming_philosophy.md memory for full detail.
+**6.9b UPDATE (same day)**: tokens.css now uses a single --by-* namespace — no more unprefixed
+tokens. Added --by- prefixed versions of business-logic colors (success-green, warning-*, bs-*,
+badge-*, msg-*, chart-*) that had no prefixed equivalent, then a one-time script renamed all 323
+remaining var(--x) references across 14 templates + overrides.css. Verified via pytest (50 passed)
+and visual check on localhost:5004.
+
+**Still open**: 6.9c — user reported the volunteer shifts feature isn't working properly in BigYes;
+not investigated, unrelated to today's CSS work. User wants BigYes fully working before its content
+becomes the basis for a reusable "theatre" vessel template (mirrors rayfitness → "gym" template
+plan). 6.8b — visual inspection of dojodesk (blocked, needs reimport) and rayfitness (theme split,
+low priority, demo-only) still deferred. See phase6_start.md and kotodama_theming_philosophy.md
+memory for full detail.
 
 **BigYes Phase 6.1–6.4 Breakdown (700+ lines total):**
 - ✓ 6.1: tokens.css created (27 design tokens for colors, typography, spacing, radii)
