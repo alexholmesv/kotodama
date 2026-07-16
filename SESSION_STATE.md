@@ -6,10 +6,12 @@
 
 ## Current Status
 
-**Status**: PHASE 6 IN PROGRESS — 6.7 committed, 6.8 (test suite + visual inspection) not yet run
-**Current Microstep**: 6.7 done (CSS chain wired into base templates); 6.8 is next
+**Status**: PHASE 6 IN PROGRESS — 6.8a (tests) done, 6.8b (visual) + 6.9 (real CSS content) still open
+**Current Microstep**: 6.8a complete (50 passed, no regressions). Next: 6.9 — author real CSS for
+  BigYes components.css/layout.css (needs proper scoping first, see MASTER_PLAN.md). 6.8b visual
+  inspection and RayFitness/DojoDesk gaps deferred — see phase6_start.md memory for full detail.
 **Last updated**: 2026-07-16 (Session 5)
-**Last commit SHA**: 3ef791c (vessel(bigyes): advance submodule pointer — hex cleanup + CSS chain stubs)
+**Last commit SHA**: 4fc3fea (docs: correct GIT_WORKFLOW.md vessel branch guidance, etc.) — 6.8a test result not yet committed, see below
 **Branch**: staging
 **Environment**: localhost:5004 venv (no sandbox bash use)
 

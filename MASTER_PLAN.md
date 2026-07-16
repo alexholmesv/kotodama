@@ -440,7 +440,26 @@
   `tokens.css` → `components.css` → `layout.css` → `nd-mode.css` → `overrides.css`
   - Commit: `phase(6.7): update templates_forge base to include CSS chain`
 
-- [ ] 6.8 Run test suite + visual inspection of each vessel. Commit: `phase(6.8): Phase 6 complete`
+- [x] 6.8a Run test suite. Verified 2026-07-16: `python -m pytest tests/ -q` → 50 passed, matches
+  pre-Phase-1 baseline exactly. No regressions from any Phase 6 work.
+  Commit: `phase(6.8a): test suite verified, no regressions`
+
+- [ ] 6.8b Visual inspection of each vessel — deferred 2026-07-16, not yet done. Do not mark Phase 6
+  complete until this runs and the known gaps below are resolved or explicitly accepted:
+  - BigYes: `components.css` and `layout.css` are committed but empty (0 bytes) — no real CSS yet.
+  - BigYes: raw hex values remain in admin.html, comms.html, profile.html, classes.html,
+    ensemble_room.html, reports.html, login.html (some legitimate — avatar tint gradients — some not).
+  - RayFitness: `base.html` never wired to tokens.css/tailwind.config.js at all — still on Tailwind
+    CDN + inline JS config with an unrelated dark theme. Low priority: user confirmed rayfitness is
+    demo-only and will be deleted/reused as a template — do not invest design effort without asking.
+  - DojoDesk: blocked entirely, needs external reimport (see SESSION_STATE.md). Skip until reimport.
+
+- [ ] 6.9 Author real CSS content for BigYes `components.css` and `layout.css`.
+  - Scope this properly before starting — audit current inline `style=` usage across templates
+    to decide what belongs in components.css (reusable component rules) vs layout.css (page
+    structure/grid rules) vs overrides.css (already exists, one-off patches).
+  - Estimate lines first per AI_LAWS Rule S2 (~250 line cap) — likely needs splitting further.
+  - Commit: `phase(6.9): populate BigYes components.css and layout.css`
 
 ---
 
