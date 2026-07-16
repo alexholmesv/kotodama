@@ -6,12 +6,12 @@
 
 ## Current Status
 
-**Status**: PHASE 6 IN PROGRESS — 6.8a (tests) done, 6.8b (visual) + 6.9 (real CSS content) still open
-**Current Microstep**: 6.8a complete (50 passed, no regressions). Next: 6.9 — author real CSS for
-  BigYes components.css/layout.css (needs proper scoping first, see MASTER_PLAN.md). 6.8b visual
-  inspection and RayFitness/DojoDesk gaps deferred — see phase6_start.md memory for full detail.
-**Last updated**: 2026-07-16 (Session 5)
-**Last commit SHA**: 4fc3fea (docs: correct GIT_WORKFLOW.md vessel branch guidance, etc.) — 6.8a test result not yet committed, see below
+**Status**: PHASE 6 IN PROGRESS — 6.8a (tests) and 6.9 (CSS relocation) done; 6.8b (visual, other
+  vessels), 6.9b (token naming consolidation), 6.9c (volunteer shifts bug) still open
+**Current Microstep**: 6.9 complete (see below). Next: pick from 6.8b / 6.9b / 6.9c in MASTER_PLAN.md
+  — none are quick, all need proper scoping before starting.
+**Last updated**: 2026-07-16 (Session 5, end of session)
+**Last commit SHA**: 578ce99 (vessel(bigyes): advance submodule pointer — phase 6.9 CSS relocation)
 **Branch**: staging
 **Environment**: localhost:5004 venv (no sandbox bash use)
 
@@ -21,10 +21,22 @@ remaining raw hex values as of today: admin.html (41), comms.html (27), profile.
 classes.html (14), ensemble_room.html (11), reports.html (8), login.html (7) — finances.html and
 activity_log.html are clean. Some of these are legitimate exceptions (per-user avatar tint
 gradients generated dynamically, not design tokens), the rest are unconverted and need another pass.
-Additionally, `components.css`, `layout.css`, and `nd-mode.css` were created today as empty (0-byte)
-stub files so `base.html`'s existing CSS-chain `<link>` tags resolve instead of dead-ending —
-they still need real CSS content written in. `nd-mode.css` content is properly Phase 7 scope;
-`components.css`/`layout.css` content is Phase 6 scope and still outstanding.
+
+**6.9 UPDATE (same day)**: `components.css`/`layout.css` are no longer empty. Discovered `base.html`
+had a ~190-line inline `<style>` block that was the *actual* live source of every `--by-*` token/
+class used by all 1966 `style=` occurrences in bigyes templates — `tokens.css`'s unprefixed names
+(`--bg`, `--ink`, etc.) were dead weight nothing referenced. Moved that inline block's content into
+tokens.css (--by-* tokens), components.css (.by-* classes + form resets), and layout.css (body
+reset + nav dropdown transitions) — same behavior, verified visually on localhost:5004 by user,
+no regressions. One intentional change: dropped a duplicate inline scrollbar rule in favor of
+overrides.css's pre-existing one. `nd-mode.css` remains empty — correctly Phase 7 scope.
+
+**Still open**: 6.9b — consolidate the legacy unprefixed tokens (--bg, --ink, --success-green, etc.)
+to the --by-* convention, which requires updating the templates that reference them (activity_log.html,
+parts of admin.html, at least). 6.9c — user reported the volunteer shifts feature isn't working
+properly in BigYes; not investigated, unrelated to today's CSS work. User wants BigYes fully working
+before its content becomes the basis for a reusable "theatre" vessel template (mirrors rayfitness →
+"gym" template plan). See phase6_start.md and kotodama_theming_philosophy.md memory for full detail.
 
 **BigYes Phase 6.1–6.4 Breakdown (700+ lines total):**
 - ✓ 6.1: tokens.css created (27 design tokens for colors, typography, spacing, radii)
