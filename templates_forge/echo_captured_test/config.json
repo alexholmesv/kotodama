@@ -1,8 +1,0 @@
-{
-  "archetype": "echo_captured_test",
-  "display_name": "Echo Captured Test",
-  "description": "Captured from active vessel 'echosource' on 2026-06-16",
-  "captured_from": "echosource",
-  "captured_at": "2026-06-16T14:39:50.468332",
-  "version": "1.0.0"
-}

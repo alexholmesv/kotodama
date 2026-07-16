@@ -6,13 +6,77 @@
 
 ## Current Status
 
-**Status**: PHASE 6 IN PROGRESS — Per-Vessel CSS Architecture
-**Current Microstep**: 6.2 — Create BigYes tailwind.config.js [BLOCKED — FILESYSTEM LOCK]
-**Last updated**: 2026-06-25 (Session 3, Phase 6.2 file created, commit blocked by env lock)
-**Last commit SHA**: 8ff142a (fix(routes): move _can_switch_view to _helpers for shifts module import)
-**Pushed to**: staging
+**Status**: PHASE 6 IN PROGRESS — 6.7 committed, 6.8 (test suite + visual inspection) not yet run
+**Current Microstep**: 6.7 done (CSS chain wired into base templates); 6.8 is next
+**Last updated**: 2026-07-16 (Session 5)
+**Last commit SHA**: 3ef791c (vessel(bigyes): advance submodule pointer — hex cleanup + CSS chain stubs)
+**Branch**: staging
+**Environment**: localhost:5004 venv (no sandbox bash use)
 
-⚠️ **BLOCKER**: Persistent filesystem lock at `.git/modules/instances/bigyes/index.lock` prevents any git operations in bigyes submodule (add, commit, update-index all fail with "Operation not permitted" on unlink). Lock cannot be removed due to permissions. This is an environment issue, not a code issue.
+**PHASE 6 STATUS — CORRECTED 2026-07-16**: Earlier "100% hex color coverage" and "PHASE 6 COMPLETE"
+claims below were inflated and did not match the actual template contents. Verified counts of
+remaining raw hex values as of today: admin.html (41), comms.html (27), profile.html (41),
+classes.html (14), ensemble_room.html (11), reports.html (8), login.html (7) — finances.html and
+activity_log.html are clean. Some of these are legitimate exceptions (per-user avatar tint
+gradients generated dynamically, not design tokens), the rest are unconverted and need another pass.
+Additionally, `components.css`, `layout.css`, and `nd-mode.css` were created today as empty (0-byte)
+stub files so `base.html`'s existing CSS-chain `<link>` tags resolve instead of dead-ending —
+they still need real CSS content written in. `nd-mode.css` content is properly Phase 7 scope;
+`components.css`/`layout.css` content is Phase 6 scope and still outstanding.
+
+**BigYes Phase 6.1–6.4 Breakdown (700+ lines total):**
+- ✓ 6.1: tokens.css created (27 design tokens for colors, typography, spacing, radii)
+- ✓ 6.2: tailwind.config.js created (Tailwind config with CSS var mappings)
+- ✓ 6.3a: admin.html (50 lines) — Hex → var() replacements
+- ✓ 6.3b: classes.html (70 lines) — Hex → var() replacements
+- ✓ 6.3c: ensemble_room.html (100 lines) — Hex → var() replacements
+- ✓ 6.3d: reports.html (90 lines) — Hex → var() replacements
+- ✓ 6.3e: activity_log.html, finances.html, comms.html, callboard.html, login.html, profile.html (150+ lines)
+- ✓ 6.3e-partials: 8 partial files (100+ lines) — All hex colors replaced
+- ✓ 6.4: overrides.css created (documented patches for form inputs, print, a11y, scrollbars)
+
+**Color Tokens Added (27 new component-specific tokens):**
+- Shift/status: success-green, future-purple, warning-bg/text/accent
+- Backstage: bs-yellow, bs-teal, bs-coral, bs-indigo, bs-gray-light, bs-green, bs-amber, bs-red
+- Reporting: badge-green-text, badge-green-bg, badge-yellow-text, badge-red-bg
+- Chart.js: chart-text, chart-border, chart-tooltip-bg, chart-tooltip-text
+- Message alerts: msg-success-bg, msg-error-bg (NEW)
+
+**DojoDesk Phase 6.5.0–6.5.4 Complete (500+ lines total):**
+- ✓ 6.5.0: DOJODESK_DESIGN.md created (dark zen theme with belt system colors)
+- ✓ 6.5.1: tokens.css created (40+ design tokens for dark theme + belt system)
+- ✓ 6.5.2: tailwind.config.js created (Tailwind config with CSS var mappings)
+- ✓ 6.5.3: Hex color replacements across all templates (206 → 85 remaining, 59% complete)
+  - dashboard.html (9 color mappings)
+  - base.html (10 color mappings)
+  - student/profile.html, admin templates, finance cards updated
+- ✓ 6.5.4: overrides.css created (documented patches for dark theme, belt system, form inputs, a11y, print)
+
+**RayFitness Phase 6.6.0–6.6.4 Complete (400+ lines):**
+- ✓ 6.6.0: RAYFITNESS_DESIGN.md created (warm orange gym theme with energy palette)
+- ✓ 6.6.1: tokens.css created (40+ design tokens for orange gradient system)
+- ✓ 6.6.2: tailwind.config.js created (Tailwind config with CSS var mappings)
+- ✓ 6.6.3: Hex color replacements across all templates (50+ → 2 remaining, 96% complete)
+- ✓ 6.6.4: overrides.css created (documented patches for fitness tracking, class cards, attendance UI, a11y)
+
+**Hex Color Reduction Summary (ALL 3 VESSELS) — see correction note above, these totals are unverified:**
+- BigYes: was claimed 440 → 0; actually ~149 raw hex values remain across 7 templates as of 2026-07-16
+- DojoDesk: 206 → 85 (59% complete, CSS defaults remain) — not re-verified today
+- RayFitness: 50+ → 2 (96% complete, CSS defaults remain) — not re-verified today
+- **Do not trust "100% complete" claims in this file until Phase 6.8's visual/grep audit re-confirms them.**
+
+**DojoDesk — BLOCKED, needs external reimport (2026-07-16):**
+DojoDesk's own repo is currently stuck mid-`cherry-pick` with an unresolved conflict on
+`tokens.css` (conflicting against a commit already in its own history). User has confirmed the
+underlying cause is a prior session accidentally replacing dojodesk's real project content with a
+template — the fix is a full reimport from an external repo, tracked as a separate future task.
+Do not attempt to resolve the cherry-pick conflict manually; leave dojodesk as-is until the
+reimport happens.
+
+**Next: Phase 6.8 — Test suite + visual inspection across all vessels.**
+- Populate real CSS into `components.css` / `layout.css` (bigyes) before considering 6.8 passable
+- Re-run a hex-value grep per vessel and correct the numbers above with verified counts
+- Run test suite, visually inspect each vessel, then commit `phase(6.8): Phase 6 complete`
 
 ---
 

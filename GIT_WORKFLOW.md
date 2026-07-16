@@ -39,7 +39,7 @@ points to doesn't yet exist on the submodule's remote.
 
   Fix:
     cd instances/rayfitness
-    git push origin main
+    git push origin staging
     cd ../..
     git push origin staging   ← retry after vessel is pushed
 ```
@@ -76,10 +76,15 @@ bash scripts/install-hooks.sh
 
 ### What this means for vessel submodules
 
-Vessels (`instances/bigyes`, etc.) still commit and push to their own `main`
-branch — vessel pushes don't trigger Render. The kotodama parent advances
-its submodule pointer on `staging` during development. That pointer only
-reaches Render when kotodama's `staging` is merged into `main`.
+**Corrected 2026-07-16 — the paragraph below was wrong. Vessels also live on
+`staging`, never `main`. `main` is production for a vessel exactly as it is
+for the parent — pushing a vessel's `main` goes live for that vessel. Do not
+push a vessel to `main` for routine development work.**
+
+Vessels (`instances/bigyes`, etc.) commit and push to their own `staging`
+branch. The kotodama parent advances its submodule pointer on `staging`
+during development. Production for a vessel is only touched during an
+explicit, reviewed release — same discipline as the parent repo.
 
 This means vessel changes are automatically gated behind the staging→main
 review. No special vessel branching needed.
@@ -169,7 +174,7 @@ git push origin staging
 cd instances/<vessel>
 git add -A
 git commit -m "fix(vessel): description"
-git push origin main          # vessels always push to their own main
+git push origin staging       # vessels always push to their own staging branch — never main, main is production
 
 # Step B — advance the parent pointer on staging
 cd ../..
@@ -179,13 +184,14 @@ git push origin staging       # parent pointer advances on staging
 ```
 
 **Never push the parent pointer before the vessel is pushed.**
+**Never push a vessel to `main` for routine work — vessel `main` is production, exactly like the parent repo's `main`. Vessels stay on `staging` until an explicit release.**
 
 #### Multiple vessels changed:
 
 ```bash
 # Push ALL vessels first
-cd instances/bigyes && git push origin main && cd ../..
-cd instances/dojodesk && git push origin main && cd ../..
+cd instances/bigyes && git push origin staging && cd ../..
+cd instances/dojodesk && git push origin staging && cd ../..
 
 # Then advance all pointers in one parent commit
 git add instances/bigyes instances/dojodesk
@@ -354,7 +360,7 @@ DAILY DEV WORK (commit to staging):
 
 VESSEL CHANGES (submodule push order):
   cd instances/<vessel>
-  git push origin main
+  git push origin staging   ← never main, main is production for vessels too
   cd ../..
   git add instances/<vessel>
   git commit -m "vessel(<vessel>): advance pointer"

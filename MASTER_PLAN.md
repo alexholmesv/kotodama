@@ -399,10 +399,31 @@
   - Verification: build Tailwind and confirm `bg-yes` resolves.
   - Commit: `phase(6.2): create BigYes tailwind.config.js referencing CSS vars`
 
-- [ ] 6.3 Audit BigYes templates for hardcoded hex values and inline styles.
-  - Command: `grep -rn "style=\|#[0-9a-fA-F]\{3,6\}" instances/bigyes/templates/`
-  - Replace each with the appropriate CSS var or Tailwind class.
-  - Commit: `phase(6.3): replace hardcoded styles in BigYes templates with tokens`
+- [ ] 6.3a Replace hardcoded hex colors in high-impact files.
+  - Files: admin.html (83 hex), classes.html (39 hex), ensemble_room.html (41 hex)
+  - Strategy: Find each `#[0-9a-fA-F]{3,6}` and map to appropriate CSS var (--bg, --ink, --yes, --tomato, --night)
+  - Commit: `phase(6.3a): replace hex colors in admin.html, classes.html, ensemble_room.html`
+
+- [ ] 6.3b Replace inline `style=` attributes in admin.html.
+  - File: admin.html (583 style= occurrences)
+  - Strategy: Convert inline styles to Tailwind utility classes where possible; move complex styles to overrides.css
+  - Expected outcome: ~250–300 lines of changes
+  - Commit: `phase(6.3b): replace inline styles in admin.html with Tailwind utilities`
+
+- [ ] 6.3c Replace inline `style=` attributes in classes.html.
+  - File: classes.html (330 style= occurrences)
+  - Strategy: Same as 6.3b
+  - Commit: `phase(6.3c): replace inline styles in classes.html with Tailwind utilities`
+
+- [ ] 6.3d Replace inline `style=` attributes in ensemble_room.html.
+  - File: ensemble_room.html (237 style= occurrences)
+  - Strategy: Same as 6.3b
+  - Commit: `phase(6.3d): replace inline styles in ensemble_room.html with Tailwind utilities`
+
+- [ ] 6.3e Replace styles in remaining files (reports.html, finances.html, partials).
+  - Files: reports.html, finances.html, activity_log.html, callboard.html, profile.html, comms.html, login.html, etc.
+  - Strategy: Systematic replacement of hex colors and inline styles
+  - Commit: `phase(6.3e): replace hardcoded styles in remaining BigYes templates`
 
 - [ ] 6.4 Create `instances/bigyes/static/css/overrides.css`.
   - Populate with any known style patches currently scattered in templates or inline.

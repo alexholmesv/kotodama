@@ -11,17 +11,24 @@ It is valid for Claude, DeepSeek, and any other AI working on this codebase.
 All code quality laws, session management rules, model selection guidance,
 and the AI handoff protocol live there.
 
-## Step 2 — Read SESSION_STATE.md
+## Step 2 — Read GIT_WORKFLOW.md
+
+`GIT_WORKFLOW.md` contains the complete git workflow, branch strategy, and lock-clearing procedure.
+Essential for understanding: branch rules (staging vs main), vessel submodule push order,
+the `git-clean.sh` script for clearing stale locks, and the pre-push hook.
+Read this before any git operations or troubleshooting lock issues.
+
+## Step 3 — Read SESSION_STATE.md
 
 `SESSION_STATE.md` tells you exactly where the last session ended and what comes next.
 Find the current phase and microstep before reading any code files.
 
-## Step 3 — Read MASTER_PLAN.md (current phase only)
+## Step 4 — Read MASTER_PLAN.md (current phase only)
 
 `MASTER_PLAN.md` contains the full phased refactor plan with atomic microsteps.
 Read only the section for the current phase. Targeted reads save tokens.
 
-## Step 4 — Read only what the current microstep requires
+## Step 5 — Read only what the current microstep requires
 
 Each microstep in `MASTER_PLAN.md` lists which files to read.
 Do not read files speculatively. Read only what is listed.
