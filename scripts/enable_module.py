@@ -11,11 +11,26 @@ Usage:
   python scripts/enable_module.py bigyes messaging
   python scripts/enable_module.py rayfitness challenges
 """
+import os
 import sys
 import subprocess
 from pathlib import Path
-from database import open_platform_db
-from shared_backend.services.tenant_service import (
+
+# Root-level modules (database, shared_backend) aren't importable otherwise —
+# `python scripts/enable_module.py` only puts scripts/ on sys.path, not the
+# project root. Matches the convention in provision_new_instance.py etc.
+PROJECT_ROOT = str(Path(__file__).resolve().parent.parent)
+sys.path.insert(0, PROJECT_ROOT)
+
+# KOTODAMA_SECRET_RUNES (and other config) lives in .env, loaded automatically
+# by app.py for the server process — this script runs standalone, so it must
+# load .env itself before touching encrypted Runes. Matches the convention in
+# migrate_bigyes_dojodesk.py / scrape_bigyes.py.
+from dotenv import load_dotenv  # noqa: E402
+load_dotenv(os.path.join(PROJECT_ROOT, '.env'))
+
+from database import open_platform_db  # noqa: E402
+from shared_backend.services.tenant_service import (  # noqa: E402
     get_tenant_config,
     update_tenant_config,
 )
@@ -83,9 +98,16 @@ def enable_module(vessel_slug: str, module_id: str, dry_run: bool = False):
     update_tenant_config(vessel_slug, config)
     print(f"✓ Module '{module_id}' enabled in Runes")
 
-    # Run migrations
+    # Run migrations — run_migrations() calls get_tenant_db(), which caches
+    # connections on Flask's request-scoped `g` object (database.py). This
+    # script has no request in flight, so push the app's own context for the
+    # duration of the call — same pattern tests/conftest.py uses for the
+    # flask_app fixture. Reuses the app.py singleton rather than building a
+    # second Flask app.
     print(f"Running migrations for {module_id}...")
-    module.run_migrations(tenant)
+    from app import app as _flask_app
+    with _flask_app.app_context():
+        module.run_migrations(tenant)
     print(f"✓ Migrations complete")
 
     # Recompile translations
