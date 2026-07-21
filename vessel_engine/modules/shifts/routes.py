@@ -1,9 +1,13 @@
 """Routes for Shifts feature.
 
 All HTTP endpoints for this module are registered here.
-Routes are gated by @require_feature('shifts') decorator.
+API routes are gated by @require_feature('shifts') decorator. The two page
+views below are not feature-gated, matching their original behavior prior to
+this migration (auth-only) — see the note on each route.
 
 Covers:
+  - GET  /volunteer-shifts        — student-facing page: this student's shifts
+  - GET  /backstage/volunteer-shifts — stage manager page: full shift roster
   - POST /api/shift/admin-assign  — assign/clear student on shift (staff only)
   - POST /api/shift/claim         — claim open shift (stage manager only, +20 pts)
   - POST /api/shift/drop          — drop assigned shift (stage manager only, -20 pts)
@@ -11,11 +15,14 @@ Covers:
   - GET /api/shift/my-shifts      — student's requested + accepted shifts
 """
 
+import json
+
 from flask import g, jsonify, request
 from database import fetch_one
 from shared_backend.services.tenant_service import get_tenant_config
 from shared_backend.services.email_service import send_shift_assignment_email
 from vessel_engine.auth import require_vessel_auth
+from vessel_engine.context import _build_bigyes_context
 from vessel_engine.db import _db, _p, execute, get_client, update_client_extended, log_action
 from vessel_engine.modules import require_feature
 from vessel_engine.modules.shifts.db import (
@@ -23,8 +30,104 @@ from vessel_engine.modules.shifts.db import (
     respond_shift,
     get_student_shifts,
 )
+from vessel_engine.renderer import render_vessel_template
 from vessel_engine.routes import vessel_bp
 from vessel_engine.routes._helpers import _actor, _can_switch_view
+
+
+# ── Page Views ─────────────────────────────────────────────────────────────
+# Ported from vessel_engine/routes_old.py (2026-07-21) — these two page routes
+# were dropped during the Phase 2/5 routes decomposition; the API endpoints
+# below moved here correctly, but the page views that link to them never did,
+# leaving both the student and stage-manager "Volunteer Shifts" nav links 404ing.
+
+@vessel_bp.route('/volunteer-shifts')
+@require_vessel_auth
+def volunteer_shifts():
+    """Render the volunteer shifts page for students.
+
+    Only shows shifts explicitly assigned to the current student (status in
+    'requested', 'accepted').  All-open shifts are never exposed here — that
+    view belongs to the stage manager admin panel.
+
+    Template receives:
+        shifts_json  – list of shift dicts grouped by show, scoped to this student.
+        sm_email     – stage manager email for the "message SM" flow (str or '').
+    """
+    person = g.current_person
+    p, db = _p(g.tenant), _db(g.tenant)
+    client = fetch_one(f"SELECT * FROM {p}_clients WHERE email = ?", (person['email'],), db=db)
+    user = dict(client) if client else {'id': '', 'yes_and_points': 0, 'is_volunteer': False}
+
+    # --- Fetch only this student's assigned shifts (requested + accepted) ---
+    my_shifts = get_student_shifts(g.tenant, user.get('id', '')) if user.get('id') else []
+
+    # Group by show for display; each entry carries show metadata from the JOIN.
+    shows_map: dict = {}
+    for s in my_shifts:
+        sid = s['show_id']
+        if sid not in shows_map:
+            shows_map[sid] = {
+                'id':    sid,
+                'title': s.get('show_title') or '',
+                'day':   s.get('day') or '',
+                'time':  s.get('time') or '',
+                'date':  s.get('date') or '',
+                'shifts': [],
+            }
+        shows_map[sid]['shifts'].append({
+            'id':     s['id'],
+            'role':   s.get('role') or 'Volunteer',
+            'status': s.get('status') or 'requested',  # 'requested' | 'accepted'
+        })
+
+    shows_with_shifts = list(shows_map.values())
+
+    # --- Resolve stage manager email for the "message SM" button ---
+    sm_row = fetch_one(
+        f"SELECT email FROM {p}_clients WHERE identity = 'stage_manager' LIMIT 1",
+        db=db,
+    )
+    sm_email = sm_row['email'] if sm_row else ''
+
+    return render_vessel_template(
+        'volunteer_shifts.html',
+        user=user,
+        student_id=user.get('id', ''),
+        shows_json=json.dumps(shows_with_shifts),
+        sm_email=sm_email,
+        active_page='volunteer_shifts',
+    )
+
+
+@vessel_bp.route('/backstage/volunteer-shifts')
+@require_vessel_auth
+def backstage_volunteer_shifts():
+    """Stage manager view: full volunteer shift roster across all shows.
+
+    Unlike the student-facing /volunteer-shifts page (which scopes to the
+    logged-in student's own assignments), this view surfaces every show and
+    every shift slot so the stage manager can assign, reassign, or clear
+    volunteers across the entire season.
+
+    Template receives:
+        shows           – all shows ordered by date DESC.
+        shifts          – all shift rows, JOIN-resolved with student_name.
+        users           – all active clients for the assign modal dropdown.
+        roster_json     – JSON-serialised user list for the assign modal.
+        active_page     – 'backstage_volunteer_shifts'.
+    """
+    ctx = _build_bigyes_context(
+        g.tenant,
+        active_page='backstage_volunteer_shifts',
+    )
+    # all_shows ordered DESC already; re-order ASC for the roster page so the
+    # nearest upcoming show is at the top and stage managers read chronologically.
+    ctx['shows'] = sorted(
+        ctx['shows'],
+        key=lambda s: (s.get('date') or '9999-12-31', s.get('time') or ''),
+    )
+    return render_vessel_template('backstage_volunteer_shifts.html', **ctx)
 
 
 # ── Shift Management API Endpoints ────────────────────────────────────────────

@@ -1,8 +1,0 @@
-{
-  "archetype": "echo_dup_test",
-  "display_name": "Echo Dup Test",
-  "description": "Captured from active vessel 'echodup' on 2026-06-16",
-  "captured_from": "echodup",
-  "captured_at": "2026-06-16T14:39:50.864414",
-  "version": "1.0.0"
-}

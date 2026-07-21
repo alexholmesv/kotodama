@@ -108,6 +108,7 @@ def _build_bigyes_context(tenant: dict, **overrides) -> dict:
             continue
         cls_day = week_start + _td(days=_day_idx[day])
         week_sessions.append({
+            "id":       cls.get('id'),
             "day":      day[:3],
             "date":     cls_day.strftime("%-d %b"),
             "time":     cls.get('schedule_time') or '—',

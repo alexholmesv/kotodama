@@ -399,10 +399,31 @@
   - Verification: build Tailwind and confirm `bg-yes` resolves.
   - Commit: `phase(6.2): create BigYes tailwind.config.js referencing CSS vars`
 
-- [ ] 6.3 Audit BigYes templates for hardcoded hex values and inline styles.
-  - Command: `grep -rn "style=\|#[0-9a-fA-F]\{3,6\}" instances/bigyes/templates/`
-  - Replace each with the appropriate CSS var or Tailwind class.
-  - Commit: `phase(6.3): replace hardcoded styles in BigYes templates with tokens`
+- [ ] 6.3a Replace hardcoded hex colors in high-impact files.
+  - Files: admin.html (83 hex), classes.html (39 hex), ensemble_room.html (41 hex)
+  - Strategy: Find each `#[0-9a-fA-F]{3,6}` and map to appropriate CSS var (--bg, --ink, --yes, --tomato, --night)
+  - Commit: `phase(6.3a): replace hex colors in admin.html, classes.html, ensemble_room.html`
+
+- [ ] 6.3b Replace inline `style=` attributes in admin.html.
+  - File: admin.html (583 style= occurrences)
+  - Strategy: Convert inline styles to Tailwind utility classes where possible; move complex styles to overrides.css
+  - Expected outcome: ~250–300 lines of changes
+  - Commit: `phase(6.3b): replace inline styles in admin.html with Tailwind utilities`
+
+- [ ] 6.3c Replace inline `style=` attributes in classes.html.
+  - File: classes.html (330 style= occurrences)
+  - Strategy: Same as 6.3b
+  - Commit: `phase(6.3c): replace inline styles in classes.html with Tailwind utilities`
+
+- [ ] 6.3d Replace inline `style=` attributes in ensemble_room.html.
+  - File: ensemble_room.html (237 style= occurrences)
+  - Strategy: Same as 6.3b
+  - Commit: `phase(6.3d): replace inline styles in ensemble_room.html with Tailwind utilities`
+
+- [ ] 6.3e Replace styles in remaining files (reports.html, finances.html, partials).
+  - Files: reports.html, finances.html, activity_log.html, callboard.html, profile.html, comms.html, login.html, etc.
+  - Strategy: Systematic replacement of hex colors and inline styles
+  - Commit: `phase(6.3e): replace hardcoded styles in remaining BigYes templates`
 
 - [ ] 6.4 Create `instances/bigyes/static/css/overrides.css`.
   - Populate with any known style patches currently scattered in templates or inline.
@@ -419,7 +440,40 @@
   `tokens.css` → `components.css` → `layout.css` → `nd-mode.css` → `overrides.css`
   - Commit: `phase(6.7): update templates_forge base to include CSS chain`
 
-- [ ] 6.8 Run test suite + visual inspection of each vessel. Commit: `phase(6.8): Phase 6 complete`
+- [x] 6.8a Run test suite. Verified 2026-07-16: `python -m pytest tests/ -q` → 50 passed, matches
+  pre-Phase-1 baseline exactly. No regressions from any Phase 6 work.
+  Commit: `phase(6.8a): test suite verified, no regressions`
+
+- [ ] 6.8b Visual inspection of each vessel — deferred 2026-07-16, not yet done. Do not mark Phase 6
+  complete until this runs and the known gaps below are resolved or explicitly accepted:
+  - BigYes: `components.css` and `layout.css` are committed but empty (0 bytes) — no real CSS yet.
+  - BigYes: raw hex values remain in admin.html, comms.html, profile.html, classes.html,
+    ensemble_room.html, reports.html, login.html (some legitimate — avatar tint gradients — some not).
+  - RayFitness: `base.html` never wired to tokens.css/tailwind.config.js at all — still on Tailwind
+    CDN + inline JS config with an unrelated dark theme. Low priority: user confirmed rayfitness is
+    demo-only and will be deleted/reused as a template — do not invest design effort without asking.
+  - DojoDesk: blocked entirely, needs external reimport (see SESSION_STATE.md). Skip until reimport.
+
+- [x] 6.9 Populate BigYes `components.css` and `layout.css` — done 2026-07-16 via relocation,
+  not fresh authoring. Discovered `base.html` had a ~190-line inline `<style>` block that was the
+  *actual* live source of every `--by-*` token/class used across all 1966 `style=` occurrences in
+  bigyes templates — `tokens.css` (unprefixed names) was dead weight. Moved the inline block's
+  content into tokens.css (--by-* tokens), components.css (.by-* classes, select/checkbox resets),
+  and layout.css (body reset, nav dropdown transitions), verbatim/same-behavior except the inline
+  scrollbar rule was dropped in favor of overrides.css's pre-existing one. User visually verified
+  on localhost:5004 — no regressions. Commit: `phase(6.9): relocate base.html inline styles into tokens/components/layout.css`
+
+- [x] 6.9b Consolidate legacy unprefixed tokens to `--by-*` — done 2026-07-16. tokens.css rewritten
+  to a single --by-* namespace (added --by- prefixed business-logic colors that had no prefixed
+  equivalent yet); a one-time script (`_migrate_tokens.py`, deleted after use) renamed all 323
+  remaining `var(--x)` references across 14 templates + overrides.css. Verified via pytest
+  (50 passed) and visual check on localhost:5004 — no regressions. Commit `ececef1` (bigyes),
+  `4248655` (parent pointer).
+
+- [ ] 6.9c Known bug reported by user 2026-07-16: **volunteer shifts feature not working
+  properly** in BigYes. Not yet investigated — unrelated to the CSS relocation work. User wants
+  BigYes fully working before it's used as source material for a reusable "theatre" vessel
+  template (same pattern as rayfitness → "gym" template).
 
 ---
 
