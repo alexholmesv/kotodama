@@ -168,9 +168,36 @@
   in `FAMILIARS.md` §6 and copied into MASTER_PLAN.md's 6.5.9 entry — add it via your Cowork/
   Claude Code skill-editing settings when you get a chance.
 
-  **Next microstep: 6.5.10** — the security verification pentest pass. This also needs your own
-  running server (can't be executed from this sandboxed session) — I'll prepare the exact
-  checklist/commands next, then it's on you to run them against a real deployed test Familiar.
+  **6.5.10–6.5.12 DONE (2026-07-23, same session)** — Familiar section is now functionally ready
+  to use:
+  - 6.5.10: wrote a concrete, copy-pasteable 6-check pentest script into MASTER_PLAN.md (cookie
+    isolation, cross-origin fetch blocked, upload path-traversal/extension rejection, iframe
+    isolation both directions, missing-folder resilience, slug-collision rejection). **Not yet
+    run — needs you, from your own terminal/browser, against a real running server.** Do this
+    before trusting the isolation guarantee for anything real.
+  - 6.5.11: `refresh_familiar_health()` in `familiar_service.py`, wired into `GET /familiars` —
+    checks folder existence on every dashboard load, flips `health_status` to `missing_folder`
+    when a folder's gone, surfaces as the "Folder Missing" badge already built in 6.5.4.
+  - 6.5.12: `familiar_templates/FAMILIAR_README_TEMPLATE.md`, copied into every new Familiar's
+    folder as `README.md` with placeholders filled in — zero mention of Kotodama internals beyond
+    "served at its own URL" and "its own git repo," per the original separation requirement.
+  - **Mid-pass correction**: `familiar_service.py` hit 441 lines (AI_LAWS Law 2 caps files at
+    400) — split into `familiar_service.py` (creation + registry) and a new
+    `familiar_edit_service.py` (uploads + post-creation editing, i.e. what 6.5.6/6.5.7 built).
+    `kotodama_admin/routes.py`'s imports updated accordingly. No behavior change.
+
+  **Familiar section is ready to use** — creation, hosting at its own subdomain, file upload,
+  rename/reroll/regenerate, health monitoring, and per-Familiar docs are all wired together.
+  Stopped here per project owner's instruction ("stop when familiar section is ready and I can
+  go create one"). Remaining work, not blocking day-to-day use:
+  - 6.5.9 still blocked on the project owner adding the Claude-awareness carve-out to the actual
+    `kotodama` skill (text is drafted in `FAMILIARS.md` §6 and MASTER_PLAN.md's 6.5.9 entry).
+  - 6.5.10's pentest script needs to actually be run once, by the project owner.
+  - 6.5.13 (automated tests) and 6.5.14 (full suite + phase close) are still open — deferred
+    until after the project owner has tried creating a real Familiar and the pentest pass.
+
+  **Next microstep whenever resumed: 6.5.13** — automated tests for registry/naming/avatars/
+  upload/health/isolation/CSP-header regression.
 
 **6.3a UPDATE (2026-07-21, Session 7)**: Completed hex-to-var cleanup on admin.html (41 hex),
 classes.html (14 hex), ensemble_room.html (11 hex). Bigger finding than expected: all three are

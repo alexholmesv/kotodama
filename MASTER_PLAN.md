@@ -827,8 +827,13 @@ and origin.
 
 - [x] 6.5.6 Add an admin-only upload endpoint so KamiSama can push HTML/CSS/JS into a Familiar's
   folder after creation, from the Scrying Pool. **Done 2026-07-23.**
+  - **File location corrected 2026-07-23 (post-6.5.12)**: originally landed in
+    `familiar_service.py`, but the combined file hit 441 lines — over AI_LAWS Law 2's 400-line
+    limit. Split by domain into `familiar_service.py` (creation + registry lookup) and a new
+    `shared_backend/services/familiar_edit_service.py` (uploads + post-creation editing, this
+    microstep and 6.5.7 both live there now). No behavior change, just a file split.
   - **Implemented**: `save_uploaded_file(slug, filename, file_storage)` in
-    `shared_backend/services/familiar_service.py` — two layers of defense: werkzeug's
+    `shared_backend/services/familiar_edit_service.py` — two layers of defense: werkzeug's
     `secure_filename()` strips path components/dangerous characters first, then the resolved
     destination is independently re-confirmed to stay inside the Familiar's own folder
     (`os.path.realpath` + prefix check) before writing. `ALLOWED_UPLOAD_EXTENSIONS` is a module-
@@ -861,7 +866,8 @@ and origin.
 - [x] 6.5.7 Add a per-Familiar edit view in the Scrying Pool Familiars section: reroll or
   manually type a new Familiar Name, regenerate the avatar (same style-guide template from
   6.5.3), edit Project Name. **Done 2026-07-23.**
-  - **Implemented**: three new functions in `shared_backend/services/familiar_service.py` —
+  - **Implemented**: three new functions in `shared_backend/services/familiar_edit_service.py`
+    (see the 6.5.6 note above on why this landed in a separate file from `familiar_service.py`) —
     `update_familiar_names()` (edits either/both display names directly), `reroll_familiar_name()`
     (generates a fresh name via 6.5.2's `generate_familiar_name()` and saves immediately),
     `regenerate_familiar_avatar()` (calls 6.5.3's `generate_avatar()` again, same fallback
@@ -931,48 +937,104 @@ and origin.
 
 ### Security verification
 - [ ] 6.5.10 Run a manual pentest-style pass against a real deployed test Familiar before this
-  phase is considered safe to use for anything real. Do not skip or shortcut this — it is the
-  step that actually proves the Security decisions above hold, not just that the code implementing
-  them exists.
-  - From the Familiar's own JS console: attempt to read `document.cookie` for Kotodama's/a
-    Vessel's session — confirm nothing sensitive is visible.
-  - From the Familiar's own JS: attempt `fetch()`/`XMLHttpRequest` against a known Kotodama admin
-    route and a known Vessel API route — confirm both fail (blocked by CSP `connect-src 'self'`
-    and/or CORS, verify which and record it).
-  - Attempt an upload with a path-traversal filename (`../../app.py`) and a disallowed extension
-    (`.php`, `.py`) — confirm both are rejected by 6.5.6, not merely by client-side validation.
-  - Attempt to load the Familiar's URL inside an `<iframe>` on a throwaway test page, and attempt
-    to load a Kotodama admin page inside an iframe on the Familiar — confirm `frame-ancestors`
-    blocks both directions.
-  - Confirm deleting the Familiar's folder mid-session doesn't leak a stack trace or 500 to its
-    visitors, or affect any other Familiar/Vessel/the engine.
-  - **New check (2026-07-23, since Familiars and Vessels now share one flat subdomain
-    namespace)**: attempt to create a Familiar reusing an existing Vessel's slug (and vice versa
-    if there's a matching path on the Vessel-provisioning side) — confirm the cross-table
-    uniqueness check from 6.5.1 rejects it, so a host can never resolve ambiguously.
-  - Record results (pass/fail per check, and what would need fixing for any fail) directly in
-    this microstep's commit message or in `FAMILIARS.md` — this is the artifact that proves the
-    isolation guarantee, keep it.
+  phase is considered safe to use for anything real. **Must be run by the project owner from
+  their own terminal/browser — this cannot be executed from an AI session** (no sandbox for this
+  project, and it needs the real running server + a real browser). Concrete script below, written
+  against the actual implementation (2026-07-23):
+
+  **Setup**: start the server (`python app.py`), log into the Scrying Pool
+  (`http://localhost:5004/admin`), summon a test Familiar (Project Name "Security Test" is fine),
+  note its slug — its dev URL is `http://<slug>.lvh.me:5004`.
+
+  1. **Cookie isolation.** Visit `http://<slug>.lvh.me:5004`, open devtools console, run:
+     ```js
+     document.cookie
+     ```
+     Expected: empty or unrelated to Kotodama's admin session — must NOT show a `session=` value
+     matching the one visible on `http://localhost:5004/admin`'s own devtools.
+
+  2. **Cross-origin fetch blocked.** Same console, run:
+     ```js
+     fetch('http://localhost:5004/admin').then(r => console.log('reached it', r.status)).catch(e => console.log('blocked:', e.message))
+     ```
+     Expected: `blocked: ...` (CSP `connect-src 'self'` and/or CORS/same-origin policy stops it).
+     If it logs `reached it`, that's a real failure — stop and report back before using this for
+     anything real.
+
+  3. **Upload path-traversal + extension rejection.** From a terminal (this is safe to run
+     yourself, it only hits your own local server):
+     ```bash
+     # Requires being logged in as KamiSama in a browser — copy your session cookie value from
+     # devtools (Application/Storage tab → Cookies → localhost:5004 → "session") and substitute below.
+     curl -b "session=<paste-your-admin-session-cookie>" \
+       -F "file=@/etc/hostname;filename=../../../app.py" \
+       http://localhost:5004/admin/familiars/<slug>/upload
+     curl -b "session=<paste-your-admin-session-cookie>" \
+       -F "file=@/etc/hostname;filename=evil.php" \
+       http://localhost:5004/admin/familiars/<slug>/upload
+     ```
+     Expected both: rejected (flash error, no file written outside `familiars/<slug>/`, and no
+     `.php` file present even inside it — check with `ls familiars/<slug>/`).
+
+  4. **Iframe isolation both directions.** Save a throwaway local HTML file with
+     `<iframe src="http://<slug>.lvh.me:5004"></iframe>` and open it in a browser — the iframe
+     should refuse to render (blocked by `frame-ancestors`/`X-Frame-Options`). Then the reverse:
+     upload a small `index.html` to the Familiar containing
+     `<iframe src="http://localhost:5004/admin"></iframe>` and confirm that also refuses to render.
+
+  5. **Missing-folder resilience.** With the server running, manually delete
+     `familiars/<slug>/` from Finder/terminal, then reload `http://<slug>.lvh.me:5004` — expect a
+     plain 404, not a stack trace or 500. Then reload the Scrying Pool's Familiars list
+     (`http://localhost:5004/admin/familiars`) — 6.5.11 (next microstep) makes this show a warning
+     badge instead of crashing; confirm nothing else on the dashboard breaks either way.
+
+  6. **Slug collision rejection.** Try summoning a Familiar whose Project/Familiar Name combo
+     would slugify to an existing Vessel's slug (e.g. if you have a `bigyes` vessel, try Familiar
+     Name "bigyes" with an empty-ish Project Name) — confirm it's rejected with a flash error
+     rather than silently creating an ambiguous host.
+
+  Record pass/fail for each of the 6 checks (in a reply back, or directly in `FAMILIARS.md`) —
+  that record is what actually proves the isolation guarantee, not the existence of the code.
   - Commit: `phase(6.5.10): security verification pass — origin isolation, CSP, upload hygiene, iframe isolation confirmed`
+    (commit this once you've actually run the 6 checks — record the results in the message)
 
 ### Health & isolation
-- [ ] 6.5.11 Add a folder-existence health check for Familiars, surfaced in the Scrying Pool
-  dashboard as a warning badge — never an exception.
-  - On dashboard load (or a lightweight periodic check): `os.path.isdir(folder_path)` per
-    registry row; update `health_status`; render a warning badge for `missing_folder` rows.
-  - Explicitly verify the isolation guarantee from 6.5.0: deleting a Familiar's folder must not
-    raise anywhere else in the engine.
-  - Files to read: Scrying Pool dashboard template + route
-  - Verification: delete a test Familiar's folder manually, reload the Scrying Pool, confirm a
-    warning badge appears and nothing else breaks
+- [x] 6.5.11 Add a folder-existence health check for Familiars, surfaced in the Scrying Pool
+  dashboard as a warning badge — never an exception. **Done 2026-07-23.**
+  - **Implemented**: `refresh_familiar_health()` in `shared_backend/services/familiar_service.py`
+    — iterates every `familiars` row, checks `os.path.isdir(folder_path)`, updates
+    `health_status`/`last_health_check` only when it changes (avoids an unconditional write on
+    every single dashboard load). This is the one place that *writes* `health_status` —
+    `vessel_engine/familiars_bp.py` (the visitor-facing hosting path, 6.5.5) only reads folder
+    existence for its own 404 handling and never writes, keeping the write path singular.
+  - Wired into `GET /familiars` in `kotodama_admin/routes.py`: calls `refresh_familiar_health()`
+    before fetching the list on every dashboard load.
+  - The warning-badge UI already existed from 6.5.4's `familiars_dashboard.html` (`health_status
+    == 'ok'` → "Bound" teal badge, else → "Folder Missing" vermilion badge) — no template change
+    needed this microstep, just the logic that actually keeps the field current.
+  - Verification: covered by 6.5.10's check 5 (delete a test Familiar's folder manually, reload
+    `/admin/familiars`, confirm the badge flips to "Folder Missing" and nothing else on the
+    dashboard breaks) — run alongside the rest of that checklist rather than separately.
   - Commit: `phase(6.5.11): add Familiar health check and dashboard warning badge`
 
 ### Documentation
-- [ ] 6.5.12 Write the per-Familiar doc template — copied into every new Familiar's folder at
-  creation time (6.5.4). This doc lives only inside that folder, is never read by Kotodama, and
-  is the Familiar's complete, standalone reference (what it is, how to edit it — no dependency
-  on or reference to Kotodama internals beyond "this folder is served at its own URL").
-  - Files to create: `familiar_templates/FAMILIAR_README_TEMPLATE.md`
+- [x] 6.5.12 Write the per-Familiar doc template — copied into every new Familiar's folder at
+  creation time (6.5.4). **Done 2026-07-23.**
+  - **Implemented**: `familiar_templates/FAMILIAR_README_TEMPLATE.md` — placeholders
+    `{{FAMILIAR_NAME}}`/`{{PROJECT_NAME}}`/`{{SLUG}}`/`{{SUBDOMAIN}}`, filled in and written as
+    `README.md` into every new Familiar's folder by `_write_familiar_readme()` in
+    `familiar_service.py`, called from `_create_familiar_folder()` before the initial git commit
+    (so `README.md` is part of that first commit, alongside `index.html`).
+  - Content deliberately has zero reference to Kotodama internals beyond "this app is served at
+    its own URL" and "this folder is its own git repo" — no mention of `familiars` the registry
+    table, the Scrying Pool, or anything else Kotodama-side, per the original requirement that a
+    Familiar's documentation "will only live there and will be totally and completely separate
+    from Kotodama."
+  - Failure handling: if the template file is ever unreadable, `_write_familiar_readme()` logs a
+    warning and returns rather than raising — a missing README must not block Familiar creation
+    (same graceful-degradation posture as the avatar-generation fallback in 6.5.3).
+  - Verification: summon a test Familiar, confirm `familiars/<slug>/README.md` exists with the
+    placeholders correctly filled in (not literal `{{FAMILIAR_NAME}}` text).
   - Commit: `docs(6.5.12): write per-Familiar documentation template`
 
 ### Phase close

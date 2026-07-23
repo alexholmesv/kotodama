@@ -22,8 +22,11 @@ from shared_backend.services.superuser_service import (
 )
 from shared_backend.services.tenant_service import get_tenant_config, update_tenant_config
 from shared_backend.services.familiar_service import (
-    get_all_familiars, create_familiar, save_uploaded_file,
-    update_familiar_names, reroll_familiar_name, regenerate_familiar_avatar,
+    get_all_familiars, create_familiar, refresh_familiar_health,
+)
+from shared_backend.services.familiar_edit_service import (
+    save_uploaded_file, update_familiar_names, reroll_familiar_name,
+    regenerate_familiar_avatar,
 )
 from vessel_backup_restore import (
     backup_vessel, restore_vessel, clean_vessel,
@@ -781,9 +784,14 @@ def templates_edit(archetype):
 def familiars():
     """List all Familiars with their names, avatars, and health status.
 
+    Refreshes health_status (folder-existence check, MASTER_PLAN.md 6.5.11) on every load
+    before fetching the list, so a deleted folder surfaces as a warning badge here rather
+    than silently going stale.
+
     Returns:
         Rendered familiars_dashboard.html with all Familiars
     """
+    refresh_familiar_health()
     return render_template('familiars_dashboard.html', familiars=get_all_familiars(), section='familiars')
 
 
