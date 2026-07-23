@@ -81,6 +81,26 @@ CREATE TABLE IF NOT EXISTS identities (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     UNIQUE(person_id, tenant_slug, identity_type)
 );
+
+-- Familiars (FAMILIARS.md, MASTER_PLAN.md Phase 6.5): independent webapp hosting,
+-- deliberately NOT a Vessel — no runes, no arcana_tier, no module system. `slug` shares
+-- one flat subdomain namespace with vessels.vessel_slug (see FAMILIARS.md §1.1), so
+-- cross-table uniqueness is enforced in shared_backend/services/familiar_service.py,
+-- not by a DB-level constraint spanning two tables (SQLite can't express that directly).
+CREATE TABLE IF NOT EXISTS familiars (
+    id TEXT PRIMARY KEY,
+    slug TEXT UNIQUE NOT NULL,
+    familiar_name TEXT NOT NULL,
+    project_name TEXT NOT NULL,
+    subdomain TEXT UNIQUE NOT NULL,
+    folder_path TEXT NOT NULL,
+    avatar_asset_path TEXT,
+    avatar_generation_prompt TEXT,
+    health_status TEXT NOT NULL DEFAULT 'ok' CHECK (health_status IN ('ok', 'missing_folder')),
+    last_health_check TIMESTAMP,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP
+);
 """
 
 
@@ -312,6 +332,41 @@ def migrate_persons_reset_columns():
         if 'reset_token_expiry' not in cols:
             db.execute("ALTER TABLE persons ADD COLUMN reset_token_expiry TEXT")
             db.commit()
+    finally:
+        db.close()
+
+
+def migrate_familiars_table():
+    """Create the familiars table on the platform DB if it doesn't already exist.
+
+    Idempotent (CREATE TABLE IF NOT EXISTS). Called from create_app() on cold start so
+    databases that predate Phase 6.5 (Familiars) get the table without reinitializing.
+    Fresh installs already get it via PLATFORM_SCHEMA in init_platform_db() — this exists
+    for the same reason migrate_activity_log_all_vessels() does: bringing an existing,
+    already-running database in sync with a schema added after first launch.
+
+    Returns:
+        None
+    """
+    db = open_platform_db()
+    try:
+        db.executescript("""
+CREATE TABLE IF NOT EXISTS familiars (
+    id TEXT PRIMARY KEY,
+    slug TEXT UNIQUE NOT NULL,
+    familiar_name TEXT NOT NULL,
+    project_name TEXT NOT NULL,
+    subdomain TEXT UNIQUE NOT NULL,
+    folder_path TEXT NOT NULL,
+    avatar_asset_path TEXT,
+    avatar_generation_prompt TEXT,
+    health_status TEXT NOT NULL DEFAULT 'ok' CHECK (health_status IN ('ok', 'missing_folder')),
+    last_health_check TIMESTAMP,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP
+);
+""")
+        db.commit()
     finally:
         db.close()
 

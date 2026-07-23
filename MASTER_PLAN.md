@@ -683,8 +683,8 @@ and origin.
   - Commit: `docs(6.5.0): write FAMILIARS.md — spec for independent webapp hosting`
 
 ### Registry
-- [ ] 6.5.1 Add a `familiars` table to the Scrying Pool's own DB (not any vessel DB, not the
-  table that backs Vessels).
+- [x] 6.5.1 Add a `familiars` table to the Scrying Pool's own DB (not any vessel DB, not the
+  table that backs Vessels). **Done 2026-07-23.**
   - Columns: `slug`, `familiar_name`, `project_name`, `url_path`, `folder_path`,
     `avatar_asset_path`, `avatar_generation_prompt` (stored for regeneration/debugging),
     `created_at`, `health_status` (`ok` | `missing_folder`), `last_health_check`.
@@ -698,7 +698,22 @@ and origin.
     either can be created. Add/confirm the cross-table check here; 6.5.4's creation flow calls it.
   - Files to read: wherever the Vessel/tenant registry currently lives (`database.py` or
     `db_init.py` — confirm exact location before writing the migration)
-  - Verification: `python -c "from db_init import migrate_familiars_table; print('ok')"`
+  - **Implemented**: `familiars` table added to `PLATFORM_SCHEMA` in `db_init.py` (fresh installs)
+    plus a new idempotent `migrate_familiars_table()` (existing installs), wired into
+    `create_app()` in `app.py` alongside the other two startup migrations. Schema matches
+    FAMILIARS.md §3 with one refinement: `url_path` renamed to `subdomain` (TEXT UNIQUE NOT NULL)
+    to mirror the `vessels` table's own naming convention. Cross-table slug-uniqueness check
+    implemented as `is_slug_available(slug)` in a new
+    `shared_backend/services/familiar_service.py` (mirrors `tenant_service.py`'s shape without
+    sharing code with it, per AI_LAWS Law 10) — checks both `vessels.vessel_slug` and
+    `familiars.slug` since SQLite can't express a uniqueness constraint spanning two tables.
+  - Verification (run these yourself — no sandbox execution for this project):
+    ```bash
+    python -c "from db_init import migrate_familiars_table; print('ok')"
+    python -c "from shared_backend.services.familiar_service import is_slug_available; print('ok')"
+    python -c "from app import create_app; app = create_app(); print('ok')"
+    ```
+    Then confirm the table exists: `sqlite3 kotodama.db ".schema familiars"`
   - Commit: `phase(6.5.1): add familiars registry table to Scrying Pool DB`
 
 ### Name & avatar generation

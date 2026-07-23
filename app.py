@@ -65,9 +65,14 @@ def create_app() -> Flask:
     # -----------------------------------------------------------------------
     # Idempotent schema migration: ensure persons table has reset-token columns.
     # Safe to run on every cold start — ALTER TABLE is skipped when cols exist.
-    from db_init import migrate_persons_reset_columns, migrate_activity_log_all_vessels
+    from db_init import (
+        migrate_persons_reset_columns,
+        migrate_activity_log_all_vessels,
+        migrate_familiars_table,
+    )
     migrate_persons_reset_columns()
     migrate_activity_log_all_vessels()  # idempotent — creates activity_log on all vessel DBs
+    migrate_familiars_table()  # idempotent — creates familiars table (Phase 6.5)
 
     # -----------------------------------------------------------------------
     # Blueprints

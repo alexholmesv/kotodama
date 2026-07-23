@@ -116,10 +116,27 @@
      documented fallback. Full shortlist + caveats in `FAMILIARS.md` §4.2 — **confirm the pick
      before 6.5.3 is implemented**, don't treat the recommendation as locked.
 
-  **Next microstep: 6.5.1** — add the `familiars` registry table to the Scrying Pool's platform
-  DB, using the schema drafted in `FAMILIARS.md` §3, including the new cross-table slug-
-  uniqueness check against `vessels.vessel_slug`. Full 15-microstep breakdown is in
-  MASTER_PLAN.md Phase 6.5.
+  **6.5.1 DONE (2026-07-23, same session)**: Added `familiars` table to `db_init.py`'s
+  `PLATFORM_SCHEMA` (fresh installs) plus a new idempotent `migrate_familiars_table()` for
+  existing installs — wired into `create_app()` in `app.py` alongside the other two startup
+  migrations, same pattern as `migrate_persons_reset_columns()`/`migrate_activity_log_all_vessels()`.
+  Schema: `id, slug (unique), familiar_name, project_name, subdomain (unique), folder_path,
+  avatar_asset_path, avatar_generation_prompt, health_status ('ok'|'missing_folder'),
+  last_health_check, created_at, updated_at` — one refinement from the `FAMILIARS.md` §3 draft:
+  `url_path` renamed to `subdomain` to match the `vessels` table's own naming convention.
+  Cross-table slug-uniqueness (needed since Vessels and Familiars now share one flat subdomain
+  namespace, see the 2026-07-23 correction above) implemented as `is_slug_available(slug)` in a
+  new `shared_backend/services/familiar_service.py`, checking both `vessels.vessel_slug` and
+  `familiars.slug` — SQLite can't express a uniqueness constraint spanning two tables, so this is
+  enforced in application code and must be called before any Familiar (or Vessel) insert.
+
+  **Verified 2026-07-23 by user**: all three `python -c` import/boot checks passed, and
+  `sqlite3 kotodama.db ".schema familiars"` confirmed the table matches the schema above exactly.
+  Not yet committed — see Commands to run below.
+
+  **Next microstep: 6.5.2** — build the procedural Familiar-name generator
+  (`vessel_engine/familiars/naming.py` + fragments data file), per `FAMILIARS.md` §4.1. Full
+  15-microstep breakdown is in MASTER_PLAN.md Phase 6.5.
 
 **6.3a UPDATE (2026-07-21, Session 7)**: Completed hex-to-var cleanup on admin.html (41 hex),
 classes.html (14 hex), ensemble_room.html (11 hex). Bigger finding than expected: all three are
