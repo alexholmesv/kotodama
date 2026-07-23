@@ -27,13 +27,30 @@
   hosting) to MASTER_PLAN.md, inserted between Phase 6 (CSS) and Phase 7 (ND mode) as a decimal
   phase so Phases 7–12 keep their existing numbers (several are cross-referenced by number
   elsewhere in this file). **User decided same day: start Phase 6.5 now, ahead of the remaining
-  6.3a–6.3e/6.8b CSS backlog** (those stay open, just no longer blocking). Design decisions
-  locked: deployment-type name is **Familiar** (not "Independent Spirit"); folders live in a new
-  top-level `familiars/<slug>/` tree (sibling to `instances/`, never globbed as a Vessel
-  submodule); each Familiar is its own plain git repo, **not** a Kotodama submodule — no
-  relationship to Kotodama's or any vessel's git history, none of GIT_WORKFLOW.md's submodule
-  rules apply to it. **Next microstep: 6.5.0** — write `FAMILIARS.md` at repo root (canonical
-  spec, isolation contract, `.gitignore` handling for `familiars/*/`). Full 11-microstep
+  6.3a–6.3e/6.8b CSS backlog** (those stay open, just no longer blocking).
+
+  Design decisions locked: deployment-type name is **Familiar** (not "Independent Spirit");
+  folders live in a new top-level `familiars/<slug>/` tree (sibling to `instances/`, never
+  globbed as a Vessel submodule); each Familiar is its own plain git repo, **not** a Kotodama
+  submodule — no relationship to Kotodama's or any vessel's git history, none of
+  GIT_WORKFLOW.md's submodule rules apply to it.
+
+  **Same-day scope expansion**: Familiars get a generated display name
+  `"{Familiar Name} - {Project Name}"` (e.g. "Abraxas - Tarot Reading") — Project Name is always
+  user-typed at creation; Familiar Name defaults to a procedurally generated occult-register
+  word but can be typed/overridden anytime. Avatar is AI-generated per Familiar (creature/animal
+  art, not literal occult imagery), via a fixed style-guide prompt template so every avatar
+  stays visually consistent and on-brand — explicitly not cartoony/kawaii. Both name and avatar
+  are rerollable anytime via a dedicated edit view, not just at creation. Familiars get their
+  own top-level Scrying Pool sidebar section and deployment flow, fully separate from the Vessel
+  conjure dialog (not an option nested inside it). This added two new microsteps (name
+  generator, avatar-generation integration) and one edit-view microstep, so the microstep
+  numbers in MASTER_PLAN.md were renumbered 6.5.0–6.5.13 — nothing in this phase had started
+  yet, so the renumber was safe.
+
+  **Next microstep: 6.5.0** — write `FAMILIARS.md` at repo root: canonical spec, isolation
+  contract, `.gitignore` handling for `familiars/*/`, the image-generation provider/prompt
+  template decision, and the name-generator's fragment-data-file design. Full 14-microstep
   breakdown is in MASTER_PLAN.md Phase 6.5.
 
 **6.3a UPDATE (2026-07-21, Session 7)**: Completed hex-to-var cleanup on admin.html (41 hex),

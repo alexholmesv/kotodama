@@ -552,23 +552,30 @@
 **PRIORITIZED 2026-07-23 — starts now, ahead of the remaining Phase 6 CSS backlog (6.3a–6.3e,
 6.8b).** Next actionable microstep is 6.5.0.
 
-**Naming, folder location, and git decided 2026-07-23 (see below) — no longer open questions.**
+**Naming, folder location, git, display-name format, name/avatar generation, and reshuffle scope
+all decided 2026-07-23 (see below) — no longer open questions. Expanded same day with the
+naming/avatar/menu requirements below; microstep numbers changed from the first draft since two
+new microsteps (6.5.2, 6.5.3) and one (6.5.7) were inserted — nothing in this phase had started,
+so renumbering is safe.**
 
 **Goal**: Add a second deployment path alongside vessel-template deployment. A **Familiar** is a
 small, self-contained webapp (game, quirky toy, light productivity tool) hosted by Kotodama at
-its own URL, built from uploaded HTML/CSS/JS. Unlike a Vessel, a Familiar has no CMS scaffolding,
-no tenant database, no module system, and no dependency on `vessel_engine/` at runtime beyond a
-thin static-serving route. Persistence, if any, is client-side only (localStorage/IndexedDB) —
-never a server-side DB table.
+its own URL, built from uploaded HTML/CSS/JS, with its own generated name and avatar. Unlike a
+Vessel, a Familiar has no CMS scaffolding, no tenant database, no module system, and no
+dependency on `vessel_engine/` at runtime beyond a thin static-serving route. Persistence, if
+any, is client-side only (localStorage/IndexedDB) — never a server-side DB table.
 **Why numbered 6.5, not 7**: requested 2026-07-23, inserted between the CSS work and ND mode —
 but it is not CSS work, so it isn't folded into 6.3a–6.3e or 6.8b, and a decimal phase number
 avoids renumbering Phases 7–12 (several of which are already cross-referenced by number elsewhere,
 e.g. SESSION_STATE.md's "Phase 7 deferred until 6.3e" note). **Sequencing note**: this phase is
 now being worked *before* 6.3a–6.3e/6.8b complete — those remain open, just not blocking.
-**Risk**: Medium — new deployment concept, new routing surface, and a new isolation guarantee to
-get right: a Familiar failing or vanishing must never propagate into engine or Vessel code paths.
-**Model**: Mid-tier for the design doc, registry, and routing/isolation work. Cheapest for Scrying
-Pool copy/UI text and the per-Familiar doc template.
+**Risk**: Medium-high — new deployment concept, new routing surface, a new isolation guarantee to
+get right (a Familiar failing or vanishing must never propagate into engine or Vessel code
+paths), *and* a new external dependency: AI image generation on the request path of Familiar
+creation (network call, latency, cost, possible failure — must degrade gracefully).
+**Model**: Mid-tier for the design doc, registry, routing/isolation work, and the avatar-
+generation integration. Cheapest for the name generator, Scrying Pool copy/UI text, and the
+per-Familiar doc template.
 
 ### Design decisions (locked 2026-07-23)
 - **Name**: **Familiar** (not "Independent Spirit") — use this term everywhere: code, UI copy,
@@ -581,10 +588,29 @@ Pool copy/UI text and the per-Familiar doc template.
   own repo. (Kotodama's own repo still only ever commits the `familiars/` folder's *existence*
   and registry row on `staging`, same as any other engine change — the Familiar's internal repo
   is entirely separate and user-managed.)
+- **Display name format**: `"{Familiar Name} - {Project Name}"`, e.g. `"Abraxas - Tarot
+  Reading"`. Project Name is always typed by the user at creation — it's what the app actually
+  is/does. Familiar Name defaults to a procedurally generated word, but can be typed/overridden
+  by the user at creation or any time after.
+- **Familiar name generation**: a procedural generator (syllable/fragment combination in an
+  occult register — not a fixed curated list), with a manual text-entry override always
+  available alongside the generated suggestion, both at creation and later.
+- **Avatar**: AI-generated per Familiar — a creature/animal image, not literal demon/occult
+  art — produced via a fixed style-guide prompt template so every Familiar's avatar matches
+  Kotodama's visual identity and stays consistent with every other Familiar's avatar. Explicitly
+  avoid cartoony or kawaii aesthetics. Exact image-generation provider/API and the prompt
+  template itself are open decisions for 6.5.0 to resolve and record in writing.
+- **Reshuffle scope**: available anytime, not just at creation — a per-Familiar edit view lets
+  you reroll the procedural name (or type your own) and/or regenerate the avatar (same
+  style-guide prompt template) independently.
+- **Navigation**: Familiars get their own top-level section in the Scrying Pool sidebar, not
+  nested under Vessels, with their own dedicated "New Familiar" deployment flow — fully separate
+  from the Vessel conjure dialog.
 
 ### Design first
 - [ ] 6.5.0 Write `FAMILIARS.md` at repo root — the canonical spec for this feature, read by AI
-  and human before any code in this phase lands. Codify the locked decisions above, plus:
+  and human before any code in this phase lands. Codify the locked decisions above, plus resolve
+  and record in writing:
   - The isolation contract, written down explicitly: Kotodama holds no foreign key, no required
     reference, and no exception path that depends on a Familiar's folder existing. A missing
     folder degrades to a dashboard warning, never a 500 — this is the literal "Kotodama wouldn't
@@ -592,6 +618,12 @@ Pool copy/UI text and the per-Familiar doc template.
   - How `familiars/` (and its per-Familiar nested `.git/` dirs) should be excluded from
     Kotodama's own repo — likely a `.gitignore` entry for `familiars/*/` or similar, since these
     are standalone repos that must never become nested-git submodule confusion for the parent.
+  - Which image-generation provider/API to call for avatars, and the exact prompt template that
+    enforces a consistent, non-cartoony/non-kawaii, on-brand creature-avatar style across every
+    Familiar — write the literal prompt text here once decided, don't leave it implicit in code.
+  - The procedural name generator's word-fragment source: a versioned data file, not a list
+    buried in logic (AI_LAWS Law 5 — no hardcoded values in logic).
+  - The `familiars` registry schema (drafted here, finalized in 6.5.1).
   - Files to read: `CLAUDE.md`, `AI_LAWS.md` Section 5 (Architecture Rules), `.gitignore`, this
     MASTER_PLAN.md Phase 6.5 section
   - Commit: `docs(6.5.0): write FAMILIARS.md — spec for independent webapp hosting`
@@ -599,8 +631,10 @@ Pool copy/UI text and the per-Familiar doc template.
 ### Registry
 - [ ] 6.5.1 Add a `familiars` table to the Scrying Pool's own DB (not any vessel DB, not the
   table that backs Vessels).
-  - Columns: `slug`, `display_name`, `url_path`, `folder_path`, `created_at`, `health_status`
-    (`ok` | `missing_folder`), `last_health_check`
+  - Columns: `slug`, `familiar_name`, `project_name`, `url_path`, `folder_path`,
+    `avatar_asset_path`, `avatar_generation_prompt` (stored for regeneration/debugging),
+    `created_at`, `health_status` (`ok` | `missing_folder`), `last_health_check`.
+    `display_name` is computed (`"{familiar_name} - {project_name}"`), not stored redundantly.
   - Deliberately a separate table from whatever backs Vessels — a Familiar is not a Vessel and
     must never accidentally satisfy code written to expect one (Arcana Tier, Runes, module
     system, etc. do not apply).
@@ -609,56 +643,90 @@ Pool copy/UI text and the per-Familiar doc template.
   - Verification: `python -c "from db_init import migrate_familiars_table; print('ok')"`
   - Commit: `phase(6.5.1): add familiars registry table to Scrying Pool DB`
 
-### Deployment flow
-- [ ] 6.5.2 Add the Familiar option to the Scrying Pool's "conjure new" flow, alongside the
-  existing Arcana Tier + template picker.
-  - UI copy must explain the difference plainly: a Vessel is a full CMS tenant; a Familiar is a
-    bare webapp workspace with its own URL and no CMS features.
-  - On selection: skip the template/tier picker entirely, create `familiars/<slug>/` with a
-    minimal placeholder `index.html`, write the registry row from 6.5.1.
-  - Files to read: `kotodama_admin/routes.py` (conjure/deploy flow), the Scrying Pool template
-    for the deploy dialog
-  - Verification: manual — conjure a test Familiar, confirm folder + registry row + working URL
-  - Commit: `phase(6.5.2): add Familiar option to Scrying Pool deployment flow`
+### Name & avatar generation
+- [ ] 6.5.2 Build the procedural Familiar-name generator.
+  - A small, pure function reading word-fragments from the data file decided in 6.5.0, combining
+    them into occult-register names (e.g. "Abraxas"). No fragment list hardcoded in logic.
+  - Exposes a "generate one" call used by both the creation flow (6.5.4) and the edit view
+    (6.5.7); manual override (typing a name directly) is handled by the caller, not this module.
+  - Files to create: `vessel_engine/familiars/naming.py` + a fragments data file
+  - Verification: generate 20 sample names, eyeball for tone, length, and duplicate risk
+  - Commit: `phase(6.5.2): add procedural Familiar-name generator`
 
-- [ ] 6.5.3 Add a minimal Flask blueprint serving `familiars/<slug>/` static content at its own
+- [ ] 6.5.3 Integrate AI avatar generation for Familiars.
+  - Call the image-generation provider chosen in 6.5.0 with the exact style-guide prompt
+    template from 6.5.0. Store the resulting image under the Familiar's own asset path (path
+    convention decided in 6.5.0) plus a reference in the registry (`avatar_asset_path`,
+    `avatar_generation_prompt`).
+  - Must degrade gracefully: a failed/timed-out generation call cannot block Familiar creation —
+    fall back to a neutral placeholder image, allow regeneration later via 6.5.7.
+  - Verification: generate avatars for 5 test Familiars; visually confirm consistent style/tone
+    (not cartoony/kawaii) across all 5; verify the placeholder fallback path by forcing a
+    simulated provider failure
+  - Commit: `phase(6.5.3): integrate AI avatar generation for Familiars`
+
+### Deployment flow
+- [ ] 6.5.4 Add a dedicated "Familiars" section to the Scrying Pool sidebar with its own
+  "New Familiar" deployment flow — fully separate from the Vessel conjure dialog, not an option
+  inside it.
+  - Flow: user types Project Name (required) → 6.5.2 suggests a Familiar Name (editable/
+    rerollable) → 6.5.3 generates an avatar automatically (rerollable before confirming) →
+    confirm creates `familiars/<slug>/` with a placeholder `index.html`, writes the registry row.
+  - UI copy explains the Vessel-vs-Familiar distinction plainly.
+  - Files to read/create: `kotodama_admin/routes.py` (new Familiars section + routes), new
+    Scrying Pool templates for the sidebar section and the deploy dialog
+  - Verification: manual — create a test Familiar end-to-end; confirm name, avatar, URL, folder,
+    and registry row all exist and match
+  - Commit: `phase(6.5.4): add dedicated Familiars section and deployment flow to Scrying Pool`
+
+- [ ] 6.5.5 Add a minimal Flask blueprint serving `familiars/<slug>/` static content at its own
   URL — fully separate from `vessel_bp`, no auth/session/module-system overhead.
   - Serves `index.html` at the root, all other uploaded files as static assets.
   - Files to create: `vessel_engine/familiars_bp.py`
   - Verification: request a deployed Familiar's URL, confirm it serves the uploaded `index.html`
-  - Commit: `phase(6.5.3): add standalone routing blueprint for Familiar hosting`
+  - Commit: `phase(6.5.5): add standalone routing blueprint for Familiar hosting`
 
-- [ ] 6.5.4 Add an admin-only upload endpoint so KamiSama can push HTML/CSS/JS into a Familiar's
+- [ ] 6.5.6 Add an admin-only upload endpoint so KamiSama can push HTML/CSS/JS into a Familiar's
   folder after creation, from the Scrying Pool.
   - Files to read: the existing bulk-upload pattern in `roster.py` for accepted-file-type /
     validation conventions — reuse it, don't reinvent
   - Verification: upload a test file, confirm it lands in `familiars/<slug>/` and serves
-  - Commit: `phase(6.5.4): add Familiar file upload endpoint`
+  - Commit: `phase(6.5.6): add Familiar file upload endpoint`
+
+### Edit & reshuffle
+- [ ] 6.5.7 Add a per-Familiar edit view in the Scrying Pool Familiars section: reroll or
+  manually type a new Familiar Name, regenerate the avatar (same style-guide template from
+  6.5.3), edit Project Name.
+  - Reuses the name generator (6.5.2) and avatar integration (6.5.3) built for creation — no
+    duplicated generation logic.
+  - Verification: reshuffle name and avatar independently on a test Familiar; confirm the
+    registry updates and the computed `display_name` reflects the change immediately
+  - Commit: `phase(6.5.7): add Familiar edit view — reshuffle name/avatar anytime`
 
 ### Safekeeping pass
-- [ ] 6.5.5 Audit `vessel_engine/` and `kotodama_admin/` for small, already-self-contained
+- [ ] 6.5.8 Audit `vessel_engine/` and `kotodama_admin/` for small, already-self-contained
   utility functions or mini-tools that could serve as reference Familiars. Copy (never move)
   them into a new `familiar_templates/` reference folder — explicitly **not** wired into the
   Vessel template deployment pipeline, kept only as example starting points for future Familiars.
   - Files to read: none speculatively — grep for candidates first, list them before copying
   - Verification: `familiar_templates/` contains only copies; originals untouched; nothing in
     `scripts/scaffold_module.py` or the Vessel deploy flow references this folder
-  - Commit: `phase(6.5.5): copy candidate engine utilities into familiar_templates/ for safekeeping`
+  - Commit: `phase(6.5.8): copy candidate engine utilities into familiar_templates/ for safekeeping`
 
 ### Claude awareness
-- [ ] 6.5.6 Update the `kotodama` skill's session-start protocol with an explicit carve-out: if
+- [ ] 6.5.9 Update the `kotodama` skill's session-start protocol with an explicit carve-out: if
   the AI is working inside `familiars/<slug>/`, the Kotodama Session Start Protocol (AI_LAWS.md
   Section 1) does **not** apply — no `CLAUDE.md` / `AI_LAWS.md` / `MASTER_PLAN.md` /
   `SESSION_STATE.md` read, no git submodule rules, no design-authority lookup. Read only that
-  Familiar's own local doc (from 6.5.8) and work directly on its files.
+  Familiar's own local doc (from 6.5.11) and work directly on its files.
   - Files to read: the kotodama skill file itself
   - Verification: re-read the updated skill file; confirm the carve-out is defined by folder
     path, not by inference — an incoming AI should be able to tell instantly which protocol
     applies
-  - Commit: `docs(6.5.6): add Familiar carve-out to kotodama skill session-start protocol`
+  - Commit: `docs(6.5.9): add Familiar carve-out to kotodama skill session-start protocol`
 
 ### Health & isolation
-- [ ] 6.5.7 Add a folder-existence health check for Familiars, surfaced in the Scrying Pool
+- [ ] 6.5.10 Add a folder-existence health check for Familiars, surfaced in the Scrying Pool
   dashboard as a warning badge — never an exception.
   - On dashboard load (or a lightweight periodic check): `os.path.isdir(folder_path)` per
     registry row; update `health_status`; render a warning badge for `missing_folder` rows.
@@ -667,23 +735,25 @@ Pool copy/UI text and the per-Familiar doc template.
   - Files to read: Scrying Pool dashboard template + route
   - Verification: delete a test Familiar's folder manually, reload the Scrying Pool, confirm a
     warning badge appears and nothing else breaks
-  - Commit: `phase(6.5.7): add Familiar health check and dashboard warning badge`
+  - Commit: `phase(6.5.10): add Familiar health check and dashboard warning badge`
 
 ### Documentation
-- [ ] 6.5.8 Write the per-Familiar doc template — copied into every new Familiar's folder at
-  creation time (6.5.2). This doc lives only inside that folder, is never read by Kotodama, and
+- [ ] 6.5.11 Write the per-Familiar doc template — copied into every new Familiar's folder at
+  creation time (6.5.4). This doc lives only inside that folder, is never read by Kotodama, and
   is the Familiar's complete, standalone reference (what it is, how to edit it — no dependency
   on or reference to Kotodama internals beyond "this folder is served at its own URL").
   - Files to create: `familiar_templates/FAMILIAR_README_TEMPLATE.md`
-  - Commit: `docs(6.5.8): write per-Familiar documentation template`
+  - Commit: `docs(6.5.11): write per-Familiar documentation template`
 
 ### Phase close
-- [ ] 6.5.9 Write tests: registry CRUD, upload endpoint validation, health-check behavior
-  (missing folder → warning badge, not an exception), and route isolation (Familiar routes never
-  trigger `vessel_engine`'s module system or any Vessel DB call).
-  - Commit: `phase(6.5.9): add tests for Familiar registry, upload, health check, isolation`
+- [ ] 6.5.12 Write tests: registry CRUD, name generator output (format/length/no-crash on many
+  calls), avatar-generation fallback behavior (provider failure → placeholder, never a hard
+  failure), upload endpoint validation, health-check behavior (missing folder → warning badge,
+  not an exception), and route isolation (Familiar routes never trigger `vessel_engine`'s module
+  system or any Vessel DB call).
+  - Commit: `phase(6.5.12): add tests for Familiar registry, naming, avatars, upload, health, isolation`
 
-- [ ] 6.5.10 Run full test suite. Commit: `phase(6.5.10): Phase 6.5 complete — Familiar hosting operational`
+- [ ] 6.5.13 Run full test suite. Commit: `phase(6.5.13): Phase 6.5 complete — Familiar hosting operational`
 
 ---
 
