@@ -37,6 +37,12 @@ instances/*/
 # (kotodama.db, excluded by *.db above) records that it exists.
 familiars/*/
 
+# Familiar avatars (FAMILIARS.md §4.2) — generated at runtime by 6.5.3, one per
+# Familiar, tracked by the familiars registry row instead. The shared fallback
+# placeholder (static/familiar_avatar_placeholder.svg) is a real shipped asset
+# and stays tracked — this pattern only excludes the generated-per-slug images.
+static/familiar_avatars/
+
 # Render persistent disk — never commit runtime data paths
 /var/
 

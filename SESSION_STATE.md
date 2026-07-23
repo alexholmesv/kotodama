@@ -74,8 +74,14 @@
   `resolve_tenant()` bypass for `familiars.` hosts (belt-and-suspenders, not strictly required —
   the existing host-parsing already fails safe); the registry schema (§3); the name-generator's
   fragment-file format (§4.1, content itself deferred to 6.5.2); and that a Familiar's avatar is
-  stored **Kotodama-side** (`kotodama_admin/static/familiar_avatars/<slug>.png`), not inside the
-  Familiar's own repo, so a broken/deleted Familiar still shows its name+avatar on a warning card.
+  stored **Kotodama-side**, not inside the Familiar's own repo, so a broken/deleted Familiar
+  still shows its name+avatar on a warning card. **Path corrected during 6.5.3 (2026-07-23)**:
+  originally proposed `kotodama_admin/static/familiar_avatars/<slug>.png` — checked the repo and
+  found `kotodama_admin/` has no `static/` folder at all, and Flask's default `static` endpoint
+  only ever serves the repo-root `static/` directory (confirmed: `static/kotodama.css` exists,
+  matches the exact silent-404 pattern already documented for vessel CSS in the 6.3a entry
+  below). Corrected to `static/familiar_avatars/<slug>.png` before any code was written against
+  the wrong path.
   Added `familiars/*/` to `.gitignore` (mirrors the existing `instances/*/` pattern) in the same
   pass. Discovered `scripts/provision_new_instance.py` as the vessel-provisioning pattern to
   deliberately diverge from in 6.5.4 (no submodule registration, no tenant DB, no `vessels` row).
@@ -134,9 +140,37 @@
   `sqlite3 kotodama.db ".schema familiars"` confirmed the table matches the schema above exactly.
   Not yet committed — see Commands to run below.
 
-  **Next microstep: 6.5.2** — build the procedural Familiar-name generator
-  (`vessel_engine/familiars/naming.py` + fragments data file), per `FAMILIARS.md` §4.1. Full
-  15-microstep breakdown is in MASTER_PLAN.md Phase 6.5.
+  **6.5.2–6.5.8 DONE (2026-07-23, same session, user said "continue until I tell you to stop")**:
+  Built through the phase rapidly — see MASTER_PLAN.md Phase 6.5 for full per-microstep detail
+  (files created/changed, verification commands). Summary: name generator
+  (`vessel_engine/familiars/naming.py` + `name_fragments.json`); avatar generation via
+  Pollinations.ai (`vessel_engine/familiars/avatar.py`, graceful placeholder fallback); a real
+  bug caught and fixed before it shipped — the avatar-storage path was originally planned as
+  `kotodama_admin/static/...`, which doesn't exist and wouldn't be served by Flask's default
+  `static` endpoint (same silent-404 class of bug as the 6.3a CSS-chain incident below) —
+  corrected to `static/familiar_avatars/` before any code was written against it; full Familiars
+  Scrying Pool section + summon flow (`familiar_service.create_familiar()`, two new routes, new
+  `familiars_dashboard.html` template, new sidebar nav entry — read `ENGINE_DESIGN.md` first per
+  its design-authority rule, used "Summon"/"Bind" as the Familiar ritual verb distinct from
+  Vessels' "Conjure", used the `.scrim`/`.dialog` modal pattern rather than `confirm()` per
+  ENGINE_DESIGN.md's inviolable rule — noted, not fixed, that `tenant_detail.html` already
+  violates that same rule as pre-existing tech debt); subdomain resolution + static serving
+  implemented as an `app.before_request` hook (`vessel_engine/familiars_bp.py`) rather than a
+  literal Blueprint, to match how `resolve_tenant()` already works and avoid route collisions;
+  upload endpoint with extension allowlist + `secure_filename()` + realpath-containment check;
+  edit/reshuffle view (rename either display name, reroll name, regenerate avatar, all
+  "anytime"); safekeeping audit came back empty — grepped every `kotodama_admin/routes.py` route
+  and `vessel_engine/`'s modules, all tenant-scoped, nothing standalone enough to extract, so
+  `familiar_templates/AUDIT_NOTES.md` documents that honestly instead of forcing a weak example.
+
+  **6.5.9 BLOCKED — needs you, not an AI session**: cannot edit the `kotodama` skill file directly
+  from here (skill files are a read-only cache per session). The exact carve-out text is drafted
+  in `FAMILIARS.md` §6 and copied into MASTER_PLAN.md's 6.5.9 entry — add it via your Cowork/
+  Claude Code skill-editing settings when you get a chance.
+
+  **Next microstep: 6.5.10** — the security verification pentest pass. This also needs your own
+  running server (can't be executed from this sandboxed session) — I'll prepare the exact
+  checklist/commands next, then it's on you to run them against a real deployed test Familiar.
 
 **6.3a UPDATE (2026-07-21, Session 7)**: Completed hex-to-var cleanup on admin.html (41 hex),
 classes.html (14 hex), ensemble_room.html (11 hex). Bigger finding than expected: all three are

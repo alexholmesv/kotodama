@@ -1,0 +1,12 @@
+<svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+  <!-- Shared fallback avatar for Familiars whose AI generation call failed (FAMILIARS.md §4.2,
+       MASTER_PLAN.md 6.5.3). Deliberately plain and generic — a real generated avatar always
+       replaces this once the provider succeeds (retry available anytime via the 6.5.7 edit view). -->
+  <circle cx="100" cy="100" r="96" fill="#3a2f28" />
+  <circle cx="100" cy="100" r="96" fill="none" stroke="#c9a876" stroke-width="3" />
+  <g stroke="#c9a876" stroke-width="4" stroke-linecap="round" fill="none">
+    <circle cx="100" cy="92" r="34" />
+    <line x1="100" y1="126" x2="100" y2="150" />
+    <line x1="78" y1="140" x2="122" y2="140" />
+  </g>
+</svg>

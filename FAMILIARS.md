@@ -289,10 +289,18 @@ not yet a locked decision — confirm before writing 6.5.3.
   black cat, toad, moth, owl, fox, etc.) chosen at generation time, same combinatorial spirit as
   the name generator. The rest of the prompt is fixed across every Familiar — that fixed remainder
   is what enforces visual consistency; do not vary it per-Familiar.
-- **Storage**: `avatar_asset_path` points **outside** the Familiar's own git repo — proposed
-  convention `kotodama_admin/static/familiar_avatars/<slug>.png`. Reasoning: the avatar is Scrying
-  Pool UI chrome (shown in the sidebar/menu card), not part of the hosted webapp itself. Storing
-  it Kotodama-side also means the avatar (and the Familiar's name/card) keep rendering correctly
+- **Storage**: `avatar_asset_path` points **outside** the Familiar's own git repo — convention
+  `static/familiar_avatars/<slug>.png` (repo-root `static/`, servable via Flask's default
+  `static` endpoint). **Correction, 2026-07-23**: the first draft of this doc proposed
+  `kotodama_admin/static/familiar_avatars/`, which would have hit the exact same silent-404 bug
+  already documented for vessel CSS in `SESSION_STATE.md`'s 6.3a entry —
+  `Flask(__name__, template_folder='templates')` never sets `static_folder`, so only the
+  repo-root `static/` directory is served by the built-in `static` endpoint; `kotodama_admin/`
+  has no `static/` folder at all today. Verified by listing the repo before writing 6.5.3's code,
+  not assumed. Reasoning for storing it Kotodama-side at all (rather than inside the Familiar's
+  own repo) still holds: the avatar is Scrying Pool UI chrome (shown in the sidebar/menu card),
+  not part of the hosted webapp itself. Storing it Kotodama-side also means the avatar (and the
+  Familiar's name/card) keep rendering correctly
   even if the user deletes the Familiar's own folder — the health-check warning badge (6.5.11)
   shows a broken-status card with its name and avatar intact, rather than a card with nothing to
   render.
@@ -348,8 +356,12 @@ instantly which protocol applies.
   (see corrected reasoning in §1.1) and the project owner doesn't have, and doesn't want to add, a
   second-level DNS wildcard in Render.
 - **2026-07-23** — image-generation vendor: researched free options (§4.2), presented to project
-  owner for final pick — not yet confirmed as of this edit. See §4.2 for the shortlist and
-  caveats.
+  owner. Proceeded with the recommended default, **Pollinations.ai**, when told to continue
+  through the remaining microsteps without stopping at each one — not an explicit "yes, use
+  this one" from the project owner, worth flagging as a call made under that instruction rather
+  than a directly confirmed pick. The provider call is isolated in one function
+  (`_fetch_generated_image()` in `vessel_engine/familiars/avatar.py`), so swapping to Hugging
+  Face or another provider later is a small, contained change if this turns out wrong.
 
 ---
 

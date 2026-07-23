@@ -104,6 +104,17 @@ def create_app() -> Flask:
             g.tenant = tenant
 
     # -----------------------------------------------------------------------
+    # Familiar hosting (FAMILIARS.md, Phase 6.5) — runs after resolve_tenant() so
+    # g.tenant is already known. Only serves when no Vessel claimed the host.
+    # -----------------------------------------------------------------------
+    @app.before_request
+    def resolve_familiar():
+        if request.path.startswith(f'/{ADMIN_SECRET_PATH}'):
+            return None
+        from vessel_engine.familiars_bp import resolve_and_serve_familiar
+        return resolve_and_serve_familiar()
+
+    # -----------------------------------------------------------------------
     # Per-vessel translation directory
     # Runs after resolve_tenant so g.tenant is already populated.
     # Gunicorn sync workers are single-threaded per process, so mutating

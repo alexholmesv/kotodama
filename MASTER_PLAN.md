@@ -717,114 +717,217 @@ and origin.
   - Commit: `phase(6.5.1): add familiars registry table to Scrying Pool DB`
 
 ### Name & avatar generation
-- [ ] 6.5.2 Build the procedural Familiar-name generator.
-  - A small, pure function reading word-fragments from the data file decided in 6.5.0, combining
-    them into occult-register names (e.g. "Abraxas"). No fragment list hardcoded in logic.
-  - Exposes a "generate one" call used by both the creation flow (6.5.4) and the edit view
-    (6.5.7); manual override (typing a name directly) is handled by the caller, not this module.
-  - Files to create: `vessel_engine/familiars/naming.py` + a fragments data file
-  - Verification: generate 20 sample names, eyeball for tone, length, and duplicate risk
+- [x] 6.5.2 Build the procedural Familiar-name generator. **Done 2026-07-23.**
+  - **Implemented**: `vessel_engine/familiars/name_fragments.json` (25 prefixes × 25 suffixes,
+    occult register) + `vessel_engine/familiars/naming.py` (`generate_familiar_name()` — picks
+    one of each, concatenates). New `vessel_engine/familiars/` package created (this phase's
+    engine-side home, separate from `vessel_engine/modules/` — a Familiar has no module-system
+    feature gating).
+  - Verification (run yourself — no sandbox execution for this project):
+    ```bash
+    python -c "from vessel_engine.familiars.naming import generate_familiar_name; print([generate_familiar_name() for _ in range(20)])"
+    ```
+    Eyeball the 20 results for tone/length — flag any that read oddly and the fragment lists can
+    be edited directly (they're data, not code).
   - Commit: `phase(6.5.2): add procedural Familiar-name generator`
 
-- [ ] 6.5.3 Integrate AI avatar generation for Familiars.
-  - Call the image-generation provider chosen in 6.5.0 with the exact style-guide prompt
-    template from 6.5.0. Store the resulting image under the Familiar's own asset path (path
-    convention decided in 6.5.0) plus a reference in the registry (`avatar_asset_path`,
-    `avatar_generation_prompt`).
-  - Must degrade gracefully: a failed/timed-out generation call cannot block Familiar creation —
-    fall back to a neutral placeholder image, allow regeneration later via 6.5.7.
-  - Verification: generate avatars for 5 test Familiars; visually confirm consistent style/tone
-    (not cartoony/kawaii) across all 5; verify the placeholder fallback path by forcing a
-    simulated provider failure
+- [x] 6.5.3 Integrate AI avatar generation for Familiars. **Done 2026-07-23.**
+  - **Implemented**: `vessel_engine/familiars/avatar.py` — `generate_avatar(slug)` picks a random
+    creature from a curated `SPECIES_CHOICES` list, builds the fixed style-guide prompt
+    (`build_avatar_prompt()`), and calls Pollinations.ai (`_fetch_generated_image()`, a single
+    keyless HTTP GET — no API key/`.env` entry needed). On any `requests.RequestException`
+    (network error, timeout, bad response) it logs and falls back to the shared placeholder
+    (`static/familiar_avatar_placeholder.svg`, also created this microstep) — never raises.
+  - **Path correction, same microstep**: original plan (6.5.0/FAMILIARS.md draft) said
+    `kotodama_admin/static/familiar_avatars/` — checked the repo first and found
+    `kotodama_admin/` has no `static/` folder Flask actually serves (only repo-root `static/` is
+    wired to Flask's default `static` endpoint, confirmed via `static/kotodama.css` existing
+    there). Corrected to `static/familiar_avatars/<slug>.png` before writing any code against the
+    wrong path — see FAMILIARS.md §4.2 for the full correction. Added `static/familiar_avatars/`
+    to `.gitignore` (generated-at-runtime, tracked via the registry row instead); the placeholder
+    SVG itself stays tracked as a real shipped asset.
+  - **Vendor note**: Pollinations.ai was the recommended default from 6.5.0's research, not an
+    explicitly confirmed pick — proceeded with it under the "continue until told to stop"
+    instruction. The provider call is isolated in one function, so swapping later is contained.
+  - Verification (run yourself — no sandbox execution for this project):
+    ```bash
+    python -c "from vessel_engine.familiars.avatar import generate_avatar; print(generate_avatar('test-familiar'))"
+    ```
+    Confirm it prints a dict with an `avatar_asset_path` under `static/familiar_avatars/` and a
+    real `avatar_generation_prompt` string (network call succeeded), or the placeholder path with
+    `avatar_generation_prompt: None` (network call failed, fallback worked as designed) — then
+    check the resulting file exists at the reported path.
   - Commit: `phase(6.5.3): integrate AI avatar generation for Familiars`
 
 ### Deployment flow
-- [ ] 6.5.4 Add a dedicated "Familiars" section to the Scrying Pool sidebar with its own
+- [x] 6.5.4 Add a dedicated "Familiars" section to the Scrying Pool sidebar with its own
   "New Familiar" deployment flow — fully separate from the Vessel conjure dialog, not an option
-  inside it.
-  - Flow: user types Project Name (required) → 6.5.2 suggests a Familiar Name (editable/
-    rerollable) → 6.5.3 generates an avatar automatically (rerollable before confirming) →
-    confirm creates `familiars/<slug>/` with a placeholder `index.html`, writes the registry row.
-  - **Slug validation (2026-07-23)**: since Familiars and Vessels now share one flat subdomain
-    namespace (see revised Origin isolation decision above), reject a candidate slug that already
-    exists in *either* `vessels.vessel_slug` or `familiars.slug` — call the cross-table check
-    added in 6.5.1, don't duplicate the logic here.
-  - UI copy explains the Vessel-vs-Familiar distinction plainly.
-  - Files to read/create: `kotodama_admin/routes.py` (new Familiars section + routes), new
-    Scrying Pool templates for the sidebar section and the deploy dialog
-  - Verification: manual — create a test Familiar end-to-end; confirm name, avatar, URL, folder,
-    and registry row all exist and match; attempt to create a Familiar reusing an existing
-    Vessel's slug and confirm it's rejected
+  inside it. **Done 2026-07-23.**
+  - **Implemented**: `create_familiar()` in `shared_backend/services/familiar_service.py` —
+    derives a slug from Familiar Name + Project Name (`_slugify()`, reusing `VALID_SLUG` from
+    `scripts/provision_new_instance.py`), calls `is_slug_available()` (the cross-table check from
+    6.5.1), creates `familiars/<slug>/` with a placeholder `index.html` and a plain git repo
+    (`_create_familiar_folder()` — explicitly not a submodule, git failures are logged, not
+    fatal), calls `generate_avatar()` from 6.5.3, and inserts the registry row.
+  - Two new routes in `kotodama_admin/routes.py`: `GET /familiars` (list view) and
+    `POST /familiars/summon` (creation form handler) — named "Summon"/"Bind Familiar" in the UI
+    rather than reusing Vessels' "Conjure"/"Begin the Ritual", giving each concept its own ritual
+    verb (you *conjure* a Vessel into being; you *summon and bind* a Familiar companion).
+  - New template `kotodama_admin/templates/familiars_dashboard.html` (extends `base_admin.html`,
+    same pattern as `tenant_detail.html`) + a `Familiars` sidebar nav entry in `base_admin.html`.
+    Read `ENGINE_DESIGN.md` first, per its own design-authority rule — the summon dialog uses the
+    `.scrim`/`.dialog` pattern, **not** a native `confirm()`/`alert()`/`prompt()` (ENGINE_DESIGN.md
+    §"INVIOLABLE RULE"). Noted, not fixed: `tenant_detail.html` already violates this rule
+    (`onsubmit="return confirm(...)"` on its suspend form) — pre-existing tech debt, flagged per
+    AI_LAWS's "flag the discrepancy rather than silently picking one," not carried into new code.
+    Scoped the whole section `data-element="aether"` (Spirit) — thematically fits "independent
+    spirit companion" and is the shell's own default element.
+  - Verification (run yourself — no sandbox execution for this project):
+    ```bash
+    python -c "from kotodama_admin.routes import admin_bp; print('ok')"
+    python -c "from app import create_app; app = create_app(); print('ok')"
+    ```
+    Then manually: log into the Scrying Pool, click "Familiars" in the sidebar, summon a test
+    Familiar (with and without a manual Familiar Name), confirm the folder/avatar/registry row
+    all appear and the list view renders; attempt to reuse an existing Vessel's slug (via a
+    matching Project Name/Familiar Name combo) and confirm it's rejected with a flash error.
   - Commit: `phase(6.5.4): add dedicated Familiars section and deployment flow to Scrying Pool`
 
-- [ ] 6.5.5 Add a minimal Flask blueprint serving `familiars/<slug>/` static content on its own
-  subdomain — fully separate from `vessel_bp`, no auth/session/module-system overhead, and
-  carrying the full security decisions locked above:
-  - Resolve the Familiar by subdomain. **Scheme corrected 2026-07-23**: Familiars use the same
-    flat `<slug>.kotodamaapp.com` pattern as Vessels, not a dedicated sub-namespace — see the
-    revised Origin isolation decision above and FAMILIARS.md §1.1/§1.3. Concretely: after
-    `resolve_tenant()` in `app.py` finds no matching Vessel, look up the same first-label slug
-    against the `familiars` table (FAMILIARS.md §1.3 has illustrative code) — do not modify
-    `resolve_tenant()` itself to know about Familiars, keep the two lookups separate. Serves
-    `index.html` at the root, all other uploaded files as static assets.
-  - Set `Content-Security-Policy` with the exact value recorded in 6.5.0
-    (`script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'`,
-    plus `frame-ancestors` restricted), and `X-Content-Type-Options: nosniff` on every response
-    from this blueprint.
-  - Confirm Kotodama's own session cookie is genuinely invisible from a Familiar's origin — this
-    is the isolation guarantee, not just the CSP header; verify both.
-  - Files to create: `vessel_engine/familiars_bp.py`
-  - Verification: request a deployed Familiar's subdomain, confirm it serves the uploaded
-    `index.html`; from a test Familiar's own JS, attempt `document.cookie` and a `fetch()` to a
-    Kotodama admin route — confirm the cookie is absent and the fetch is blocked/fails
-  - Commit: `phase(6.5.5): add standalone subdomain-routed blueprint for Familiar hosting, with CSP and cookie isolation`
+- [x] 6.5.5 Add Familiar hosting: subdomain resolution + static serving with full security
+  decisions applied. **Done 2026-07-23.**
+  - **Architecture note**: implemented as an `app.before_request` hook
+  (`resolve_and_serve_familiar()` in `vessel_engine/familiars_bp.py`), not a traditional Flask
+    Blueprint with `@bp.route` — matches how `resolve_tenant()` already resolves Vessel tenancy
+    in this codebase (Flask's built-in subdomain routing needs `SERVER_NAME` configured, which
+    this project deliberately doesn't do, to support per-vessel custom domains). A Blueprint
+    registered with no `url_prefix` would contest the same paths as `vessel_bp`; a
+    `before_request` hook sidesteps that entirely and stays consistent with the existing pattern.
+  - Registered in `app.py` right after `resolve_tenant()`, so `g.tenant` is already known —
+    the hook only acts when `g.tenant is None` (no Vessel claimed the host), then looks up the
+    same first-label slug against `familiars` (FAMILIARS.md §1.3) — `resolve_tenant()` itself is
+    untouched, keeping the two lookups separate per AI_LAWS Law 10 in spirit.
+  - Serving uses Flask's `send_from_directory()`, which already rejects path-traversal attempts
+    with a 404 via Werkzeug's internal `safe_join` — no additional manual sanitization needed for
+    serving (the upload endpoint in 6.5.6 still needs its own check, since that's write-side).
+  - Sets `Content-Security-Policy` with the exact value from FAMILIARS.md §1.4. Does **not** set
+    `X-Content-Type-Options`/`X-Frame-Options`/etc. itself — confirmed `app.py`'s existing
+    `apply_security_headers()` `after_request` hook already applies those to every response
+    app-wide (before_request short-circuits routing, not the after_request chain), so Familiar
+    responses inherit them for free.
+  - A missing Familiar folder returns a plain 404 to that Familiar's own visitors rather than
+    raising — ownership of updating `health_status` belongs to 6.5.11, not this hook.
+  - Verification (run yourself — no sandbox execution for this project): summon a test Familiar
+    via the Scrying Pool (6.5.4), then visit its subdomain (`http://<slug>.lvh.me:5004`) and
+    confirm the placeholder `index.html` renders; open the browser devtools Network tab and
+    confirm the `Content-Security-Policy` header is present on the response; from that page's own
+    JS console, run `document.cookie` (should show nothing from Kotodama's admin session) and
+    `fetch('http://localhost:5004/admin')` (should fail — cross-origin, blocked by `connect-src
+    'self'`). Full adversarial pass is 6.5.10 — this is just confirming the plumbing works.
+  - Commit: `phase(6.5.5): add subdomain resolution and static serving for Familiar hosting, with CSP`
 
-- [ ] 6.5.6 Add an admin-only upload endpoint so KamiSama can push HTML/CSS/JS into a Familiar's
-  folder after creation, from the Scrying Pool.
-  - Baseline upload hygiene (per Security decisions above — this is ordinary safe-upload
-    practice, not the "active scanning" that was explicitly declined): enforce the file-extension
-    allowlist recorded in 6.5.0 (html/css/js/json/common image and font types — no server-
-    executable extension is ever accepted, regardless of allowlist config); sanitize filenames
-    and reject path traversal (`../`, absolute paths, symlinks) by resolving the final write path
-    and confirming it stays inside that Familiar's own `familiars/<slug>/` folder before writing.
-  - Files to read: the existing bulk-upload pattern in `roster.py` for accepted-file-type /
-    validation conventions — reuse it, don't reinvent
-  - Verification: upload a test file, confirm it lands in `familiars/<slug>/` and serves; attempt
-    an upload with a `../` path and a disallowed extension (e.g. `.php`), confirm both are
-    rejected
+- [x] 6.5.6 Add an admin-only upload endpoint so KamiSama can push HTML/CSS/JS into a Familiar's
+  folder after creation, from the Scrying Pool. **Done 2026-07-23.**
+  - **Implemented**: `save_uploaded_file(slug, filename, file_storage)` in
+    `shared_backend/services/familiar_service.py` — two layers of defense: werkzeug's
+    `secure_filename()` strips path components/dangerous characters first, then the resolved
+    destination is independently re-confirmed to stay inside the Familiar's own folder
+    (`os.path.realpath` + prefix check) before writing. `ALLOWED_UPLOAD_EXTENSIONS` is a module-
+    level set (html/htm/css/js/json/png/jpg/jpeg/gif/svg/webp/woff/woff2/ttf/ico/txt) — checked
+    against the file's extension regardless of what `secure_filename` allowed through.
+  - Route: `POST /familiars/<slug>/upload` in `kotodama_admin/routes.py`, `@require_kamisama`,
+    multipart form with a `file` field — audit-logged same as other admin actions.
+  - Added a small per-Familiar upload form to `familiars_dashboard.html` (file input + button,
+    `accept=` hints the same allowlist client-side, but the server-side check in
+    `save_uploaded_file()` is what's actually enforced — the `accept` attribute is a UX nicety,
+    not a security boundary).
+  - Note: went with `save_uploaded_file()` directly rather than reusing `roster.py`'s bulk-upload
+    function as originally suggested — that function is CSV/XLSX person-record parsing, not
+    generic file-type/path validation, so there was nothing there to actually reuse; the
+    `secure_filename()` + realpath-containment pattern here is Flask/Werkzeug's standard approach
+    for this exact problem.
+  - Verification (run yourself — no sandbox execution for this project):
+    ```bash
+    python -c "from shared_backend.services.familiar_service import save_uploaded_file; print('ok')"
+    ```
+    Then manually: upload a normal `.html`/`.css`/`.js` file via the Scrying Pool UI, confirm it
+    appears in `familiars/<slug>/` and serves at the Familiar's URL; attempt uploading a `.php`
+    file (should be rejected with a flash error) and a file named `../../app.py` if your browser
+    allows constructing that (should also be rejected — `secure_filename()` strips it to `app.py`
+    with no path components, so it would land safely inside the Familiar's own folder rather than
+    escaping, which is the correct/safe outcome either way).
   - Commit: `phase(6.5.6): add Familiar file upload endpoint with extension allowlist and path-traversal protection`
 
 ### Edit & reshuffle
-- [ ] 6.5.7 Add a per-Familiar edit view in the Scrying Pool Familiars section: reroll or
+- [x] 6.5.7 Add a per-Familiar edit view in the Scrying Pool Familiars section: reroll or
   manually type a new Familiar Name, regenerate the avatar (same style-guide template from
-  6.5.3), edit Project Name.
-  - Reuses the name generator (6.5.2) and avatar integration (6.5.3) built for creation — no
-    duplicated generation logic.
-  - Verification: reshuffle name and avatar independently on a test Familiar; confirm the
-    registry updates and the computed `display_name` reflects the change immediately
+  6.5.3), edit Project Name. **Done 2026-07-23.**
+  - **Implemented**: three new functions in `shared_backend/services/familiar_service.py` —
+    `update_familiar_names()` (edits either/both display names directly), `reroll_familiar_name()`
+    (generates a fresh name via 6.5.2's `generate_familiar_name()` and saves immediately),
+    `regenerate_familiar_avatar()` (calls 6.5.3's `generate_avatar()` again, same fallback
+    behavior on failure). All three route through a shared `_touch_familiar()` helper that
+    updates arbitrary columns + `updated_at`.
+  - Three routes in `kotodama_admin/routes.py`: `POST /familiars/<slug>/edit`,
+    `POST /familiars/<slug>/reroll-name`, `POST /familiars/<slug>/regenerate-avatar`.
+  - UI: a per-Familiar edit modal in `familiars_dashboard.html` (mirrors the existing
+    per-vessel Inscribe Runes modal pattern — `.scrim`/`.dialog`, id scoped by slug) with a
+    Save-Names form plus two standalone reroll/regenerate buttons, each posting immediately
+    (no live client-side preview before saving — simpler than the creation flow's
+    reroll-before-confirming UX, appropriate since this is "anytime," not a first-time ritual).
+  - `display_name` is computed at read time (`{{ f.familiar_name }} - {{ f.project_name }}` in
+    the template, same in `familiar_service.py`'s docstrings) — so any name change reflects
+    immediately on the next page load with no separate field to keep in sync.
+  - Verification (run yourself — no sandbox execution for this project):
+    ```bash
+    python -c "from shared_backend.services.familiar_service import update_familiar_names, reroll_familiar_name, regenerate_familiar_avatar; print('ok')"
+    ```
+    Then manually: open a test Familiar's Edit modal, change both names and Save, confirm the
+    dashboard row updates; click Reroll Name and confirm a new name appears; click Regenerate
+    Avatar and confirm the image changes (or falls back to the placeholder if the provider call
+    fails, same as creation-time behavior).
   - Commit: `phase(6.5.7): add Familiar edit view — reshuffle name/avatar anytime`
 
 ### Safekeeping pass
-- [ ] 6.5.8 Audit `vessel_engine/` and `kotodama_admin/` for small, already-self-contained
-  utility functions or mini-tools that could serve as reference Familiars. Copy (never move)
-  them into a new `familiar_templates/` reference folder — explicitly **not** wired into the
-  Vessel template deployment pipeline, kept only as example starting points for future Familiars.
-  - Files to read: none speculatively — grep for candidates first, list them before copying
-  - Verification: `familiar_templates/` contains only copies; originals untouched; nothing in
-    `scripts/scaffold_module.py` or the Vessel deploy flow references this folder
-  - Commit: `phase(6.5.8): copy candidate engine utilities into familiar_templates/ for safekeeping`
+- [x] 6.5.8 Audit `vessel_engine/` and `kotodama_admin/` for small, already-self-contained
+  utility functions or mini-tools that could serve as reference Familiars. **Done 2026-07-23 —
+  honest finding: nothing qualified.**
+  - Grepped every route in `kotodama_admin/routes.py` (23 routes, full list read) — all tenant/
+    vessel administration, tightly coupled to `vessels`/`persons`/Runes/the module system. Same
+    for `vessel_engine/`'s routes and db modules (roster, schedule, finance, comms, BigYes-
+    specific challenges/shifts/shows/trophies) — all tenant-scoped, none standalone. Also checked
+    `scripts/*.py` (outside the original scope, but the closest thing to "utilities" here) — all
+    backend data/provisioning scripts, not user-facing webapps.
+  - Rather than force a weak example in just to have one, `familiar_templates/AUDIT_NOTES.md`
+    documents this finding honestly and leaves the folder to be populated later if a genuine
+    candidate ever turns up. This matches the project owner's standing preference for flagging
+    "nothing found" plainly rather than manufacturing a fit.
+  - Verification: confirmed nothing in `scripts/scaffold_module.py` or the Vessel deploy flow
+    (`conjure_vessel()`, `scripts/provision_new_instance.py`) references `familiar_templates/` —
+    it's a human-facing reference location only, not wired into any pipeline.
+  - Commit: `docs(6.5.8): audit vessel_engine/ and kotodama_admin/ for Familiar template candidates — none found`
 
 ### Claude awareness
-- [ ] 6.5.9 Update the `kotodama` skill's session-start protocol with an explicit carve-out: if
+- [!] 6.5.9 Update the `kotodama` skill's session-start protocol with an explicit carve-out: if
   the AI is working inside `familiars/<slug>/`, the Kotodama Session Start Protocol (AI_LAWS.md
   Section 1) does **not** apply — no `CLAUDE.md` / `AI_LAWS.md` / `MASTER_PLAN.md` /
   `SESSION_STATE.md` read, no git submodule rules, no design-authority lookup. Read only that
   Familiar's own local doc (from 6.5.12) and work directly on its files.
-  - Files to read: the kotodama skill file itself
-  - Verification: re-read the updated skill file; confirm the carve-out is defined by folder
-    path, not by inference — an incoming AI should be able to tell instantly which protocol
-    applies
+  - **BLOCKED — needs the project owner to act, 2026-07-23**: an AI session cannot edit the
+    `kotodama` skill file directly — skill files are served from a read-only cache per-session;
+    editing them (or saving an edited copy elsewhere) does not change the actual saved skill.
+    This has to happen through the skill-editing surface in your Cowork/Claude Code settings.
+  - **Exact text to add**, drawn from `FAMILIARS.md` §6 (already written, just needs to land in
+    the actual skill file): *"When working inside `familiars/<slug>/`, the Kotodama Session Start
+    Protocol does not apply. No `CLAUDE.md`/`AI_LAWS.md`/`GIT_WORKFLOW.md`/`SESSION_STATE.md`/
+    `MASTER_PLAN.md` read, no git submodule rules, no design-authority lookup, no Sacred
+    Vernacular requirement. Read only that Familiar's own local doc and work directly on its
+    files. The carve-out is defined by folder path, not inference."*
+  - Verification (once you've added it): re-read the updated skill file yourself, confirm the
+    carve-out is defined by folder path, not by inference — an incoming AI should be able to tell
+    instantly which protocol applies.
   - Commit: `docs(6.5.9): add Familiar carve-out to kotodama skill session-start protocol`
+    (this commit only happens once the skill file itself is actually editable/edited — not
+    something this session's file edits can produce)
 
 ### Security verification
 - [ ] 6.5.10 Run a manual pentest-style pass against a real deployed test Familiar before this
