@@ -6,14 +6,133 @@
 
 ## Current Status
 
-**Status**: PHASE 6 IN PROGRESS — 6.8a (tests), 6.9 (CSS relocation), and 6.9b (token naming
-  consolidation) all done; 6.8b (visual, other vessels) and 6.9c (volunteer shifts bug) still open
-**Current Microstep**: 6.9b complete (see below). Next: 6.8b (dojodesk/rayfitness visual — dojodesk
-  blocked pending reimport) or 6.9c (volunteer shifts bug investigation), or start Phase 7 (ND mode).
-**Last updated**: 2026-07-16 (Session 5, end of session)
-**Last commit SHA**: 4248655 (vessel(bigyes): advance submodule pointer — phase 6.9b token consolidation)
+**Status**: PHASE 6 IN PROGRESS — 6.7 (bigyes only), 6.8a (tests), 6.9 (CSS relocation), 6.9b
+  (token naming consolidation), 6.9c (volunteer shifts routing bug), and **6.3a (hex cleanup on
+  admin.html, classes.html, ensemble_room.html) all done**; 6.3b–6.3e (inline-`style=` cleanup)
+  and 6.8b (visual audit, other vessels) still open.
+**Current Microstep**: 6.3a fully complete, committed, and pushed to staging (`76c5b5a`, both
+  the hex-cleanup pass and same-day revert — see below for the full story). Next: 6.3b (replace
+  inline `style=` attributes in admin.html with Tailwind utilities),
+  then 6.3c (classes.html), 6.3d (ensemble_room.html), 6.3e (remaining files: reports.html,
+  finances.html, activity_log.html, callboard.html, profile.html, comms.html, login.html), then
+  6.8b (visual audit).
+  **Sequencing decision (2026-07-21): Phase 7 (ND mode) is explicitly deferred until 6.3a–6.3e
+  is done.** Reason: `nd-mode.css` overrides are scoped under `[data-mode="nd"]`, which cannot
+  beat inline `style="color:#hex"` attributes on CSS specificity. 6.3a closed the hex-value gap
+  on its three files; profile.html, comms.html, reports.html, login.html still have raw hex
+  (6.3e scope) and every file listed still has hundreds of inline `style=` occurrences (6.3b–e
+  scope) that ND mode can't override regardless of hex status. Do not start Phase 7 before 6.3e.
+
+**PLAN UPDATE (2026-07-23)**: Added Phase 6.5 — Familiars (independent webapp hosting) to
+  MASTER_PLAN.md, inserted between Phase 6 (CSS) and Phase 7 (ND mode) as a decimal phase so
+  Phases 7–12 keep their existing numbers (several are cross-referenced by number elsewhere in
+  this file). Not started — 6.5.0 (write `FAMILIARS.md`, resolve naming/folder-location/git
+  questions) is the first actionable microstep, whenever this is prioritized relative to the
+  6.3a–6.3e/6.8b CSS backlog. Full 11-microstep breakdown is in MASTER_PLAN.md.
+
+**6.3a UPDATE (2026-07-21, Session 7)**: Completed hex-to-var cleanup on admin.html (41 hex),
+classes.html (14 hex), ensemble_room.html (11 hex). Bigger finding than expected: all three are
+standalone pages that never linked the `tokens.css`/`components.css`/`layout.css`/`nd-mode.css`/
+`overrides.css` chain — each had a stale, partial duplicate `:root` block inline instead, missing
+tokens the file's own CSS already referenced via `var()` (dead references, silently resolving to
+nothing). Added the 5-file CSS link chain to all three, deleted each duplicate `:root` block.
+Mapped remaining hex to existing tokens where possible; added new tokens where none existed:
+`--by-on-accent` (white-on-accent text, matches BigYes Design Language.html's own un-tokenized
+`#fff` usage), `--by-tier-discount`, `--by-success-dark-bg/-text`, `--by-error-dark-bg/-text/
+-border`, and four Ensemble Room category pairs (`--by-cat-status/scene/character/group-bg/
+-border`). Left untouched: dynamic per-user avatar-tint gradient arrays (documented exception,
+same category as profile.html's) and one false-positive grep match (`$('#addPerformerBtn')` — a
+jQuery ID selector). Full detail in MASTER_PLAN.md 6.3a. **Not visually verified in-browser or
+committed this session — see Commands to run below.**
+
+**Last updated**: 2026-07-21 (Session 7)
+**Last commit SHA (parent, staging)**: `76c5b5a` (vessel(bigyes): advance submodule pointer —
+  6.3a revert) — pushed to `origin/staging`, confirmed (`656c3e5..76c5b5a`). **`main` is still at
+  `8901934` — staging is now 2 commits ahead of main, not yet released.**
+**Last commit SHA (bigyes vessel, staging)**: new revert commit pushed (message: "phase(6.3a)
+  revert: restore local :root token blocks..."), exact SHA not captured from pasted terminal
+  output — only the parent-repo push line was pasted. Not critical (parent pointer + pre-push
+  hook already confirm it exists on bigyes's remote); run `git -C instances/bigyes log --oneline -3`
+  next session if the exact SHA is ever needed. Supersedes `af5c8c8` (first pass, colors broken —
+  do not use that commit as a reference point for "working" bigyes CSS).
+**6.3a commit/push (first pass) confirmed 2026-07-21**: both vessel and parent pushed
+  successfully (parent: `8901934..656c3e5`). `python -m pytest tests/ -q` → **50 passed**.
+
+**6.3a CORRECTION — same session, after visual check**: user checked `bigyes.lvh.me:5004` and
+  reported colors gone / page looked broken. Root-caused via Claude-in-Chrome network inspection
+  (user's suggestion): the CSS `<link>` chain added to admin.html/classes.html/ensemble_room.html
+  (`tokens.css`, `components.css`, `layout.css`, `nd-mode.css`, `overrides.css`) all return
+  404/503. **This is a pre-existing, vessel-wide bug, not something today's edits caused** —
+  confirmed the same 404/503s happen on `/profile` (a base.html-derived page, untouched today).
+  `app.py`'s `Flask(__name__, template_folder='templates')` never sets `static_folder`, so
+  Flask's default `static` endpoint serves the repo-root `/static/` folder (just
+  `kotodama.css`, the engine UI's stylesheet) — **no route anywhere serves
+  `instances/<vessel>/static/*`.** The CSS chain added to base.html back in Phase 6.7/6.9 has
+  apparently never worked either; it's just been masked (likely by base.html's own remaining
+  inline styles — not independently confirmed).
+  What actually renders these three files' colors: a **local `:root` block** with raw hex,
+  inline in each page's own `<style>` tag — which is what 6.3a deleted, assuming the external
+  chain would take over. It doesn't, hence the regression the user saw.
+  **User decision: quick revert, not a root-cause fix.** Restored the local `:root` block in
+  all three files — complete this time (previously it was missing `--by-success-green`,
+  `--by-warning-*` and other tokens the files' own `var()` calls already depended on — those
+  were silently dead before today too). Left the new `<link>` tags in place as inert scaffolding.
+  **Also fixed in the process**: classes.html's `#FFF5F3` had been mapped to the existing
+  `--by-warning-bg` token (`#FFFBEB` — wrong, different color) in the first pass. Added a
+  correct `--by-alert-bg: #FFF5F3` token and fixed the reference.
+  **Visually reverified 2026-07-21** via Claude-in-Chrome screenshots on `/dashboard` (admin.html),
+  `/classes`, `/ensemble-room` — full BigYes yellow/black/cream theme renders correctly again.
+  **Not yet re-run: pytest** (unlikely to matter — this revert is template/CSS only, no Python
+  touched — but confirm if you want certainty before pushing).
+
+**NEW OPEN ITEM (not yet numbered in MASTER_PLAN.md)**: add a real Flask route serving
+  `instances/<slug>/static/<path:filename>` (gated on `g.tenant`, likely in
+  `vessel_engine/routes/__init__.py`) so the CSS chain can genuinely take over vessel-wide —
+  currently it does nothing on any page, for any vessel. This is a separate, higher-risk change
+  (core routing, affects every vessel/page) deserving its own microstep and test pass — do not
+  fold it into 6.3b–6.3e casually.
+**Reminder — pre-push hook bug still unfixed**: dojodesk (`29dd748`) and rayfitness (`5b9cc02`)
+  both threw `integer expression expected` before reporting "OK" — same unverified-SHA bug noted
+  2026-07-21 earlier this session. Their pointers did NOT move in this push (parent diff was
+  bigyes-only), so this is informational, not a new incident.
 **Branch**: staging
 **Environment**: localhost:5004 venv (no sandbox bash use)
+
+**Commands already run** (first pass, `af5c8c8`/`656c3e5`) — see above, already on staging.
+
+**Commands to run now (user, from their terminal) — this revert, on top of the first push:**
+```bash
+# Visually re-verify on localhost:5004 if you want a second look — admin.html (dashboard),
+# classes.html, ensemble_room.html should all show full BigYes yellow/black/cream theme again.
+# Already confirmed via Claude-in-Chrome screenshots this session.
+
+python -m pytest tests/ -q          # optional — no Python touched in this revert, but cheap to confirm
+
+cd instances/bigyes
+git add -A
+git status                          # confirm only admin.html, classes.html, ensemble_room.html,
+                                     # static/css/tokens.css are staged
+git commit -m "phase(6.3a) revert: restore local :root token blocks in admin/classes/ensemble_room
+
+The CSS <link> chain added earlier this session 404/503s everywhere — no Flask route serves
+instances/<vessel>/static/*, only the repo-root /static/ (kotodama.css only). Pre-existing gap,
+not introduced today; also affects base.html-derived pages (confirmed via /profile), just masked
+there. Restoring the local :root block that was these three files' actual, only working source
+of --by-* values, complete this time (includes tokens the files' var() calls needed but the
+original block lacked, plus today's new tokens). Link tags kept in place as inert scaffolding
+for whenever instances/<vessel>/static/* gets a real route — tracked as a new, separate item,
+not folded into 6.3b.
+
+Also fixes a real color mismatch from the first pass: classes.html's #FFF5F3 (pale tomato alert
+background) had been mapped onto --by-warning-bg (#FFFBEB, a different yellow) — added a correct
+--by-alert-bg token instead."
+git push origin staging
+
+cd ../..
+git add instances/bigyes
+git commit -m "vessel(bigyes): advance submodule pointer — 6.3a revert (restore local :root)"
+git push origin staging
+```
 
 **PHASE 6 STATUS — CORRECTED 2026-07-16**: Earlier "100% hex color coverage" and "PHASE 6 COMPLETE"
 claims below were inflated and did not match the actual template contents. Verified counts of
@@ -21,6 +140,21 @@ remaining raw hex values as of today: admin.html (41), comms.html (27), profile.
 classes.html (14), ensemble_room.html (11), reports.html (8), login.html (7) — finances.html and
 activity_log.html are clean. Some of these are legitimate exceptions (per-user avatar tint
 gradients generated dynamically, not design tokens), the rest are unconverted and need another pass.
+
+**RE-VERIFIED 2026-07-21 (Session 6)**: User believed 6.3a–6.3e (hex-to-var cleanup) might
+already be done, based on 6.9/6.9b's CSS relocation/token-renaming work — those are a different
+task (moving already-`var()`-based CSS into proper files and renaming it to a consistent
+`--by-*` prefix) and did **not** touch hardcoded hex values in template markup. Re-ran the grep
+against `instances/bigyes/templates/*.html`: **249 raw hex-color occurrences across 14 files**,
+essentially unchanged from the 2026-07-16 count — admin.html (40), profile.html (41), comms.html
+(27), classes.html (13), ensemble_room.html (11), reports.html (8), login.html (7) — plus files
+not previously tallied: volunteer_shifts.html (26), backstage_volunteer_shifts.html (24),
+backstage_layout.html (21), base.html (19), callboard.html (9), scene_library.html (2), 403.html
+(1). **Confirmed: 6.3a–6.3e is genuinely not done.** It is the next real Phase 6 work — do not
+skip it or assume it's already covered by 6.9/6.9b. Some portion of the 249 will be legitimate
+exceptions (dynamic per-user avatar tint gradients, same category as profile.html's classmates-
+panel fallback added tonight) — expect the true remaining-conversion count to be somewhat lower
+than 249, but the bulk is real, unconverted work.
 
 **6.9 UPDATE (same day)**: `components.css`/`layout.css` are no longer empty. Discovered `base.html`
 had a ~190-line inline `<style>` block that was the *actual* live source of every `--by-*` token/
@@ -37,12 +171,55 @@ badge-*, msg-*, chart-*) that had no prefixed equivalent, then a one-time script
 remaining var(--x) references across 14 templates + overrides.css. Verified via pytest (50 passed)
 and visual check on localhost:5004.
 
-**Still open**: 6.9c — user reported the volunteer shifts feature isn't working properly in BigYes;
-not investigated, unrelated to today's CSS work. User wants BigYes fully working before its content
-becomes the basis for a reusable "theatre" vessel template (mirrors rayfitness → "gym" template
-plan). 6.8b — visual inspection of dojodesk (blocked, needs reimport) and rayfitness (theme split,
-low priority, demo-only) still deferred. See phase6_start.md and kotodama_theming_philosophy.md
-memory for full detail.
+**6.9c UPDATE — RESOLVED + FULL PRODUCTION RELEASE (2026-07-21, Session 6)**: Root-caused and
+fixed the volunteer-shifts routing bug flagged 2026-07-16. Both page views —
+`/volunteer-shifts` (student) and `/backstage/volunteer-shifts` (stage manager) — existed only
+in the dead `vessel_engine/routes_old.py`; they were never migrated when routes were decomposed
+(Phase 2) or when shift routes moved into the module system (Phase 5) — only the 5
+`/api/shift/*` API endpoints made that move. Every click on either nav link had 404'd since.
+Ported both routes verbatim into `vessel_engine/modules/shifts/routes.py`, next to the API
+endpoints they belong with (`f93b6f6`). Verified live on localhost:5004 before release.
+
+Same session also shipped: (1) a slide-in classmates panel on the student profile page,
+matching BigYes's existing `.by-panel` modal convention exactly — whole class-card clickable,
+not just the title (`c0adf15`); (2) a systemic fix for `{{ ... | tojson }}` embedded directly
+inside `onclick="..."` attributes — breaks because tojson's literal double-quotes truncate the
+HTML attribute — fixed on 3 buttons in profile.html by switching to `data-*` attributes read via
+`.dataset`; (3) three `enable_module.py` bugs (missing sys.path, dotenv, app_context —
+`9fca441`) and a missing `id` key on `context.py`'s `week_sessions` dict that broke the
+dashboard → admin-roster-modal link.
+
+**Full staging → main release performed this session**, both bigyes vessel and parent — first
+real production release since before Phase 6 started (bigyes's `main` was 8 commits behind
+`staging`, spanning the entire Phase 6.1–6.9b CSS refactor). Confirmed live: parent `main` @
+`8901934`, verified via `/health` endpoint SHA match against `git rev-parse main`. `staging`
+fast-forwarded back to `main` after the merge — both in sync.
+
+**Production incident found + fixed during this release**: the parent's `main` had stale
+submodule pointers for `instances/dojodesk` (`29dd748`) and `instances/rayfitness` (`5b9cc02`)
+that only existed in each vessel's *local* checkout — never pushed to their own remotes.
+Render's build failed twice in a row (`upload-pack: not our ref ...`) before this was caught.
+Fixed via `git update-index --cacheinfo` in the parent repo (without touching either
+submodule's own working directory) to repoint them at the last commit that actually exists on
+each vessel's remote: dojodesk → `1e8572b`, rayfitness → `4c8b6cc`. **Do not re-advance these
+pointers to `29dd748` / `5b9cc02` or anything built on top of them** until dojodesk is
+reimported and rayfitness is redone — see Open Issues below.
+
+Also discovered: `scripts/hooks/pre-push`'s submodule-SHA verification has a real bug (an
+`integer expression expected` shell error on every submodule check) that makes it silently
+report "OK" regardless of whether the SHA actually exists on the remote — it did not catch
+either broken pointer above. Not fixed this session; treat its "OK" output as unverified until
+the hook itself is repaired.
+
+**Still open**: 6.3a–6.3e — hex color + inline-style cleanup on admin.html, classes.html,
+profile.html, ensemble_room.html, reports.html, comms.html, login.html. **Read the 2026-07-21
+note in MASTER_PLAN.md before touching admin.html/classes.html/profile.html** — today's
+classmates-panel markup, the data-*/tojson fix, and one legitimate hex exception (avatar-tint
+fallback) must survive this pass. 6.8b — visual inspection of dojodesk (blocked, needs
+reimport) and rayfitness (theme split, low priority, demo-only) still deferred — both vessels
+intentionally excluded from this session's release scope per user direction (dojodesk: future
+reimport from external repo; rayfitness: future gym-template redo). See phase6_start.md and
+kotodama_theming_philosophy.md memory for full detail.
 
 **BigYes Phase 6.1–6.4 Breakdown (700+ lines total):**
 - ✓ 6.1: tokens.css created (27 design tokens for colors, typography, spacing, radii)
@@ -93,12 +270,29 @@ template — the fix is a full reimport from an external repo, tracked as a sepa
 Do not attempt to resolve the cherry-pick conflict manually; leave dojodesk as-is until the
 reimport happens.
 
+**DojoDesk & RayFitness — parent pointers intentionally behind local work (2026-07-21):**
+The parent's `main`/`staging` point dojodesk at `1e8572b` and rayfitness at `4c8b6cc` — the
+last commits that actually exist on each vessel's own remote. Both vessels have additional
+local-only commits ahead of those (dojodesk: `727a43d`, `8b3179e`, `29dd748` — Phase 6.5 CSS
+work; rayfitness: `0383174`, `5b9cc02` — Phase 6.6 CSS work) that were never pushed — dojodesk
+because it's mid-cherry-pick/blocked, rayfitness because it's slated for a full gym-template
+redo rather than incremental fixes. **Do not re-advance the parent's pointer to those local
+commits** until dojodesk is reimported and rayfitness's redo is actually underway — doing so
+breaks the Render build (confirmed twice this session, `upload-pack: not our ref`).
+
 **Next: Phase 6.8 — Test suite + visual inspection across all vessels.**
 - Populate real CSS into `components.css` / `layout.css` (bigyes) before considering 6.8 passable
 - Re-run a hex-value grep per vessel and correct the numbers above with verified counts
 - Run test suite, visually inspect each vessel, then commit `phase(6.8): Phase 6 complete`
 
 ---
+
+> **Archival note (2026-07-21): everything from here down (Position in Plan, Microstep
+> Detail, Notes for Incoming AI, Partial Work Log) is historical — it describes Phase 1–5
+> and is superseded by the `## Current Status` section at the top of this file (Phase 6,
+> Session 6). Kept for reference on how earlier phases were executed; do not treat any
+> "current phase" or "blocker" language below as live. The git-lock issues described below
+> are long resolved — dozens of commits have landed since.**
 
 ## Position in Plan
 

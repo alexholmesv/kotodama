@@ -387,6 +387,26 @@
 **Do one vessel at a time. Start with BigYes (live, most developed).**
 **Model**: Mid-tier for architecture decisions, cheapest for CSS passes.
 
+> **2026-07-21 note — read before resuming 6.3a–6.3e.** `admin.html`, `classes.html`, and
+> `profile.html` gained new markup today (student-profile classmates slide-in panel,
+> whole-card-clickable class cards, teacher/classmate messaging buttons) — released to
+> production the same day. Any future hex/inline-style pass on these three files must
+> preserve, not flatten:
+> - The `.by-panel` / `.by-panel-inner` slide-in panel block added to `profile.html`,
+>   which deliberately matches `classes.html`'s pre-existing pattern — don't re-center it
+>   or invent a different modal style.
+> - The `data-*` attribute + `.dataset` pattern used on the class card, teacher-message
+>   button, and classmate-row buttons — this replaced `{{ ... | tojson }}` embedded
+>   directly in `onclick="..."`, which breaks because `tojson`'s literal double-quotes
+>   truncate the HTML attribute. This bit three separate buttons before tonight's fix;
+>   do not reintroduce inline `tojson` in an `onclick`/`onclick`-like attribute anywhere.
+> - The `{{ _('...') }}` / JS-constant i18n wrapping already applied to the new strings.
+> - The hardcoded `['#FBBF24','#F472B6']` avatar-tint fallback in `profile.html`'s
+>   classmate-row JS — a legitimate hex exception (dynamic per-user tint color, not a
+>   design token), same category as other avatar-gradient exceptions already accepted
+>   elsewhere in this phase. Don't "fix" it into a CSS var.
+> Where today's changes and an older phase-6 assumption disagree, today's changes win.
+
 - [ ] 6.1 Read `instances/bigyes/BigYes Design Language.html` fully. Extract all token values.
   - Create `instances/bigyes/static/css/tokens.css` from the existing `:root {}` block.
   - Every CSS custom property from the design language file goes here.
@@ -399,10 +419,53 @@
   - Verification: build Tailwind and confirm `bg-yes` resolves.
   - Commit: `phase(6.2): create BigYes tailwind.config.js referencing CSS vars`
 
-- [ ] 6.3a Replace hardcoded hex colors in high-impact files.
-  - Files: admin.html (83 hex), classes.html (39 hex), ensemble_room.html (41 hex)
-  - Strategy: Find each `#[0-9a-fA-F]{3,6}` and map to appropriate CSS var (--bg, --ink, --yes, --tomato, --night)
-  - Commit: `phase(6.3a): replace hex colors in admin.html, classes.html, ensemble_room.html`
+- [x] 6.3a Replace hardcoded hex colors in high-impact files — done 2026-07-21.
+  - Files: admin.html (41 hex, re-verified count), classes.html (14 hex), ensemble_room.html (11 hex)
+  - **Bigger finding than the microstep expected**: all three files are standalone pages
+    (`<!doctype html>` of their own, not `{% extends "base.html" %}`) that never linked the
+    `tokens.css`/`components.css`/`layout.css`/`nd-mode.css`/`overrides.css` chain at all.
+    Each had instead redeclared a *partial, stale* copy of the `:root` token block inline with
+    raw hex — missing `--by-success-green`, `--by-warning-*`, and every other business-logic
+    token the file's own rules already referenced via `var()` (e.g. admin.html's
+    `.chip-active`/`.chip-waiting`), meaning those `var()` calls were silently resolving to
+    nothing before this fix. Added the 5-file CSS `<link>` chain to all three (matching
+    base.html's order) and deleted each duplicate `:root` block — tokens.css is now the single
+    source of truth for all three, not just base.html-extending templates.
+  - Mapped every remaining raw hex to an existing `--by-*` token where one matched. Added new
+    tokens to tokens.css where no equivalent existed: `--by-on-accent` (white text on
+    saturated/dark surfaces — matches the un-tokenized `#fff` already used in
+    `BigYes Design Language.html`'s own `.btn.danger`/`.tag.tomato`), `--by-tier-discount`,
+    `--by-success-dark-bg`/`-text`, `--by-error-dark-bg`/`-text`/`-border`, and four
+    Ensemble-Room activity-category pairs (`--by-cat-status/scene/character/group-bg`/`-border`).
+  - Left untouched, as documented exceptions: dynamic per-user avatar-tint gradient arrays
+    (same category as profile.html's already-accepted exception) and one false-positive grep
+    match (`$('#addPerformerBtn')` — a jQuery ID selector, not a color).
+  - **CORRECTION, same day, after first push**: the `<link>` chain added above turned out to
+    404/503 in every environment tested — confirmed via live network inspection on
+    `bigyes.lvh.me:5004/dashboard` (admin.html) AND `/profile` (a base.html page never touched
+    today). Root cause: `Flask(__name__, template_folder='templates')` in `app.py` never sets
+    `static_folder`, so Flask's default `static` endpoint serves from the repo-root `/static/`
+    directory (which holds only `kotodama.css`, the engine/Scrying-Pool stylesheet) — there is
+    no route anywhere in the codebase serving `instances/<vessel>/static/*`. This means
+    `{{ url_for('static', filename='css/tokens.css') }}` has **never** worked for vessel CSS,
+    including in base.html since Phase 6.7/6.9 — it was masked there too, almost certainly by
+    base.html's own remaining inline styles, though that wasn't independently confirmed today.
+    **Reverted**: restored a local `:root` block (with raw hex, necessarily — that's the actual
+    definition site) in all three files so they render correctly regardless of the broken link
+    chain, this time complete (includes every token these files' `var()` calls need, old and
+    new). Kept the `<link>` tags in as inert scaffolding for whenever the real fix lands.
+    **New follow-up item, not yet numbered in this plan**: add a real Flask route serving
+    `instances/<slug>/static/<path:filename>` (likely in `vessel_engine/routes/__init__.py`,
+    gated on `g.tenant`) so the CSS chain can actually take over from local inline blocks
+    vessel-wide. This is a separate, higher-risk change (touches core routing for every vessel
+    and every page) and needs its own microstep + testing, not a quick patch inside 6.3a.
+  - **Also fixed during the revert**: classes.html had mapped `#FFF5F3` (pale tomato-tinted
+    alert background) to the existing `--by-warning-bg` token (`#FFFBEB`, a different, yellow
+    color) — a real color mismatch from the first pass, unrelated to the link-chain bug. Added
+    a correct `--by-alert-bg: #FFF5F3` token instead and fixed the reference.
+  - First push (`af5c8c8` bigyes / `656c3e5` parent) already landed on staging with the broken
+    link-chain version. This revert is a follow-up commit — not yet pushed, see SESSION_STATE.md
+    for the exact commands.
 
 - [ ] 6.3b Replace inline `style=` attributes in admin.html.
   - File: admin.html (583 style= occurrences)
@@ -436,9 +499,11 @@
 - [ ] 6.6 Repeat 6.1–6.4 for `rayfitness`. Create `RAYFITNESS_DESIGN.md` first if needed.
   - Commit per sub-step: `phase(6.6.x): [rayfitness equivalent]`
 
-- [ ] 6.7 Update `templates_forge/` base templates to include the CSS file chain in the correct order:
-  `tokens.css` → `components.css` → `layout.css` → `nd-mode.css` → `overrides.css`
-  - Commit: `phase(6.7): update templates_forge base to include CSS chain`
+- [x] 6.7 (BigYes only) CSS chain links added to `instances/bigyes/templates/base.html`.
+  Commit: `89f5f2e fix(6.7): add CSS chain links to BigYes base.html`. Still pending for
+  `templates_forge/` shared bases and for dojodesk/rayfitness once those vessels are
+  unblocked — not in scope while dojodesk awaits reimport and rayfitness awaits its
+  gym-template redo.
 
 - [x] 6.8a Run test suite. Verified 2026-07-16: `python -m pytest tests/ -q` → 50 passed, matches
   pre-Phase-1 baseline exactly. No regressions from any Phase 6 work.
@@ -446,7 +511,8 @@
 
 - [ ] 6.8b Visual inspection of each vessel — deferred 2026-07-16, not yet done. Do not mark Phase 6
   complete until this runs and the known gaps below are resolved or explicitly accepted:
-  - BigYes: `components.css` and `layout.css` are committed but empty (0 bytes) — no real CSS yet.
+  - ~~BigYes: `components.css` and `layout.css` are committed but empty (0 bytes).~~
+    Superseded by 6.9 (2026-07-16) — both files now hold the real, relocated CSS.
   - BigYes: raw hex values remain in admin.html, comms.html, profile.html, classes.html,
     ensemble_room.html, reports.html, login.html (some legitimate — avatar tint gradients — some not).
   - RayFitness: `base.html` never wired to tokens.css/tailwind.config.js at all — still on Tailwind
@@ -470,10 +536,141 @@
   (50 passed) and visual check on localhost:5004 — no regressions. Commit `ececef1` (bigyes),
   `4248655` (parent pointer).
 
-- [ ] 6.9c Known bug reported by user 2026-07-16: **volunteer shifts feature not working
-  properly** in BigYes. Not yet investigated — unrelated to the CSS relocation work. User wants
-  BigYes fully working before it's used as source material for a reusable "theatre" vessel
-  template (same pattern as rayfitness → "gym" template).
+- [x] 6.9c Volunteer shifts feature bug — root-caused and fixed 2026-07-21. Both page views
+  (`/volunteer-shifts` student page, `/backstage/volunteer-shifts` stage-manager roster page)
+  existed only in dead `vessel_engine/routes_old.py`; they were never migrated when shift
+  routes were decomposed (Phase 2) and later moved to the module system (Phase 5) — only the
+  5 `/api/shift/*` endpoints made that move, so both nav links 404'd. Ported both routes
+  verbatim into `vessel_engine/modules/shifts/routes.py`, alongside the API endpoints they
+  belong with. Verified live on localhost:5004, released to production same day.
+  Commits: `f93b6f6` (engine fix), `a8da370` (bigyes submodule pointer advance).
+
+---
+
+## Phase 6.5 — Familiars: Independent Webapp Hosting
+
+**Goal**: Add a second deployment path alongside vessel-template deployment. A **Familiar** is a
+small, self-contained webapp (game, quirky toy, light productivity tool) hosted by Kotodama at
+its own URL, built from uploaded HTML/CSS/JS. Unlike a Vessel, a Familiar has no CMS scaffolding,
+no tenant database, no module system, and no dependency on `vessel_engine/` at runtime beyond a
+thin static-serving route. Persistence, if any, is client-side only (localStorage/IndexedDB) —
+never a server-side DB table.
+**Why numbered 6.5, not 7**: requested 2026-07-23, slotted between the CSS work and ND mode so it
+doesn't get lost — but it is not CSS work, so it isn't folded into 6.3a–6.3e or 6.8b, and inserting
+it as a decimal phase avoids renumbering Phases 7–12 (several of which are already cross-referenced
+by number elsewhere, e.g. SESSION_STATE.md's "Phase 7 deferred until 6.3e" note).
+**Risk**: Medium — new deployment concept, new routing surface, and a new isolation guarantee to
+get right: a Familiar failing or vanishing must never propagate into engine or Vessel code paths.
+**Model**: Mid-tier for the design doc, registry, and routing/isolation work. Cheapest for Scrying
+Pool copy/UI text and the per-Familiar doc template.
+
+### Design first
+- [ ] 6.5.0 Write `FAMILIARS.md` at repo root — the canonical spec for this feature, read by AI
+  and human before any code in this phase lands. Must resolve, in writing, before 6.5.1:
+  - Final name for the deployment option. User's working name: "Independent Spirit"; a shorter
+    occult-consistent alternative worth considering: **Familiar** — a witch's self-contained
+    companion spirit, distinct from a possessed Vessel. Pick one name and use it everywhere after
+    this step — do not let both names coexist in code/UI/docs.
+  - Folder location: proposed new top-level `familiars/<slug>/` tree, sibling to `instances/`, so
+    nothing that globs `instances/*/` for Vessel submodules ever picks up a Familiar by accident.
+  - Whether each Familiar folder is its own git repo (recommended: yes, a plain repo — none of
+    GIT_WORKFLOW.md's vessel submodule push-order rules should apply to it).
+  - The isolation contract, written down explicitly: Kotodama holds no foreign key, no required
+    reference, and no exception path that depends on a Familiar's folder existing. A missing
+    folder degrades to a dashboard warning, never a 500 — this is the literal "Kotodama wouldn't
+    feel a tickle" requirement.
+  - Files to read: `CLAUDE.md`, `AI_LAWS.md` Section 5 (Architecture Rules), this MASTER_PLAN.md
+    Phase 6.5 section
+  - Commit: `docs(6.5.0): write FAMILIARS.md — spec for independent webapp hosting`
+
+### Registry
+- [ ] 6.5.1 Add a `familiars` table to the Scrying Pool's own DB (not any vessel DB, not the
+  table that backs Vessels).
+  - Columns: `slug`, `display_name`, `url_path`, `folder_path`, `created_at`, `health_status`
+    (`ok` | `missing_folder`), `last_health_check`
+  - Deliberately a separate table from whatever backs Vessels — a Familiar is not a Vessel and
+    must never accidentally satisfy code written to expect one (Arcana Tier, Runes, module
+    system, etc. do not apply).
+  - Files to read: wherever the Vessel/tenant registry currently lives (`database.py` or
+    `db_init.py` — confirm exact location before writing the migration)
+  - Verification: `python -c "from db_init import migrate_familiars_table; print('ok')"`
+  - Commit: `phase(6.5.1): add familiars registry table to Scrying Pool DB`
+
+### Deployment flow
+- [ ] 6.5.2 Add the Familiar option to the Scrying Pool's "conjure new" flow, alongside the
+  existing Arcana Tier + template picker.
+  - UI copy must explain the difference plainly: a Vessel is a full CMS tenant; a Familiar is a
+    bare webapp workspace with its own URL and no CMS features.
+  - On selection: skip the template/tier picker entirely, create `familiars/<slug>/` with a
+    minimal placeholder `index.html`, write the registry row from 6.5.1.
+  - Files to read: `kotodama_admin/routes.py` (conjure/deploy flow), the Scrying Pool template
+    for the deploy dialog
+  - Verification: manual — conjure a test Familiar, confirm folder + registry row + working URL
+  - Commit: `phase(6.5.2): add Familiar option to Scrying Pool deployment flow`
+
+- [ ] 6.5.3 Add a minimal Flask blueprint serving `familiars/<slug>/` static content at its own
+  URL — fully separate from `vessel_bp`, no auth/session/module-system overhead.
+  - Serves `index.html` at the root, all other uploaded files as static assets.
+  - Files to create: a new blueprint module under `vessel_engine/` (exact name confirmed in 6.5.0)
+  - Verification: request a deployed Familiar's URL, confirm it serves the uploaded `index.html`
+  - Commit: `phase(6.5.3): add standalone routing blueprint for Familiar hosting`
+
+- [ ] 6.5.4 Add an admin-only upload endpoint so KamiSama can push HTML/CSS/JS into a Familiar's
+  folder after creation, from the Scrying Pool.
+  - Files to read: the existing bulk-upload pattern in `roster.py` for accepted-file-type /
+    validation conventions — reuse it, don't reinvent
+  - Verification: upload a test file, confirm it lands in `familiars/<slug>/` and serves
+  - Commit: `phase(6.5.4): add Familiar file upload endpoint`
+
+### Safekeeping pass
+- [ ] 6.5.5 Audit `vessel_engine/` and `kotodama_admin/` for small, already-self-contained
+  utility functions or mini-tools that could serve as reference Familiars. Copy (never move)
+  them into a new `familiar_templates/` reference folder — explicitly **not** wired into the
+  Vessel template deployment pipeline, kept only as example starting points for future Familiars.
+  - Files to read: none speculatively — grep for candidates first, list them before copying
+  - Verification: `familiar_templates/` contains only copies; originals untouched; nothing in
+    `scripts/scaffold_module.py` or the Vessel deploy flow references this folder
+  - Commit: `phase(6.5.5): copy candidate engine utilities into familiar_templates/ for safekeeping`
+
+### Claude awareness
+- [ ] 6.5.6 Update the `kotodama` skill's session-start protocol with an explicit carve-out: if
+  the AI is working inside `familiars/<slug>/`, the Kotodama Session Start Protocol (AI_LAWS.md
+  Section 1) does **not** apply — no `CLAUDE.md` / `AI_LAWS.md` / `MASTER_PLAN.md` /
+  `SESSION_STATE.md` read, no git submodule rules, no design-authority lookup. Read only that
+  Familiar's own local doc (from 6.5.8) and work directly on its files.
+  - Files to read: the kotodama skill file itself
+  - Verification: re-read the updated skill file; confirm the carve-out is defined by folder
+    path, not by inference — an incoming AI should be able to tell instantly which protocol
+    applies
+  - Commit: `docs(6.5.6): add Familiar carve-out to kotodama skill session-start protocol`
+
+### Health & isolation
+- [ ] 6.5.7 Add a folder-existence health check for Familiars, surfaced in the Scrying Pool
+  dashboard as a warning badge — never an exception.
+  - On dashboard load (or a lightweight periodic check): `os.path.isdir(folder_path)` per
+    registry row; update `health_status`; render a warning badge for `missing_folder` rows.
+  - Explicitly verify the isolation guarantee from 6.5.0: deleting a Familiar's folder must not
+    raise anywhere else in the engine.
+  - Files to read: Scrying Pool dashboard template + route
+  - Verification: delete a test Familiar's folder manually, reload the Scrying Pool, confirm a
+    warning badge appears and nothing else breaks
+  - Commit: `phase(6.5.7): add Familiar health check and dashboard warning badge`
+
+### Documentation
+- [ ] 6.5.8 Write the per-Familiar doc template — copied into every new Familiar's folder at
+  creation time (6.5.2). This doc lives only inside that folder, is never read by Kotodama, and
+  is the Familiar's complete, standalone reference (what it is, how to edit it — no dependency
+  on or reference to Kotodama internals beyond "this folder is served at its own URL").
+  - Files to create: doc template inside `familiar_templates/` (exact filename confirmed in 6.5.0)
+  - Commit: `docs(6.5.8): write per-Familiar documentation template`
+
+### Phase close
+- [ ] 6.5.9 Write tests: registry CRUD, upload endpoint validation, health-check behavior
+  (missing folder → warning badge, not an exception), and route isolation (Familiar routes never
+  trigger `vessel_engine`'s module system or any Vessel DB call).
+  - Commit: `phase(6.5.9): add tests for Familiar registry, upload, health check, isolation`
+
+- [ ] 6.5.10 Run full test suite. Commit: `phase(6.5.10): Phase 6.5 complete — Familiar hosting operational`
 
 ---
 
