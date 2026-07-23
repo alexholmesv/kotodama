@@ -569,13 +569,17 @@ but it is not CSS work, so it isn't folded into 6.3a–6.3e or 6.8b, and a decim
 avoids renumbering Phases 7–12 (several of which are already cross-referenced by number elsewhere,
 e.g. SESSION_STATE.md's "Phase 7 deferred until 6.3e" note). **Sequencing note**: this phase is
 now being worked *before* 6.3a–6.3e/6.8b complete — those remain open, just not blocking.
-**Risk**: Medium-high — new deployment concept, new routing surface, a new isolation guarantee to
-get right (a Familiar failing or vanishing must never propagate into engine or Vessel code
-paths), *and* a new external dependency: AI image generation on the request path of Familiar
-creation (network call, latency, cost, possible failure — must degrade gracefully).
-**Model**: Mid-tier for the design doc, registry, routing/isolation work, and the avatar-
-generation integration. Cheapest for the name generator, Scrying Pool copy/UI text, and the
-per-Familiar doc template.
+**Risk**: High — new deployment concept, new routing surface, a new isolation guarantee to get
+right (a Familiar failing or vanishing must never propagate into engine or Vessel code paths), a
+new external dependency (AI image generation on the request path of Familiar creation — network
+call, latency, cost, possible failure, must degrade gracefully), *and* a hard security
+requirement: Familiars host arbitrary uploaded/AI-authored HTML/CSS/JS and must be unable, under
+any circumstance, to read Kotodama's or a Vessel's session/cookies, call their APIs, or otherwise
+be used as an attack surface against the engine. Treat the security work in this phase as
+load-bearing, not a follow-up polish pass.
+**Model**: Mid-tier for the design doc, registry, routing/isolation work, the avatar-generation
+integration, and all security work (origin isolation, CSP, upload hygiene). Cheapest for the name
+generator, Scrying Pool copy/UI text, and the per-Familiar doc template.
 
 ### Design decisions (locked 2026-07-23)
 - **Name**: **Familiar** (not "Independent Spirit") — use this term everywhere: code, UI copy,
@@ -607,6 +611,44 @@ per-Familiar doc template.
   nested under Vessels, with their own dedicated "New Familiar" deployment flow — fully separate
   from the Vessel conjure dialog.
 
+### Security decisions (locked 2026-07-23)
+
+**Non-negotiable framing**: a Familiar hosts uploaded and/or Claude-authored HTML/CSS/JS that
+Kotodama did not write and cannot fully trust. Every decision below exists to guarantee that
+nothing a Familiar's code does — however malicious or merely buggy — can read a Kotodama or
+Vessel session, call a Kotodama or Vessel API/route, or otherwise reach outside its own folder
+and origin.
+
+- **Origin isolation**: each Familiar is served on its own subdomain, namespaced separately from
+  Vessel subdomains — e.g. `abraxas-tarot-reading.familiars.<domain>`, not a sibling of
+  `bigyes.<domain>`. This is deliberate: if Kotodama's or a Vessel's session cookie is ever
+  scoped broadly (e.g. `Domain=.kotodamaapp.com`), a Familiar living under the *same* parent
+  domain as Vessels would share that cookie's browser-level visibility. A distinct `familiars.`
+  sub-namespace, combined with confirming (in 6.5.0) that Kotodama's own session cookie is
+  *not* domain-scoped to cover it, closes that gap. Do not ship subdomain routing before 6.5.0
+  has verified the current cookie-domain configuration — this is the crux of the whole isolation
+  guarantee, not a detail to assume correct.
+- **Content-Security-Policy**: permissive on `script-src`/`style-src` (`'self' 'unsafe-inline'`)
+  so simple single-file uploaded/AI-authored apps work as-is without splitting inline JS into
+  separate files. `connect-src 'self'` — deliberately *not* an explicit blocklist of Kotodama/
+  Vessel domains, because same-origin-only `connect-src` combined with subdomain isolation above
+  already makes any fetch/XHR/WebSocket back into Kotodama or a Vessel impossible by construction
+  (different origin, no CORS grant, nothing to allow). Also set baseline security headers
+  regardless of CSP: `X-Content-Type-Options: nosniff`, and `frame-ancestors` restricted to
+  prevent a Familiar being iframed into a page designed to phish it (or vice versa).
+- **Resource limits**: explicitly deferred — no file-size, total-storage, or upload-rate caps in
+  this phase. This is a deliberate scope cut for a personal-hosting context, not an oversight;
+  revisit only if it becomes a real problem.
+- **Content vetting**: passive isolation only — uploaded code content is not scanned for
+  suspicious patterns; the origin/CSP sandbox above is considered sufficient. This is distinct
+  from, and does not replace, ordinary upload hygiene (file-extension allowlist, path-traversal
+  protection — see 6.5.6): those are baseline safe-upload practice, not "active scanning," and
+  apply regardless of this decision.
+- **Server-side execution**: never, under any circumstance, does anything under `familiars/`
+  execute server-side — Flask serves bytes, full stop. No extension, no configuration, no
+  future convenience feature may introduce server-side execution of uploaded Familiar content.
+  This is the one rule in this section with zero exceptions.
+
 ### Design first
 - [ ] 6.5.0 Write `FAMILIARS.md` at repo root — the canonical spec for this feature, read by AI
   and human before any code in this phase lands. Codify the locked decisions above, plus resolve
@@ -624,8 +666,18 @@ per-Familiar doc template.
   - The procedural name generator's word-fragment source: a versioned data file, not a list
     buried in logic (AI_LAWS Law 5 — no hardcoded values in logic).
   - The `familiars` registry schema (drafted here, finalized in 6.5.1).
-  - Files to read: `CLAUDE.md`, `AI_LAWS.md` Section 5 (Architecture Rules), `.gitignore`, this
-    MASTER_PLAN.md Phase 6.5 section
+  - **Security — read before writing anything else in this bullet list**: find and read
+    Kotodama's current session-cookie configuration (`SESSION_COOKIE_DOMAIN` and equivalent in
+    `app.py`/wherever `Flask.config` is set) and confirm in writing whether it is already scoped
+    narrowly enough that a `*.familiars.<domain>` subdomain is safe, or whether it needs
+    tightening first. Do not assume — verify against the actual running config. Also record: the
+    exact subdomain naming scheme, the literal CSP header value to be set in 6.5.5, and the
+    file-extension allowlist for uploads (baseline hygiene, not "active scanning" — see Security
+    decisions above) to be enforced in 6.5.6.
+  - Files to read: `CLAUDE.md`, `AI_LAWS.md` Section 5 (Architecture Rules), `.gitignore`, current
+    Flask session-cookie config (`app.py` or equivalent), existing vessel-subdomain routing code
+    (whatever resolves `bigyes.lvh.me` today) for the pattern to adapt, this MASTER_PLAN.md
+    Phase 6.5 section
   - Commit: `docs(6.5.0): write FAMILIARS.md — spec for independent webapp hosting`
 
 ### Registry
@@ -679,19 +731,38 @@ per-Familiar doc template.
     and registry row all exist and match
   - Commit: `phase(6.5.4): add dedicated Familiars section and deployment flow to Scrying Pool`
 
-- [ ] 6.5.5 Add a minimal Flask blueprint serving `familiars/<slug>/` static content at its own
-  URL — fully separate from `vessel_bp`, no auth/session/module-system overhead.
-  - Serves `index.html` at the root, all other uploaded files as static assets.
+- [ ] 6.5.5 Add a minimal Flask blueprint serving `familiars/<slug>/` static content on its own
+  subdomain — fully separate from `vessel_bp`, no auth/session/module-system overhead, and
+  carrying the full security decisions locked above:
+  - Resolve the Familiar by subdomain (`<slug>.familiars.<domain>`), adapting whatever mechanism
+    already resolves vessel subdomains (`bigyes.lvh.me` pattern) — identified as a file-to-read
+    in 6.5.0. Serves `index.html` at the root, all other uploaded files as static assets.
+  - Set `Content-Security-Policy` with the exact value recorded in 6.5.0
+    (`script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'`,
+    plus `frame-ancestors` restricted), and `X-Content-Type-Options: nosniff` on every response
+    from this blueprint.
+  - Confirm Kotodama's own session cookie is genuinely invisible from a Familiar's origin — this
+    is the isolation guarantee, not just the CSP header; verify both.
   - Files to create: `vessel_engine/familiars_bp.py`
-  - Verification: request a deployed Familiar's URL, confirm it serves the uploaded `index.html`
-  - Commit: `phase(6.5.5): add standalone routing blueprint for Familiar hosting`
+  - Verification: request a deployed Familiar's subdomain, confirm it serves the uploaded
+    `index.html`; from a test Familiar's own JS, attempt `document.cookie` and a `fetch()` to a
+    Kotodama admin route — confirm the cookie is absent and the fetch is blocked/fails
+  - Commit: `phase(6.5.5): add standalone subdomain-routed blueprint for Familiar hosting, with CSP and cookie isolation`
 
 - [ ] 6.5.6 Add an admin-only upload endpoint so KamiSama can push HTML/CSS/JS into a Familiar's
   folder after creation, from the Scrying Pool.
+  - Baseline upload hygiene (per Security decisions above — this is ordinary safe-upload
+    practice, not the "active scanning" that was explicitly declined): enforce the file-extension
+    allowlist recorded in 6.5.0 (html/css/js/json/common image and font types — no server-
+    executable extension is ever accepted, regardless of allowlist config); sanitize filenames
+    and reject path traversal (`../`, absolute paths, symlinks) by resolving the final write path
+    and confirming it stays inside that Familiar's own `familiars/<slug>/` folder before writing.
   - Files to read: the existing bulk-upload pattern in `roster.py` for accepted-file-type /
     validation conventions — reuse it, don't reinvent
-  - Verification: upload a test file, confirm it lands in `familiars/<slug>/` and serves
-  - Commit: `phase(6.5.6): add Familiar file upload endpoint`
+  - Verification: upload a test file, confirm it lands in `familiars/<slug>/` and serves; attempt
+    an upload with a `../` path and a disallowed extension (e.g. `.php`), confirm both are
+    rejected
+  - Commit: `phase(6.5.6): add Familiar file upload endpoint with extension allowlist and path-traversal protection`
 
 ### Edit & reshuffle
 - [ ] 6.5.7 Add a per-Familiar edit view in the Scrying Pool Familiars section: reroll or
@@ -718,15 +789,37 @@ per-Familiar doc template.
   the AI is working inside `familiars/<slug>/`, the Kotodama Session Start Protocol (AI_LAWS.md
   Section 1) does **not** apply — no `CLAUDE.md` / `AI_LAWS.md` / `MASTER_PLAN.md` /
   `SESSION_STATE.md` read, no git submodule rules, no design-authority lookup. Read only that
-  Familiar's own local doc (from 6.5.11) and work directly on its files.
+  Familiar's own local doc (from 6.5.12) and work directly on its files.
   - Files to read: the kotodama skill file itself
   - Verification: re-read the updated skill file; confirm the carve-out is defined by folder
     path, not by inference — an incoming AI should be able to tell instantly which protocol
     applies
   - Commit: `docs(6.5.9): add Familiar carve-out to kotodama skill session-start protocol`
 
+### Security verification
+- [ ] 6.5.10 Run a manual pentest-style pass against a real deployed test Familiar before this
+  phase is considered safe to use for anything real. Do not skip or shortcut this — it is the
+  step that actually proves the Security decisions above hold, not just that the code implementing
+  them exists.
+  - From the Familiar's own JS console: attempt to read `document.cookie` for Kotodama's/a
+    Vessel's session — confirm nothing sensitive is visible.
+  - From the Familiar's own JS: attempt `fetch()`/`XMLHttpRequest` against a known Kotodama admin
+    route and a known Vessel API route — confirm both fail (blocked by CSP `connect-src 'self'`
+    and/or CORS, verify which and record it).
+  - Attempt an upload with a path-traversal filename (`../../app.py`) and a disallowed extension
+    (`.php`, `.py`) — confirm both are rejected by 6.5.6, not merely by client-side validation.
+  - Attempt to load the Familiar's URL inside an `<iframe>` on a throwaway test page, and attempt
+    to load a Kotodama admin page inside an iframe on the Familiar — confirm `frame-ancestors`
+    blocks both directions.
+  - Confirm deleting the Familiar's folder mid-session doesn't leak a stack trace or 500 to its
+    visitors, or affect any other Familiar/Vessel/the engine.
+  - Record results (pass/fail per check, and what would need fixing for any fail) directly in
+    this microstep's commit message or in `FAMILIARS.md` — this is the artifact that proves the
+    isolation guarantee, keep it.
+  - Commit: `phase(6.5.10): security verification pass — origin isolation, CSP, upload hygiene, iframe isolation confirmed`
+
 ### Health & isolation
-- [ ] 6.5.10 Add a folder-existence health check for Familiars, surfaced in the Scrying Pool
+- [ ] 6.5.11 Add a folder-existence health check for Familiars, surfaced in the Scrying Pool
   dashboard as a warning badge — never an exception.
   - On dashboard load (or a lightweight periodic check): `os.path.isdir(folder_path)` per
     registry row; update `health_status`; render a warning badge for `missing_folder` rows.
@@ -735,25 +828,27 @@ per-Familiar doc template.
   - Files to read: Scrying Pool dashboard template + route
   - Verification: delete a test Familiar's folder manually, reload the Scrying Pool, confirm a
     warning badge appears and nothing else breaks
-  - Commit: `phase(6.5.10): add Familiar health check and dashboard warning badge`
+  - Commit: `phase(6.5.11): add Familiar health check and dashboard warning badge`
 
 ### Documentation
-- [ ] 6.5.11 Write the per-Familiar doc template — copied into every new Familiar's folder at
+- [ ] 6.5.12 Write the per-Familiar doc template — copied into every new Familiar's folder at
   creation time (6.5.4). This doc lives only inside that folder, is never read by Kotodama, and
   is the Familiar's complete, standalone reference (what it is, how to edit it — no dependency
   on or reference to Kotodama internals beyond "this folder is served at its own URL").
   - Files to create: `familiar_templates/FAMILIAR_README_TEMPLATE.md`
-  - Commit: `docs(6.5.11): write per-Familiar documentation template`
+  - Commit: `docs(6.5.12): write per-Familiar documentation template`
 
 ### Phase close
-- [ ] 6.5.12 Write tests: registry CRUD, name generator output (format/length/no-crash on many
-  calls), avatar-generation fallback behavior (provider failure → placeholder, never a hard
-  failure), upload endpoint validation, health-check behavior (missing folder → warning badge,
-  not an exception), and route isolation (Familiar routes never trigger `vessel_engine`'s module
-  system or any Vessel DB call).
-  - Commit: `phase(6.5.12): add tests for Familiar registry, naming, avatars, upload, health, isolation`
+- [ ] 6.5.13 Write automated tests: registry CRUD, name generator output (format/length/no-crash
+  on many calls), avatar-generation fallback behavior (provider failure → placeholder, never a
+  hard failure), upload endpoint validation (extension allowlist + path-traversal rejection),
+  health-check behavior (missing folder → warning badge, not an exception), route isolation
+  (Familiar routes never trigger `vessel_engine`'s module system or any Vessel DB call), and a
+  CSP-header-present regression test on every Familiar response so this can never silently
+  regress in a future refactor.
+  - Commit: `phase(6.5.13): add tests for Familiar registry, naming, avatars, upload, health, isolation, security headers`
 
-- [ ] 6.5.13 Run full test suite. Commit: `phase(6.5.13): Phase 6.5 complete — Familiar hosting operational`
+- [ ] 6.5.14 Run full test suite. Commit: `phase(6.5.14): Phase 6.5 complete — Familiar hosting operational and verified secure`
 
 ---
 

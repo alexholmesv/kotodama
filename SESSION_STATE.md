@@ -48,10 +48,26 @@
   numbers in MASTER_PLAN.md were renumbered 6.5.0–6.5.13 — nothing in this phase had started
   yet, so the renumber was safe.
 
+  **Same-day security hardening**: Familiars must never be usable to attack Kotodama or a
+  Vessel. Locked: each Familiar is served on its own subdomain in a separate `familiars.`
+  sub-namespace (not a sibling of Vessel subdomains) — 6.5.0 must verify Kotodama's actual
+  session-cookie domain scoping before this ships, not assume it's already safe. CSP is
+  permissive on script/style (`'self' 'unsafe-inline'`, so simple uploaded/AI-authored apps work
+  unmodified) but `connect-src 'self'` — same-origin isolation means no explicit domain
+  blocklist is needed, a Familiar's JS simply has no path back into Kotodama/Vessel APIs.
+  Resource limits (file size/storage/rate caps) explicitly deferred. Content vetting is passive
+  isolation only — no scanning of uploaded code — but ordinary upload hygiene (file-extension
+  allowlist, path-traversal protection) still applies as baseline practice, not "active
+  scanning." Server-side execution of anything under `familiars/` is never permitted, no
+  exceptions. Added a dedicated manual security-verification microstep (6.5.10) that pentests
+  cookie isolation, CSP/CORS, path-traversal + extension rejection, and iframe isolation against
+  a real test Familiar before the phase can be considered done — this isn't optional polish.
+
   **Next microstep: 6.5.0** — write `FAMILIARS.md` at repo root: canonical spec, isolation
   contract, `.gitignore` handling for `familiars/*/`, the image-generation provider/prompt
-  template decision, and the name-generator's fragment-data-file design. Full 14-microstep
-  breakdown is in MASTER_PLAN.md Phase 6.5.
+  template decision, the name-generator's fragment-data-file design, **and the session-cookie-
+  domain verification described above (do this first — it's the crux of the security model)**.
+  Full 15-microstep breakdown is in MASTER_PLAN.md Phase 6.5.
 
 **6.3a UPDATE (2026-07-21, Session 7)**: Completed hex-to-var cleanup on admin.html (41 hex),
 classes.html (14 hex), ensemble_room.html (11 hex). Bigger finding than expected: all three are
