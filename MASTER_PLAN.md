@@ -619,15 +619,20 @@ nothing a Familiar's code does — however malicious or merely buggy — can rea
 Vessel session, call a Kotodama or Vessel API/route, or otherwise reach outside its own folder
 and origin.
 
-- **Origin isolation**: each Familiar is served on its own subdomain, namespaced separately from
-  Vessel subdomains — e.g. `abraxas-tarot-reading.familiars.<domain>`, not a sibling of
-  `bigyes.<domain>`. This is deliberate: if Kotodama's or a Vessel's session cookie is ever
-  scoped broadly (e.g. `Domain=.kotodamaapp.com`), a Familiar living under the *same* parent
-  domain as Vessels would share that cookie's browser-level visibility. A distinct `familiars.`
-  sub-namespace, combined with confirming (in 6.5.0) that Kotodama's own session cookie is
-  *not* domain-scoped to cover it, closes that gap. Do not ship subdomain routing before 6.5.0
-  has verified the current cookie-domain configuration — this is the crux of the whole isolation
-  guarantee, not a detail to assume correct.
+- **Origin isolation — REVISED 2026-07-23 (see FAMILIARS.md §1.1 for the full correction)**: each
+  Familiar is served on its own subdomain, using the **same flat pattern as Vessels** —
+  `<slug>.kotodamaapp.com`, a sibling of `bigyes.kotodamaapp.com`, not a dedicated sub-namespace.
+  The original draft of this decision proposed a `familiars.` sub-namespace specifically to guard
+  against a future broadly-scoped session cookie (`Domain=.kotodamaapp.com`) — that reasoning was
+  wrong and is corrected in FAMILIARS.md rather than silently dropped: cookie-domain matching is a
+  suffix match over labels, so a broadly-scoped cookie would reach a `familiars.` sub-namespace
+  just as easily as a flat sibling subdomain. There was no real security gain from the extra
+  label, and the project owner doesn't have (and doesn't want to add) a second-level DNS wildcard
+  in Render. The actual isolation guarantee comes from 6.5.0's verified finding that Kotodama's
+  session cookie is host-only today (not from subdomain depth), protected going forward by the
+  regression test in 6.5.13. **New consequence**: Vessels and Familiars now share one flat
+  subdomain namespace, so a slug must be validated as unique across *both* `vessels.vessel_slug`
+  and `familiars.slug` — added as a requirement to 6.5.1 and 6.5.4.
 - **Content-Security-Policy**: permissive on `script-src`/`style-src` (`'self' 'unsafe-inline'`)
   so simple single-file uploaded/AI-authored apps work as-is without splitting inline JS into
   separate files. `connect-src 'self'` — deliberately *not* an explicit blocklist of Kotodama/
@@ -650,34 +655,31 @@ and origin.
   This is the one rule in this section with zero exceptions.
 
 ### Design first
-- [ ] 6.5.0 Write `FAMILIARS.md` at repo root — the canonical spec for this feature, read by AI
-  and human before any code in this phase lands. Codify the locked decisions above, plus resolve
-  and record in writing:
-  - The isolation contract, written down explicitly: Kotodama holds no foreign key, no required
+- [x] 6.5.0 Write `FAMILIARS.md` at repo root — **done 2026-07-23**. Codifies all locked
+  decisions, plus resolves and records in writing:
+  - The isolation contract (FAMILIARS.md §5): Kotodama holds no foreign key, no required
     reference, and no exception path that depends on a Familiar's folder existing. A missing
-    folder degrades to a dashboard warning, never a 500 — this is the literal "Kotodama wouldn't
-    feel a tickle" requirement.
-  - How `familiars/` (and its per-Familiar nested `.git/` dirs) should be excluded from
-    Kotodama's own repo — likely a `.gitignore` entry for `familiars/*/` or similar, since these
-    are standalone repos that must never become nested-git submodule confusion for the parent.
-  - Which image-generation provider/API to call for avatars, and the exact prompt template that
-    enforces a consistent, non-cartoony/non-kawaii, on-brand creature-avatar style across every
-    Familiar — write the literal prompt text here once decided, don't leave it implicit in code.
-  - The procedural name generator's word-fragment source: a versioned data file, not a list
-    buried in logic (AI_LAWS Law 5 — no hardcoded values in logic).
-  - The `familiars` registry schema (drafted here, finalized in 6.5.1).
-  - **Security — read before writing anything else in this bullet list**: find and read
-    Kotodama's current session-cookie configuration (`SESSION_COOKIE_DOMAIN` and equivalent in
-    `app.py`/wherever `Flask.config` is set) and confirm in writing whether it is already scoped
-    narrowly enough that a `*.familiars.<domain>` subdomain is safe, or whether it needs
-    tightening first. Do not assume — verify against the actual running config. Also record: the
-    exact subdomain naming scheme, the literal CSP header value to be set in 6.5.5, and the
-    file-extension allowlist for uploads (baseline hygiene, not "active scanning" — see Security
-    decisions above) to be enforced in 6.5.6.
-  - Files to read: `CLAUDE.md`, `AI_LAWS.md` Section 5 (Architecture Rules), `.gitignore`, current
-    Flask session-cookie config (`app.py` or equivalent), existing vessel-subdomain routing code
-    (whatever resolves `bigyes.lvh.me` today) for the pattern to adapt, this MASTER_PLAN.md
-    Phase 6.5 section
+    folder degrades to a dashboard warning, never a 500.
+  - `.gitignore` updated with a `familiars/*/` entry (mirrors the existing `instances/*/` pattern)
+    in the same pass, so Kotodama's own repo never tracks a Familiar's contents/nested `.git/`.
+  - **Security verified against the actual running code, not assumed**: read `app.py` in full and
+    grepped the whole repo for `SESSION_COOKIE` — zero matches anywhere. Flask's default with no
+    `SESSION_COOKIE_DOMAIN` set is a host-only cookie, so Kotodama's session cookie is not shared
+    across subdomains today, independent of anything built in this phase. This finding is what
+    the isolation guarantee actually rests on (see the revised Origin isolation bullet above) —
+    protected going forward by a regression test added in 6.5.13, not by subdomain structure.
+  - Exact CSP header value for 6.5.5, and the upload file-extension allowlist for 6.5.6 (both
+    recorded in FAMILIARS.md §1.4–1.5, flagged PROPOSED where not yet reviewed against real use).
+  - Registry schema drafted (FAMILIARS.md §3, finalized in 6.5.1); name-generator fragment-file
+    *format* fixed (FAMILIARS.md §4.1, actual word lists deferred to 6.5.2).
+  - Image-generation vendor: researched free options 2026-07-23 (FAMILIARS.md §4.2) —
+    Pollinations.ai (free, keyless, single HTTP GET) recommended as primary, Hugging Face's free
+    Serverless Inference API as documented fallback. Final pick still pending confirmation before
+    6.5.3 is implemented — do not treat as locked yet.
+  - **Subdomain scheme corrected same day, after this doc's first draft** — see the revised Origin
+    isolation bullet above and FAMILIARS.md §1.1 for the full correction (the original `familiars.`
+    sub-namespace didn't add the protection it claimed to; dropped in favor of the flat scheme
+    Vessels already use).
   - Commit: `docs(6.5.0): write FAMILIARS.md — spec for independent webapp hosting`
 
 ### Registry
@@ -690,6 +692,10 @@ and origin.
   - Deliberately a separate table from whatever backs Vessels — a Familiar is not a Vessel and
     must never accidentally satisfy code written to expect one (Arcana Tier, Runes, module
     system, etc. do not apply).
+  - **New requirement (2026-07-23, since the subdomain scheme change)**: Vessels and Familiars now
+    share one flat subdomain namespace (`<slug>.kotodamaapp.com` for both) — a slug must be
+    validated as unique across *both* `vessels.vessel_slug` and this new `familiars.slug` before
+    either can be created. Add/confirm the cross-table check here; 6.5.4's creation flow calls it.
   - Files to read: wherever the Vessel/tenant registry currently lives (`database.py` or
     `db_init.py` — confirm exact location before writing the migration)
   - Verification: `python -c "from db_init import migrate_familiars_table; print('ok')"`
@@ -724,19 +730,28 @@ and origin.
   - Flow: user types Project Name (required) → 6.5.2 suggests a Familiar Name (editable/
     rerollable) → 6.5.3 generates an avatar automatically (rerollable before confirming) →
     confirm creates `familiars/<slug>/` with a placeholder `index.html`, writes the registry row.
+  - **Slug validation (2026-07-23)**: since Familiars and Vessels now share one flat subdomain
+    namespace (see revised Origin isolation decision above), reject a candidate slug that already
+    exists in *either* `vessels.vessel_slug` or `familiars.slug` — call the cross-table check
+    added in 6.5.1, don't duplicate the logic here.
   - UI copy explains the Vessel-vs-Familiar distinction plainly.
   - Files to read/create: `kotodama_admin/routes.py` (new Familiars section + routes), new
     Scrying Pool templates for the sidebar section and the deploy dialog
   - Verification: manual — create a test Familiar end-to-end; confirm name, avatar, URL, folder,
-    and registry row all exist and match
+    and registry row all exist and match; attempt to create a Familiar reusing an existing
+    Vessel's slug and confirm it's rejected
   - Commit: `phase(6.5.4): add dedicated Familiars section and deployment flow to Scrying Pool`
 
 - [ ] 6.5.5 Add a minimal Flask blueprint serving `familiars/<slug>/` static content on its own
   subdomain — fully separate from `vessel_bp`, no auth/session/module-system overhead, and
   carrying the full security decisions locked above:
-  - Resolve the Familiar by subdomain (`<slug>.familiars.<domain>`), adapting whatever mechanism
-    already resolves vessel subdomains (`bigyes.lvh.me` pattern) — identified as a file-to-read
-    in 6.5.0. Serves `index.html` at the root, all other uploaded files as static assets.
+  - Resolve the Familiar by subdomain. **Scheme corrected 2026-07-23**: Familiars use the same
+    flat `<slug>.kotodamaapp.com` pattern as Vessels, not a dedicated sub-namespace — see the
+    revised Origin isolation decision above and FAMILIARS.md §1.1/§1.3. Concretely: after
+    `resolve_tenant()` in `app.py` finds no matching Vessel, look up the same first-label slug
+    against the `familiars` table (FAMILIARS.md §1.3 has illustrative code) — do not modify
+    `resolve_tenant()` itself to know about Familiars, keep the two lookups separate. Serves
+    `index.html` at the root, all other uploaded files as static assets.
   - Set `Content-Security-Policy` with the exact value recorded in 6.5.0
     (`script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'`,
     plus `frame-ancestors` restricted), and `X-Content-Type-Options: nosniff` on every response
@@ -813,6 +828,10 @@ and origin.
     blocks both directions.
   - Confirm deleting the Familiar's folder mid-session doesn't leak a stack trace or 500 to its
     visitors, or affect any other Familiar/Vessel/the engine.
+  - **New check (2026-07-23, since Familiars and Vessels now share one flat subdomain
+    namespace)**: attempt to create a Familiar reusing an existing Vessel's slug (and vice versa
+    if there's a matching path on the Vessel-provisioning side) — confirm the cross-table
+    uniqueness check from 6.5.1 rejects it, so a host can never resolve ambiguously.
   - Record results (pass/fail per check, and what would need fixing for any fail) directly in
     this microstep's commit message or in `FAMILIARS.md` — this is the artifact that proves the
     isolation guarantee, keep it.

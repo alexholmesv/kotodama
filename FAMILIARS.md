@@ -38,25 +38,39 @@ anything a careless or malicious Familiar author (human or AI) writes.
 
 ### 1.1 Origin isolation — subdomain scheme
 
-**LOCKED**: each Familiar is served on its own subdomain, in a `familiars.` sub-namespace kept
-distinct from Vessel subdomains:
+**REVISED 2026-07-23, after the initial draft of this doc.** Original proposal was a dedicated
+`familiars.` sub-namespace (`<slug>.familiars.<domain>`) specifically to guard against a
+*future* risk: if Kotodama's session cookie were ever broadened to `Domain=.kotodamaapp.com`,
+every subdomain would receive it. **That reasoning was wrong and is corrected here rather than
+quietly dropped**: browser cookie-domain matching is a suffix match over labels — a cookie set
+with `Domain=.kotodamaapp.com` applies to *every* subdomain at *any* depth ending in
+`kotodamaapp.com`, including `abraxas.familiars.kotodamaapp.com` just as much as
+`abraxas.kotodamaapp.com`. The extra `familiars.` label would not actually have blocked that
+scenario. Given that, and given the project owner doesn't currently have (and doesn't want to add)
+a second-level wildcard in Render, there is no real security case for the extra namespace level.
+
+**LOCKED (superseding the above)**: Familiars use the exact same subdomain pattern as Vessels —
+no dedicated sub-namespace, no new DNS wildcard needed:
 
 ```
-<slug>.familiars.<base-domain>          # production, e.g. abraxas-tarot-reading.familiars.kotodamaapp.com
-<slug>.familiars.lvh.me:5004            # local dev — lvh.me wildcards arbitrary subdomain depth
-                                         # to 127.0.0.1, no DNS setup needed locally
+<slug>.kotodamaapp.com          # production — identical pattern to bigyes.kotodamaapp.com
+<slug>.lvh.me:5004              # local dev, same as Vessels today
 ```
 
-This mirrors the pattern already used for Vessels (`bigyes.lvh.me:5004` / `bigyes.<domain>`,
-resolved today by `resolve_tenant()` in `app.py` lines 86–99), but under a namespace a Vessel
-subdomain can never collide with.
+This reuses the wildcard DNS/Render config that already routes `*.kotodamaapp.com` to the Kotodama
+service for Vessels — no new infrastructure action required.
 
-**Production infra prerequisite (PROPOSED, not yet actioned)**: the existing wildcard DNS entry
-that routes `*.<base-domain>` to the Render service presumably already covers one level of
-subdomain (that's how `bigyes.<domain>` works today). A **second wildcard entry for
-`*.familiars.<base-domain>`** (or a wildcard that covers two levels) will likely be needed at the
-DNS/Render level before this works in production. This is an infrastructure action outside the
-codebase — confirm current DNS config before 6.5.5 ships to production. Not needed for local dev.
+**What this does change: slug collision risk.** Because Vessels and Familiars now share one flat
+subdomain namespace, a slug can only ever belong to one of them. **New requirement for 6.5.1 and
+6.5.4**: validate a candidate Familiar slug against *both* `vessels.vessel_slug` and
+`familiars.slug` before allowing creation (and the reverse check must already exist, or be added,
+on the Vessel-provisioning side) — reuse the uniqueness-check pattern already in
+`shared_backend/services/tenant_service.py`/`scripts/provision_new_instance.py`'s
+`validate_inputs()`, extended to also check the `familiars` table.
+
+The actual cookie-isolation guarantee (§1.2) is unaffected by this change — it was never about
+subdomain depth, it's about the cookie being host-only today, and the regression test in 6.5.13
+is what protects that guarantee going forward, not the namespace.
 
 ### 1.2 Session-cookie safety — verified against current code, not assumed
 
@@ -76,25 +90,38 @@ required in 6.5.13**: add a regression test asserting `app.config.get('SESSION_C
 `None` (or, if it's ever intentionally set, that it is scoped narrowly enough to exclude
 `familiars.<domain>`) — so this can never regress unnoticed.
 
-### 1.3 Tenant-resolution bypass for Familiar hosts
+### 1.3 Tenant-resolution vs. Familiar-resolution — updated for the flat-subdomain scheme
 
 `resolve_tenant()` in `app.py` (before_request hook) runs on every request except admin-path
 requests, splits `request.host` on `.`, and looks up the first label against the `vessels` table.
-For a Familiar host like `abraxas-tarot-reading.familiars.<domain>`, the first label is the
-Familiar's own slug, which will never match a row in `vessels` — so `g.tenant` correctly stays
-`None` and nothing breaks. That said, relying on "it happens to fall through safely" is weaker
-than an explicit bypass. **PROPOSED for 6.5.5**: add an explicit early return in `resolve_tenant()`
-for Familiar hosts, mirroring the existing admin-path bypass:
+With Familiars now sharing the same flat `<slug>.kotodamaapp.com` pattern (§1.1, revised), the
+first label is a Familiar's slug just as often as it's a Vessel's — there is no longer a namespace
+marker (like the earlier `.familiars.` label) to distinguish them by host shape alone. Two
+requests with the same-shaped host must be told apart by **which registry has the row**, not by
+host structure.
+
+**PROPOSED for 6.5.5**: after `resolve_tenant()` finds no matching Vessel (`g.tenant` is still
+`None`), the Familiar blueprint's own routing does a second lookup — by the same first label —
+against the `familiars` table. If found, serve the Familiar; if neither table has the slug, 404.
+Because the slug-collision check (§1.1) guarantees a slug can never exist in both tables at once,
+this two-step lookup is unambiguous: a given host resolves to exactly one of "Vessel," "Familiar,"
+or "neither," never both.
 
 ```python
-host = request.host.split(':')[0]
-labels = host.split('.')
-if len(labels) >= 2 and labels[1] == 'familiars':
-    return  # Familiar hosts never resolve a Vessel tenant — no DB lookup at all
+# Illustrative — exact placement/wiring decided in 6.5.5
+if g.tenant is None:
+    slug = request.host.split(':')[0].split('.')[0]
+    familiar = fetch_one("SELECT * FROM familiars WHERE slug = ?", (slug,))
+    if familiar:
+        # route to the Familiar blueprint's static-serving logic
+        ...
 ```
 
-This is belt-and-suspenders: it turns "safe by accident" into "safe by construction," and saves a
-DB query on every Familiar page load.
+This keeps `resolve_tenant()` itself untouched (still Vessel-only, as it is today) and adds
+Familiar resolution as its own explicit second step, rather than teaching the Vessel-resolution
+function about a concept it shouldn't need to know exists (AI_LAWS Law 10 in spirit — Familiar
+logic doesn't bleed into Vessel-resolution code, even though both now live in the same subdomain
+shape).
 
 ### 1.4 Content-Security-Policy
 
@@ -229,15 +256,29 @@ list hardcoded in logic).
 
 ### 4.2 Avatar generation (built in 6.5.3)
 
-**PROPOSED, needs explicit confirmation before 6.5.3 is implemented** — I have not verified which
-image-generation API/vendor is already available to this project (account, API key, existing
-usage elsewhere in the codebase). A grep of the repo found no existing image-generation
-integration to reuse. Do not treat the following as decided:
+**Vendor shortlist — researched 2026-07-23 (web search), still needs a final pick before 6.5.3 is
+implemented.** A grep of the repo found no existing image-generation integration to reuse, and the
+project owner asked for free options specifically. Flagging up front: I have not personally
+verified any of these providers' current Terms of Service, uptime guarantees, or whether
+"unlimited/always free" marketing claims hold up in practice — that's worth a quick look at each
+provider's own docs before committing, not just secondary-source summaries.
 
-- **Vendor**: needs a real decision — options include a hosted diffusion API (e.g. Stability AI)
-  or another provider you already have API access to. This has an ongoing per-image cost and
-  requires an API key in `.env` (e.g. `FAMILIAR_AVATAR_API_KEY`) — confirm which provider before
-  writing 6.5.3's integration code.
+| Option | Cost | Integration effort | Caveats |
+|---|---|---|---|
+| **Pollinations.ai** | Free, no account, no API key — image generation via a plain HTTP GET with the prompt in the URL (`https://image.pollinations.ai/prompt/<encoded-prompt>`) | Lowest — one HTTP call, no auth/credentials to manage in `.env` at all | Keyless public service: no SLA, no support contract, quality/uptime can vary since it's not a paid product. Reasonable for a personal-hosting project; worth a fallback path if a call fails (already required anyway, §4.2 below) |
+| **Hugging Face free Serverless Inference API** | Free tier, rate-limited to roughly a few hundred requests/hour (HF doesn't publish an exact number) | Low-medium — needs a free HF account + API token in `.env` | Backed by an established platform, somewhat more institutional trust than a keyless service; cold starts on less-popular models; rate limit isn't guaranteed/contractual on the free tier |
+| **Google Gemini/Imagen free tier (AI Studio)** | Free tier reported to exist for image models, exact current limits not independently confirmed by me | Medium — Google Cloud/AI Studio account + API key | I found this mentioned in a 2026 aggregator article but did not verify current terms directly against Google's own pricing page — treat as unconfirmed until checked |
+
+**Recommendation**: start with Pollinations.ai for 6.5.3 — simplest possible integration (no
+credentials at all), zero cost, and the required graceful-fallback-to-placeholder behavior already
+covers its main weakness (no uptime guarantee). Keep Hugging Face as the documented fallback if
+Pollinations turns out unreliable once real Familiars are being created. This is a recommendation,
+not yet a locked decision — confirm before writing 6.5.3.
+
+- **API key handling**: Pollinations needs none. If Hugging Face is used instead (or as fallback),
+  store its token in `.env` as `FAMILIAR_AVATAR_HF_TOKEN`, following the existing
+  `get_vessel_api_key()` fallback-lookup pattern in `shared_backend/services/tenant_service.py`
+  for consistency, even though this key is platform-wide rather than per-vessel.
 - **Prompt template (PROPOSED draft, to be refined against actual output)**:
   > "A single [creature/animal] rendered as a clean vector-style illustration, muted earthy
   > palette, subtle occult/mystical linework accents, centered on a plain background, no text, no
@@ -288,14 +329,27 @@ instantly which protocol applies.
 
 ## 7 — Open items still needing explicit confirmation before they're built on
 
-1. **Image-generation vendor + API key** (§4.2) — not yet chosen.
-2. **Production DNS wildcard for `*.familiars.<base-domain>`** (§1.1) — not yet actioned, and its
-   current status wasn't verified as part of this doc (it's a Render/DNS-console fact, not
-   something readable from the repo).
+1. **Image-generation vendor + API key** (§4.2) — see decision log below, 2026-07-23.
+2. ~~Production DNS wildcard for `*.familiars.<base-domain>`~~ — **resolved 2026-07-23**: no
+   longer needed. §1.1 was revised to drop the dedicated sub-namespace; Familiars now reuse the
+   `*.kotodamaapp.com` wildcard that already serves Vessels. No new DNS/Render action required.
 3. **Exact file-extension allowlist** (§1.5) — drafted above, not yet reviewed against real
    Familiar use cases.
 4. **Occult-register name fragments and creature-species list content** (§4.1, §4.2) — format is
    fixed here; the actual curated word/species lists are 6.5.2/6.5.3's own work.
+5. **NEW (2026-07-23) — slug uniqueness across `vessels` and `familiars`** (§1.1) — a Familiar
+   slug and a Vessel slug now share one flat namespace and must never collide; the cross-table
+   uniqueness check needs to be added in 6.5.1/6.5.4 and doesn't exist yet.
+
+### Decision log
+
+- **2026-07-23** — subdomain scheme changed from a dedicated `familiars.` sub-namespace to the
+  same flat pattern Vessels use (`<slug>.kotodamaapp.com`). Reason: no meaningful extra security
+  (see corrected reasoning in §1.1) and the project owner doesn't have, and doesn't want to add, a
+  second-level DNS wildcard in Render.
+- **2026-07-23** — image-generation vendor: researched free options (§4.2), presented to project
+  owner for final pick — not yet confirmed as of this edit. See §4.2 for the shortlist and
+  caveats.
 
 ---
 

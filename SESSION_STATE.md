@@ -87,8 +87,38 @@
   file-extension allowlist — drafted, not reviewed; (4) actual name-fragment/creature-species
   word lists — format only, content is 6.5.2/6.5.3's job.
 
+  **CORRECTION + DECISIONS (2026-07-23, later same session)**:
+
+  1. **Subdomain scheme changed.** Dropped the dedicated `familiars.` sub-namespace
+     (`abraxas.familiars.kotodamaapp.com`) in favor of the flat pattern Vessels already use
+     (`abraxas.kotodamaapp.com`, sibling of `bigyes.kotodamaapp.com`) — the project owner doesn't
+     have, and doesn't want to add, a second-level DNS wildcard in Render. **Self-correction, not
+     just a preference change**: the original `familiars.` sub-namespace was justified as
+     protection against a future broadly-scoped session cookie, but that reasoning was wrong —
+     browser cookie-domain matching is a suffix match over labels, so `Domain=.kotodamaapp.com`
+     would reach a `familiars.` sub-namespace exactly as easily as a flat sibling subdomain. There
+     was no real security being traded away. The actual guarantee (host-only cookie today, §
+     verified 6.5.0) is unaffected — protected by the 6.5.13 regression test, not by subdomain
+     depth. **New consequence**: Vessels and Familiars now share one flat namespace, so a slug
+     must be validated unique across *both* `vessels.vessel_slug` and `familiars.slug` — added as
+     a requirement to 6.5.1, 6.5.4, and a new check in the 6.5.10 pentest pass. No DNS/Render
+     action is needed at all now (the existing `*.kotodamaapp.com` wildcard already covers this).
+     Full correction written into `FAMILIARS.md` §1.1/§1.3 and MASTER_PLAN.md's Security
+     decisions block.
+
+  2. **Image-generation vendor — researched, not yet finally picked.** Web search (2026-07-23)
+     turned up: **Pollinations.ai** (free, no account/API key at all, single HTTP GET — simplest
+     possible integration, but a keyless public service with no SLA); **Hugging Face's free
+     Serverless Inference API** (free tier, roughly a few hundred requests/hour per HF's own
+     docs, needs a free account + token, more institutional backing); Google Gemini/Imagen's free
+     tier was mentioned in a secondary source but not independently verified against Google's own
+     current pricing. Recommended: start with Pollinations.ai for 6.5.3, Hugging Face as
+     documented fallback. Full shortlist + caveats in `FAMILIARS.md` §4.2 — **confirm the pick
+     before 6.5.3 is implemented**, don't treat the recommendation as locked.
+
   **Next microstep: 6.5.1** — add the `familiars` registry table to the Scrying Pool's platform
-  DB, using the schema drafted in `FAMILIARS.md` §3. Full 15-microstep breakdown is in
+  DB, using the schema drafted in `FAMILIARS.md` §3, including the new cross-table slug-
+  uniqueness check against `vessels.vessel_slug`. Full 15-microstep breakdown is in
   MASTER_PLAN.md Phase 6.5.
 
 **6.3a UPDATE (2026-07-21, Session 7)**: Completed hex-to-var cleanup on admin.html (41 hex),
