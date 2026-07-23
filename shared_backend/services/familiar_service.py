@@ -12,6 +12,7 @@ different enough concerns to warrant separate files.
 """
 import os
 import re
+import shutil
 import subprocess
 import uuid
 from datetime import datetime
@@ -19,7 +20,7 @@ from datetime import datetime
 from database import open_platform_db
 from scripts.provision_new_instance import VALID_SLUG
 from vessel_engine.familiars.naming import generate_familiar_name
-from vessel_engine.familiars.avatar import generate_avatar
+from vessel_engine.familiars.avatar import generate_avatar, PLACEHOLDER_ASSET_PATH
 
 FAMILIARS_DIR = 'familiars'
 README_TEMPLATE_PATH = os.path.join('familiar_templates', 'FAMILIAR_README_TEMPLATE.md')
@@ -218,9 +219,46 @@ def create_familiar(project_name: str, familiar_name: str = None) -> dict:
         'avatar_asset_path': avatar['avatar_asset_path'],
         'avatar_generation_prompt': avatar['avatar_generation_prompt'],
         'health_status': 'ok',
+        'status': 'active',
         'created_at': now,
         'updated_at': now,
     }
+
+
+def delete_familiar(slug: str) -> None:
+    """Permanently delete a Familiar: its folder, generated avatar, and registry row.
+
+    Destructive and irreversible (MASTER_PLAN.md 6.5.7b — added after a user reported a
+    duplicated Familiar with no way to remove it). The Scrying Pool UI must confirm this
+    through the .scrim/.dialog pattern before calling it — never wired to a bare button.
+    Folder removal (including its own plain git history, since it's not a submodule) and
+    avatar cleanup happen before the registry row is deleted, so a failure partway through
+    leaves the row in place for a retry instead of orphaning files with no record of them.
+
+    Args:
+        slug: Familiar slug
+
+    Raises:
+        ValueError: slug not found
+    """
+    familiar = get_familiar_by_slug(slug)
+    if not familiar:
+        raise ValueError(f"No Familiar found for slug '{slug}'.")
+
+    folder_path = familiar['folder_path']
+    if os.path.isdir(folder_path):
+        shutil.rmtree(folder_path)
+
+    avatar_path = familiar.get('avatar_asset_path')
+    if avatar_path and avatar_path != PLACEHOLDER_ASSET_PATH and os.path.isfile(avatar_path):
+        os.remove(avatar_path)
+
+    db = open_platform_db()
+    try:
+        db.execute("DELETE FROM familiars WHERE slug = ?", (slug,))
+        db.commit()
+    finally:
+        db.close()
 
 
 def refresh_familiar_health() -> None:

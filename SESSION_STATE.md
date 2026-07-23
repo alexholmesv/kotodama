@@ -199,6 +199,33 @@
   **Next microstep whenever resumed: 6.5.13** — automated tests for registry/naming/avatars/
   upload/health/isolation/CSP-header regression.
 
+  **6.5.7b BUGFIX (2026-07-23, same session, first real usage)** — user tried it and reported:
+  "when I rerolled the avatar, the familiar got duplicated. There is no button to delete familiar
+  or deactivate it either." Investigated + fixed:
+  - Could not confirm the exact duplication mechanism from code alone: regenerate_familiar_avatar()
+    only ever runs an UPDATE ... WHERE slug = ? (via _touch_familiar()), never an INSERT, and
+    familiars.slug is UNIQUE, so a second row can't silently share a slug either. Best-supported
+    but unconfirmed theory: the Summon form had no double-submit guard, and leaving Familiar Name
+    blank means each submission calls generate_familiar_name() fresh, so a double-click during the
+    few seconds avatar generation takes could produce two distinct valid Familiars from one
+    intended action, not literally caused by the reroll itself. Flagging this as unconfirmed, not
+    fact — no access to the user's actual familiars table rows. Recommended check: sqlite3
+    kotodama.db "SELECT slug, familiar_name, project_name, created_at FROM familiars" — matching
+    timestamps a few seconds apart would confirm it.
+  - Added regardless of root cause, since the missing feature was the explicit ask: new
+    familiars.status column (active/suspended, default active — idempotent
+    migrate_familiars_status_column() in db_init.py, wired into create_app()), delete_familiar()
+    (hard, irreversible: rmtree + avatar cleanup + row delete) and set_familiar_status() (soft,
+    reversible toggle) in the service layer, a hosting-side 404 gate for suspended Familiars in
+    familiars_bp.py, three new routes (/deactivate, /reactivate, /delete), and dashboard UI: status
+    badge, context-sensitive Deactivate/Reactivate button, and a Delete button wired to a proper
+    .scrim/.dialog confirmation (never a native confirm()). Also added a client-side
+    disable-on-submit guard to Summon/Save Names/Reroll/Regenerate/Delete forms as cheap mitigation
+    for the suspected double-submit cause. Full detail in MASTER_PLAN.md's new 6.5.7b entry.
+  - Not yet run/verified against a live server (no sandbox execution for this project) — see
+    verification commands proposed to the project owner. If a leftover duplicate row exists from
+    before this fix, the new Delete button removes it directly.
+
 **6.3a UPDATE (2026-07-21, Session 7)**: Completed hex-to-var cleanup on admin.html (41 hex),
 classes.html (14 hex), ensemble_room.html (11 hex). Bigger finding than expected: all three are
 standalone pages that never linked the `tokens.css`/`components.css`/`layout.css`/`nd-mode.css`/

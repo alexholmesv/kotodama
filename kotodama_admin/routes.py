@@ -22,11 +22,11 @@ from shared_backend.services.superuser_service import (
 )
 from shared_backend.services.tenant_service import get_tenant_config, update_tenant_config
 from shared_backend.services.familiar_service import (
-    get_all_familiars, create_familiar, refresh_familiar_health,
+    get_all_familiars, create_familiar, refresh_familiar_health, delete_familiar,
 )
 from shared_backend.services.familiar_edit_service import (
     save_uploaded_file, update_familiar_names, reroll_familiar_name,
-    regenerate_familiar_avatar,
+    regenerate_familiar_avatar, set_familiar_status,
 )
 from vessel_backup_restore import (
     backup_vessel, restore_vessel, clean_vessel,
@@ -915,6 +915,83 @@ def familiar_regenerate_avatar(slug):
         flash(f'Avatar regenerated for "{slug}".', 'success')
     except ValueError as exc:
         flash(f'Avatar regeneration failed: {exc}', 'error')
+
+    return redirect(url_for('admin.familiars'))
+
+
+@admin_bp.route('/familiars/<slug>/deactivate', methods=['POST'])
+@require_kamisama
+def familiar_deactivate(slug):
+    """Suspend a Familiar (soft, reversible — 6.5.7b): stops resolving for visitors.
+
+    Nothing on disk is touched; the dashboard keeps listing it so it can be reactivated.
+
+    Returns:
+        Redirect to admin.familiars with a flash message
+    """
+    try:
+        set_familiar_status(slug, 'suspended')
+        log_platform_audit(
+            actor_email=get_audit_actor(g.current_person),
+            action='familiar_deactivate',
+            tenant_slug=slug,
+            details='',
+            ip_address=request.remote_addr,
+        )
+        flash(f'Familiar "{slug}" deactivated. It will stop resolving for visitors.', 'success')
+    except ValueError as exc:
+        flash(f'Deactivation failed: {exc}', 'error')
+
+    return redirect(url_for('admin.familiars'))
+
+
+@admin_bp.route('/familiars/<slug>/reactivate', methods=['POST'])
+@require_kamisama
+def familiar_reactivate(slug):
+    """Reactivate a previously suspended Familiar (6.5.7b).
+
+    Returns:
+        Redirect to admin.familiars with a flash message
+    """
+    try:
+        set_familiar_status(slug, 'active')
+        log_platform_audit(
+            actor_email=get_audit_actor(g.current_person),
+            action='familiar_reactivate',
+            tenant_slug=slug,
+            details='',
+            ip_address=request.remote_addr,
+        )
+        flash(f'Familiar "{slug}" reactivated.', 'success')
+    except ValueError as exc:
+        flash(f'Reactivation failed: {exc}', 'error')
+
+    return redirect(url_for('admin.familiars'))
+
+
+@admin_bp.route('/familiars/<slug>/delete', methods=['POST'])
+@require_kamisama
+def familiar_delete(slug):
+    """Permanently delete a Familiar: folder, avatar, and registry row (6.5.7b).
+
+    Destructive and irreversible — the dashboard only wires this to a .scrim/.dialog
+    confirmation, never a bare button (ENGINE_DESIGN.md's no-native-confirm() rule).
+
+    Returns:
+        Redirect to admin.familiars with a flash message
+    """
+    try:
+        delete_familiar(slug)
+        log_platform_audit(
+            actor_email=get_audit_actor(g.current_person),
+            action='familiar_delete',
+            tenant_slug=slug,
+            details='',
+            ip_address=request.remote_addr,
+        )
+        flash(f'Familiar "{slug}" permanently deleted.', 'success')
+    except ValueError as exc:
+        flash(f'Delete failed: {exc}', 'error')
 
     return redirect(url_for('admin.familiars'))
 

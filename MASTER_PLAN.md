@@ -1037,6 +1037,59 @@ and origin.
     placeholders correctly filled in (not literal `{{FAMILIAR_NAME}}` text).
   - Commit: `docs(6.5.12): write per-Familiar documentation template`
 
+### Bugfix / follow-up (reported after first live use, 2026-07-23)
+- [x] 6.5.7b User report: "when I rerolled the avatar, the familiar got duplicated. There is no
+  button to delete familiar or deactivate it either." **Done 2026-07-23.**
+  - **Root cause investigation**: `regenerate_familiar_avatar()` only ever executes an `UPDATE
+    ... WHERE slug = ?` (via `_touch_familiar()`), never an `INSERT` — reroll/regenerate cannot
+    themselves create a second row, and `familiars.slug` is `UNIQUE`, so two rows can't silently
+    share one slug either. I could not reproduce a code path where the reroll action inserts a
+    row. The best-supported explanation, given no other mechanism exists: the Summon form had no
+    double-submit guard, and when Familiar Name is left blank each submission calls
+    `generate_familiar_name()` fresh — so a double-click (plausible here, since avatar generation
+    via Pollinations.ai can take several seconds and the page gives no feedback while waiting)
+    produces two *different* valid slugs/rows instead of a unique-constraint error, i.e. two
+    genuinely separate Familiars from one intended action. **This is not confirmed** — I did not
+    have direct access to the user's actual `familiars` table rows/timestamps to verify it — but
+    it fits the reported symptom and is now mitigated regardless of exact cause (see below).
+    Flagging per this project's standing "state uncertainty, don't guess as fact" rule.
+  - **Implemented (defense + the actually-requested feature)**:
+    - Client-side double-submit guard: inline `<script>` in `familiars_dashboard.html` disables a
+      form's submit button on first click (Summon, Save Names, Reroll, Regenerate Avatar, Delete)
+      — cheap mitigation for the suspected root cause, no server change needed.
+    - New `familiars.status` column (`'active'`/`'suspended'`, default `'active'`) — deliberately
+      separate from `health_status` (which reflects folder existence, not admin intent).
+      `db_init.py`: added to `PLATFORM_SCHEMA` for fresh installs, plus idempotent
+      `migrate_familiars_status_column()` (checks `PRAGMA table_info` before `ALTER TABLE`, since
+      SQLite has no `ADD COLUMN IF NOT EXISTS`) for existing installs, wired into `create_app()`.
+    - `delete_familiar(slug)` in `familiar_service.py` — hard, irreversible: `shutil.rmtree()` the
+      folder, remove the avatar file (unless it's the shared placeholder), then delete the
+      registry row (in that order, so a partial failure never orphans files with no record).
+    - `set_familiar_status(slug, status)` in `familiar_edit_service.py` — soft, reversible: only
+      flips the `status` column, touches nothing on disk.
+    - `vessel_engine/familiars_bp.py`'s `resolve_and_serve_familiar()` now 404s a suspended
+      Familiar exactly like a missing folder, before ever touching the filesystem — a
+      deactivated Familiar is indistinguishable from "doesn't exist" to its own visitors.
+    - Three new routes in `kotodama_admin/routes.py` (all `@require_kamisama`):
+      `POST /familiars/<slug>/deactivate`, `/reactivate`, `/delete`. All three log to the
+      platform audit log.
+    - `familiars_dashboard.html`: status badge ("Deactivated") next to the existing health badge;
+      a context-sensitive Deactivate/Reactivate button (`btn-danger` / teal, mirroring
+      `tenant_detail.html`'s Vessel suspend/reactivate pattern); a Delete button that opens a
+      dedicated `.scrim`/`.dialog` confirmation (vermilion warning text, explicit "cannot be
+      undone" copy, points the user at Deactivate as the non-destructive alternative) — never a
+      native `confirm()`, per `ENGINE_DESIGN.md`'s inviolable rule.
+  - **Not done / open**: could not directly verify the duplication mechanism against the user's
+    actual database rows. **User action recommended**: check
+    `sqlite3 kotodama.db "SELECT slug, familiar_name, project_name, created_at FROM familiars"` —
+    if two rows share a `created_at` within a few seconds of each other, that confirms the
+    double-submission theory; the new Delete button can then remove the stray row.
+  - Verification: restart Flask, confirm `familiars.status` exists (`sqlite3 kotodama.db "PRAGMA
+    table_info(familiars)"` should list `status`); summon a test Familiar, Deactivate it, confirm
+    its subdomain now 404s; Reactivate, confirm it serves again; Delete a disposable test
+    Familiar and confirm its folder is gone from `familiars/` and its row is gone from the table.
+  - Commit: `fix(6.5.7b): add Familiar deactivate/delete + double-submit guard (duplicate-avatar-reroll report)`
+
 ### Phase close
 - [ ] 6.5.13 Write automated tests: registry CRUD, name generator output (format/length/no-crash
   on many calls), avatar-generation fallback behavior (provider failure → placeholder, never a

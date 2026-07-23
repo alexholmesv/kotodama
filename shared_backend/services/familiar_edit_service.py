@@ -170,3 +170,30 @@ def regenerate_familiar_avatar(slug: str) -> dict:
         avatar_generation_prompt=avatar['avatar_generation_prompt'],
     )
     return get_familiar_by_slug(slug)
+
+
+def set_familiar_status(slug: str, status: str) -> dict:
+    """Toggle a Familiar between active and suspended (soft, reversible — 6.5.7b).
+
+    Unlike familiar_service.delete_familiar(), nothing is removed from disk here — the
+    folder, avatar, and registry row all stay put. A suspended Familiar simply stops
+    resolving for visitors (vessel_engine/familiars_bp.py checks this column before
+    serving) until it's reactivated; the dashboard still lists it either way.
+
+    Args:
+        slug: Familiar slug
+        status: 'active' or 'suspended'
+
+    Returns:
+        The updated familiars row dict
+
+    Raises:
+        ValueError: slug not found, or status is not 'active'/'suspended'
+    """
+    if status not in ('active', 'suspended'):
+        raise ValueError(f"Invalid status '{status}'. Must be 'active' or 'suspended'.")
+    if not get_familiar_by_slug(slug):
+        raise ValueError(f"No Familiar found for slug '{slug}'.")
+
+    _touch_familiar(slug, status=status)
+    return get_familiar_by_slug(slug)

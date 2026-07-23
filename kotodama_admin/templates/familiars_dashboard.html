@@ -53,6 +53,9 @@
         {% else %}
           <span class="badge banished"><span class="dot banished"></span> Folder Missing</span>
         {% endif %}
+        {% if f.status == 'suspended' %}
+          <span class="badge banished"><span class="dot banished"></span> Deactivated</span>
+        {% endif %}
       </div>
       <div class="flex gap-2 flex-wrap items-center">
         <a href="http://{{ f.subdomain }}" target="_blank" rel="noopener" class="btn btn-sm sigil-btn" data-element="aether">Visit</a>
@@ -63,6 +66,48 @@
                  accept=".html,.htm,.css,.js,.json,.png,.jpg,.jpeg,.gif,.svg,.webp,.woff,.woff2,.ttf,.ico,.txt"
                  style="font-size:11px; max-width:180px;"/>
           <button type="submit" class="btn btn-sm sigil-btn" data-element="aether">Upload</button>
+        </form>
+        {% if f.status == 'active' %}
+        <form method="POST" action="{{ url_for('admin.familiar_deactivate', slug=f.slug) }}">
+          <button type="submit" class="btn btn-sm btn-danger">Deactivate</button>
+        </form>
+        {% else %}
+        <form method="POST" action="{{ url_for('admin.familiar_reactivate', slug=f.slug) }}">
+          <button type="submit" class="btn btn-sm" style="color:var(--teal); border-color:rgba(50,122,100,.5);">Reactivate</button>
+        </form>
+        {% endif %}
+        <button onclick="openModal('familiar-delete-{{ f.slug }}')" class="btn btn-sm btn-danger">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  {# ── Delete confirmation (scrim + dialog — never a native confirm(), per
+       ENGINE_DESIGN.md's inviolable rule) — permanent, irreversible (6.5.7b) ── #}
+  <div id="familiar-delete-{{ f.slug }}" class="modal-scrim scrim" data-element="aether"
+       onclick="closeOnScrim(event,'familiar-delete-{{ f.slug }}')">
+    <div class="dialog" style="width:min(440px,100%);">
+      <div class="dialog-head">
+        <div>
+          <div class="label" style="color:var(--vermilion); margin-bottom:6px;">⚠ Permanent Deletion</div>
+          <div class="dialog-title">Delete "{{ f.familiar_name }} - {{ f.project_name }}"?</div>
+        </div>
+        <button class="dialog-x" onclick="closeModal('familiar-delete-{{ f.slug }}')">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+            <path d="M1 1l12 12M13 1L1 13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+      <div class="dialog-body">
+        <p style="font-size:13px; color:var(--vermilion); line-height:1.5;">
+          This permanently removes the Familiar's folder, its avatar, and its registry
+          entry. This cannot be undone. If you only want to take it offline temporarily,
+          close this and use Deactivate instead.
+        </p>
+      </div>
+      <div class="dialog-foot">
+        <button type="button" onclick="closeModal('familiar-delete-{{ f.slug }}')" class="btn btn-ghost">Cancel</button>
+        <form method="POST" action="{{ url_for('admin.familiar_delete', slug=f.slug) }}">
+          <button type="submit" class="btn btn-danger">Delete Permanently</button>
         </form>
       </div>
     </div>
@@ -156,5 +201,21 @@
     </form>
   </div>
 </div>
+
+<script>
+  // 6.5.7b: disable a form's submit button the instant it's clicked. Avatar generation
+  // (Pollinations.ai) can take several seconds, and Summon/Reroll/Regenerate-Avatar have
+  // no other guard against an impatient double-click sending the same POST twice — a
+  // plausible cause of a duplicated Familiar. Cheap, reversible, no server change needed.
+  document.querySelectorAll('#summon-modal form, [id^="familiar-edit-"] form, [id^="familiar-delete-"] form').forEach(function (form) {
+    form.addEventListener('submit', function () {
+      var btn = form.querySelector('button[type="submit"]');
+      if (btn && !btn.disabled) {
+        btn.disabled = true;
+        btn.textContent = 'Working…';
+      }
+    });
+  });
+</script>
 
 {% endblock %}

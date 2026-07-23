@@ -97,6 +97,7 @@ CREATE TABLE IF NOT EXISTS familiars (
     avatar_asset_path TEXT,
     avatar_generation_prompt TEXT,
     health_status TEXT NOT NULL DEFAULT 'ok' CHECK (health_status IN ('ok', 'missing_folder')),
+    status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'suspended')),
     last_health_check TIMESTAMP,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP
@@ -367,6 +368,32 @@ CREATE TABLE IF NOT EXISTS familiars (
 );
 """)
         db.commit()
+    finally:
+        db.close()
+
+
+def migrate_familiars_status_column():
+    """Add familiars.status if missing (bugfix: 2026-07-23 duplicate-Familiar report).
+
+    A user reported a duplicated Familiar entry with no way to delete or deactivate
+    it (MASTER_PLAN.md 6.5.7b). `status` ('active'/'suspended') is a new column
+    distinct from `health_status` (folder existence): this one is a deliberate,
+    reversible admin toggle, whereas health_status is a passive folder-existence
+    check. SQLite has no "ADD COLUMN IF NOT EXISTS", so existence is checked via
+    PRAGMA table_info first — running ALTER TABLE twice raises "duplicate column".
+
+    Returns:
+        None
+    """
+    db = open_platform_db()
+    try:
+        columns = {row[1] for row in db.execute("PRAGMA table_info(familiars)").fetchall()}
+        if 'status' not in columns:
+            db.execute(
+                "ALTER TABLE familiars ADD COLUMN status TEXT NOT NULL DEFAULT 'active' "
+                "CHECK (status IN ('active', 'suspended'))"
+            )
+            db.commit()
     finally:
         db.close()
 

@@ -58,6 +58,13 @@ def resolve_and_serve_familiar():
     if not familiar:
         return None  # not a Familiar host either — let normal routing 404 it
 
+    if familiar.get('status') == 'suspended':
+        # Deactivated via the Scrying Pool (6.5.7b) — behaves as if it doesn't exist to
+        # visitors; the registry row, folder, and avatar are untouched and can be
+        # reactivated any time. Deliberately not distinguished from a plain 404 to avoid
+        # leaking that a suspended Familiar exists at all.
+        return Response('Familiar folder not found.', status=404)
+
     folder_path = familiar['folder_path']
     if not os.path.isdir(folder_path):
         # FAMILIARS.md §5 isolation contract: a missing folder is a dashboard warning
