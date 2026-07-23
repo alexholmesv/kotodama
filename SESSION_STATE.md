@@ -23,12 +23,18 @@
   (6.3e scope) and every file listed still has hundreds of inline `style=` occurrences (6.3b–e
   scope) that ND mode can't override regardless of hex status. Do not start Phase 7 before 6.3e.
 
-**PLAN UPDATE (2026-07-23)**: Added Phase 6.5 — Familiars (independent webapp hosting) to
-  MASTER_PLAN.md, inserted between Phase 6 (CSS) and Phase 7 (ND mode) as a decimal phase so
-  Phases 7–12 keep their existing numbers (several are cross-referenced by number elsewhere in
-  this file). Not started — 6.5.0 (write `FAMILIARS.md`, resolve naming/folder-location/git
-  questions) is the first actionable microstep, whenever this is prioritized relative to the
-  6.3a–6.3e/6.8b CSS backlog. Full 11-microstep breakdown is in MASTER_PLAN.md.
+**PLAN UPDATE + PRIORITY CHANGE (2026-07-23)**: Added Phase 6.5 — Familiars (independent webapp
+  hosting) to MASTER_PLAN.md, inserted between Phase 6 (CSS) and Phase 7 (ND mode) as a decimal
+  phase so Phases 7–12 keep their existing numbers (several are cross-referenced by number
+  elsewhere in this file). **User decided same day: start Phase 6.5 now, ahead of the remaining
+  6.3a–6.3e/6.8b CSS backlog** (those stay open, just no longer blocking). Design decisions
+  locked: deployment-type name is **Familiar** (not "Independent Spirit"); folders live in a new
+  top-level `familiars/<slug>/` tree (sibling to `instances/`, never globbed as a Vessel
+  submodule); each Familiar is its own plain git repo, **not** a Kotodama submodule — no
+  relationship to Kotodama's or any vessel's git history, none of GIT_WORKFLOW.md's submodule
+  rules apply to it. **Next microstep: 6.5.0** — write `FAMILIARS.md` at repo root (canonical
+  spec, isolation contract, `.gitignore` handling for `familiars/*/`). Full 11-microstep
+  breakdown is in MASTER_PLAN.md Phase 6.5.
 
 **6.3a UPDATE (2026-07-21, Session 7)**: Completed hex-to-var cleanup on admin.html (41 hex),
 classes.html (14 hex), ensemble_room.html (11 hex). Bigger finding than expected: all three are

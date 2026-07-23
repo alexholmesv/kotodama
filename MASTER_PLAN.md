@@ -549,38 +549,51 @@
 
 ## Phase 6.5 — Familiars: Independent Webapp Hosting
 
+**PRIORITIZED 2026-07-23 — starts now, ahead of the remaining Phase 6 CSS backlog (6.3a–6.3e,
+6.8b).** Next actionable microstep is 6.5.0.
+
+**Naming, folder location, and git decided 2026-07-23 (see below) — no longer open questions.**
+
 **Goal**: Add a second deployment path alongside vessel-template deployment. A **Familiar** is a
 small, self-contained webapp (game, quirky toy, light productivity tool) hosted by Kotodama at
 its own URL, built from uploaded HTML/CSS/JS. Unlike a Vessel, a Familiar has no CMS scaffolding,
 no tenant database, no module system, and no dependency on `vessel_engine/` at runtime beyond a
 thin static-serving route. Persistence, if any, is client-side only (localStorage/IndexedDB) —
 never a server-side DB table.
-**Why numbered 6.5, not 7**: requested 2026-07-23, slotted between the CSS work and ND mode so it
-doesn't get lost — but it is not CSS work, so it isn't folded into 6.3a–6.3e or 6.8b, and inserting
-it as a decimal phase avoids renumbering Phases 7–12 (several of which are already cross-referenced
-by number elsewhere, e.g. SESSION_STATE.md's "Phase 7 deferred until 6.3e" note).
+**Why numbered 6.5, not 7**: requested 2026-07-23, inserted between the CSS work and ND mode —
+but it is not CSS work, so it isn't folded into 6.3a–6.3e or 6.8b, and a decimal phase number
+avoids renumbering Phases 7–12 (several of which are already cross-referenced by number elsewhere,
+e.g. SESSION_STATE.md's "Phase 7 deferred until 6.3e" note). **Sequencing note**: this phase is
+now being worked *before* 6.3a–6.3e/6.8b complete — those remain open, just not blocking.
 **Risk**: Medium — new deployment concept, new routing surface, and a new isolation guarantee to
 get right: a Familiar failing or vanishing must never propagate into engine or Vessel code paths.
 **Model**: Mid-tier for the design doc, registry, and routing/isolation work. Cheapest for Scrying
 Pool copy/UI text and the per-Familiar doc template.
 
+### Design decisions (locked 2026-07-23)
+- **Name**: **Familiar** (not "Independent Spirit") — use this term everywhere: code, UI copy,
+  docs, commit messages, table/column names.
+- **Folder location**: new top-level `familiars/<slug>/` tree, sibling to `instances/`. Nothing
+  that globs `instances/*/` for Vessel submodules will ever encounter a Familiar.
+- **Git**: each Familiar is its own plain git repo — **not** a Kotodama submodule. It has no
+  relationship to Kotodama's or any vessel's git history/headers. None of GIT_WORKFLOW.md's
+  submodule push-order rules, staging/main discipline, or pre-push hook apply to a Familiar's
+  own repo. (Kotodama's own repo still only ever commits the `familiars/` folder's *existence*
+  and registry row on `staging`, same as any other engine change — the Familiar's internal repo
+  is entirely separate and user-managed.)
+
 ### Design first
 - [ ] 6.5.0 Write `FAMILIARS.md` at repo root — the canonical spec for this feature, read by AI
-  and human before any code in this phase lands. Must resolve, in writing, before 6.5.1:
-  - Final name for the deployment option. User's working name: "Independent Spirit"; a shorter
-    occult-consistent alternative worth considering: **Familiar** — a witch's self-contained
-    companion spirit, distinct from a possessed Vessel. Pick one name and use it everywhere after
-    this step — do not let both names coexist in code/UI/docs.
-  - Folder location: proposed new top-level `familiars/<slug>/` tree, sibling to `instances/`, so
-    nothing that globs `instances/*/` for Vessel submodules ever picks up a Familiar by accident.
-  - Whether each Familiar folder is its own git repo (recommended: yes, a plain repo — none of
-    GIT_WORKFLOW.md's vessel submodule push-order rules should apply to it).
+  and human before any code in this phase lands. Codify the locked decisions above, plus:
   - The isolation contract, written down explicitly: Kotodama holds no foreign key, no required
     reference, and no exception path that depends on a Familiar's folder existing. A missing
     folder degrades to a dashboard warning, never a 500 — this is the literal "Kotodama wouldn't
     feel a tickle" requirement.
-  - Files to read: `CLAUDE.md`, `AI_LAWS.md` Section 5 (Architecture Rules), this MASTER_PLAN.md
-    Phase 6.5 section
+  - How `familiars/` (and its per-Familiar nested `.git/` dirs) should be excluded from
+    Kotodama's own repo — likely a `.gitignore` entry for `familiars/*/` or similar, since these
+    are standalone repos that must never become nested-git submodule confusion for the parent.
+  - Files to read: `CLAUDE.md`, `AI_LAWS.md` Section 5 (Architecture Rules), `.gitignore`, this
+    MASTER_PLAN.md Phase 6.5 section
   - Commit: `docs(6.5.0): write FAMILIARS.md — spec for independent webapp hosting`
 
 ### Registry
@@ -611,7 +624,7 @@ Pool copy/UI text and the per-Familiar doc template.
 - [ ] 6.5.3 Add a minimal Flask blueprint serving `familiars/<slug>/` static content at its own
   URL — fully separate from `vessel_bp`, no auth/session/module-system overhead.
   - Serves `index.html` at the root, all other uploaded files as static assets.
-  - Files to create: a new blueprint module under `vessel_engine/` (exact name confirmed in 6.5.0)
+  - Files to create: `vessel_engine/familiars_bp.py`
   - Verification: request a deployed Familiar's URL, confirm it serves the uploaded `index.html`
   - Commit: `phase(6.5.3): add standalone routing blueprint for Familiar hosting`
 
@@ -661,7 +674,7 @@ Pool copy/UI text and the per-Familiar doc template.
   creation time (6.5.2). This doc lives only inside that folder, is never read by Kotodama, and
   is the Familiar's complete, standalone reference (what it is, how to edit it — no dependency
   on or reference to Kotodama internals beyond "this folder is served at its own URL").
-  - Files to create: doc template inside `familiar_templates/` (exact filename confirmed in 6.5.0)
+  - Files to create: `familiar_templates/FAMILIAR_README_TEMPLATE.md`
   - Commit: `docs(6.5.8): write per-Familiar documentation template`
 
 ### Phase close
