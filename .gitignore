@@ -31,6 +31,12 @@ env/
 # only the live database files are excluded (matched by *.db above).
 instances/*/
 
+# Familiar directories (FAMILIARS.md) — each is its own standalone plain git
+# repo, NOT a Kotodama submodule. Kotodama's own repo must never track a
+# Familiar's contents or nested .git/ dir; only the familiars registry row
+# (kotodama.db, excluded by *.db above) records that it exists.
+familiars/*/
+
 # Render persistent disk — never commit runtime data paths
 /var/
 

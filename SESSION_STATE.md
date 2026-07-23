@@ -63,11 +63,33 @@
   cookie isolation, CSP/CORS, path-traversal + extension rejection, and iframe isolation against
   a real test Familiar before the phase can be considered done — this isn't optional polish.
 
-  **Next microstep: 6.5.0** — write `FAMILIARS.md` at repo root: canonical spec, isolation
-  contract, `.gitignore` handling for `familiars/*/`, the image-generation provider/prompt
-  template decision, the name-generator's fragment-data-file design, **and the session-cookie-
-  domain verification described above (do this first — it's the crux of the security model)**.
-  Full 15-microstep breakdown is in MASTER_PLAN.md Phase 6.5.
+**6.5.0 DONE (2026-07-23, same session)**: Wrote `FAMILIARS.md` at repo root — canonical spec,
+  read by AI before any further Phase 6.5 code. Key finding, verified by reading `app.py` in full
+  and grepping the whole repo for `SESSION_COOKIE` (zero matches): Kotodama's session cookie is
+  **not** domain-scoped today (Flask default = host-only cookie), so subdomain isolation between
+  `*.familiars.<domain>` and Vessel subdomains is already safe by construction — no cookie config
+  change needed. This is fragile, not permanent: 6.5.13 must add a regression test asserting
+  `SESSION_COOKIE_DOMAIN` stays unset/narrow, so a future unrelated change can't silently reopen
+  this. Also locked in `FAMILIARS.md`: exact CSP header value for Familiar responses; a proposed
+  `resolve_tenant()` bypass for `familiars.` hosts (belt-and-suspenders, not strictly required —
+  the existing host-parsing already fails safe); the registry schema (§3); the name-generator's
+  fragment-file format (§4.1, content itself deferred to 6.5.2); and that a Familiar's avatar is
+  stored **Kotodama-side** (`kotodama_admin/static/familiar_avatars/<slug>.png`), not inside the
+  Familiar's own repo, so a broken/deleted Familiar still shows its name+avatar on a warning card.
+  Added `familiars/*/` to `.gitignore` (mirrors the existing `instances/*/` pattern) in the same
+  pass. Discovered `scripts/provision_new_instance.py` as the vessel-provisioning pattern to
+  deliberately diverge from in 6.5.4 (no submodule registration, no tenant DB, no `vessels` row).
+
+  **Still open, flagged in `FAMILIARS.md` §7 — do not build on these as if decided**:
+  (1) image-generation vendor/API key — not chosen, no existing image-gen integration found
+  anywhere in the repo to reuse; (2) production DNS wildcard for `*.familiars.<base-domain>` —
+  not verified, this is a Render/DNS-console fact outside the repo; (3) exact upload
+  file-extension allowlist — drafted, not reviewed; (4) actual name-fragment/creature-species
+  word lists — format only, content is 6.5.2/6.5.3's job.
+
+  **Next microstep: 6.5.1** — add the `familiars` registry table to the Scrying Pool's platform
+  DB, using the schema drafted in `FAMILIARS.md` §3. Full 15-microstep breakdown is in
+  MASTER_PLAN.md Phase 6.5.
 
 **6.3a UPDATE (2026-07-21, Session 7)**: Completed hex-to-var cleanup on admin.html (41 hex),
 classes.html (14 hex), ensemble_room.html (11 hex). Bigger finding than expected: all three are
