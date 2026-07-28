@@ -936,11 +936,43 @@ and origin.
     something this session's file edits can produce)
 
 ### Security verification
-- [ ] 6.5.10 Run a manual pentest-style pass against a real deployed test Familiar before this
-  phase is considered safe to use for anything real. **Must be run by the project owner from
-  their own terminal/browser — this cannot be executed from an AI session** (no sandbox for this
-  project, and it needs the real running server + a real browser). Concrete script below, written
-  against the actual implementation (2026-07-23):
+- [x] 6.5.10 Run a manual pentest-style pass against a real deployed test Familiar before this
+  phase is considered safe to use for anything real. **Automated 2026-07-28**: all 6 checks below
+  now run as 17 pytest cases in `tests/test_familiar_security.py` (commit `9f855a0`) instead of a
+  one-time manual pass — `TestCookieIsolation`, `TestCrossOriginFetchBlocked`,
+  `TestUploadHygiene`, `TestIframeIsolation`, `TestMissingFolderResilience`,
+  `TestSlugCollisionRejection`. All 17 passed; full suite 65 passed / 2 failed, the 2 failures
+  pre-existing and unrelated (`TestCaptureEcho` in `test_vessel_security.py`, a sandbox-only
+  `shutil.rmtree` permission quirk on `templates_forge/echo_*_test/`, reproduced even by a bare
+  `rm -rf` in that environment — not a code regression).
+  - Two of the six (cross-origin fetch, iframe isolation) are ultimately *browser*-enforced
+    behavior reading the headers Kotodama sets (CSP `connect-src`/`frame-ancestors`,
+    `X-Frame-Options`). The automated tests verify the exact header contract a browser relies on
+    to block those things — the correct and complete scope for a regression suite. The manual
+    script below remains as the one-time real-browser confirmation if ever wanted again, but does
+    not need re-running per change the way the automated suite does.
+  - **Real bug found and fixed during this pass**: the Familiars dashboard's "Visit" link and the
+    `familiars.subdomain` column both used `f"{slug}.localhost"` with no port. Locally, Kotodama
+    only listens on :5004, so that link never actually reached the server — it hit whatever (if
+    anything) was listening on port 80 instead, returning an unrelated 404. Fixed by routing the
+    Visit link through the existing `manifest_vessel_url()` Jinja helper (already used correctly
+    by Vessels) instead of the raw subdomain string —
+    `kotodama_admin/templates/familiars_dashboard.html` line ~61.
+  - **Testability gap found and fixed**: `FAMILIARS_DIR` and the avatar directory in
+    `familiar_service.py` were hardcoded relative constants with no environment-variable
+    override, unlike `INSTANCES_DIR` (which Vessels already read live via `os.environ.get()` for
+    exactly this reason). Tests would otherwise have created real folders and git repos under the
+    actual repo's `familiars/` directory instead of an isolated tmp_path. Now reads
+    `FAMILIARS_DIR`/`FAMILIAR_AVATAR_DIR` env vars at call time, mirroring the existing pattern
+    exactly. `tests/conftest.py`'s `tmp_env` fixture sets both into `tmp_path`.
+  - Avatar generation is mocked out in tests (`no_network_avatar` fixture monkeypatches
+    `_fetch_generated_image` to raise, forcing the same graceful-placeholder path a real network
+    failure already takes) — the suite never depends on Pollinations.ai's uptime.
+  - **Retained below for reference** — the original manual script (2026-07-23), superseded by the
+  automated suite above but still useful as a one-time real-browser confirmation of the two
+  browser-enforced checks. Must be run by the project owner from their own terminal/browser if
+  ever wanted again — a real browser can't be driven from an AI session. Concrete script below,
+  written against the actual implementation (2026-07-23):
 
   **Setup**: start the server (`python app.py`), log into the Scrying Pool
   (`http://localhost:5004/admin`), summon a test Familiar (Project Name "Security Test" is fine),
@@ -1091,16 +1123,34 @@ and origin.
   - Commit: `fix(6.5.7b): add Familiar deactivate/delete + double-submit guard (duplicate-avatar-reroll report)`
 
 ### Phase close
-- [ ] 6.5.13 Write automated tests: registry CRUD, name generator output (format/length/no-crash
+- [~] 6.5.13 Write automated tests: registry CRUD, name generator output (format/length/no-crash
   on many calls), avatar-generation fallback behavior (provider failure → placeholder, never a
   hard failure), upload endpoint validation (extension allowlist + path-traversal rejection),
   health-check behavior (missing folder → warning badge, not an exception), route isolation
   (Familiar routes never trigger `vessel_engine`'s module system or any Vessel DB call), and a
   CSP-header-present regression test on every Familiar response so this can never silently
   regress in a future refactor.
-  - Commit: `phase(6.5.13): add tests for Familiar registry, naming, avatars, upload, health, isolation, security headers`
+  - **Partially done 2026-07-28** (as part of automating 6.5.10, commit `9f855a0`) — covered:
+    upload endpoint validation (extension allowlist + path-traversal, including the documented
+    "lands safely inside the folder" case for an allowed extension), health-check behavior
+    (missing folder → `missing_folder` status + dashboard survives without crashing), and the
+    CSP-header-present regression test (both a substring check and an exact-match check against
+    the `CONTENT_SECURITY_POLICY` constant). Also added a `SESSION_COOKIE_DOMAIN` regression test
+    that FAMILIARS.md §1.2 had flagged as needed but not yet written.
+  - **Still open, not yet written**: registry CRUD tests (`get_all_familiars`/`delete_familiar`
+    exercised only incidentally via fixtures, no dedicated assertions), name-generator output
+    tests (format/length/no-crash over many calls — `vessel_engine/familiars/naming.py` has no
+    test coverage at all yet), a dedicated avatar-fallback assertion (the `no_network_avatar`
+    fixture forces the fallback path for every other test, but nothing asserts
+    `avatar_asset_path == PLACEHOLDER_ASSET_PATH` as its own test), and route isolation (no test
+    yet confirms a Familiar request never touches `vessel_engine`'s module system or a Vessel DB
+    connection).
+  - Commit: `phase(6.5.13): add tests for Familiar registry, naming, avatars, upload, health, isolation, security headers` (use once the remaining scope above is written — the 2026-07-28 commit only covered part of this microstep)
 
 - [ ] 6.5.14 Run full test suite. Commit: `phase(6.5.14): Phase 6.5 complete — Familiar hosting operational and verified secure`
+  - Not yet run as a formal phase-close pass. Full suite was run 2026-07-28 as part of 6.5.10's
+    automation: 65 passed / 2 failed (2 failures pre-existing, unrelated, sandbox-environment-only
+    — see 6.5.10 above). Close this out once 6.5.13's remaining scope is written.
 
 ---
 

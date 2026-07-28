@@ -351,6 +351,20 @@ instantly which protocol applies.
 
 ### Decision log
 
+- **2026-07-28** — §1.2/§1.3's cookie-isolation guarantee now has an automated regression test
+  (`tests/test_familiar_security.py::TestCookieIsolation::test_session_cookie_has_no_domain_scope`),
+  closing the exact gap this document flagged in 6.5.0/6.5.13: "protected by the 6.5.13
+  regression test, not by subdomain structure" — that test now exists and passes. All six 6.5.10
+  pentest checks are automated the same way (17 pytest cases, commit `9f855a0`); see
+  MASTER_PLAN.md 6.5.10 for the full breakdown of what's covered vs. still manual.
+  Also found and fixed in the same pass: the dev-mode subdomain convention this document
+  describes (`<slug>.localhost`, §1.1) is missing Kotodama's `:5004` port, so it never actually
+  resolves to the running server on its own — every dev-mode link to a Familiar (the Scrying
+  Pool's "Visit" button, or typing the subdomain by hand) needs the port appended, e.g.
+  `caelorum-tarot-reading.lvh.me:5004`, not `caelorum-tarot-reading.localhost`. The Visit button
+  itself is fixed (routed through the existing `manifest_vessel_url()` helper); this note is here
+  so nobody hand-types the bare `.localhost` form again and gets a confusing 404 from an
+  unrelated service on port 80.
 - **2026-07-23** — subdomain scheme changed from a dedicated `familiars.` sub-namespace to the
   same flat pattern Vessels use (`<slug>.kotodamaapp.com`). Reason: no meaningful extra security
   (see corrected reasoning in §1.1) and the project owner doesn't have, and doesn't want to add, a

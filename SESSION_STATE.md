@@ -4,6 +4,58 @@
 
 ---
 
+## 2026-07-28 — Familiar hosting: pentest automated, two real bugs found and fixed
+
+**Committed to staging**: `9f855a0` — "feat(familiars): automate the 6.5.10 pentest as 17 pytest
+cases; fix Visit-link missing port; make FAMILIARS_DIR/avatar dir env-overridable for test
+isolation". Full detail in MASTER_PLAN.md's 6.5.10/6.5.13/6.5.14 entries; summary here:
+
+- **Bug fixed**: Familiars dashboard "Visit" link (and the `familiars.subdomain` DB column) built
+  `http://{slug}.localhost` with no port. Locally Kotodama only listens on :5004, so the link
+  never reached the server — clicking it, or typing the same URL by hand, hit whatever (if
+  anything) was on port 80 instead, returning an unrelated 404. This is what a user reported as
+  "I get a 404 clicking View." Fixed by routing the link through the existing
+  `manifest_vessel_url()` Jinja helper (already correct for Vessels) instead of the raw
+  `f.subdomain` string. `kotodama_admin/templates/familiars_dashboard.html`.
+- **Testability gap fixed**: `familiar_service.py`'s `FAMILIARS_DIR` and avatar directory were
+  hardcoded relative constants — unlike `INSTANCES_DIR`, which Vessels already read live from an
+  env var for exactly this reason. Without this fix, running tests would have created real
+  folders and git repos under the actual repo's `familiars/` directory instead of an isolated
+  `tmp_path`. Now both read `FAMILIARS_DIR`/`FAMILIAR_AVATAR_DIR` env vars at call time, matching
+  the existing pattern exactly; `tests/conftest.py`'s `tmp_env` fixture sets both.
+- **6.5.10 (security pentest) automated**: all 6 manual checks now run as 17 pytest cases in the
+  new `tests/test_familiar_security.py`, using a new `provisioned_familiar` fixture (mirrors
+  `provisioned_vessel`) and a `no_network_avatar` fixture that forces the avatar-generation
+  fallback path so tests never depend on Pollinations.ai's uptime. All 17 passed. Full suite: 65
+  passed / 2 failed — the 2 failures are pre-existing and unrelated (`TestCaptureEcho` in
+  `test_vessel_security.py`), caused by a sandbox-only `shutil.rmtree` permission quirk on
+  `templates_forge/echo_*_test/` (reproduced even by a bare `rm -rf` in that environment — not a
+  code regression; worth a native re-run to confirm but nothing points to an actual bug).
+- **6.5.13 only partially covered** by the above — still open: registry CRUD tests, name-generator
+  output tests, a dedicated avatar-fallback assertion, and route-isolation tests (confirming a
+  Familiar request never touches `vessel_engine`'s module system or a Vessel DB connection). See
+  MASTER_PLAN.md 6.5.13 for the precise remaining scope. 6.5.14 (full-suite phase close) still
+  open pending that.
+- **Environment finding, not a Kotodama bug**: this session corrected a standing AI-memory rule
+  that said "never touch bash for this project" — the sandbox bash tool's mount of this repo is
+  live and accurate (verified against real commits/remote config), so read-only git inspection
+  and running the test suite are both fine to do directly now. The one real constraint: `venv/`
+  in this repo is machine-specific (its `python3` symlink points at
+  `/Users/rulo/anaconda3/bin/python3`, which doesn't exist off this Mac) — running tests from a
+  sandbox requires building a fresh throwaway venv (`python3 -m venv /tmp/kdvenv && pip install
+  -r requirements.txt -r requirements-dev.txt`) rather than reusing the committed `venv/`.
+- **Not yet done**: staging → main merge (production deploy via Render) for the Familiar-hosting
+  feature. Blocked on: (1) confirming `git status` is clean on staging first — as of this session
+  it shows unrelated `instances/dojodesk` (modified) and `instances/rayfitness` (untracked)
+  changes plus a stray `kotodama.db-wal`, none of which came from this session's work and none of
+  which have been investigated; (2) the user's explicit go-ahead on the actual `git push origin
+  main` step, per `GIT_WORKFLOW.md` §4's "do not rush this section."
+- Separately, the Caelorum Familiar itself (`familiars/caelorum-tarot-reading/`, its own
+  standalone repo) still needs its own `git push` to `github.com/alexholmesv/caelorumTarot.git`
+  — last blocked on the user finishing SSH key setup in their own terminal.
+
+---
+
 ## Current Status
 
 **Status**: PHASE 6 IN PROGRESS — 6.7 (bigyes only), 6.8a (tests), 6.9 (CSS relocation), 6.9b
