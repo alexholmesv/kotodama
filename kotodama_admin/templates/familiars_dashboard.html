@@ -58,7 +58,7 @@
         {% endif %}
       </div>
       <div class="flex gap-2 flex-wrap items-center">
-        <a href="http://{{ f.subdomain }}" target="_blank" rel="noopener" class="btn btn-sm sigil-btn" data-element="aether">Visit</a>
+        <a href="{{ manifest_vessel_url(f.subdomain) }}" target="_blank" rel="noopener" class="btn btn-sm sigil-btn" data-element="aether">Visit</a>
         <button onclick="openModal('familiar-edit-{{ f.slug }}')" class="btn btn-sm sigil-btn" data-element="aether">Edit</button>
         <form method="POST" action="{{ url_for('admin.familiar_upload', slug=f.slug) }}"
               enctype="multipart/form-data" class="flex gap-2 items-center">

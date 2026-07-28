@@ -20,8 +20,13 @@ from datetime import datetime
 from database import open_platform_db
 from scripts.provision_new_instance import VALID_SLUG
 from vessel_engine.familiars.naming import generate_familiar_name
-from vessel_engine.familiars.avatar import generate_avatar, PLACEHOLDER_ASSET_PATH
+from vessel_engine.familiars.avatar import generate_avatar, PLACEHOLDER_ASSET_PATH, AVATAR_DIR
 
+# Default, production folder name. Overridable via the FAMILIARS_DIR env var — tests set
+# this to redirect Familiar creation into a tmp_path instead of the real repo tree,
+# mirroring the INSTANCES_DIR env var already used the same way for Vessels
+# (database.py, app.py, scripts/provision_new_instance.py all read it the same live,
+# per-call way rather than freezing it at import time).
 FAMILIARS_DIR = 'familiars'
 README_TEMPLATE_PATH = os.path.join('familiar_templates', 'FAMILIAR_README_TEMPLATE.md')
 
@@ -138,7 +143,8 @@ def _create_familiar_folder(slug: str, familiar_name: str, project_name: str) ->
     Returns:
         Relative folder path, e.g. "familiars/abraxas-tarot-reading"
     """
-    folder_path = os.path.join(FAMILIARS_DIR, slug)
+    familiars_root = os.environ.get('FAMILIARS_DIR', FAMILIARS_DIR)
+    folder_path = os.path.join(familiars_root, slug)
     os.makedirs(folder_path, exist_ok=True)
 
     index_path = os.path.join(folder_path, 'index.html')
@@ -188,7 +194,8 @@ def create_familiar(project_name: str, familiar_name: str = None) -> dict:
         raise ValueError(f"Slug '{slug}' is already in use by a Vessel or another Familiar.")
 
     folder_path = _create_familiar_folder(slug, familiar_name, project_name)
-    avatar = generate_avatar(slug)
+    avatar_dir = os.environ.get('FAMILIAR_AVATAR_DIR', AVATAR_DIR)
+    avatar = generate_avatar(slug, avatar_dir=avatar_dir)
 
     subdomain = f"{slug}.localhost"  # matches the dev-mode convention vessels use; see FAMILIARS.md §1.1
     familiar_id = str(uuid.uuid4())
