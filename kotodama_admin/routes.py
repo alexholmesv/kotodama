@@ -28,6 +28,7 @@ from shared_backend.services.familiar_edit_service import (
     save_uploaded_file, update_familiar_names, reroll_familiar_name,
     regenerate_familiar_avatar, set_familiar_status,
 )
+from shared_backend.services.familiar_sync_service import sync_familiar_from_git
 from vessel_backup_restore import (
     backup_vessel, restore_vessel, clean_vessel,
     list_backups, get_vessel_backup_dir
@@ -803,29 +804,71 @@ def summon_familiar():
     Form params:
     - project_name: required — what the app actually is/does
     - familiar_name: optional — overrides the procedurally generated name
+    - git_remote_url: optional — import an existing Familiar built and pushed elsewhere
+      (e.g. Caelorum) instead of scaffolding a blank one. When set, the folder is left
+      empty for a follow-up "Sync from Git" action (or the next boot's automatic sync via
+      start.sh) to clone into — see familiar_sync_service.py.
 
     Returns:
         Redirect to admin.familiars with a flash message
     """
     project_name = request.form.get('project_name', '').strip()
     familiar_name = request.form.get('familiar_name', '').strip()
+    git_remote_url = request.form.get('git_remote_url', '').strip()
 
     try:
-        familiar = create_familiar(project_name=project_name, familiar_name=familiar_name or None)
+        familiar = create_familiar(
+            project_name=project_name,
+            familiar_name=familiar_name or None,
+            git_remote_url=git_remote_url or None,
+        )
         log_platform_audit(
             actor_email=get_audit_actor(g.current_person),
             action='summon_familiar',
             tenant_slug=familiar['slug'],
-            details=f"familiar_name={familiar['familiar_name']} project_name={familiar['project_name']}",
+            details=f"familiar_name={familiar['familiar_name']} project_name={familiar['project_name']}"
+                    f"{' git_remote_url=' + git_remote_url if git_remote_url else ''}",
             ip_address=request.remote_addr,
         )
-        flash(
-            f'Familiar "{familiar["familiar_name"]} - {familiar["project_name"]}" summoned '
-            f'at {familiar["subdomain"]}.',
-            'success'
-        )
+        if git_remote_url:
+            flash(
+                f'Familiar "{familiar["familiar_name"]} - {familiar["project_name"]}" registered '
+                f'at {familiar["subdomain"]}. Use "Sync from Git" to pull its files in.',
+                'success'
+            )
+        else:
+            flash(
+                f'Familiar "{familiar["familiar_name"]} - {familiar["project_name"]}" summoned '
+                f'at {familiar["subdomain"]}.',
+                'success'
+            )
     except ValueError as exc:
         flash(f'Summoning failed: {exc}', 'error')
+
+    return redirect(url_for('admin.familiars'))
+
+
+@admin_bp.route('/familiars/<slug>/sync-git', methods=['POST'])
+@require_kamisama
+def familiar_sync_git(slug):
+    """On-demand: clone (first time) or hard-reset a Familiar's folder to match its
+    git_remote_url, without waiting for the next full boot/redeploy.
+
+    Returns:
+        Redirect to admin.familiars with a flash message
+    """
+    try:
+        outcome = sync_familiar_from_git(slug)
+        log_platform_audit(
+            actor_email=get_audit_actor(g.current_person),
+            action='familiar_sync_git',
+            tenant_slug=slug,
+            details=f"commit={outcome['commit']}",
+            ip_address=request.remote_addr,
+        )
+        flash(f'Familiar "{slug}" synced to commit {outcome["commit"][:12]}.', 'success')
+    except (ValueError, RuntimeError) as exc:
+        flash(f'Sync failed: {exc}', 'error')
 
     return redirect(url_for('admin.familiars'))
 

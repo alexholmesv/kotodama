@@ -96,6 +96,7 @@ CREATE TABLE IF NOT EXISTS familiars (
     folder_path TEXT NOT NULL,
     avatar_asset_path TEXT,
     avatar_generation_prompt TEXT,
+    git_remote_url TEXT,
     health_status TEXT NOT NULL DEFAULT 'ok' CHECK (health_status IN ('ok', 'missing_folder')),
     status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'suspended')),
     last_health_check TIMESTAMP,
@@ -361,6 +362,7 @@ CREATE TABLE IF NOT EXISTS familiars (
     folder_path TEXT NOT NULL,
     avatar_asset_path TEXT,
     avatar_generation_prompt TEXT,
+    git_remote_url TEXT,
     health_status TEXT NOT NULL DEFAULT 'ok' CHECK (health_status IN ('ok', 'missing_folder')),
     last_health_check TIMESTAMP,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -393,6 +395,30 @@ def migrate_familiars_status_column():
                 "ALTER TABLE familiars ADD COLUMN status TEXT NOT NULL DEFAULT 'active' "
                 "CHECK (status IN ('active', 'suspended'))"
             )
+            db.commit()
+    finally:
+        db.close()
+
+
+def migrate_familiars_git_remote_url():
+    """Add familiars.git_remote_url if missing (2026-07-28 — production hosting gap).
+
+    Familiars are plain, unlinked git repos (FAMILIARS.md §2) — Kotodama's own repo never
+    tracks their contents, so there was previously no way for a Familiar's actual files to
+    reach production at all (discovered when Caelorum's registry row and folder existed
+    only in local dev, never in the production DB/disk). This column lets a Familiar
+    optionally point at its own external git remote; shared_backend/services/
+    familiar_sync_service.py clones/pulls it onto the persistent disk on boot. Nullable —
+    Familiars with no remote (locally-scaffolded-only) are unaffected.
+
+    Returns:
+        None
+    """
+    db = open_platform_db()
+    try:
+        columns = {row[1] for row in db.execute("PRAGMA table_info(familiars)").fetchall()}
+        if 'git_remote_url' not in columns:
+            db.execute("ALTER TABLE familiars ADD COLUMN git_remote_url TEXT")
             db.commit()
     finally:
         db.close()
