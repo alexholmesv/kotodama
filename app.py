@@ -65,9 +65,16 @@ def create_app() -> Flask:
     # -----------------------------------------------------------------------
     # Idempotent schema migration: ensure persons table has reset-token columns.
     # Safe to run on every cold start — ALTER TABLE is skipped when cols exist.
-    from db_init import migrate_persons_reset_columns, migrate_activity_log_all_vessels
+    from db_init import (
+        migrate_persons_reset_columns,
+        migrate_activity_log_all_vessels,
+        migrate_familiars_table,
+        migrate_familiars_status_column,
+    )
     migrate_persons_reset_columns()
     migrate_activity_log_all_vessels()  # idempotent — creates activity_log on all vessel DBs
+    migrate_familiars_table()  # idempotent — creates familiars table (Phase 6.5)
+    migrate_familiars_status_column()  # idempotent — adds status column (6.5.7b bugfix)
 
     # -----------------------------------------------------------------------
     # Blueprints
@@ -97,6 +104,17 @@ def create_app() -> Flask:
         )
         if tenant:
             g.tenant = tenant
+
+    # -----------------------------------------------------------------------
+    # Familiar hosting (FAMILIARS.md, Phase 6.5) — runs after resolve_tenant() so
+    # g.tenant is already known. Only serves when no Vessel claimed the host.
+    # -----------------------------------------------------------------------
+    @app.before_request
+    def resolve_familiar():
+        if request.path.startswith(f'/{ADMIN_SECRET_PATH}'):
+            return None
+        from vessel_engine.familiars_bp import resolve_and_serve_familiar
+        return resolve_and_serve_familiar()
 
     # -----------------------------------------------------------------------
     # Per-vessel translation directory

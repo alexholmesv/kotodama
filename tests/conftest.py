@@ -17,6 +17,10 @@ def tmp_env(tmp_path, monkeypatch):
     """Redirect all DB paths to tmp_path and set required env vars."""
     monkeypatch.setenv('PLATFORM_DB_PATH', str(tmp_path / 'kotodama.db'))
     monkeypatch.setenv('INSTANCES_DIR', str(tmp_path / 'instances'))
+    # Familiars (Phase 6.5) — same tmp_path isolation as INSTANCES_DIR above, so tests
+    # never create real folders/git repos under the actual repo's familiars/ directory.
+    monkeypatch.setenv('FAMILIARS_DIR', str(tmp_path / 'familiars'))
+    monkeypatch.setenv('FAMILIAR_AVATAR_DIR', str(tmp_path / 'familiar_avatars'))
     monkeypatch.setenv('KOTODAMA_SECRET_RUNES', _fernet_key())
     monkeypatch.setenv('ADMIN_SECRET_PATH', 'test_admin')
     monkeypatch.setenv('SECRET_KEY', 'test-secret-key-not-for-prod')
@@ -92,6 +96,43 @@ def provisioned_vessel(seeded_platform):
     db.close()
 
     return tenant, prefix
+
+
+@pytest.fixture()
+def no_network_avatar(monkeypatch):
+    """Force every avatar generation to hit the placeholder fallback path.
+
+    Real avatar generation calls out to Pollinations.ai over the network (see
+    vessel_engine/familiars/avatar.py) — fine in production, where a failure already
+    degrades gracefully, but tests must never depend on network access or a
+    third-party service's uptime. Monkeypatching _fetch_generated_image to raise is the
+    same failure path generate_avatar() already handles for a real network error, so
+    this exercises real code, not a stub of it.
+    """
+    import requests
+    from vessel_engine.familiars import avatar as avatar_module
+
+    def _always_fail(prompt):
+        raise requests.RequestException("network disabled in tests")
+
+    monkeypatch.setattr(avatar_module, '_fetch_generated_image', _always_fail)
+
+
+@pytest.fixture()
+def provisioned_familiar(seeded_platform, no_network_avatar):
+    """Create a real Familiar (folder + plain git repo + registry row) inside tmp_path.
+
+    Mirrors provisioned_vessel's shape for Vessels. Slug is deterministic
+    ("security-test-familiar") so tests can compute its expected host
+    (f"{slug}.localhost") without re-deriving the slugify logic themselves.
+    Returns the familiars row dict as inserted by create_familiar().
+    """
+    from shared_backend.services.familiar_service import create_familiar
+
+    return create_familiar(
+        project_name='Familiar',
+        familiar_name='Security-Test',
+    )
 
 
 @pytest.fixture()

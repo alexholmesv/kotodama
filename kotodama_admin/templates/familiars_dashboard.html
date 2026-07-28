@@ -1,0 +1,221 @@
+{% extends 'base_admin.html' %}
+{% block title %}Familiars{% endblock %}
+{% block header %}<i class="sigil" style="font-size:12px; vertical-align:middle; margin-right:6px;"></i>Familiars{% endblock %}
+
+{% block content %}
+{# Familiars are independent webapps, not Vessels — no elemental affinity, no CMS.
+   Scoped to aether (the shell default / "Spirit" element) throughout, matching the
+   independent-companion-spirit framing. See FAMILIARS.md for the full architecture. #}
+
+<div class="inked framed" data-element="aether" style="padding:22px 26px; margin-bottom:28px; position:relative; overflow:hidden;">
+  <span class="corner tl"></span><span class="corner tr"></span>
+  <span class="corner bl"></span><span class="corner br"></span>
+  <div class="el-watermark"></div>
+  <p class="eyebrow" style="margin-bottom:8px; color:var(--accent-soft);">言霊 · Independent Webapp Hosting</p>
+  <h2 style="font-family:var(--ff-display); font-size:28px; color:var(--ink-0); margin-bottom:6px; position:relative; z-index:1;">
+    Familiars
+  </h2>
+  <p class="caption" style="position:relative; z-index:1;">
+    Small self-contained companion spirits — hosted at their own URL, no CMS, no tenant
+    database. Not a Vessel: nothing here shares Runes, Arcana Tier, or the module system.
+    Deleting a Familiar's folder never affects Kotodama or any Vessel — it only shows here
+    as a warning.
+  </p>
+</div>
+
+<div class="flex items-center justify-between mb-5">
+  <p class="caption">{{ familiars | length }} familiar(s) bound to the registry</p>
+  <button onclick="openModal('summon-modal')" class="btn btn-primary" data-element="aether">
+    ✦ Summon New Familiar
+  </button>
+</div>
+
+{% if familiars %}
+<div style="display:flex; flex-direction:column; gap:14px;">
+  {% for f in familiars %}
+  <div class="inked" data-element="aether" style="position:relative; overflow:hidden;">
+    <div class="el-watermark" style="font-size:60px; right:10px; bottom:-8px; opacity:.06;"></div>
+    <div style="padding:16px 20px; display:flex; align-items:center; justify-content:space-between;
+                gap:12px; border-bottom:1px solid var(--line); flex-wrap:wrap;">
+      <div class="flex items-center gap-4">
+        <img src="{{ url_for('static', filename=f.avatar_asset_path | replace('static/', '', 1)) }}"
+             alt="" style="width:44px; height:44px; border-radius:var(--r-control); border:1.5px solid var(--line-ink); object-fit:cover;"/>
+        <div>
+          <p style="font-family:var(--ff-display); font-size:17px; color:var(--ink-0); margin-bottom:3px;">
+            {{ f.familiar_name }} - {{ f.project_name }}
+          </p>
+          <p style="font-family:var(--ff-mono); font-size:11px; color:var(--ink-mid); letter-spacing:.08em;">
+            {{ f.slug }} · {{ f.subdomain }}
+          </p>
+        </div>
+        {% if f.health_status == 'ok' %}
+          <span class="badge live"><span class="dot live"></span> Bound</span>
+        {% else %}
+          <span class="badge banished"><span class="dot banished"></span> Folder Missing</span>
+        {% endif %}
+        {% if f.status == 'suspended' %}
+          <span class="badge banished"><span class="dot banished"></span> Deactivated</span>
+        {% endif %}
+      </div>
+      <div class="flex gap-2 flex-wrap items-center">
+        <a href="{{ manifest_vessel_url(f.subdomain) }}" target="_blank" rel="noopener" class="btn btn-sm sigil-btn" data-element="aether">Visit</a>
+        <button onclick="openModal('familiar-edit-{{ f.slug }}')" class="btn btn-sm sigil-btn" data-element="aether">Edit</button>
+        <form method="POST" action="{{ url_for('admin.familiar_upload', slug=f.slug) }}"
+              enctype="multipart/form-data" class="flex gap-2 items-center">
+          <input type="file" name="file" required
+                 accept=".html,.htm,.css,.js,.json,.png,.jpg,.jpeg,.gif,.svg,.webp,.woff,.woff2,.ttf,.ico,.txt"
+                 style="font-size:11px; max-width:180px;"/>
+          <button type="submit" class="btn btn-sm sigil-btn" data-element="aether">Upload</button>
+        </form>
+        {% if f.status == 'active' %}
+        <form method="POST" action="{{ url_for('admin.familiar_deactivate', slug=f.slug) }}">
+          <button type="submit" class="btn btn-sm btn-danger">Deactivate</button>
+        </form>
+        {% else %}
+        <form method="POST" action="{{ url_for('admin.familiar_reactivate', slug=f.slug) }}">
+          <button type="submit" class="btn btn-sm" style="color:var(--teal); border-color:rgba(50,122,100,.5);">Reactivate</button>
+        </form>
+        {% endif %}
+        <button onclick="openModal('familiar-delete-{{ f.slug }}')" class="btn btn-sm btn-danger">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  {# ── Delete confirmation (scrim + dialog — never a native confirm(), per
+       ENGINE_DESIGN.md's inviolable rule) — permanent, irreversible (6.5.7b) ── #}
+  <div id="familiar-delete-{{ f.slug }}" class="modal-scrim scrim" data-element="aether"
+       onclick="closeOnScrim(event,'familiar-delete-{{ f.slug }}')">
+    <div class="dialog" style="width:min(440px,100%);">
+      <div class="dialog-head">
+        <div>
+          <div class="label" style="color:var(--vermilion); margin-bottom:6px;">⚠ Permanent Deletion</div>
+          <div class="dialog-title">Delete "{{ f.familiar_name }} - {{ f.project_name }}"?</div>
+        </div>
+        <button class="dialog-x" onclick="closeModal('familiar-delete-{{ f.slug }}')">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+            <path d="M1 1l12 12M13 1L1 13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+      <div class="dialog-body">
+        <p style="font-size:13px; color:var(--vermilion); line-height:1.5;">
+          This permanently removes the Familiar's folder, its avatar, and its registry
+          entry. This cannot be undone. If you only want to take it offline temporarily,
+          close this and use Deactivate instead.
+        </p>
+      </div>
+      <div class="dialog-foot">
+        <button type="button" onclick="closeModal('familiar-delete-{{ f.slug }}')" class="btn btn-ghost">Cancel</button>
+        <form method="POST" action="{{ url_for('admin.familiar_delete', slug=f.slug) }}">
+          <button type="submit" class="btn btn-danger">Delete Permanently</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  {# ── Per-Familiar Edit modal (reshuffle anytime — MASTER_PLAN.md 6.5.7) ── #}
+  <div id="familiar-edit-{{ f.slug }}" class="modal-scrim scrim" data-element="aether"
+       onclick="closeOnScrim(event,'familiar-edit-{{ f.slug }}')">
+    <div class="dialog" style="width:min(460px,100%);">
+      <div class="dialog-head">
+        <div>
+          <div class="label" style="color:var(--accent); margin-bottom:6px;">Edit Familiar</div>
+          <div class="dialog-title">{{ f.familiar_name }} - {{ f.project_name }}</div>
+        </div>
+        <button class="dialog-x" onclick="closeModal('familiar-edit-{{ f.slug }}')">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+            <path d="M1 1l12 12M13 1L1 13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+      <div class="dialog-body">
+        <form method="POST" action="{{ url_for('admin.familiar_edit', slug=f.slug) }}" style="margin-bottom:16px;">
+          <div class="field">
+            <label>Familiar Name</label>
+            <input type="text" name="familiar_name" value="{{ f.familiar_name }}"/>
+          </div>
+          <div class="field">
+            <label>Project Name</label>
+            <input type="text" name="project_name" value="{{ f.project_name }}"/>
+          </div>
+          <button type="submit" class="btn btn-sm btn-primary" data-element="aether" style="margin-top:8px;">Save Names</button>
+        </form>
+        <div class="flex gap-2 flex-wrap" style="border-top:1px solid var(--line); padding-top:14px;">
+          <form method="POST" action="{{ url_for('admin.familiar_reroll_name', slug=f.slug) }}">
+            <button type="submit" class="btn btn-sm sigil-btn" data-element="aether">🎲 Reroll Name</button>
+          </form>
+          <form method="POST" action="{{ url_for('admin.familiar_regenerate_avatar', slug=f.slug) }}">
+            <button type="submit" class="btn btn-sm sigil-btn" data-element="aether">🎲 Regenerate Avatar</button>
+          </form>
+        </div>
+      </div>
+      <div class="dialog-foot">
+        <button type="button" onclick="closeModal('familiar-edit-{{ f.slug }}')" class="btn btn-ghost">Close</button>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="panel" style="padding:56px 32px; text-align:center; border-style:dashed;">
+  <i class="sigil" style="font-size:48px; opacity:.15; display:block; margin-bottom:16px;"></i>
+  <p class="caption" style="margin-bottom:6px;">No Familiars have been summoned yet.</p>
+  <button onclick="openModal('summon-modal')" class="btn btn-primary" data-element="aether">
+    ✦ Summon First Familiar
+  </button>
+</div>
+{% endif %}
+
+{# ── Summon New Familiar (scrim + dialog — never a native confirm/alert/prompt,
+     per ENGINE_DESIGN.md's inviolable rule) ── #}
+<div id="summon-modal" class="modal-scrim scrim" data-element="aether" onclick="closeOnScrim(event,'summon-modal')">
+  <div class="dialog" style="width:min(480px,100%);">
+    <div class="dialog-head">
+      <div>
+        <div class="label" style="color:var(--accent); margin-bottom:6px;">✦ Binding Ritual</div>
+        <div class="dialog-title">Summon New Familiar</div>
+      </div>
+      <button class="dialog-x" onclick="closeModal('summon-modal')">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+          <path d="M1 1l12 12M13 1L1 13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>
+      </button>
+    </div>
+    <form method="POST" action="{{ url_for('admin.summon_familiar') }}">
+      <div class="dialog-body">
+        <div class="field">
+          <label>Project Name *</label>
+          <input type="text" name="project_name" required placeholder="e.g. Tarot Reading"/>
+          <div class="hint">What the app actually is/does — always required.</div>
+        </div>
+        <div class="field">
+          <label>Familiar Name</label>
+          <input type="text" name="familiar_name" placeholder="Leave blank to generate one, e.g. Abraxas"/>
+          <div class="hint">Optional override — otherwise generated automatically.</div>
+        </div>
+      </div>
+      <div class="dialog-foot">
+        <button type="button" onclick="closeModal('summon-modal')" class="btn btn-ghost">Cancel</button>
+        <button type="submit" class="btn btn-primary" data-element="aether">✦ Bind Familiar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+  // 6.5.7b: disable a form's submit button the instant it's clicked. Avatar generation
+  // (Pollinations.ai) can take several seconds, and Summon/Reroll/Regenerate-Avatar have
+  // no other guard against an impatient double-click sending the same POST twice — a
+  // plausible cause of a duplicated Familiar. Cheap, reversible, no server change needed.
+  document.querySelectorAll('#summon-modal form, [id^="familiar-edit-"] form, [id^="familiar-delete-"] form').forEach(function (form) {
+    form.addEventListener('submit', function () {
+      var btn = form.querySelector('button[type="submit"]');
+      if (btn && !btn.disabled) {
+        btn.disabled = true;
+        btn.textContent = 'Working…';
+      }
+    });
+  });
+</script>
+
+{% endblock %}

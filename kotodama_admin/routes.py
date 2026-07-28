@@ -21,6 +21,13 @@ from shared_backend.services.superuser_service import (
     summon_vessel_owner, get_vessel_owners, dismiss_vessel_owner,
 )
 from shared_backend.services.tenant_service import get_tenant_config, update_tenant_config
+from shared_backend.services.familiar_service import (
+    get_all_familiars, create_familiar, refresh_familiar_health, delete_familiar,
+)
+from shared_backend.services.familiar_edit_service import (
+    save_uploaded_file, update_familiar_names, reroll_familiar_name,
+    regenerate_familiar_avatar, set_familiar_status,
+)
 from vessel_backup_restore import (
     backup_vessel, restore_vessel, clean_vessel,
     list_backups, get_vessel_backup_dir
@@ -766,6 +773,227 @@ def templates_edit(archetype):
     )
     flash(f'Archetype "{archetype}" updated.', 'success')
     return redirect(url_for('admin.templates_forge'))
+
+
+# ── Familiars (Independent Webapp Hosting — FAMILIARS.md, Phase 6.5) ───────
+# Deliberately separate from Vessel provisioning above: a Familiar has no CMS
+# scaffolding, no Runes, no module system. Own section, own summon flow.
+
+@admin_bp.route('/familiars')
+@require_kamisama
+def familiars():
+    """List all Familiars with their names, avatars, and health status.
+
+    Refreshes health_status (folder-existence check, MASTER_PLAN.md 6.5.11) on every load
+    before fetching the list, so a deleted folder surfaces as a warning badge here rather
+    than silently going stale.
+
+    Returns:
+        Rendered familiars_dashboard.html with all Familiars
+    """
+    refresh_familiar_health()
+    return render_template('familiars_dashboard.html', familiars=get_all_familiars(), section='familiars')
+
+
+@admin_bp.route('/familiars/summon', methods=['POST'])
+@require_kamisama
+def summon_familiar():
+    """Summon (create) a new Familiar.
+
+    Form params:
+    - project_name: required — what the app actually is/does
+    - familiar_name: optional — overrides the procedurally generated name
+
+    Returns:
+        Redirect to admin.familiars with a flash message
+    """
+    project_name = request.form.get('project_name', '').strip()
+    familiar_name = request.form.get('familiar_name', '').strip()
+
+    try:
+        familiar = create_familiar(project_name=project_name, familiar_name=familiar_name or None)
+        log_platform_audit(
+            actor_email=get_audit_actor(g.current_person),
+            action='summon_familiar',
+            tenant_slug=familiar['slug'],
+            details=f"familiar_name={familiar['familiar_name']} project_name={familiar['project_name']}",
+            ip_address=request.remote_addr,
+        )
+        flash(
+            f'Familiar "{familiar["familiar_name"]} - {familiar["project_name"]}" summoned '
+            f'at {familiar["subdomain"]}.',
+            'success'
+        )
+    except ValueError as exc:
+        flash(f'Summoning failed: {exc}', 'error')
+
+    return redirect(url_for('admin.familiars'))
+
+
+@admin_bp.route('/familiars/<slug>/upload', methods=['POST'])
+@require_kamisama
+def familiar_upload(slug):
+    """Upload an HTML/CSS/JS/asset file into a Familiar's own folder.
+
+    Form: multipart/form-data with a `file` field. Extension allowlist and
+    path-traversal protection are enforced in save_uploaded_file() (FAMILIARS.md §1.5).
+
+    Returns:
+        Redirect to admin.familiars with a flash message
+    """
+    uploaded = request.files.get('file')
+    if not uploaded or not uploaded.filename:
+        flash('No file selected.', 'error')
+        return redirect(url_for('admin.familiars'))
+
+    try:
+        save_uploaded_file(slug, uploaded.filename, uploaded)
+        log_platform_audit(
+            actor_email=get_audit_actor(g.current_person),
+            action='familiar_upload',
+            tenant_slug=slug,
+            details=f'filename={uploaded.filename}',
+            ip_address=request.remote_addr,
+        )
+        flash(f'Uploaded "{uploaded.filename}" to Familiar "{slug}".', 'success')
+    except ValueError as exc:
+        flash(f'Upload failed: {exc}', 'error')
+
+    return redirect(url_for('admin.familiars'))
+
+
+@admin_bp.route('/familiars/<slug>/edit', methods=['POST'])
+@require_kamisama
+def familiar_edit(slug):
+    """Edit a Familiar's Familiar Name and/or Project Name.
+
+    Form params: familiar_name, project_name (either or both, blank = unchanged).
+
+    Returns:
+        Redirect to admin.familiars with a flash message
+    """
+    try:
+        update_familiar_names(
+            slug,
+            familiar_name=request.form.get('familiar_name', ''),
+            project_name=request.form.get('project_name', ''),
+        )
+        flash(f'Familiar "{slug}" updated.', 'success')
+    except ValueError as exc:
+        flash(f'Update failed: {exc}', 'error')
+
+    return redirect(url_for('admin.familiars'))
+
+
+@admin_bp.route('/familiars/<slug>/reroll-name', methods=['POST'])
+@require_kamisama
+def familiar_reroll_name(slug):
+    """Reroll a Familiar's procedurally generated name (reshuffle anytime — 6.5.7).
+
+    Returns:
+        Redirect to admin.familiars with a flash message
+    """
+    try:
+        familiar = reroll_familiar_name(slug)
+        flash(f'Familiar renamed to "{familiar["familiar_name"]}".', 'success')
+    except ValueError as exc:
+        flash(f'Reroll failed: {exc}', 'error')
+
+    return redirect(url_for('admin.familiars'))
+
+
+@admin_bp.route('/familiars/<slug>/regenerate-avatar', methods=['POST'])
+@require_kamisama
+def familiar_regenerate_avatar(slug):
+    """Regenerate a Familiar's avatar (reshuffle anytime — 6.5.7).
+
+    Returns:
+        Redirect to admin.familiars with a flash message
+    """
+    try:
+        regenerate_familiar_avatar(slug)
+        flash(f'Avatar regenerated for "{slug}".', 'success')
+    except ValueError as exc:
+        flash(f'Avatar regeneration failed: {exc}', 'error')
+
+    return redirect(url_for('admin.familiars'))
+
+
+@admin_bp.route('/familiars/<slug>/deactivate', methods=['POST'])
+@require_kamisama
+def familiar_deactivate(slug):
+    """Suspend a Familiar (soft, reversible — 6.5.7b): stops resolving for visitors.
+
+    Nothing on disk is touched; the dashboard keeps listing it so it can be reactivated.
+
+    Returns:
+        Redirect to admin.familiars with a flash message
+    """
+    try:
+        set_familiar_status(slug, 'suspended')
+        log_platform_audit(
+            actor_email=get_audit_actor(g.current_person),
+            action='familiar_deactivate',
+            tenant_slug=slug,
+            details='',
+            ip_address=request.remote_addr,
+        )
+        flash(f'Familiar "{slug}" deactivated. It will stop resolving for visitors.', 'success')
+    except ValueError as exc:
+        flash(f'Deactivation failed: {exc}', 'error')
+
+    return redirect(url_for('admin.familiars'))
+
+
+@admin_bp.route('/familiars/<slug>/reactivate', methods=['POST'])
+@require_kamisama
+def familiar_reactivate(slug):
+    """Reactivate a previously suspended Familiar (6.5.7b).
+
+    Returns:
+        Redirect to admin.familiars with a flash message
+    """
+    try:
+        set_familiar_status(slug, 'active')
+        log_platform_audit(
+            actor_email=get_audit_actor(g.current_person),
+            action='familiar_reactivate',
+            tenant_slug=slug,
+            details='',
+            ip_address=request.remote_addr,
+        )
+        flash(f'Familiar "{slug}" reactivated.', 'success')
+    except ValueError as exc:
+        flash(f'Reactivation failed: {exc}', 'error')
+
+    return redirect(url_for('admin.familiars'))
+
+
+@admin_bp.route('/familiars/<slug>/delete', methods=['POST'])
+@require_kamisama
+def familiar_delete(slug):
+    """Permanently delete a Familiar: folder, avatar, and registry row (6.5.7b).
+
+    Destructive and irreversible — the dashboard only wires this to a .scrim/.dialog
+    confirmation, never a bare button (ENGINE_DESIGN.md's no-native-confirm() rule).
+
+    Returns:
+        Redirect to admin.familiars with a flash message
+    """
+    try:
+        delete_familiar(slug)
+        log_platform_audit(
+            actor_email=get_audit_actor(g.current_person),
+            action='familiar_delete',
+            tenant_slug=slug,
+            details='',
+            ip_address=request.remote_addr,
+        )
+        flash(f'Familiar "{slug}" permanently deleted.', 'success')
+    except ValueError as exc:
+        flash(f'Delete failed: {exc}', 'error')
+
+    return redirect(url_for('admin.familiars'))
 
 
 # ── Audit Log ──────────────────────────────────────────────────────────────

@@ -4,16 +4,383 @@
 
 ---
 
+## 2026-07-28 — Familiar hosting: pentest automated, two real bugs found and fixed
+
+**Committed to staging**: `9f855a0` — "feat(familiars): automate the 6.5.10 pentest as 17 pytest
+cases; fix Visit-link missing port; make FAMILIARS_DIR/avatar dir env-overridable for test
+isolation". Full detail in MASTER_PLAN.md's 6.5.10/6.5.13/6.5.14 entries; summary here:
+
+- **Bug fixed**: Familiars dashboard "Visit" link (and the `familiars.subdomain` DB column) built
+  `http://{slug}.localhost` with no port. Locally Kotodama only listens on :5004, so the link
+  never reached the server — clicking it, or typing the same URL by hand, hit whatever (if
+  anything) was on port 80 instead, returning an unrelated 404. This is what a user reported as
+  "I get a 404 clicking View." Fixed by routing the link through the existing
+  `manifest_vessel_url()` Jinja helper (already correct for Vessels) instead of the raw
+  `f.subdomain` string. `kotodama_admin/templates/familiars_dashboard.html`.
+- **Testability gap fixed**: `familiar_service.py`'s `FAMILIARS_DIR` and avatar directory were
+  hardcoded relative constants — unlike `INSTANCES_DIR`, which Vessels already read live from an
+  env var for exactly this reason. Without this fix, running tests would have created real
+  folders and git repos under the actual repo's `familiars/` directory instead of an isolated
+  `tmp_path`. Now both read `FAMILIARS_DIR`/`FAMILIAR_AVATAR_DIR` env vars at call time, matching
+  the existing pattern exactly; `tests/conftest.py`'s `tmp_env` fixture sets both.
+- **6.5.10 (security pentest) automated**: all 6 manual checks now run as 17 pytest cases in the
+  new `tests/test_familiar_security.py`, using a new `provisioned_familiar` fixture (mirrors
+  `provisioned_vessel`) and a `no_network_avatar` fixture that forces the avatar-generation
+  fallback path so tests never depend on Pollinations.ai's uptime. All 17 passed. Full suite: 65
+  passed / 2 failed — the 2 failures are pre-existing and unrelated (`TestCaptureEcho` in
+  `test_vessel_security.py`), caused by a sandbox-only `shutil.rmtree` permission quirk on
+  `templates_forge/echo_*_test/` (reproduced even by a bare `rm -rf` in that environment — not a
+  code regression; worth a native re-run to confirm but nothing points to an actual bug).
+- **6.5.13 only partially covered** by the above — still open: registry CRUD tests, name-generator
+  output tests, a dedicated avatar-fallback assertion, and route-isolation tests (confirming a
+  Familiar request never touches `vessel_engine`'s module system or a Vessel DB connection). See
+  MASTER_PLAN.md 6.5.13 for the precise remaining scope. 6.5.14 (full-suite phase close) still
+  open pending that.
+- **Environment finding, not a Kotodama bug**: this session corrected a standing AI-memory rule
+  that said "never touch bash for this project" — the sandbox bash tool's mount of this repo is
+  live and accurate (verified against real commits/remote config), so read-only git inspection
+  and running the test suite are both fine to do directly now. The one real constraint: `venv/`
+  in this repo is machine-specific (its `python3` symlink points at
+  `/Users/rulo/anaconda3/bin/python3`, which doesn't exist off this Mac) — running tests from a
+  sandbox requires building a fresh throwaway venv (`python3 -m venv /tmp/kdvenv && pip install
+  -r requirements.txt -r requirements-dev.txt`) rather than reusing the committed `venv/`.
+- **Not yet done**: staging → main merge (production deploy via Render) for the Familiar-hosting
+  feature. Blocked on: (1) confirming `git status` is clean on staging first — as of this session
+  it shows unrelated `instances/dojodesk` (modified) and `instances/rayfitness` (untracked)
+  changes plus a stray `kotodama.db-wal`, none of which came from this session's work and none of
+  which have been investigated; (2) the user's explicit go-ahead on the actual `git push origin
+  main` step, per `GIT_WORKFLOW.md` §4's "do not rush this section."
+- Separately, the Caelorum Familiar itself (`familiars/caelorum-tarot-reading/`, its own
+  standalone repo) still needs its own `git push` to `github.com/alexholmesv/caelorumTarot.git`
+  — last blocked on the user finishing SSH key setup in their own terminal.
+
+---
+
 ## Current Status
 
-**Status**: PHASE 6 IN PROGRESS — 6.8a (tests), 6.9 (CSS relocation), and 6.9b (token naming
-  consolidation) all done; 6.8b (visual, other vessels) and 6.9c (volunteer shifts bug) still open
-**Current Microstep**: 6.9b complete (see below). Next: 6.8b (dojodesk/rayfitness visual — dojodesk
-  blocked pending reimport) or 6.9c (volunteer shifts bug investigation), or start Phase 7 (ND mode).
-**Last updated**: 2026-07-16 (Session 5, end of session)
-**Last commit SHA**: 4248655 (vessel(bigyes): advance submodule pointer — phase 6.9b token consolidation)
+**Status**: PHASE 6 IN PROGRESS — 6.7 (bigyes only), 6.8a (tests), 6.9 (CSS relocation), 6.9b
+  (token naming consolidation), 6.9c (volunteer shifts routing bug), and **6.3a (hex cleanup on
+  admin.html, classes.html, ensemble_room.html) all done**; 6.3b–6.3e (inline-`style=` cleanup)
+  and 6.8b (visual audit, other vessels) still open.
+**Current Microstep**: 6.3a fully complete, committed, and pushed to staging (`76c5b5a`, both
+  the hex-cleanup pass and same-day revert — see below for the full story). Next: 6.3b (replace
+  inline `style=` attributes in admin.html with Tailwind utilities),
+  then 6.3c (classes.html), 6.3d (ensemble_room.html), 6.3e (remaining files: reports.html,
+  finances.html, activity_log.html, callboard.html, profile.html, comms.html, login.html), then
+  6.8b (visual audit).
+  **Sequencing decision (2026-07-21): Phase 7 (ND mode) is explicitly deferred until 6.3a–6.3e
+  is done.** Reason: `nd-mode.css` overrides are scoped under `[data-mode="nd"]`, which cannot
+  beat inline `style="color:#hex"` attributes on CSS specificity. 6.3a closed the hex-value gap
+  on its three files; profile.html, comms.html, reports.html, login.html still have raw hex
+  (6.3e scope) and every file listed still has hundreds of inline `style=` occurrences (6.3b–e
+  scope) that ND mode can't override regardless of hex status. Do not start Phase 7 before 6.3e.
+
+**PLAN UPDATE + PRIORITY CHANGE (2026-07-23)**: Added Phase 6.5 — Familiars (independent webapp
+  hosting) to MASTER_PLAN.md, inserted between Phase 6 (CSS) and Phase 7 (ND mode) as a decimal
+  phase so Phases 7–12 keep their existing numbers (several are cross-referenced by number
+  elsewhere in this file). **User decided same day: start Phase 6.5 now, ahead of the remaining
+  6.3a–6.3e/6.8b CSS backlog** (those stay open, just no longer blocking).
+
+  Design decisions locked: deployment-type name is **Familiar** (not "Independent Spirit");
+  folders live in a new top-level `familiars/<slug>/` tree (sibling to `instances/`, never
+  globbed as a Vessel submodule); each Familiar is its own plain git repo, **not** a Kotodama
+  submodule — no relationship to Kotodama's or any vessel's git history, none of
+  GIT_WORKFLOW.md's submodule rules apply to it.
+
+  **Same-day scope expansion**: Familiars get a generated display name
+  `"{Familiar Name} - {Project Name}"` (e.g. "Abraxas - Tarot Reading") — Project Name is always
+  user-typed at creation; Familiar Name defaults to a procedurally generated occult-register
+  word but can be typed/overridden anytime. Avatar is AI-generated per Familiar (creature/animal
+  art, not literal occult imagery), via a fixed style-guide prompt template so every avatar
+  stays visually consistent and on-brand — explicitly not cartoony/kawaii. Both name and avatar
+  are rerollable anytime via a dedicated edit view, not just at creation. Familiars get their
+  own top-level Scrying Pool sidebar section and deployment flow, fully separate from the Vessel
+  conjure dialog (not an option nested inside it). This added two new microsteps (name
+  generator, avatar-generation integration) and one edit-view microstep, so the microstep
+  numbers in MASTER_PLAN.md were renumbered 6.5.0–6.5.13 — nothing in this phase had started
+  yet, so the renumber was safe.
+
+  **Same-day security hardening**: Familiars must never be usable to attack Kotodama or a
+  Vessel. Locked: each Familiar is served on its own subdomain in a separate `familiars.`
+  sub-namespace (not a sibling of Vessel subdomains) — 6.5.0 must verify Kotodama's actual
+  session-cookie domain scoping before this ships, not assume it's already safe. CSP is
+  permissive on script/style (`'self' 'unsafe-inline'`, so simple uploaded/AI-authored apps work
+  unmodified) but `connect-src 'self'` — same-origin isolation means no explicit domain
+  blocklist is needed, a Familiar's JS simply has no path back into Kotodama/Vessel APIs.
+  Resource limits (file size/storage/rate caps) explicitly deferred. Content vetting is passive
+  isolation only — no scanning of uploaded code — but ordinary upload hygiene (file-extension
+  allowlist, path-traversal protection) still applies as baseline practice, not "active
+  scanning." Server-side execution of anything under `familiars/` is never permitted, no
+  exceptions. Added a dedicated manual security-verification microstep (6.5.10) that pentests
+  cookie isolation, CSP/CORS, path-traversal + extension rejection, and iframe isolation against
+  a real test Familiar before the phase can be considered done — this isn't optional polish.
+
+**6.5.0 DONE (2026-07-23, same session)**: Wrote `FAMILIARS.md` at repo root — canonical spec,
+  read by AI before any further Phase 6.5 code. Key finding, verified by reading `app.py` in full
+  and grepping the whole repo for `SESSION_COOKIE` (zero matches): Kotodama's session cookie is
+  **not** domain-scoped today (Flask default = host-only cookie), so subdomain isolation between
+  `*.familiars.<domain>` and Vessel subdomains is already safe by construction — no cookie config
+  change needed. This is fragile, not permanent: 6.5.13 must add a regression test asserting
+  `SESSION_COOKIE_DOMAIN` stays unset/narrow, so a future unrelated change can't silently reopen
+  this. Also locked in `FAMILIARS.md`: exact CSP header value for Familiar responses; a proposed
+  `resolve_tenant()` bypass for `familiars.` hosts (belt-and-suspenders, not strictly required —
+  the existing host-parsing already fails safe); the registry schema (§3); the name-generator's
+  fragment-file format (§4.1, content itself deferred to 6.5.2); and that a Familiar's avatar is
+  stored **Kotodama-side**, not inside the Familiar's own repo, so a broken/deleted Familiar
+  still shows its name+avatar on a warning card. **Path corrected during 6.5.3 (2026-07-23)**:
+  originally proposed `kotodama_admin/static/familiar_avatars/<slug>.png` — checked the repo and
+  found `kotodama_admin/` has no `static/` folder at all, and Flask's default `static` endpoint
+  only ever serves the repo-root `static/` directory (confirmed: `static/kotodama.css` exists,
+  matches the exact silent-404 pattern already documented for vessel CSS in the 6.3a entry
+  below). Corrected to `static/familiar_avatars/<slug>.png` before any code was written against
+  the wrong path.
+  Added `familiars/*/` to `.gitignore` (mirrors the existing `instances/*/` pattern) in the same
+  pass. Discovered `scripts/provision_new_instance.py` as the vessel-provisioning pattern to
+  deliberately diverge from in 6.5.4 (no submodule registration, no tenant DB, no `vessels` row).
+
+  **Still open, flagged in `FAMILIARS.md` §7 — do not build on these as if decided**:
+  (1) image-generation vendor/API key — not chosen, no existing image-gen integration found
+  anywhere in the repo to reuse; (2) production DNS wildcard for `*.familiars.<base-domain>` —
+  not verified, this is a Render/DNS-console fact outside the repo; (3) exact upload
+  file-extension allowlist — drafted, not reviewed; (4) actual name-fragment/creature-species
+  word lists — format only, content is 6.5.2/6.5.3's job.
+
+  **CORRECTION + DECISIONS (2026-07-23, later same session)**:
+
+  1. **Subdomain scheme changed.** Dropped the dedicated `familiars.` sub-namespace
+     (`abraxas.familiars.kotodamaapp.com`) in favor of the flat pattern Vessels already use
+     (`abraxas.kotodamaapp.com`, sibling of `bigyes.kotodamaapp.com`) — the project owner doesn't
+     have, and doesn't want to add, a second-level DNS wildcard in Render. **Self-correction, not
+     just a preference change**: the original `familiars.` sub-namespace was justified as
+     protection against a future broadly-scoped session cookie, but that reasoning was wrong —
+     browser cookie-domain matching is a suffix match over labels, so `Domain=.kotodamaapp.com`
+     would reach a `familiars.` sub-namespace exactly as easily as a flat sibling subdomain. There
+     was no real security being traded away. The actual guarantee (host-only cookie today, §
+     verified 6.5.0) is unaffected — protected by the 6.5.13 regression test, not by subdomain
+     depth. **New consequence**: Vessels and Familiars now share one flat namespace, so a slug
+     must be validated unique across *both* `vessels.vessel_slug` and `familiars.slug` — added as
+     a requirement to 6.5.1, 6.5.4, and a new check in the 6.5.10 pentest pass. No DNS/Render
+     action is needed at all now (the existing `*.kotodamaapp.com` wildcard already covers this).
+     Full correction written into `FAMILIARS.md` §1.1/§1.3 and MASTER_PLAN.md's Security
+     decisions block.
+
+  2. **Image-generation vendor — researched, not yet finally picked.** Web search (2026-07-23)
+     turned up: **Pollinations.ai** (free, no account/API key at all, single HTTP GET — simplest
+     possible integration, but a keyless public service with no SLA); **Hugging Face's free
+     Serverless Inference API** (free tier, roughly a few hundred requests/hour per HF's own
+     docs, needs a free account + token, more institutional backing); Google Gemini/Imagen's free
+     tier was mentioned in a secondary source but not independently verified against Google's own
+     current pricing. Recommended: start with Pollinations.ai for 6.5.3, Hugging Face as
+     documented fallback. Full shortlist + caveats in `FAMILIARS.md` §4.2 — **confirm the pick
+     before 6.5.3 is implemented**, don't treat the recommendation as locked.
+
+  **6.5.1 DONE (2026-07-23, same session)**: Added `familiars` table to `db_init.py`'s
+  `PLATFORM_SCHEMA` (fresh installs) plus a new idempotent `migrate_familiars_table()` for
+  existing installs — wired into `create_app()` in `app.py` alongside the other two startup
+  migrations, same pattern as `migrate_persons_reset_columns()`/`migrate_activity_log_all_vessels()`.
+  Schema: `id, slug (unique), familiar_name, project_name, subdomain (unique), folder_path,
+  avatar_asset_path, avatar_generation_prompt, health_status ('ok'|'missing_folder'),
+  last_health_check, created_at, updated_at` — one refinement from the `FAMILIARS.md` §3 draft:
+  `url_path` renamed to `subdomain` to match the `vessels` table's own naming convention.
+  Cross-table slug-uniqueness (needed since Vessels and Familiars now share one flat subdomain
+  namespace, see the 2026-07-23 correction above) implemented as `is_slug_available(slug)` in a
+  new `shared_backend/services/familiar_service.py`, checking both `vessels.vessel_slug` and
+  `familiars.slug` — SQLite can't express a uniqueness constraint spanning two tables, so this is
+  enforced in application code and must be called before any Familiar (or Vessel) insert.
+
+  **Verified 2026-07-23 by user**: all three `python -c` import/boot checks passed, and
+  `sqlite3 kotodama.db ".schema familiars"` confirmed the table matches the schema above exactly.
+  Not yet committed — see Commands to run below.
+
+  **6.5.2–6.5.8 DONE (2026-07-23, same session, user said "continue until I tell you to stop")**:
+  Built through the phase rapidly — see MASTER_PLAN.md Phase 6.5 for full per-microstep detail
+  (files created/changed, verification commands). Summary: name generator
+  (`vessel_engine/familiars/naming.py` + `name_fragments.json`); avatar generation via
+  Pollinations.ai (`vessel_engine/familiars/avatar.py`, graceful placeholder fallback); a real
+  bug caught and fixed before it shipped — the avatar-storage path was originally planned as
+  `kotodama_admin/static/...`, which doesn't exist and wouldn't be served by Flask's default
+  `static` endpoint (same silent-404 class of bug as the 6.3a CSS-chain incident below) —
+  corrected to `static/familiar_avatars/` before any code was written against it; full Familiars
+  Scrying Pool section + summon flow (`familiar_service.create_familiar()`, two new routes, new
+  `familiars_dashboard.html` template, new sidebar nav entry — read `ENGINE_DESIGN.md` first per
+  its design-authority rule, used "Summon"/"Bind" as the Familiar ritual verb distinct from
+  Vessels' "Conjure", used the `.scrim`/`.dialog` modal pattern rather than `confirm()` per
+  ENGINE_DESIGN.md's inviolable rule — noted, not fixed, that `tenant_detail.html` already
+  violates that same rule as pre-existing tech debt); subdomain resolution + static serving
+  implemented as an `app.before_request` hook (`vessel_engine/familiars_bp.py`) rather than a
+  literal Blueprint, to match how `resolve_tenant()` already works and avoid route collisions;
+  upload endpoint with extension allowlist + `secure_filename()` + realpath-containment check;
+  edit/reshuffle view (rename either display name, reroll name, regenerate avatar, all
+  "anytime"); safekeeping audit came back empty — grepped every `kotodama_admin/routes.py` route
+  and `vessel_engine/`'s modules, all tenant-scoped, nothing standalone enough to extract, so
+  `familiar_templates/AUDIT_NOTES.md` documents that honestly instead of forcing a weak example.
+
+  **6.5.9 BLOCKED — needs you, not an AI session**: cannot edit the `kotodama` skill file directly
+  from here (skill files are a read-only cache per session). The exact carve-out text is drafted
+  in `FAMILIARS.md` §6 and copied into MASTER_PLAN.md's 6.5.9 entry — add it via your Cowork/
+  Claude Code skill-editing settings when you get a chance.
+
+  **6.5.10–6.5.12 DONE (2026-07-23, same session)** — Familiar section is now functionally ready
+  to use:
+  - 6.5.10: wrote a concrete, copy-pasteable 6-check pentest script into MASTER_PLAN.md (cookie
+    isolation, cross-origin fetch blocked, upload path-traversal/extension rejection, iframe
+    isolation both directions, missing-folder resilience, slug-collision rejection). **Not yet
+    run — needs you, from your own terminal/browser, against a real running server.** Do this
+    before trusting the isolation guarantee for anything real.
+  - 6.5.11: `refresh_familiar_health()` in `familiar_service.py`, wired into `GET /familiars` —
+    checks folder existence on every dashboard load, flips `health_status` to `missing_folder`
+    when a folder's gone, surfaces as the "Folder Missing" badge already built in 6.5.4.
+  - 6.5.12: `familiar_templates/FAMILIAR_README_TEMPLATE.md`, copied into every new Familiar's
+    folder as `README.md` with placeholders filled in — zero mention of Kotodama internals beyond
+    "served at its own URL" and "its own git repo," per the original separation requirement.
+  - **Mid-pass correction**: `familiar_service.py` hit 441 lines (AI_LAWS Law 2 caps files at
+    400) — split into `familiar_service.py` (creation + registry) and a new
+    `familiar_edit_service.py` (uploads + post-creation editing, i.e. what 6.5.6/6.5.7 built).
+    `kotodama_admin/routes.py`'s imports updated accordingly. No behavior change.
+
+  **Familiar section is ready to use** — creation, hosting at its own subdomain, file upload,
+  rename/reroll/regenerate, health monitoring, and per-Familiar docs are all wired together.
+  Stopped here per project owner's instruction ("stop when familiar section is ready and I can
+  go create one"). Remaining work, not blocking day-to-day use:
+  - 6.5.9 still blocked on the project owner adding the Claude-awareness carve-out to the actual
+    `kotodama` skill (text is drafted in `FAMILIARS.md` §6 and MASTER_PLAN.md's 6.5.9 entry).
+  - 6.5.10's pentest script needs to actually be run once, by the project owner.
+  - 6.5.13 (automated tests) and 6.5.14 (full suite + phase close) are still open — deferred
+    until after the project owner has tried creating a real Familiar and the pentest pass.
+
+  **Next microstep whenever resumed: 6.5.13** — automated tests for registry/naming/avatars/
+  upload/health/isolation/CSP-header regression.
+
+  **6.5.7b BUGFIX (2026-07-23, same session, first real usage)** — user tried it and reported:
+  "when I rerolled the avatar, the familiar got duplicated. There is no button to delete familiar
+  or deactivate it either." Investigated + fixed:
+  - Could not confirm the exact duplication mechanism from code alone: regenerate_familiar_avatar()
+    only ever runs an UPDATE ... WHERE slug = ? (via _touch_familiar()), never an INSERT, and
+    familiars.slug is UNIQUE, so a second row can't silently share a slug either. Best-supported
+    but unconfirmed theory: the Summon form had no double-submit guard, and leaving Familiar Name
+    blank means each submission calls generate_familiar_name() fresh, so a double-click during the
+    few seconds avatar generation takes could produce two distinct valid Familiars from one
+    intended action, not literally caused by the reroll itself. Flagging this as unconfirmed, not
+    fact — no access to the user's actual familiars table rows. Recommended check: sqlite3
+    kotodama.db "SELECT slug, familiar_name, project_name, created_at FROM familiars" — matching
+    timestamps a few seconds apart would confirm it.
+  - Added regardless of root cause, since the missing feature was the explicit ask: new
+    familiars.status column (active/suspended, default active — idempotent
+    migrate_familiars_status_column() in db_init.py, wired into create_app()), delete_familiar()
+    (hard, irreversible: rmtree + avatar cleanup + row delete) and set_familiar_status() (soft,
+    reversible toggle) in the service layer, a hosting-side 404 gate for suspended Familiars in
+    familiars_bp.py, three new routes (/deactivate, /reactivate, /delete), and dashboard UI: status
+    badge, context-sensitive Deactivate/Reactivate button, and a Delete button wired to a proper
+    .scrim/.dialog confirmation (never a native confirm()). Also added a client-side
+    disable-on-submit guard to Summon/Save Names/Reroll/Regenerate/Delete forms as cheap mitigation
+    for the suspected double-submit cause. Full detail in MASTER_PLAN.md's new 6.5.7b entry.
+  - Not yet run/verified against a live server (no sandbox execution for this project) — see
+    verification commands proposed to the project owner. If a leftover duplicate row exists from
+    before this fix, the new Delete button removes it directly.
+
+**6.3a UPDATE (2026-07-21, Session 7)**: Completed hex-to-var cleanup on admin.html (41 hex),
+classes.html (14 hex), ensemble_room.html (11 hex). Bigger finding than expected: all three are
+standalone pages that never linked the `tokens.css`/`components.css`/`layout.css`/`nd-mode.css`/
+`overrides.css` chain — each had a stale, partial duplicate `:root` block inline instead, missing
+tokens the file's own CSS already referenced via `var()` (dead references, silently resolving to
+nothing). Added the 5-file CSS link chain to all three, deleted each duplicate `:root` block.
+Mapped remaining hex to existing tokens where possible; added new tokens where none existed:
+`--by-on-accent` (white-on-accent text, matches BigYes Design Language.html's own un-tokenized
+`#fff` usage), `--by-tier-discount`, `--by-success-dark-bg/-text`, `--by-error-dark-bg/-text/
+-border`, and four Ensemble Room category pairs (`--by-cat-status/scene/character/group-bg/
+-border`). Left untouched: dynamic per-user avatar-tint gradient arrays (documented exception,
+same category as profile.html's) and one false-positive grep match (`$('#addPerformerBtn')` — a
+jQuery ID selector). Full detail in MASTER_PLAN.md 6.3a. **Not visually verified in-browser or
+committed this session — see Commands to run below.**
+
+**Last updated**: 2026-07-21 (Session 7)
+**Last commit SHA (parent, staging)**: `76c5b5a` (vessel(bigyes): advance submodule pointer —
+  6.3a revert) — pushed to `origin/staging`, confirmed (`656c3e5..76c5b5a`). **`main` is still at
+  `8901934` — staging is now 2 commits ahead of main, not yet released.**
+**Last commit SHA (bigyes vessel, staging)**: new revert commit pushed (message: "phase(6.3a)
+  revert: restore local :root token blocks..."), exact SHA not captured from pasted terminal
+  output — only the parent-repo push line was pasted. Not critical (parent pointer + pre-push
+  hook already confirm it exists on bigyes's remote); run `git -C instances/bigyes log --oneline -3`
+  next session if the exact SHA is ever needed. Supersedes `af5c8c8` (first pass, colors broken —
+  do not use that commit as a reference point for "working" bigyes CSS).
+**6.3a commit/push (first pass) confirmed 2026-07-21**: both vessel and parent pushed
+  successfully (parent: `8901934..656c3e5`). `python -m pytest tests/ -q` → **50 passed**.
+
+**6.3a CORRECTION — same session, after visual check**: user checked `bigyes.lvh.me:5004` and
+  reported colors gone / page looked broken. Root-caused via Claude-in-Chrome network inspection
+  (user's suggestion): the CSS `<link>` chain added to admin.html/classes.html/ensemble_room.html
+  (`tokens.css`, `components.css`, `layout.css`, `nd-mode.css`, `overrides.css`) all return
+  404/503. **This is a pre-existing, vessel-wide bug, not something today's edits caused** —
+  confirmed the same 404/503s happen on `/profile` (a base.html-derived page, untouched today).
+  `app.py`'s `Flask(__name__, template_folder='templates')` never sets `static_folder`, so
+  Flask's default `static` endpoint serves the repo-root `/static/` folder (just
+  `kotodama.css`, the engine UI's stylesheet) — **no route anywhere serves
+  `instances/<vessel>/static/*`.** The CSS chain added to base.html back in Phase 6.7/6.9 has
+  apparently never worked either; it's just been masked (likely by base.html's own remaining
+  inline styles — not independently confirmed).
+  What actually renders these three files' colors: a **local `:root` block** with raw hex,
+  inline in each page's own `<style>` tag — which is what 6.3a deleted, assuming the external
+  chain would take over. It doesn't, hence the regression the user saw.
+  **User decision: quick revert, not a root-cause fix.** Restored the local `:root` block in
+  all three files — complete this time (previously it was missing `--by-success-green`,
+  `--by-warning-*` and other tokens the files' own `var()` calls already depended on — those
+  were silently dead before today too). Left the new `<link>` tags in place as inert scaffolding.
+  **Also fixed in the process**: classes.html's `#FFF5F3` had been mapped to the existing
+  `--by-warning-bg` token (`#FFFBEB` — wrong, different color) in the first pass. Added a
+  correct `--by-alert-bg: #FFF5F3` token and fixed the reference.
+  **Visually reverified 2026-07-21** via Claude-in-Chrome screenshots on `/dashboard` (admin.html),
+  `/classes`, `/ensemble-room` — full BigYes yellow/black/cream theme renders correctly again.
+  **Not yet re-run: pytest** (unlikely to matter — this revert is template/CSS only, no Python
+  touched — but confirm if you want certainty before pushing).
+
+**NEW OPEN ITEM (not yet numbered in MASTER_PLAN.md)**: add a real Flask route serving
+  `instances/<slug>/static/<path:filename>` (gated on `g.tenant`, likely in
+  `vessel_engine/routes/__init__.py`) so the CSS chain can genuinely take over vessel-wide —
+  currently it does nothing on any page, for any vessel. This is a separate, higher-risk change
+  (core routing, affects every vessel/page) deserving its own microstep and test pass — do not
+  fold it into 6.3b–6.3e casually.
+**Reminder — pre-push hook bug still unfixed**: dojodesk (`29dd748`) and rayfitness (`5b9cc02`)
+  both threw `integer expression expected` before reporting "OK" — same unverified-SHA bug noted
+  2026-07-21 earlier this session. Their pointers did NOT move in this push (parent diff was
+  bigyes-only), so this is informational, not a new incident.
 **Branch**: staging
 **Environment**: localhost:5004 venv (no sandbox bash use)
+
+**Commands already run** (first pass, `af5c8c8`/`656c3e5`) — see above, already on staging.
+
+**Commands to run now (user, from their terminal) — this revert, on top of the first push:**
+```bash
+# Visually re-verify on localhost:5004 if you want a second look — admin.html (dashboard),
+# classes.html, ensemble_room.html should all show full BigYes yellow/black/cream theme again.
+# Already confirmed via Claude-in-Chrome screenshots this session.
+
+python -m pytest tests/ -q          # optional — no Python touched in this revert, but cheap to confirm
+
+cd instances/bigyes
+git add -A
+git status                          # confirm only admin.html, classes.html, ensemble_room.html,
+                                     # static/css/tokens.css are staged
+git commit -m "phase(6.3a) revert: restore local :root token blocks in admin/classes/ensemble_room
+
+The CSS <link> chain added earlier this session 404/503s everywhere — no Flask route serves
+instances/<vessel>/static/*, only the repo-root /static/ (kotodama.css only). Pre-existing gap,
+not introduced today; also affects base.html-derived pages (confirmed via /profile), just masked
+there. Restoring the local :root block that was these three files' actual, only working source
+of --by-* values, complete this time (includes tokens the files' var() calls needed but the
+original block lacked, plus today's new tokens). Link tags kept in place as inert scaffolding
+for whenever instances/<vessel>/static/* gets a real route — tracked as a new, separate item,
+not folded into 6.3b.
+
+Also fixes a real color mismatch from the first pass: classes.html's #FFF5F3 (pale tomato alert
+background) had been mapped onto --by-warning-bg (#FFFBEB, a different yellow) — added a correct
+--by-alert-bg token instead."
+git push origin staging
+
+cd ../..
+git add instances/bigyes
+git commit -m "vessel(bigyes): advance submodule pointer — 6.3a revert (restore local :root)"
+git push origin staging
+```
 
 **PHASE 6 STATUS — CORRECTED 2026-07-16**: Earlier "100% hex color coverage" and "PHASE 6 COMPLETE"
 claims below were inflated and did not match the actual template contents. Verified counts of
@@ -21,6 +388,21 @@ remaining raw hex values as of today: admin.html (41), comms.html (27), profile.
 classes.html (14), ensemble_room.html (11), reports.html (8), login.html (7) — finances.html and
 activity_log.html are clean. Some of these are legitimate exceptions (per-user avatar tint
 gradients generated dynamically, not design tokens), the rest are unconverted and need another pass.
+
+**RE-VERIFIED 2026-07-21 (Session 6)**: User believed 6.3a–6.3e (hex-to-var cleanup) might
+already be done, based on 6.9/6.9b's CSS relocation/token-renaming work — those are a different
+task (moving already-`var()`-based CSS into proper files and renaming it to a consistent
+`--by-*` prefix) and did **not** touch hardcoded hex values in template markup. Re-ran the grep
+against `instances/bigyes/templates/*.html`: **249 raw hex-color occurrences across 14 files**,
+essentially unchanged from the 2026-07-16 count — admin.html (40), profile.html (41), comms.html
+(27), classes.html (13), ensemble_room.html (11), reports.html (8), login.html (7) — plus files
+not previously tallied: volunteer_shifts.html (26), backstage_volunteer_shifts.html (24),
+backstage_layout.html (21), base.html (19), callboard.html (9), scene_library.html (2), 403.html
+(1). **Confirmed: 6.3a–6.3e is genuinely not done.** It is the next real Phase 6 work — do not
+skip it or assume it's already covered by 6.9/6.9b. Some portion of the 249 will be legitimate
+exceptions (dynamic per-user avatar tint gradients, same category as profile.html's classmates-
+panel fallback added tonight) — expect the true remaining-conversion count to be somewhat lower
+than 249, but the bulk is real, unconverted work.
 
 **6.9 UPDATE (same day)**: `components.css`/`layout.css` are no longer empty. Discovered `base.html`
 had a ~190-line inline `<style>` block that was the *actual* live source of every `--by-*` token/
@@ -37,12 +419,55 @@ badge-*, msg-*, chart-*) that had no prefixed equivalent, then a one-time script
 remaining var(--x) references across 14 templates + overrides.css. Verified via pytest (50 passed)
 and visual check on localhost:5004.
 
-**Still open**: 6.9c — user reported the volunteer shifts feature isn't working properly in BigYes;
-not investigated, unrelated to today's CSS work. User wants BigYes fully working before its content
-becomes the basis for a reusable "theatre" vessel template (mirrors rayfitness → "gym" template
-plan). 6.8b — visual inspection of dojodesk (blocked, needs reimport) and rayfitness (theme split,
-low priority, demo-only) still deferred. See phase6_start.md and kotodama_theming_philosophy.md
-memory for full detail.
+**6.9c UPDATE — RESOLVED + FULL PRODUCTION RELEASE (2026-07-21, Session 6)**: Root-caused and
+fixed the volunteer-shifts routing bug flagged 2026-07-16. Both page views —
+`/volunteer-shifts` (student) and `/backstage/volunteer-shifts` (stage manager) — existed only
+in the dead `vessel_engine/routes_old.py`; they were never migrated when routes were decomposed
+(Phase 2) or when shift routes moved into the module system (Phase 5) — only the 5
+`/api/shift/*` API endpoints made that move. Every click on either nav link had 404'd since.
+Ported both routes verbatim into `vessel_engine/modules/shifts/routes.py`, next to the API
+endpoints they belong with (`f93b6f6`). Verified live on localhost:5004 before release.
+
+Same session also shipped: (1) a slide-in classmates panel on the student profile page,
+matching BigYes's existing `.by-panel` modal convention exactly — whole class-card clickable,
+not just the title (`c0adf15`); (2) a systemic fix for `{{ ... | tojson }}` embedded directly
+inside `onclick="..."` attributes — breaks because tojson's literal double-quotes truncate the
+HTML attribute — fixed on 3 buttons in profile.html by switching to `data-*` attributes read via
+`.dataset`; (3) three `enable_module.py` bugs (missing sys.path, dotenv, app_context —
+`9fca441`) and a missing `id` key on `context.py`'s `week_sessions` dict that broke the
+dashboard → admin-roster-modal link.
+
+**Full staging → main release performed this session**, both bigyes vessel and parent — first
+real production release since before Phase 6 started (bigyes's `main` was 8 commits behind
+`staging`, spanning the entire Phase 6.1–6.9b CSS refactor). Confirmed live: parent `main` @
+`8901934`, verified via `/health` endpoint SHA match against `git rev-parse main`. `staging`
+fast-forwarded back to `main` after the merge — both in sync.
+
+**Production incident found + fixed during this release**: the parent's `main` had stale
+submodule pointers for `instances/dojodesk` (`29dd748`) and `instances/rayfitness` (`5b9cc02`)
+that only existed in each vessel's *local* checkout — never pushed to their own remotes.
+Render's build failed twice in a row (`upload-pack: not our ref ...`) before this was caught.
+Fixed via `git update-index --cacheinfo` in the parent repo (without touching either
+submodule's own working directory) to repoint them at the last commit that actually exists on
+each vessel's remote: dojodesk → `1e8572b`, rayfitness → `4c8b6cc`. **Do not re-advance these
+pointers to `29dd748` / `5b9cc02` or anything built on top of them** until dojodesk is
+reimported and rayfitness is redone — see Open Issues below.
+
+Also discovered: `scripts/hooks/pre-push`'s submodule-SHA verification has a real bug (an
+`integer expression expected` shell error on every submodule check) that makes it silently
+report "OK" regardless of whether the SHA actually exists on the remote — it did not catch
+either broken pointer above. Not fixed this session; treat its "OK" output as unverified until
+the hook itself is repaired.
+
+**Still open**: 6.3a–6.3e — hex color + inline-style cleanup on admin.html, classes.html,
+profile.html, ensemble_room.html, reports.html, comms.html, login.html. **Read the 2026-07-21
+note in MASTER_PLAN.md before touching admin.html/classes.html/profile.html** — today's
+classmates-panel markup, the data-*/tojson fix, and one legitimate hex exception (avatar-tint
+fallback) must survive this pass. 6.8b — visual inspection of dojodesk (blocked, needs
+reimport) and rayfitness (theme split, low priority, demo-only) still deferred — both vessels
+intentionally excluded from this session's release scope per user direction (dojodesk: future
+reimport from external repo; rayfitness: future gym-template redo). See phase6_start.md and
+kotodama_theming_philosophy.md memory for full detail.
 
 **BigYes Phase 6.1–6.4 Breakdown (700+ lines total):**
 - ✓ 6.1: tokens.css created (27 design tokens for colors, typography, spacing, radii)
@@ -93,12 +518,29 @@ template — the fix is a full reimport from an external repo, tracked as a sepa
 Do not attempt to resolve the cherry-pick conflict manually; leave dojodesk as-is until the
 reimport happens.
 
+**DojoDesk & RayFitness — parent pointers intentionally behind local work (2026-07-21):**
+The parent's `main`/`staging` point dojodesk at `1e8572b` and rayfitness at `4c8b6cc` — the
+last commits that actually exist on each vessel's own remote. Both vessels have additional
+local-only commits ahead of those (dojodesk: `727a43d`, `8b3179e`, `29dd748` — Phase 6.5 CSS
+work; rayfitness: `0383174`, `5b9cc02` — Phase 6.6 CSS work) that were never pushed — dojodesk
+because it's mid-cherry-pick/blocked, rayfitness because it's slated for a full gym-template
+redo rather than incremental fixes. **Do not re-advance the parent's pointer to those local
+commits** until dojodesk is reimported and rayfitness's redo is actually underway — doing so
+breaks the Render build (confirmed twice this session, `upload-pack: not our ref`).
+
 **Next: Phase 6.8 — Test suite + visual inspection across all vessels.**
 - Populate real CSS into `components.css` / `layout.css` (bigyes) before considering 6.8 passable
 - Re-run a hex-value grep per vessel and correct the numbers above with verified counts
 - Run test suite, visually inspect each vessel, then commit `phase(6.8): Phase 6 complete`
 
 ---
+
+> **Archival note (2026-07-21): everything from here down (Position in Plan, Microstep
+> Detail, Notes for Incoming AI, Partial Work Log) is historical — it describes Phase 1–5
+> and is superseded by the `## Current Status` section at the top of this file (Phase 6,
+> Session 6). Kept for reference on how earlier phases were executed; do not treat any
+> "current phase" or "blocker" language below as live. The git-lock issues described below
+> are long resolved — dozens of commits have landed since.**
 
 ## Position in Plan
 
