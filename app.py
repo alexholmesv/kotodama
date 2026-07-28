@@ -70,11 +70,13 @@ def create_app() -> Flask:
         migrate_activity_log_all_vessels,
         migrate_familiars_table,
         migrate_familiars_status_column,
+        migrate_familiars_git_remote_url,
     )
     migrate_persons_reset_columns()
     migrate_activity_log_all_vessels()  # idempotent — creates activity_log on all vessel DBs
     migrate_familiars_table()  # idempotent — creates familiars table (Phase 6.5)
     migrate_familiars_status_column()  # idempotent — adds status column (6.5.7b bugfix)
+    migrate_familiars_git_remote_url()  # idempotent — adds git_remote_url column (production hosting)
 
     # -----------------------------------------------------------------------
     # Blueprints

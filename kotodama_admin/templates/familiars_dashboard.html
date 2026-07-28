@@ -60,6 +60,11 @@
       <div class="flex gap-2 flex-wrap items-center">
         <a href="{{ manifest_vessel_url(f.subdomain) }}" target="_blank" rel="noopener" class="btn btn-sm sigil-btn" data-element="aether">Visit</a>
         <button onclick="openModal('familiar-edit-{{ f.slug }}')" class="btn btn-sm sigil-btn" data-element="aether">Edit</button>
+        {% if f.git_remote_url %}
+        <form method="POST" action="{{ url_for('admin.familiar_sync_git', slug=f.slug) }}">
+          <button type="submit" class="btn btn-sm sigil-btn" data-element="aether" title="{{ f.git_remote_url }}">⟳ Sync from Git</button>
+        </form>
+        {% endif %}
         <form method="POST" action="{{ url_for('admin.familiar_upload', slug=f.slug) }}"
               enctype="multipart/form-data" class="flex gap-2 items-center">
           <input type="file" name="file" required
@@ -192,6 +197,11 @@
           <label>Familiar Name</label>
           <input type="text" name="familiar_name" placeholder="Leave blank to generate one, e.g. Abraxas"/>
           <div class="hint">Optional override — otherwise generated automatically.</div>
+        </div>
+        <div class="field">
+          <label>Import from Git URL</label>
+          <input type="text" name="git_remote_url" placeholder="Leave blank for a blank scaffold, e.g. https://github.com/you/repo.git"/>
+          <div class="hint">Optional. For a Familiar already built and pushed elsewhere (like Caelorum) — registers it here, then use "Sync from Git" to pull its files onto this server.</div>
         </div>
       </div>
       <div class="dialog-foot">

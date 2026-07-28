@@ -166,13 +166,20 @@ def _create_familiar_folder(slug: str, familiar_name: str, project_name: str) ->
     return folder_path
 
 
-def create_familiar(project_name: str, familiar_name: str = None) -> dict:
+def create_familiar(project_name: str, familiar_name: str = None, git_remote_url: str = None) -> dict:
     """Create a new Familiar: folder, plain git repo, avatar, and registry row.
 
     Args:
         project_name: required — what the app actually is/does, e.g. "Tarot Reading"
         familiar_name: optional user override; if omitted, one is generated via
             vessel_engine.familiars.naming.generate_familiar_name()
+        git_remote_url: optional. When given, this Familiar is backed by its own external
+            git repo (e.g. a Familiar built and pushed elsewhere, like Caelorum) instead of
+            a blank local scaffold. The blank-scaffold placeholder index.html/README/git-init
+            is skipped — the folder is left for shared_backend.services.familiar_sync_service
+            to populate via clone, either on next boot (start.sh) or an on-demand "Sync from
+            Git" admin action. See db_init.py's migrate_familiars_git_remote_url for why this
+            column exists: without it, a Familiar's real files had no path to production.
 
     Returns:
         dict of the inserted familiars row
@@ -186,6 +193,7 @@ def create_familiar(project_name: str, familiar_name: str = None) -> dict:
         raise ValueError("Project name is required.")
 
     familiar_name = (familiar_name or '').strip() or generate_familiar_name()
+    git_remote_url = (git_remote_url or '').strip() or None
 
     slug = _slugify(familiar_name, project_name)
     if not VALID_SLUG.match(slug):
@@ -193,7 +201,15 @@ def create_familiar(project_name: str, familiar_name: str = None) -> dict:
     if not is_slug_available(slug):
         raise ValueError(f"Slug '{slug}' is already in use by a Vessel or another Familiar.")
 
-    folder_path = _create_familiar_folder(slug, familiar_name, project_name)
+    if git_remote_url:
+        # Imported Familiar — leave the folder for familiar_sync_service to clone into.
+        # No placeholder scaffold, no git init: cloning into a pre-populated directory
+        # would conflict with it.
+        familiars_root = os.environ.get('FAMILIARS_DIR', FAMILIARS_DIR)
+        folder_path = os.path.join(familiars_root, slug)
+    else:
+        folder_path = _create_familiar_folder(slug, familiar_name, project_name)
+
     avatar_dir = os.environ.get('FAMILIAR_AVATAR_DIR', AVATAR_DIR)
     avatar = generate_avatar(slug, avatar_dir=avatar_dir)
 
@@ -206,11 +222,11 @@ def create_familiar(project_name: str, familiar_name: str = None) -> dict:
         db.execute(
             """INSERT INTO familiars
                    (id, slug, familiar_name, project_name, subdomain, folder_path,
-                    avatar_asset_path, avatar_generation_prompt, health_status,
+                    avatar_asset_path, avatar_generation_prompt, git_remote_url, health_status,
                     created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ok', ?, ?)""",
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ok', ?, ?)""",
             (familiar_id, slug, familiar_name, project_name, subdomain, folder_path,
-             avatar['avatar_asset_path'], avatar['avatar_generation_prompt'], now, now)
+             avatar['avatar_asset_path'], avatar['avatar_generation_prompt'], git_remote_url, now, now)
         )
         db.commit()
     finally:
@@ -225,6 +241,7 @@ def create_familiar(project_name: str, familiar_name: str = None) -> dict:
         'folder_path': folder_path,
         'avatar_asset_path': avatar['avatar_asset_path'],
         'avatar_generation_prompt': avatar['avatar_generation_prompt'],
+        'git_remote_url': git_remote_url,
         'health_status': 'ok',
         'status': 'active',
         'created_at': now,
