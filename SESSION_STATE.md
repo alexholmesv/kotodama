@@ -49,6 +49,43 @@ commits/pushes below are still commands for the user to run, not executed from h
 6.3b-2's edits shifted line numbers below 1113 slightly via class/whitespace changes, though no
 lines were added or removed in bulk).
 
+**UPDATE, same day — parent doc commit landed, bigyes vessel commit blocked by a stale lock.**
+User ran the commands above from their own terminal (not sandbox). Result:
+- `cd instances/bigyes && git commit` **failed**: `fatal: Unable to create
+  '.git/modules/instances/bigyes/index.lock': File exists.` The bigyes push that followed
+  reported "Everything up-to-date" — expected, since nothing new was committed there.
+  **`admin.html`'s 6.3b-1/6.3b-2 changes are still uncommitted in the bigyes submodule.**
+- The parent-repo commit **did** succeed and push: `f715f7a` (`ffd506a..f715f7a`), containing
+  `Claude.md`, `FAMILIARS.md`, `MASTER_PLAN.md`, `SESSION_STATE.md` — 4 files, 498
+  insertions/25 deletions. `git status` right before that commit confirms `instances/bigyes`
+  was **not** staged (it showed under "Changes not staged," not "Changes to be committed") —
+  `git add instances/bigyes` in the parent is a no-op when the submodule has uncommitted working-
+  tree changes rather than a new commit to point at, so the pointer genuinely did not move.
+  **The commit message `f715f7a`'s subject — "vessel(bigyes): advance submodule pointer —
+  6.3b-1/6.3b-2" — is therefore inaccurate: no submodule pointer was advanced, only docs
+  landed.** Already pushed, so per GIT_WORKFLOW.md (never amend pushed commits) this is not
+  being rewritten — noting it here instead so the mismatch doesn't cause confusion later. A
+  correct submodule-pointer-advance commit still needs to happen once bigyes is actually
+  committed.
+- `instances/dojodesk` and `instances/rayfitness` were correctly excluded from the parent
+  commit, as instructed — their dirty state is pre-existing and unrelated.
+- **This is the same class of bigyes-submodule lock issue logged historically further down this
+  file** ("ACTIVE — Filesystem Lock in BigYes Submodule," 2026-06-25) — recurring, not new.
+  Per the memory rule on git locks: `bash scripts/git-clean.sh` is the sanctioned first step;
+  if it doesn't clear the lock, check nothing legitimate (an editor, GitHub Desktop, another
+  terminal tab mid-commit) is holding it before removing anything by hand.
+- **RESOLVED, same day**: `bash scripts/git-clean.sh` cleared the lock. bigyes committed
+  `5291c77` ("phase(6.3b-1,6.3b-2): ...") and pushed to `vessel-bigyes` staging
+  (`50edb1e..5291c77`). Parent then correctly advanced the pointer: `37e1c83`
+  ("vessel(bigyes): advance submodule pointer — 6.3b-1/6.3b-2"), pushed to `kotodama` staging
+  (`f715f7a..37e1c83`), pre-push hook verified all three submodule SHAs exist on their remotes.
+  **6.3b-1 and 6.3b-2 are now fully committed and pushed on staging.**
+- **Still not done**: browser verification (`?mock_preview=1` block, header/drawer, weekly
+  matrix, live roster, shows & volunteer slots incl. the 3-way shift-state color ternary,
+  spontaneity engine) — flagged in MASTER_PLAN.md 6.3b-1/6.3b-2 as outstanding until confirmed
+  on `bigyes.lvh.me:5004`. Do this before treating 6.3b-1/6.3b-2 as closed, same discipline as
+  every prior CSS microstep in this phase (Rule S6 — verify before moving on).
+
 ---
 
 ## 2026-07-31 (Session 8) — Phase 6 CSS resumed: 6.3b split into six, 6.3b-1 done and verified
