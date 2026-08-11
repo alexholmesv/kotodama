@@ -468,10 +468,162 @@
     for the exact commands.
 
 - [ ] 6.3b Replace inline `style=` attributes in admin.html.
-  - File: admin.html (583 style= occurrences)
+  - File: admin.html (595 `style="` occurrences across 583 lines; file is 5078 lines)
   - Strategy: Convert inline styles to Tailwind utility classes where possible; move complex styles to overrides.css
-  - Expected outcome: ~250–300 lines of changes
   - Commit: `phase(6.3b): replace inline styles in admin.html with Tailwind utilities`
+
+  **SPLIT INTO SUB-MICROSTEPS (2026-07-31, Session 8) — per AI_LAWS Rule S2.**
+  The original "~250–300 lines of changes" estimate was low: 583 lines of admin.html carry a
+  `style=` attribute, so a single pass is roughly double the 250-line cap Rule S2 sets. Split
+  into six sub-microsteps below, each independently committable and browser-verifiable.
+
+  **Pre-work findings that shape this split (verified 2026-07-31 by grep against the file):**
+  - **6.3a already did the hex→var work here.** Inline styles are now almost entirely
+    `var(--by-*)`: 222 `--by-ink`, 144 `--by-ink-3`, 106 `--by-bg`, 69 `--by-ink-2`,
+    44 `--by-bd`, 37 `--by-ink-4`, 34 `--by-tomato`, 25 each `--by-yes`/`--by-bg-3`,
+    23 `--by-bg-2`, plus a long tail. Only **4 raw hex values** remain inside inline styles
+    (`#FBBF24` ×2, `#F472B6`, `#818CF8`) — these are chart/avatar-tint values, check against
+    6.3a's documented exception list before converting.
+  - **Only 3 inline styles are Jinja-dynamic** (`style="...{{ ... }}..."`). Conversion risk from
+    template expressions is therefore near zero — the risk is CSS ordering, not Jinja.
+  - **Property mix is overwhelmingly color**: `color:` 389, `background:` 214,
+    `border-color:` 111 — i.e. ~72% of all declarations map onto Tailwind color utilities the
+    config already knows about. Layout properties (`width`, `padding`, `display`, `flex`) are a
+    small minority and several belong in `overrides.css`, not a utility class.
+  - **Tailwind here is the browser CDN JIT** (`cdn.tailwindcss.com?plugins=forms`), configured
+    by an inline `tailwind.config` object at admin.html lines 13–44 that maps utility names onto
+    `var(--by-*)`. This is *not* the broken external-CSS-chain situation from 6.3a — the CDN
+    genuinely loads and the `--by-*` tokens genuinely resolve (they come from the local `:root`
+    block that 6.3a's revert restored, lines 58–459). Tailwind utilities are therefore a real,
+    working conversion target here in a way `instances/<vessel>/static/*.css` still is not.
+  - **The config is incomplete relative to what the markup actually uses — but less so than a
+    first pass suggests. Corrected 2026-07-31 after reading the `:root` block (lines 69–95):**
+    - `--by-bd` (44×), `--by-bd-thick` (16×), `--by-bd-soft`, `--by-bd-dash` are **border
+      shorthands, not colors** (`--by-bd:1px solid var(--by-ink)`). A `borderColor` config entry
+      for them would emit `border-color:1px solid #141210` — invalid CSS. Correct conversion is
+      to split the shorthand: `border:var(--by-bd)` → `border border-by-ink`;
+      `border:var(--by-bd-thick)` (1.5px) → `border-[1.5px] border-by-ink`;
+      `--by-bd-soft` → `border border-by-bg-3`. No config change needed for any of them.
+    - `--by-sh-1` (9×) is `4px 4px 0 0 var(--by-ink)` — **already in the config** as
+      `boxShadow['by-hard']`. Use `shadow-by-hard`. Likewise `--by-sh-yes` → `shadow-by-hard-yes`.
+      No config change needed.
+    - `--by-f-display/-sans/-body/-mono` (27×) already map to the config's `fontFamily`
+      display/sans/body/mono. Use `font-display`/`font-sans`/`font-body`/`font-mono`.
+      No config change needed.
+    - **Genuinely missing, and the only additions 6.3b-1 makes** — all colors:
+      `--by-on-accent`, `--by-success-green`, `--by-success-dark-bg`, `--by-success-dark-text`,
+      `--by-warning-bg`, `--by-warning-text`, `--by-warning-accent`, `--by-tier-discount`,
+      `--by-error-dark-bg/-text/-border`.
+    Converting a token before its utility exists would produce a class name Tailwind never
+    generates — a silent-failure mode in the same family as the 6.3a link-chain bug. **Extend
+    the config first (6.3b-1), convert second.**
+  - **Pre-existing config bug found, not fixed here**: the config maps
+    `'by-night-on': 'var(--by-night-soft)'`, but `--by-night-soft` is `#1E1B17` (a near-black)
+    while `--by-night-on` is `#C9BFA8` (the light on-night text color). Any existing
+    `text-by-night-on` therefore renders near-black on near-black. Left alone deliberately —
+    changing it is a visual change to whatever currently uses it, which belongs in its own
+    microstep with its own browser check, not folded into a mechanical conversion pass.
+  - **The open risk this split was designed to surface early**: the CDN injects its generated
+    stylesheet at runtime, and admin.html has its own `<style>` block (58–459) defining `.by-*`
+    component classes. An inline `style=` beats both; a Tailwind class does not. Where a
+    converted element also carries a `.by-*` class touching the same property, the winner is
+    decided by injection order, not specificity. 6.3b-1 was deliberately small so this could be
+    proven or disproven in the browser before ~500 further conversions depended on it.
+  - **RESOLVED 2026-07-31 — Tailwind wins. 6.3b-2..6 are cleared to proceed.** User visually
+    verified `bigyes.lvh.me:5004/dashboard` after 6.3b-1. The decisive test case was the header
+    avatar: the page's own `.av` rule sets `width:32px;height:32px`, and 6.3b-1 replaced the
+    inline 28px override with Tailwind's `w-7 h-7`. The avatar rendered at 28px, i.e. the
+    Tailwind utility beat the `.by-*`/`.av` component class at equal specificity — consistent
+    with the Play CDN appending its generated `<style>` to `<head>` after the page's own.
+    Also confirmed correct in the same pass: user-menu dropdown position + hard shadow, the
+    "Add performer" button (1.5px border, uppercase, hard shadow), and the mobile drawer.
+    **Consequence**: converting `style=` → Tailwind utility is safe in this file even when the
+    element also carries a `.by-*` class. This does NOT extend to `!important` rules (e.g.
+    `#user-menu-drop button:hover` at line ~414) or to ID-selector rules, which still outrank
+    utilities on specificity regardless of order — check those individually if one is touched.
+
+- [x] 6.3b-1 **DONE 2026-07-31 (Session 8), verified in browser.** Extended admin.html's inline
+  `tailwind.config` with the 11 missing **color** tokens (list above — no borderColor/boxShadow/
+  fontFamily additions were needed, see the correction above), then converted lines 463–622:
+  flash messages, mobile top bar, mobile drawer, and the sticky header. `style=`-bearing lines in
+  admin.html: 583 → 562. Jinja parse confirmed clean.
+  - **Two inline styles deliberately survive in this range, both commented in-place:**
+    1. `#header-av-img` / `#header-av-init` keep their `display` declaration inline.
+       `_updateHeaderAvatar()` (line ~3131) reveals each node by assigning `style.display = ''`.
+       A Tailwind `hidden` class would outlive that assignment and leave the element permanently
+       hidden — a mechanical convert-everything pass breaks the avatar here. This is the
+       generalisable lesson for 6.3b-2..6: **before converting a `display` declaration, grep for
+       JS that assigns `.style.display` on that element.**
+    2. `#header-av-init`'s per-user tint gradient (`linear-gradient(135deg,{{ tint[0] }},…)`) —
+       computed per request, not a design token. Same documented exception as profile.html's.
+  - **Boundary corrected from 463–806 to 463–622 (2026-07-31).** Lines 626–806 sit inside
+    `{% if mock_preview %}` — a static design mockup that only renders with `?mock_preview=1`
+    on the URL. Converting it in the pilot would mean the pilot's headline risk (CSS injection
+    order) gets "verified" against markup the user isn't actually looking at on a normal
+    `/dashboard` load. The mock block moves to 6.3b-2, where it is called out explicitly so
+    whoever verifies it knows to append the query param.
+  - **Verification (do not skip, Rule S6)**: user loads `bigyes.lvh.me:5004/dashboard` and
+    confirms the header/drawer render identically. Specifically confirm a converted element that
+    also carries a `.by-*` class still shows the intended color — that is the ordering test, and
+    it is the whole reason this sub-microstep is small.
+  - Commit: `phase(6.3b-1): extend admin.html tailwind config; convert header/drawer inline styles`
+
+- [x] 6.3b-2 **DONE 2026-08-11, not yet browser-verified.** Converted lines 640–1113: the
+  `mock_preview` block (roster table + volunteer-pool/scene-generator mock), the dashboard and
+  performers-page headers, the Weekly Schedule Matrix, the live Roster section, the Shows &
+  Volunteer Slots section (including the accepted/requested/unassigned shift-row states, which
+  had a 3-way Jinja-conditional inline `background`/`border-color` — converted to a matching
+  3-way conditional Tailwind class list rather than left inline, consistent with 6.3b-1's
+  ordering-safety finding), and the Spontaneity Engine / Warm-up Draw section.
+  - Boundary actually ends at line 1113 (`</section>` closing Spontaneity Engine, right before
+    `{% endif %}` and the unrelated `bs-shows-bookings` backstage section begins) rather than the
+    planned ~1105 — cut at the section edge per the plan's own instruction not to split mid-element.
+  - `style=`-bearing lines in admin.html: 562 → 451 (~111 converted, slightly above the ~100
+    estimate).
+  - **`#roster-section`'s Jinja-only `display:none` (server-rendered once, not JS-toggled)
+    converted to a conditional `hidden` class** — confirmed safe by grepping the whole file for
+    `.style.display` assignments targeting `roster-section`; none exist (unlike the
+    `#header-av-img`/`#header-av-init` case from 6.3b-1, which does have JS toggling it and was
+    correctly left inline there).
+  - **7 inline styles deliberately survive, each with a `WHY` comment in the markup:**
+    `grid-template-columns` (layout, not a color token), `min-height:110px` (same), two
+    `rgba(20,18,16,...)`/`rgba(255,255,255,.35)` translucent tints and one
+    `rgba(193,122,32,.15)` tint with no registered Tailwind opacity utility for their underlying
+    `--by-*` token, two per-performer avatar-tint `linear-gradient` values (same documented
+    exception class as profile.html's), and one `font-size`/`padding` pair on `.chip-waiting`
+    (layout, not color).
+  - Jinja parse verified clean (`jinja2.Environment().parse()`) after the edit.
+  - **Not yet committed or browser-verified** — see SESSION_STATE.md for commands. Verify the
+    mock block with `?mock_preview=1` appended to the URL (only path that renders it), and verify
+    the three shift-row states (accepted/requested/unassigned) on `/backstage/volunteer-shifts`
+    or a dashboard with live shift data, since that conditional was restructured from an inline
+    `style` ternary to a class ternary.
+  - Commit: `phase(6.3b-2): convert admin.html mock-preview and roster/shows inline styles`
+
+- [ ] 6.3b-3 Convert lines 1106–~1560 (bookings + scene library sections — roughly half of the
+  243 `style=` lines in the 1106–1981 range; confirm the exact boundary at execution time and
+  cut it at a section edge, not mid-element).
+  Commit: `phase(6.3b-3): convert admin.html bookings/scene-library inline styles`
+
+- [ ] 6.3b-4 Convert the remainder of ~1560–1981 (reports section).
+  Commit: `phase(6.3b-4): convert admin.html reports-section inline styles`
+
+- [ ] 6.3b-5 Convert the static markup in 1982–4611 (43 `style=` lines in 1982–3874, 104 in
+  3875–4611 — includes the bottom tab bar and modal markup). Note ~64 of admin.html's `style=`
+  occurrences sit **inside `<script>` blocks**, not markup; skip those here, they are 6.3b-6.
+  Commit: `phase(6.3b-5): convert admin.html modal and tab-bar inline styles`
+
+- [ ] 6.3b-6 Convert inline styles inside JS-generated HTML strings (script blocks at 2119–3873,
+  3921–4222, 4612–5075 — 51 `style=` lines in the 4612–5078 range alone).
+  - **Different risk profile from 6.3b-1..5, handle separately**: these strings are built at
+    runtime, so a broken class name fails silently in the browser rather than at template-render
+    time, and there is no server-side signal at all. Requires clicking through the actual UI
+    paths that build each string, not just loading the page.
+  - **Also check the i18n rule while in here** (AI_LAWS Law 11 / skill's i18n section): any
+    user-facing English hardcoded into a JS string builder should be rendered once via Jinja into
+    a JS constant (`var X = {{ _('...') | tojson }};`), not left as a literal. Fix in place if
+    found; do not expand scope beyond the strings this microstep already touches.
+  - Commit: `phase(6.3b-6): convert admin.html JS-generated inline styles`
 
 - [ ] 6.3c Replace inline `style=` attributes in classes.html.
   - File: classes.html (330 style= occurrences)
@@ -487,6 +639,44 @@
   - Files: reports.html, finances.html, activity_log.html, callboard.html, profile.html, comms.html, login.html, etc.
   - Strategy: Systematic replacement of hex colors and inline styles
   - Commit: `phase(6.3e): replace hardcoded styles in remaining BigYes templates`
+
+- [ ] 6.10 BUGFIX — header avatar does not update after saving the Config modal.
+  **Found 2026-07-31 (Session 8)** while the user was visually verifying 6.3b-1. Reported as
+  "avatar gets changed in config, but doesn't change in button itself". **Not caused by the
+  6.3b-1 CSS work** — the mechanism is server/JS and predates this session; confirmed by reading
+  the code, and by the fact that a page reload renders the new avatar correctly (the template
+  path uses freshly-loaded `current_user_avatar`, the API path does not).
+
+  **Two stacked bugs, both real, both confirmed by code reading — not theories:**
+
+  1. **Stale response.** `api_profile_update_self()` in `vessel_engine/routes/settings.py`
+     UPDATEs the `identities` row at line ~605, then at line ~626 builds its response from
+     `(g.current_identity or {}).get('avatar')`. `g.current_identity` is a row snapshot assigned
+     once per request in `vessel_engine/auth.py` (line ~84), before the handler runs — it never
+     sees that UPDATE. So the endpoint **saves the new avatar and returns the old one**.
+     `saveMyConfig()` then feeds `data.avatar_url` straight into `_updateHeaderAvatar()`, so the
+     header button repaints with the avatar that was just replaced.
+
+  2. **Raw value, never resolved.** `avatar_url` returns the raw stored string — `'char:N'`,
+     `'gradient'`, or a `data:` URL — but `_updateHeaderAvatar()` assigns it directly to
+     `img.src`. The JS already has `resolveAvatarUrl()` (line ~2007) for exactly this conversion
+     and does not call it here. Even with bug 1 fixed, a character avatar would set
+     `img.src = "char:3"` (broken image) and the `'gradient'` case would set `img.src = "gradient"`
+     while *hiding* the gradient-initials span that should be showing.
+
+  **Proposed fix — client-side, no server change needed for the visible symptom.**
+  `saveMyConfig()` already computes `newAvatarRaw` (line ~3242). Pass
+  `resolveAvatarUrl(newAvatarRaw)` to `_updateHeaderAvatar()` instead of `data.avatar_url`; this
+  defeats both bugs at once, since the local value is neither stale nor unresolved. Line ~3247
+  (`const avUrl = data.avatar_url || null`, used to repaint the roster row) has the same defect
+  and should take the same value.
+  **Server-side follow-up, same microstep**: stop returning a knowingly stale field — either
+  re-read the identity row after the UPDATE, or echo back the submitted avatar. Leaving a
+  response field that lies is what made this bug possible in the first place.
+  **Test to add** (AI_LAWS §9 — no endpoint change without a test): assert that
+  `POST /api/profile/update-self` with a new avatar returns that new avatar in `avatar_url`,
+  not the previous one.
+  - Commit: `fix(6.10): header avatar now updates after config save — stale + unresolved avatar_url`
 
 - [ ] 6.4 Create `instances/bigyes/static/css/overrides.css`.
   - Populate with any known style patches currently scattered in templates or inline.
@@ -1151,6 +1341,57 @@ and origin.
   - Not yet run as a formal phase-close pass. Full suite was run 2026-07-28 as part of 6.5.10's
     automation: 65 passed / 2 failed (2 failures pre-existing, unrelated, sandbox-environment-only
     — see 6.5.10 above). Close this out once 6.5.13's remaining scope is written.
+
+- [x] 6.5.15 Fix a real production-hosting gap discovered while taking Caelorum live: a Familiar's
+  actual files had **no path to production at all**. Root cause — two separate things, both true
+  at once: (1) `render.yaml` never set `FAMILIARS_DIR`/`FAMILIAR_AVATAR_DIR`, so even a Familiar
+  created in production would default to a relative path inside the ephemeral build container and
+  vanish on the next deploy (unlike Vessels, whose `INSTANCES_DIR` was already pointed at the
+  persistent disk); (2) more fundamentally, `start.sh` only ever synced `instances/*/` (Vessel
+  submodules) onto the persistent disk — Familiars are deliberately plain, unlinked git repos
+  (§2), so there was no local build-layer copy of a Familiar's contents to sync from in the first
+  place, and no mechanism of any kind for a Familiar's files to reach the server.
+  - **Fix**: a Familiar can now optionally carry its own `git_remote_url` (new nullable column,
+    `db_init.py`'s `migrate_familiars_git_remote_url`). `shared_backend/services/
+    familiar_sync_service.py` (new file, kept separate from `familiar_service.py`/
+    `familiar_edit_service.py` per Law 2) clones it on first sync, or fetches + hard-resets +
+    cleans to the remote's default branch on every subsequent sync — the production folder is
+    meant to be an exact mirror of the remote, not a working copy. `create_familiar()` accepts an
+    optional `git_remote_url`: when given, the blank-scaffold folder/git-init is skipped so the
+    later clone has an empty target to clone into.
+  - Wired into `start.sh`, which now re-asserts the `GITHUB_TOKEN` credential rewrite and calls
+    `sync_all_familiars_from_git()` on every boot (never raises — one Familiar's sync failure
+    logs and continues, same resilience pattern as `refresh_familiar_health()`). Also added an
+    on-demand **"⟳ Sync from Git"** admin button (`kotodama_admin/routes.py`'s new
+    `familiar_sync_git` route) so a sync doesn't require waiting for the next full redeploy.
+  - Admin UI: the Summon modal gained an optional "Import from Git URL" field
+    (`familiars_dashboard.html`), passed through to `create_familiar()`.
+  - `render.yaml`: added `FAMILIARS_DIR=/var/data/familiars` and
+    `FAMILIAR_AVATAR_DIR=/var/data/familiar_avatars`; documented that `GITHUB_TOKEN`'s
+    fine-grained PAT must separately list any *private* Familiar repo (discovered live: cloning
+    `caelorumTarot` 403'd with "Write access to repository not granted" — GitHub's fine-grained-PAT
+    error for "this repo isn't in the token's access list at all," not a literal write-permission
+    issue — until `caelorumTarot` was added to the `kotodama-render` token's repository list).
+    Vessel repos never needed this in practice because they're public.
+  - Verified: 17/17 `test_familiar_security.py` still pass (no regression), plus a manual
+    functional smoke test in an isolated tmp env proving clone → edit-and-recommit-on-remote →
+    re-sync correctly picks up new commits and new files. No dedicated pytest coverage was added
+    for `familiar_sync_service.py` itself — worth doing in a future microstep (mock or a local
+    throwaway repo fixture, same shape as the smoke test used here).
+  - **Caelorum is now live in production** via this path: registered as
+    `caelorum-tarot-reading` with `git_remote_url=https://github.com/alexholmesv/caelorumTarot.git`,
+    synced successfully after the token fix above.
+  - Also fixed in passing: `instances/dojodesk` and `instances/rayfitness` each had local commits
+    on their own `main` that had never been pushed to their own remote (`vessel-dojodesk`/
+    `vessel-rayfitness`) — this is exactly the failure GIT_WORKFLOW.md's vessel-push-order rule
+    exists to prevent, and it surfaced as a genuine Render build failure (`fatal: remote error:
+    upload-pack: not our ref <sha>`) for each, one after the other, when the `main` merge for this
+    microstep tried to deploy. Fixed by pushing each submodule's `main` from the user's own
+    terminal (the sandbox has no GitHub push credentials). A stale Render build cache also masked
+    the dojodesk fix on the first retry — resolved via "Clear build cache & deploy" instead of a
+    plain redeploy.
+  - Commit: `feat(6.5.15): git-backed Familiar sync pipeline for production hosting` (staging
+    `ffd506a`, merged to `main` same day).
 
 ---
 

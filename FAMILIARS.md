@@ -203,6 +203,42 @@ a deliberate scope cut for a personal-hosting context. Revisit only if it become
   (`^[a-z0-9][a-z0-9\-]{1,48}[a-z0-9]$`) for consistency and because it's already proven safe for
   filesystem/subdomain use.
 
+### 2.1 — Getting a Familiar's files to production (LOCKED 2026-07-28, added retroactively)
+
+The rest of this section describes the local/dev picture. **Missed until Caelorum's actual
+production launch**: because a Familiar's contents are gitignored from Kotodama's own repo by
+design (above), there was — for the entire time this spec existed — no mechanism whatsoever for a
+Familiar's files to reach the production server. A Familiar created locally only ever existed on
+the machine that created it; the production platform DB and persistent disk had no record of it
+and no copy of its files. This is now fixed, and the fix is part of the spec, not a one-off:
+
+- `familiars.git_remote_url` (nullable) — a Familiar may optionally point at its own external git
+  remote (e.g. `https://github.com/you/your-familiar.git`). Set via the Scrying Pool's "Import from
+  Git URL" field on Summon, alongside `project_name`/`familiar_name` — when set,
+  `create_familiar()` skips the blank local scaffold entirely (no placeholder `index.html`, no
+  local `git init`) since the folder will be populated by a clone instead.
+- `shared_backend/services/familiar_sync_service.py` clones (first time) or fetches +
+  `reset --hard` + `clean -fd` (every time after) that remote's default branch onto
+  `FAMILIARS_DIR/<slug>` — the production folder is meant to be an exact mirror of the remote, not
+  a working copy with local drift.
+- Two ways this runs: automatically, every boot, via `start.sh` calling
+  `sync_all_familiars_from_git()` (never raises — one Familiar's sync failure is logged and
+  skipped, every other Familiar and the app's own startup continue); or on demand, via the "⟳ Sync
+  from Git" admin button, for when you don't want to wait for a full redeploy.
+- **Render-specific requirement**: `render.yaml` must set `FAMILIARS_DIR`/`FAMILIAR_AVATAR_DIR` to
+  paths on the persistent disk (`/var/data/...`) — same reasoning as `INSTANCES_DIR` for Vessels.
+  Without this, a Familiar's folder defaults to a relative path inside the ephemeral build
+  container and is wiped on every deploy.
+- **Private-repo gotcha, confirmed live**: cloning a private Familiar repo requires that repo be
+  explicitly added to the `GITHUB_TOKEN` fine-grained PAT's repository access list (Contents:
+  Read-only is enough) — the same PAT already used for the three vessel submodules in
+  `render.yaml`'s `buildCommand`. Those three never actually exercised the token because they're
+  public; a private Familiar repo is likely the first real test of its scope. The failure mode
+  looks like `remote: Write access to repository not granted` / `403` — misleading wording, it
+  really means "this repo isn't in the token's list at all," not a literal write-permission gap.
+- A Familiar with no `git_remote_url` (the original, still-supported path) is entirely unaffected
+  — it just never gets swept into the sync loop.
+
 ---
 
 ## 3 — Registry schema (drafted here, created in 6.5.1)

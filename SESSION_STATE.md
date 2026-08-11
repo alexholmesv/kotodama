@@ -4,6 +4,186 @@
 
 ---
 
+## 2026-08-11 (Session 9) — 6.3b-2 done; 6.3b-1 and 6.3b-2 both still awaiting commit
+
+Started this session by reconciling SESSION_STATE.md against actual repo state (per
+GIT_WORKFLOW.md/AI_LAWS's "codebase is the source of truth" rule) rather than trusting the
+doc — confirmed via `git status`/`git diff --stat` that **6.3b-1 was exactly as documented:
+done, uncommitted.** Also found, previously undocumented as pending: parent-repo doc edits
+(`Claude.md`'s git-snippet fix, `FAMILIARS.md` §2.1, this file, `MASTER_PLAN.md`) uncommitted;
+`instances/dojodesk` still mid-cherry-pick on `main` (known, unresolved, untouched); `rayfitness`
+still has stray `.fuse_hidden*` junk files (known, untouched).
+
+User chose to get commit commands for 6.3b-1 and proceed straight into 6.3b-2 in parallel rather
+than blocking on the commit — so **6.3b-2 was built directly on top of 6.3b-1's uncommitted
+diff.** Both are still sitting uncommitted in the same working tree as of this entry. See
+MASTER_PLAN.md's 6.3b-2 entry for full technical detail; summary here:
+
+- Converted lines 640–1113 of `admin.html`: the `mock_preview` block, dashboard/performers page
+  headers, Weekly Schedule Matrix, live Roster section, Shows & Volunteer Slots (including the
+  3-way accepted/requested/unassigned shift-row state, restructured from an inline `style`
+  ternary to a Tailwind class ternary), and the Spontaneity Engine section.
+- `style=`-bearing lines: 562 → 451.
+- `#roster-section`'s `display:none` converted to a conditional `hidden` class after confirming
+  (via a repo-wide grep for `.style.display`) nothing touches that element's display in JS —
+  unlike `#header-av-img`/`#header-av-init` from 6.3b-1, which do get JS-toggled and correctly
+  stayed inline.
+- 7 inline styles deliberately left, each with a `WHY` comment: 2 layout properties
+  (`grid-template-columns`, `min-height`), 3 `rgba()` translucent tints with no registered
+  Tailwind opacity utility for their token, 2 per-performer avatar-tint gradients (same exception
+  class as profile.html's).
+- Jinja parse verified clean via `jinja2.Environment().parse()` against the live-mounted file.
+- **Not yet browser-verified** — needs `?mock_preview=1` check plus a live-shift-data check of
+  the three shift-row states, since that one was structurally rewritten (ternary moved from
+  `style=` into the `class=` list), not just a mechanical property swap.
+
+**Environment note, reconfirmed this session**: sandbox bash's mount of this repo is live and
+accurate (matches the user's real files/git state exactly, consistent with the 2026-07-28
+memory correction) — used it for read-only `git status`/`git diff`/`git log` inspection and for
+a `jinja2` parse check. Per the project's established pattern (every commit in this file's
+history was run from the user's own terminal) and the git-lock caution in memory, actual
+commits/pushes below are still commands for the user to run, not executed from here.
+
+**Next microstep after both commits land: 6.3b-3** (bookings + scene-library sections, lines
+~1106–1560 per the original split — re-confirm the exact current line range first, since
+6.3b-2's edits shifted line numbers below 1113 slightly via class/whitespace changes, though no
+lines were added or removed in bulk).
+
+---
+
+## 2026-07-31 (Session 8) — Phase 6 CSS resumed: 6.3b split into six, 6.3b-1 done and verified
+
+Picked 6.3b (inline `style=` cleanup in bigyes `admin.html`) over the Familiars test backlog —
+6.3b is what blocks Phase 7 (ND mode). Full per-microstep detail in MASTER_PLAN.md Phase 6;
+summary here:
+
+- **6.3b was under-scoped in the plan and is now split into 6.3b-1..6.3b-6.** MASTER_PLAN
+  estimated "~250–300 lines of changes"; the real figure is **583 lines carrying `style=` in a
+  5078-line file** (595 `style="` occurrences), roughly double AI_LAWS Rule S2's ~250-line cap.
+  Split written into MASTER_PLAN.md *before* any code was touched, per S2.
+- **6.3a's work here was real and holds up.** Inline styles in admin.html are already almost
+  entirely `var(--by-*)`; only **4 raw hex** remain inside inline styles (`#FBBF24` ×2,
+  `#F472B6`, `#818CF8` — chart/tint values, check against 6.3a's exception list before
+  converting). Only **3 inline styles are Jinja-dynamic**, so template-expression risk is
+  negligible. ~72% of all declarations are `color:`/`background:`/`border-color:`.
+- **Tailwind here genuinely works — unlike the external CSS chain.** admin.html loads
+  `cdn.tailwindcss.com?plugins=forms` with an inline `tailwind.config` mapping utilities onto
+  `var(--by-*)`, and the `--by-*` tokens resolve from the local `:root` block 6.3a's revert
+  restored. This is a working conversion target, in a way `instances/<vessel>/static/*.css`
+  still is not (that gap remains open and unnumbered — see below, unchanged).
+- **Corrected a wrong assumption before it reached code**: `--by-bd`/`--by-bd-thick`/
+  `--by-bd-soft` are border *shorthands* (`1px solid var(--by-ink)`), not colors — the
+  `borderColor` config entries originally planned for them would have emitted invalid CSS
+  (`border-color:1px solid #141210`). Correct conversion splits the shorthand
+  (`border border-by-ink`, `border-[1.5px] border-by-ink`). Separately, `--by-sh-1` was already
+  in the config as `boxShadow['by-hard']`, and the four `--by-f-*` fonts already map to
+  `font-display/sans/body/mono`. **Only colors actually needed adding** — 11 of them.
+- **6.3b-1 DONE and visually verified.** Config extended; flash messages, mobile top bar, mobile
+  drawer and sticky header converted. 583 → 562 `style=`-bearing lines. Jinja parse clean.
+- **THE KEY RESULT — CSS injection order resolved in Tailwind's favour, which unblocks
+  6.3b-2..6.** The open question was whether a Tailwind utility beats a `.by-*` class from the
+  page's own `<style>` block (an inline `style=` beats both; a class does not, and the winner is
+  decided by injection order, not specificity). Test case: `.av` sets `width:32px`, and 6.3b-1
+  replaced the inline 28px override with `w-7 h-7`. **It rendered at 28px — Tailwind wins.**
+  Caveat recorded in MASTER_PLAN: this does *not* extend to `!important` rules or ID-selector
+  rules, which still outrank utilities regardless of order.
+- **A mechanical convert-everything pass would have broken the header avatar.**
+  `_updateHeaderAvatar()` reveals nodes via `style.display = ''`; a Tailwind `hidden` class
+  survives that assignment and hides the element permanently. Those two `display` declarations
+  were deliberately left inline with a `WHY` comment. **Generalisable rule for 6.3b-2..6: before
+  converting a `display` declaration, grep for JS assigning `.style.display` on that element.**
+- **NEW BUG FOUND, logged as 6.10, not yet fixed** (user chose to finish 6.3b-1 first): the
+  header avatar doesn't update after saving the Config modal. **Not caused by this session's CSS
+  work.** Two stacked defects, both confirmed by reading the code:
+  (1) `api_profile_update_self()` (`vessel_engine/routes/settings.py` ~605/~626) UPDATEs the
+  identities row, then builds its response from `g.current_identity` — a per-request snapshot
+  taken in `auth.py` ~84, before the handler ran. It **saves the new avatar and returns the old
+  one.** (2) `avatar_url` returns the raw stored string (`char:N`/`gradient`/`data:`) but
+  `_updateHeaderAvatar()` assigns it straight to `img.src` without calling the existing
+  `resolveAvatarUrl()`. Proposed fix and a required regression test are written into
+  MASTER_PLAN.md 6.10. Reload-the-page renders correctly, which is what confirms the write
+  itself is fine and only the response path is broken.
+- **CLAUDE.md git snippet was wrong — fixed this session.** Its "Git Rules — Non-Negotiable"
+  code block told the reader to push a **vessel to `main`** (`git push origin main   # vessel →
+  its own main`), directly under the line saying never push to `main`. This contradicted
+  `GIT_WORKFLOW.md` §1, which had already corrected the identical mistake on 2026-07-16 — but
+  the correction never propagated to CLAUDE.md, which is the file every session is instructed to
+  read *first*. Any AI following it literally would push a vessel straight to production during
+  routine development. Corrected to `git push origin staging`, with the `git add -A` also
+  replaced by explicit file staging per GIT_WORKFLOW.md §3, and a dated note left in place
+  explaining what changed so the old form isn't reintroduced.
+  **Lesson worth keeping**: a correction recorded only in the detailed doc is not a correction if
+  the entry-point doc still states the old rule. When a git/laws rule changes, grep for it across
+  CLAUDE.md, AI_LAWS.md, GIT_WORKFLOW.md and the `kotodama` skill before considering it done.
+- **Minor, unexplained, not touched**: `instances/bigyes/` contains `static 2/` and `templates 2/`
+  — macOS duplicate-copy artifacts, not referenced anywhere in this file before now. Worth
+  confirming they're junk before anything globs that directory.
+- **Also noted, deliberately not fixed** (visual change, needs its own check): the admin.html
+  tailwind config maps `'by-night-on': 'var(--by-night-soft)'`, but `--by-night-soft` is
+  `#1E1B17` (near-black) while `--by-night-on` is `#C9BFA8` (light). Anything using
+  `text-by-night-on` renders near-black on near-black.
+
+**Next microstep: 6.3b-2** — convert the `mock_preview` block plus the second workspace grid
+(roster + shows sections), ~100 `style=` lines. **Verify that block with `?mock_preview=1`
+appended to the URL** — it renders on no other path and is easy to convert and never look at.
+After 6.3b: 6.10 (avatar bugfix), then 6.3c–6.3e, then 6.8b, then Phase 7.
+
+---
+
+## 2026-07-28 (cont.) — Production release completed; Caelorum live via new git-sync pipeline
+
+Continuation of the same-day entry below. The staging → main merge and production deploy that
+entry left "not yet done" are now complete, plus a real feature gap discovered and fixed along
+the way. Full technical detail lives in MASTER_PLAN.md 6.5.15 — summary here:
+
+- **Staging → main merged and deployed** (`main` HEAD `ac89c18`, then `ffd506a` after 6.5.15 below,
+  then `2ca7116` after the merge of that). Production `/health` confirmed matching at each step.
+- **Submodule push-order bug hit twice, for real, during this release**: both `instances/dojodesk`
+  and `instances/rayfitness` had local commits on their own `main` never pushed to their own
+  remote (`vessel-dojodesk`/`vessel-rayfitness`) — exactly what GIT_WORKFLOW.md's vessel-push-order
+  rule exists to prevent. Render's build failed with `fatal: remote error: upload-pack: not our ref
+  <sha>` for each in turn. Fixed by pushing each submodule's `main` from the user's own terminal
+  (sandbox has no GitHub push credentials). A stale Render build cache masked the dojodesk fix on
+  first retry — "Clear build cache & deploy" (not a plain redeploy) resolved it.
+- **Bigger discovery**: once production was actually reachable, the Familiars dashboard was empty
+  — Caelorum wasn't there. Root cause: Familiars had **no path to production at all**.
+  `render.yaml` never pointed `FAMILIARS_DIR`/`FAMILIAR_AVATAR_DIR` at the persistent disk, and
+  more fundamentally `start.sh` only ever synced Vessel submodules — Familiars are deliberately
+  plain, unlinked git repos, so nothing existed to sync their files from. User chose (via
+  AskUserQuestion, over a faster manual one-off) to build the real pipeline rather than patch
+  around it once.
+- **Built 6.5.15**: a Familiar can now carry an optional `git_remote_url`; a new
+  `familiar_sync_service.py` clones/hard-resets it onto the persistent disk, wired into `start.sh`
+  on every boot plus an on-demand "⟳ Sync from Git" admin button. `render.yaml` now sets
+  `FAMILIARS_DIR`/`FAMILIAR_AVATAR_DIR` correctly. 17/17 `test_familiar_security.py` still pass; a
+  manual functional smoke test (clone → remote commit → re-sync) confirmed the clone/fetch/reset
+  logic actually works, not just imports cleanly.
+- **New environment gotcha found**: cloning `caelorumTarot` (private) 403'd with "Write access to
+  repository not granted" — misleading wording; GitHub's fine-grained PATs return this when the
+  repo simply isn't in the token's access list, not literally about write permission. The
+  `kotodama-render` PAT only ever needed the three vessel repos because those are **public** — this
+  was the first time the token's scope was actually exercised. Fixed by adding `caelorumTarot` to
+  the token's repository list. **Any future private Familiar repo needs the same step.**
+- **Caelorum is live in production**, registered as `caelorum-tarot-reading` via the new
+  Summon-with-Git-URL flow.
+- **Sandbox git-lock note**: hit a stale `.git/index.lock` that even `rm -f` couldn't clear from
+  the sandbox (same FUSE-mount unlink quirk as the earlier `templates_forge` issue, not a real
+  concurrent process — confirmed with the user first). `scripts/git-clean.sh` is the documented,
+  sanctioned tool for this and running it is routine, not a rm -rf-style violation — but when it
+  doesn't fully clear a lock, the actual commit needs to happen from the user's own terminal, same
+  as any git-push-credentials situation this session.
+- **Still not done, deliberately out of scope for this release**: `instances/dojodesk`'s unresolved
+  `git cherry-pick` (conflict in `static/css/tokens.css`) and `instances/rayfitness`'s untracked
+  `.fuse_hidden...` junk files — flagged repeatedly across sessions now, still unexplained/
+  unresolved, not blocking anything currently.
+- **Next natural step**: resume the Phase 6 CSS work at 6.3b (see "Current Status" below,
+  unchanged by today's Familiar work) — or, if Familiars work continues instead, 6.5.13's still-open
+  test scope (registry CRUD, name-generator output, avatar-fallback assertion, route isolation) plus
+  dedicated test coverage for the new `familiar_sync_service.py`, which currently only has the
+  manual smoke test above, no pytest coverage.
+
+---
+
 ## 2026-07-28 — Familiar hosting: pentest automated, two real bugs found and fixed
 
 **Committed to staging**: `9f855a0` — "feat(familiars): automate the 6.5.10 pentest as 17 pytest
@@ -44,30 +224,35 @@ isolation". Full detail in MASTER_PLAN.md's 6.5.10/6.5.13/6.5.14 entries; summar
   `/Users/rulo/anaconda3/bin/python3`, which doesn't exist off this Mac) — running tests from a
   sandbox requires building a fresh throwaway venv (`python3 -m venv /tmp/kdvenv && pip install
   -r requirements.txt -r requirements-dev.txt`) rather than reusing the committed `venv/`.
-- **Not yet done**: staging → main merge (production deploy via Render) for the Familiar-hosting
-  feature. Blocked on: (1) confirming `git status` is clean on staging first — as of this session
-  it shows unrelated `instances/dojodesk` (modified) and `instances/rayfitness` (untracked)
-  changes plus a stray `kotodama.db-wal`, none of which came from this session's work and none of
-  which have been investigated; (2) the user's explicit go-ahead on the actual `git push origin
-  main` step, per `GIT_WORKFLOW.md` §4's "do not rush this section."
-- Separately, the Caelorum Familiar itself (`familiars/caelorum-tarot-reading/`, its own
-  standalone repo) still needs its own `git push` to `github.com/alexholmesv/caelorumTarot.git`
-  — last blocked on the user finishing SSH key setup in their own terminal.
+- **UPDATE, same day — see the entry above this one**: the staging → main merge and production
+  deploy described as "not yet done" below did happen later this same day, and surfaced a real
+  production-hosting gap (Familiars had no path to production at all) that got fixed as 6.5.15.
+  Caelorum's own repo push to `github.com/alexholmesv/caelorumTarot.git` also completed. The
+  `instances/dojodesk`/`instances/rayfitness` dirty state mentioned below turned out to matter —
+  each had unpushed commits that broke the production build; see the entry above for the fix.
+  `kotodama.db-wal` remains unexplained and still hasn't been investigated.
 
 ---
 
 ## Current Status
 
 **Status**: PHASE 6 IN PROGRESS — 6.7 (bigyes only), 6.8a (tests), 6.9 (CSS relocation), 6.9b
-  (token naming consolidation), 6.9c (volunteer shifts routing bug), and **6.3a (hex cleanup on
-  admin.html, classes.html, ensemble_room.html) all done**; 6.3b–6.3e (inline-`style=` cleanup)
-  and 6.8b (visual audit, other vessels) still open.
-**Current Microstep**: 6.3a fully complete, committed, and pushed to staging (`76c5b5a`, both
-  the hex-cleanup pass and same-day revert — see below for the full story). Next: 6.3b (replace
-  inline `style=` attributes in admin.html with Tailwind utilities),
-  then 6.3c (classes.html), 6.3d (ensemble_room.html), 6.3e (remaining files: reports.html,
-  finances.html, activity_log.html, callboard.html, profile.html, comms.html, login.html), then
-  6.8b (visual audit).
+  (token naming consolidation), 6.9c (volunteer shifts routing bug), 6.3a (hex cleanup on
+  admin.html, classes.html, ensemble_room.html), **6.3b-1 (2026-07-31)**, and **6.3b-2
+  (2026-08-11)** all done; 6.3b-3..6.3b-6, 6.3c–6.3e (inline-`style=` cleanup), 6.10 (avatar
+  bugfix) and 6.8b (visual audit, other vessels) still open.
+**Current Microstep**: **6.3b-1 and 6.3b-2 both complete but neither committed nor
+  browser-verified yet (as of 2026-08-11) — see "Commands to run now" below.** 6.3b was split
+  into 6.3b-1..6.3b-6 first, per AI_LAWS Rule S2 (583 `style=`-bearing lines is ~2× the 250-line
+  cap). `style=`-bearing lines in admin.html: 583 → 562 (6.3b-1) → 451 (6.3b-2). **Next: 6.3b-3**
+  (bookings + scene-library sections — re-confirm the exact current line range before starting,
+  since 6.3b-2 shifted line numbers slightly), then 6.3b-4..6, then 6.10 (header-avatar bugfix,
+  found in Session 8), then 6.3c (classes.html), 6.3d (ensemble_room.html), 6.3e (remaining
+  files: reports.html, finances.html, activity_log.html, callboard.html, profile.html,
+  comms.html, login.html), then 6.8b.
+  **Unblocked 2026-07-31**: Tailwind utilities beat the page's own `.by-*` classes (injection
+  order, verified in-browser) — 6.3b-2..6 can proceed on the same strategy without re-testing
+  that question. See the Session 8 entry above for the caveat about `!important`/ID rules.
   **Sequencing decision (2026-07-21): Phase 7 (ND mode) is explicitly deferred until 6.3a–6.3e
   is done.** Reason: `nd-mode.css` overrides are scoped under `[data-mode="nd"]`, which cannot
   beat inline `style="color:#hex"` attributes on CSS specificity. 6.3a closed the hex-value gap
