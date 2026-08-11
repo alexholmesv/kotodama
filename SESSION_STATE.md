@@ -241,17 +241,78 @@ Full detail in MASTER_PLAN.md 6.3b-5b; summary here:
   light color). Left inline, referencing the var directly, to avoid shipping invisible text on
   this specific label. Not a new bug, just a near-miss caught by the same discipline.
 - Jinja parse verified clean throughout.
-- **Not yet committed or browser-verified.**
+- **Browser-verified live** (bigyes.lvh.me:5004, real clicks + wait + screenshot, session's
+  existing auth cookie): all 7 modals plus `#bulk-fab` render and behave correctly post-
+  conversion — `modal-edit-show`, `modal-show-fin` ("Money Things" drawer, 460px right-slide
+  panel, confirmed full-width on-screen), `#by-confirm-modal` (Cancel-Show flow, confirmed the
+  `--by-night-on` inline-color workaround produces legible dark text, not the near-black config
+  bug), `modal-delete-all-shows` ("Nuclear Option" dialog), `#bulk-fab` (Performers page,
+  2-selected pill + Bulk Delete), `modal-improv-warn` (triggered from Bulk Delete), and
+  `modal-send-mail` (envelope icon on a roster row → Send Message drawer). All canceled/aborted
+  without making real data changes.
+- **Real dead-code find, not caused by this conversion**: `openDeleteAllShows()` (admin.html
+  ~line 3995) is defined but never referenced by any `onclick` or event listener in the file —
+  no UI path reaches `modal-delete-all-shows` normally. Verified by triggering it directly via
+  console. Same class of issue as the 6.11 dead `show_section`/`mock_preview` branches — logged
+  there rather than opening a new item, since it's the same "routing/wiring audit" bucket for
+  the project owner to triage (wire up a bulk-delete button, or remove the dead function).
+- **False-alarm note for future sessions**: driving `openModal()`'s open/close by calling it
+  directly via injected JS (rather than a real click) can leave the double-`requestAnimationFrame`
+  open-class step never firing if the tab isn't actively painting (backgrounded/automated tab),
+  making a perfectly fine panel look permanently mispositioned (stuck at its closed
+  `translateX(100%)` transform). Always verify these panels via a real `computer` click + a real
+  elapsed-time `wait` + screenshot, not via direct JS class manipulation — a real click browser-
+  verified `modal-spont-pool` correctly on retry after an initial JS-poke gave a false positive.
 
 **Cumulative `style=`-bearing lines in admin.html this phase**: 583 → 562 → 451 → 426 → 411 →
-  219 → 183 → 99. **Next: commit 6.3b-5b, browser-verify the 7 modals converted this pass
-  (delete-show/delete-all-shows confirmations, spont-pool "Feed the Machine", send-mail, the
-  shared confirm dialog, bulk-select FAB, improv bulk-delete warning — reachable via
-  `/backstage/shows` show cards, the dashboard's roster bulk-select checkboxes, and the
-  Spontaneity Engine's "Feed the Machine" button), then 6.3b-6 (JS-generated inline styles —
-  the only remaining admin.html item under 6.3b, different risk profile per its own note in
-  MASTER_PLAN.md), then 6.10, 6.3c, 6.3d, 6.3e (now including `scene_library.html` per 6.11),
-  then 6.8b.**
+  219 → 183 → 99. All 7 modals + `#bulk-fab` from 6.3b-5b browser-verified live (see above).
+
+**UPDATE, same day — 6.3b-6 done. admin.html's Phase 6.3b work is now fully complete.**
+Full detail in MASTER_PLAN.md 6.3b-6; summary here:
+
+- Converted 53 of the 64 `style=` occurrences living inside `<script>` blocks (JS string-builder
+  templates) to Tailwind classes: roster row/card renderer, volunteer-pool list, student-info
+  panel (badges, enrolled-classes list, big avatar), the cast picker in Add Show, the roster
+  search list in Add Class, bulk-upload result banners, the "recently added" list in Add Person,
+  the show-finance ticket-tier/fee list renderers, and the undo-batch toast.
+- Left 11 occurrences inline — all genuinely dynamic per-user avatar-tint gradients or a
+  percentage-width level bar, same exception family as the avatar-tint spots already documented
+  in 6.3b-1..5b. Where a dynamic background sat next to static sibling properties, split them:
+  static parts became classes, only the dynamic `background:` stayed inline.
+- **Real bug caught before it shipped**: converted the inactive-row dimmer to a class named
+  `opacity-45` (mirroring the original `opacity:0.45`) — but Tailwind's default scale has no
+  `45` stop, so the class silently generated no CSS. Caught by injecting the class live via
+  `javascript_tool` + `getComputedStyle` (came back `1`, not `0.45`) and fixed to the
+  arbitrary-value form `opacity-[.45]`. **Note for future sessions**: `getComputedStyle` read
+  immediately after adding a class can race Tailwind CDN's JIT compiler — give it ~300ms before
+  trusting a "didn't apply" result.
+- **Real shadow-value catch**: the undo-batch toast's box-shadow is `3px 3px 0 0` (not the
+  `shadow-by-hard` utility's `4px 4px 0 0`, used everywhere else in the file) — used
+  `shadow-[3px_3px_0_0_var(--by-ink)]` instead of reaching for the existing utility, avoiding a
+  silent 1px regression.
+- **Real pre-existing bug found, unrelated to this conversion, not fixed**: added a real test
+  ticket tier via the live Show Costs & Fees drawer to verify the tier-badge color conversion —
+  it rendered `undefined × €NaN = €0.00` with the badge always gray. Root cause:
+  `/api/show/<id>/ticket-tiers/add` returns `{capacity, id, label, price, sold}`, but
+  `renderSfinTiers()` reads `t.quantity`/`t.unit_price`/`t.tier_type`, none of which exist on
+  that response. Confirmed pre-existing — those interpolation expressions were never touched by
+  this pass. Logged as new MASTER_PLAN item 6.12. Test tier deleted afterward.
+- Verified live via `bigyes.lvh.me:5004`: Performers page (dimming, avatar sizing, bulk-select,
+  student panel), Add Class (roster search + hover), Add Show (cast picker), Money Things
+  drawer (tier add/delete), undo-batch toast (verified via direct injection of the exact
+  converted template output — triggering it for real needs an actual destructive delete, not
+  appropriate against seed data).
+- `style=` count inside `<script>` blocks: 64 → 11 (all 11 are documented dynamic exceptions).
+  Jinja parse verified clean throughout.
+- **Not yet committed.**
+
+**Phase 6.3b (admin.html inline-style cleanup) is now fully done — 6.3b-1 through 6.3b-6 all
+  complete.** `style=` count in admin.html: 595 (phase start) → 99 (non-script done) → 46
+  (script-block statics also done). Remaining 46 are the accumulated, documented dynamic/
+  exception spots across the whole file. **Next: commit 6.3b-6, then 6.10 (header-avatar
+  bugfix), 6.3c (classes.html), 6.3d (ensemble_room.html), 6.3e (remaining files, now including
+  `scene_library.html` per 6.11), then 6.8b.** 6.11 and 6.12 remain open, non-blocking routing/
+  bug findings for the project owner to triage.
 
 ---
 

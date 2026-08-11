@@ -720,21 +720,60 @@
   - Jinja parse verified clean after each modal.
   - Commit: `phase(6.3b-5b): convert admin.html remaining modal inline styles`
 
-- [ ] 6.3b-6 Convert inline styles inside JS-generated HTML strings. **Now the only remaining
-  admin.html item under 6.3b** — 6.3b-1 through 6.3b-5b have converted 100% of non-script
-  markup (verified 2026-08-11 by checking every `style="` occurrence against being inside a
-  `<script>...</script>` region — all 35 outside-script survivors are documented exceptions).
-  Re-confirm the exact current line ranges at execution time (line numbers have shifted
-  repeatedly across this phase's sub-microsteps); the original estimate was ~2119–3873,
-  3921–4222, 4612–5075.
-  - **Different risk profile from 6.3b-1..5, handle separately**: these strings are built at
-    runtime, so a broken class name fails silently in the browser rather than at template-render
-    time, and there is no server-side signal at all. Requires clicking through the actual UI
-    paths that build each string, not just loading the page.
-  - **Also check the i18n rule while in here** (AI_LAWS Law 11 / skill's i18n section): any
-    user-facing English hardcoded into a JS string builder should be rendered once via Jinja into
-    a JS constant (`var X = {{ _('...') | tojson }};`), not left as a literal. Fix in place if
-    found; do not expand scope beyond the strings this microstep already touches.
+- [x] 6.3b-6 Convert inline styles inside JS-generated HTML strings. **Done 2026-08-11.**
+  Surveyed all 64 `style=` occurrences inside `<script>` blocks (19 line clusters, matching the
+  original ~2119–3873/3921–4222/4612–5075 estimate) before touching anything, and split them by
+  whether the value is a fixed/static token or a genuinely runtime-computed value:
+  - **Converted (static tokens, ~53 of 64)**: roster row/card renderer (`rowHTML`, `cardHTML` —
+    inactive-state dimming, the inactive badge, vol-toggle button, status chip sizing), the
+    volunteer-pool list, `openStudentPanel`'s badges/enrolled-classes list/big avatar `<img>`,
+    the `updateRole` success-handler badge duplicate, the cast picker in Add Show, the roster
+    search list in Add Class (kept the `onmouseover`/`onmouseout` hover-background JS untouched,
+    same "don't change the interaction mechanism" rule as 6.3b-5b), the bulk-upload result/error
+    banners, the "recently added" list item in Add Person, the show-finance ticket-tier and fee
+    list renderers (including converting the `tier_type → CSS var` badge-color lookup table to a
+    `tier_type → Tailwind class` lookup — safe because it's a closed 4-value enum, not an
+    arbitrary runtime value), and the undo-batch toast (`_renderContainer` — fully static, the
+    single largest block at ~30 style properties).
+  - **Left inline (genuinely dynamic, 11 of 64)**: every avatar `background:` using a per-user
+    `linear-gradient(...)` tint pair, and the level-bar's `width:${pct}%`. Same exception family
+    as the avatar-tint spots already documented in 6.3b-1..5b. Where a dynamic-bg element also
+    had static sibling properties (e.g. `width:36px;height:36px;flex-shrink:0` alongside
+    `background:${tint}`), split the two apart: static parts moved to classes (`w-9 h-9
+    flex-shrink-0`), only `style="background:${tint}"` stays inline.
+  - **Real bug caught by testing, fixed before commit**: first pass converted the inactive-row
+    dimmer to a class named `opacity-45`, mirroring the original `opacity:0.45` inline value —
+    but Tailwind's default opacity scale doesn't include 45 as a stop, so `opacity-45` silently
+    generates no rule at all (classic silent-failure risk flagged for this whole microstep).
+    Caught by injecting the class live via `javascript_tool` and reading `getComputedStyle`
+    (`opacity` came back `"1"`, not `0.45`) — fixed to the arbitrary-value form
+    `opacity-[.45]`, then re-verified the same way (`0.45` confirmed, with Tailwind's CDN JIT
+    given a ~300ms settle delay — reading `getComputedStyle` immediately after adding a class
+    can race the CDN's MutationObserver and falsely look broken; always allow a brief wait).
+  - **Real shadow-value catch**: the undo-batch toast's box-shadow is `3px 3px 0 0 var(--by-ink)`
+    — 1px smaller than the `shadow-by-hard` utility (`4px 4px 0 0`) already used everywhere else
+    in the file. Used the arbitrary-value form `shadow-[3px_3px_0_0_var(--by-ink)]` instead of
+    reaching for the existing utility, avoiding a silent 3px→4px regression (same "shadow
+    mismatch" exception family already noted in 6.3b-5b).
+  - **Real pre-existing bug found, NOT caused by this conversion, NOT fixed here**: added a real
+    test ticket tier via the live "Money Things" drawer to verify the tier-badge color-lookup
+    conversion. The row rendered as `undefined × €NaN = €0.00` with the badge always falling
+    back to its gray default color. Root cause: `/api/show/<id>/ticket-tiers/add` returns
+    `{capacity, id, label, price, sold}`, but `renderSfinTiers()` reads `t.quantity`,
+    `t.unit_price`, and `t.tier_type` — none of which exist on the response. This field-name
+    mismatch is identical for the pre-existing inline-style code and the converted Tailwind
+    code (verified by reading the untouched interpolation logic — I only changed the
+    surrounding `style=`/`class=`, never the `${t.quantity}`/`${t.unit_price}` expressions
+    themselves), so it is not a regression from this pass. Test tier deleted afterward, no
+    lasting data change. Logged here as a new finding for the project owner; not in scope to
+    fix as part of a CSS conversion microstep.
+  - Verified live via `bigyes.lvh.me:5004`: Performers page (roster dimming/sizing, bulk-select,
+    student panel), Add Class modal (roster search + hover), Add Show modal (cast picker),
+    Money Things drawer (tier add/delete), and the undo-batch toast (verified via direct DOM
+    injection of the exact converted template output, since triggering it for real requires an
+    actual destructive delete which wasn't appropriate against seed data).
+  - `style=` count inside `<script>` blocks: 64 → 11 (all 11 are the documented dynamic
+    exceptions above). Jinja parse verified clean throughout.
   - Commit: `phase(6.3b-6): convert admin.html JS-generated inline styles`
 
 - [ ] 6.3c Replace inline `style=` attributes in classes.html.
@@ -784,6 +823,28 @@
     but **unverified in a browser and cannot be verified until one of the two options above
     happens** — noted, not blocking, since the conversions are low-risk mechanical property
     swaps consistent with everything else already verified live in this phase.
+  - No commit — documentation-only finding, folded into SESSION_STATE.md/MASTER_PLAN.md.
+  - **Third instance found 2026-08-11 during 6.3b-5b browser verification**: `openDeleteAllShows()`
+    (admin.html ~line 3995, opens `modal-delete-all-shows`) is defined but never referenced by any
+    `onclick`/event listener anywhere in the file — no UI path reaches it. Same bucket: wire up a
+    real bulk-delete-shows button, or delete the dead function + its modal. Not fixed here.
+
+- [ ] 6.12 **NEW BUG, found 2026-08-11 during 6.3b-6 browser verification.** Ticket-tier
+  add/render is broken for every show, unrelated to CSS: `POST
+  /api/show/<id>/ticket-tiers/add` returns `{capacity, id, label, price, sold}`, but
+  `renderSfinTiers()` (admin.html, "Money Things" drawer) reads `t.quantity`, `t.unit_price`, and
+  `t.tier_type` off the returned tier object — none of which exist on the response. Result:
+  every added tier displays as `undefined × €NaN = €0.00` and its type badge always falls back to
+  its default gray color, regardless of which tier type (Full Price/Door/Discount/Other) was
+  selected. Confirmed pre-existing: the interpolation expressions that read these three fields
+  were not touched by 6.3b-6 (only the surrounding `style=`/`class=` attributes were converted),
+  and the same lookup logic against the same object would have produced the identical failure
+  under the old inline-style code. Reproduced live by adding a real tier via the Show Costs & Fees
+  drawer on "Saturday Mainstage" and reading `_sfinTiers` directly; the test tier was deleted
+  afterward, no lasting data change. Not fixed here — this is a backend/frontend field-name
+  contract bug, out of scope for a CSS conversion pass. Fix requires either renaming the API
+  response fields to match the renderer, or vice versa, plus deciding what `tier_type` should
+  default to when unset.
   - No commit — documentation-only finding, folded into SESSION_STATE.md/MASTER_PLAN.md.
 
 - [ ] 6.10 BUGFIX — header avatar does not update after saving the Config modal.
