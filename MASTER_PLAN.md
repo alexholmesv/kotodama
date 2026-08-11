@@ -692,15 +692,41 @@
     image/initials never get stuck.
   - Commit: `phase(6.3b-5): convert admin.html footer and first 7 modals' inline styles`
 
-- [ ] 6.3b-5b **NEW, split off 6.3b-5 2026-08-11.** Convert the remaining modals:
-  `modal-show-fin`, `modal-edit-show`, `modal-delete-show`, `modal-delete-all-shows`,
-  `modal-spont-pool`, `modal-send-mail`, `modal-improv-warn` (~4200–4900+, re-confirm exact
-  lines at execution time — they're interleaved with `<script>` blocks, not contiguous). Apply
-  the same JS-touch grep discipline established in 6.3b-5 before converting any `id`-bearing
-  element's style. Commit: `phase(6.3b-5b): convert admin.html remaining modal inline styles`
+- [x] 6.3b-5b **DONE 2026-08-11, not yet committed/browser-verified.** Converted the remaining
+  modals: `modal-show-fin`, `modal-edit-show`, `modal-delete-show`, `modal-delete-all-shows`,
+  `modal-spont-pool`, `modal-send-mail`, the global `#by-confirm-modal`, `#bulk-fab`, and
+  `modal-improv-warn`. `style=`-bearing lines: 183 → 99 (84 converted).
+  - **Milestone: this closes out all non-script markup in admin.html.** A follow-up check
+    (counting `style="` occurrences that fall outside every `<script>...</script>` region)
+    found only 35 remaining outside scripts, and all 35 are already-justified exceptions:
+    every modal's `rgba(20,18,16,.5)` scrim overlay (never mapped to a token — translucent
+    black, no matching utility), the header/config avatar tint gradients and display toggles
+    (6.3b-1/6.3b-5 exceptions), the weekly-matrix grid/min-height layout properties (6.3b-2),
+    two `3px 3px 0 0 var(--by-ink)` shadows that don't match the 4px `shadow-by-hard` token
+    (modal-show-fin's tier/fee Add buttons), and one **new, real find**: `by-confirm-modal`'s
+    "BigYes · Confirm" label used `color:var(--by-night-on)` — converting it to the
+    `text-by-night-on` utility would have hit the **already-documented, not-yet-fixed Tailwind
+    config bug** (`'by-night-on': 'var(--by-night-soft)'` — wrong token, near-black instead of
+    light — see the 2026-07-21 note under "Current Status" in SESSION_STATE.md). Left inline,
+    referencing the CSS var directly, to bypass the broken utility rather than ship invisible
+    text. The remaining 64 `style=` occurrences are all inside `<script>` blocks — 6.3b-6 scope.
+  - **New pattern this pass**: `#by-confirm-modal`'s Cancel button couples an inline
+    `background:var(--by-bg)`-turned-class with an `onmouseover`/`onmouseout` pair that sets
+    `this.style.background` explicitly on both hover and leave (never clears to `''`) — same
+    safe "always-explicit" category as everything else, converted normally, hover JS left
+    untouched (didn't attempt to also replace it with a `hover:` utility — that changes the
+    interaction mechanism, not just the color source, and is out of scope for a style-property
+    conversion pass).
+  - Jinja parse verified clean after each modal.
+  - Commit: `phase(6.3b-5b): convert admin.html remaining modal inline styles`
 
-- [ ] 6.3b-6 Convert inline styles inside JS-generated HTML strings (script blocks at 2119–3873,
-  3921–4222, 4612–5075 — 51 `style=` lines in the 4612–5078 range alone).
+- [ ] 6.3b-6 Convert inline styles inside JS-generated HTML strings. **Now the only remaining
+  admin.html item under 6.3b** — 6.3b-1 through 6.3b-5b have converted 100% of non-script
+  markup (verified 2026-08-11 by checking every `style="` occurrence against being inside a
+  `<script>...</script>` region — all 35 outside-script survivors are documented exceptions).
+  Re-confirm the exact current line ranges at execution time (line numbers have shifted
+  repeatedly across this phase's sub-microsteps); the original estimate was ~2119–3873,
+  3921–4222, 4612–5075.
   - **Different risk profile from 6.3b-1..5, handle separately**: these strings are built at
     runtime, so a broken class name fails silently in the browser rather than at template-render
     time, and there is no server-side signal at all. Requires clicking through the actual UI

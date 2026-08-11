@@ -217,7 +217,41 @@ Full detail in MASTER_PLAN.md 6.3b-5; summary here:
   - `#past-term-warning` not exercisable — this vessel has no terms configured besides "No
     specific term," so the past-term branch never renders regardless of build. Not a code
     concern, just untestable with current data.
-- **Not yet committed** — still awaiting the commands below.
+- **RESOLVED, same day**: bigyes committed `b306434`, pushed to `vessel-bigyes` staging. Parent
+  advanced the pointer + doc updates and pushed `46d1aeb..ddb2e66` to `kotodama` staging,
+  pre-push hook verified all three submodule SHAs. **6.3b-1 through 6.3b-5 are all committed,
+  pushed, and browser-verified.**
+
+**UPDATE, same day — 6.3b-5b done. Milestone: admin.html's non-script markup is 100% converted.**
+Full detail in MASTER_PLAN.md 6.3b-5b; summary here:
+
+- Converted the last 7 modals plus two global pieces: `modal-show-fin`, `modal-edit-show`,
+  `modal-delete-show`, `modal-delete-all-shows`, `modal-spont-pool`, `modal-send-mail`, the
+  shared `#by-confirm-modal`, `#bulk-fab`, and `modal-improv-warn`. `style=`-bearing lines:
+  183 → 99.
+- **Verified this actually finishes the job**: counted every `style="` occurrence that falls
+  outside a `<script>...</script>` region — only 35 remain, and all 35 are already-documented
+  exceptions (modal scrim overlays, avatar tint gradients/display toggles, layout properties,
+  two 3px shadows that don't match the 4px token). The other 64 remaining `style=` occurrences
+  are all inside `<script>` blocks — purely 6.3b-6 scope now.
+- **One more real find**: `#by-confirm-modal`'s "BigYes · Confirm" label used
+  `color:var(--by-night-on)` — converting to the `text-by-night-on` Tailwind utility would have
+  hit the already-known, not-yet-fixed config bug (documented 2026-07-21 above: the config maps
+  `by-night-on` to the wrong CSS var, `--by-night-soft`, a near-black instead of the intended
+  light color). Left inline, referencing the var directly, to avoid shipping invisible text on
+  this specific label. Not a new bug, just a near-miss caught by the same discipline.
+- Jinja parse verified clean throughout.
+- **Not yet committed or browser-verified.**
+
+**Cumulative `style=`-bearing lines in admin.html this phase**: 583 → 562 → 451 → 426 → 411 →
+  219 → 183 → 99. **Next: commit 6.3b-5b, browser-verify the 7 modals converted this pass
+  (delete-show/delete-all-shows confirmations, spont-pool "Feed the Machine", send-mail, the
+  shared confirm dialog, bulk-select FAB, improv bulk-delete warning — reachable via
+  `/backstage/shows` show cards, the dashboard's roster bulk-select checkboxes, and the
+  Spontaneity Engine's "Feed the Machine" button), then 6.3b-6 (JS-generated inline styles —
+  the only remaining admin.html item under 6.3b, different risk profile per its own note in
+  MASTER_PLAN.md), then 6.10, 6.3c, 6.3d, 6.3e (now including `scene_library.html` per 6.11),
+  then 6.8b.**
 
 ---
 
