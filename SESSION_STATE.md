@@ -86,6 +86,75 @@ User ran the commands above from their own terminal (not sandbox). Result:
   on `bigyes.lvh.me:5004`. Do this before treating 6.3b-1/6.3b-2 as closed, same discipline as
   every prior CSS microstep in this phase (Rule S6 — verify before moving on).
 
+**UPDATE, same day — 6.3b-3 and 6.3b-4 also done, on top of the still-uncommitted-at-the-time
+work above (both landed before this continuation).** User said "continue" without confirming
+the browser check above yet — proceeded on that as forward-momentum intent, per Auto Mode
+guidance, rather than blocking. **The outstanding browser verification above still applies and
+now also covers 6.3b-3/6.3b-4 — none of today's four sub-microsteps have been visually
+confirmed yet.**
+
+- **6.3b-3**: converted `#bs-shows-bookings` (shows_bookings section: header, KPI strip, filter
+  pills, status bar, loading state) and `#bs-scenelibrary` (scene_library section: header,
+  clear-all, empty state). Scope was much smaller than MASTER_PLAN's original ~1106–1560/243-line
+  estimate — only 25 `style=` lines (451 → 426). The estimate's larger figure evidently folded in
+  the `reports` section too, which 6.3b-3's actual stated scope (bookings + scene-library) never
+  included — see the corrected note in MASTER_PLAN.md 6.3b-3.
+- **6.3b-4**: converted `#bs-reports` (header + 4 export-report cards) — 15 `style=` lines
+  (426 → 411). Closes the `shows_bookings`/`scene_library`/`reports` if/elif/elif chain entirely.
+- Both: standard token conversions only, no exceptions, no dynamic Jinja styles, Jinja parse
+  verified clean after each.
+- **Stopped here deliberately** rather than continuing into 6.3b-5/6.3b-6 — those cover far more
+  markup (43 + 104 `style=` lines per the original estimate, likely still roughly accurate since
+  this is deeper into the file past where 6.3a/6.9 already compacted things) plus modal markup
+  and, for 6.3b-6, inline styles inside `<script>`-generated HTML strings, which the plan flags as
+  a materially different risk profile (silent runtime failures, no server-side signal, needs
+  clicking through actual UI paths). A natural commit/verify boundary before that heavier, riskier
+  work starts.
+- `style=`-bearing lines in admin.html, cumulative: 583 → 562 (6.3b-1) → 451 (6.3b-2) →
+  426 (6.3b-3) → 411 (6.3b-4).
+- **Not yet committed.** All four sub-microsteps (6.3b-1 through 6.3b-4) are currently:
+  6.3b-1/6.3b-2 committed and pushed (`5291c77` bigyes / `37e1c83` parent, confirmed earlier this
+  entry); **6.3b-3/6.3b-4 uncommitted**, sitting on top of that in the same working tree.
+
+**UPDATE, same day — browser-verified via Claude in Chrome (user's own browser/extension,
+granted this session). Real bugs found: two of admin.html's `show_section` branches, plus the
+`mock_preview` block, are dead code — see MASTER_PLAN.md 6.11 for full detail.**
+
+Confirmed correctly rendering, colors/borders/shadows all intact, no regressions:
+- `bigyes.lvh.me:5004/dashboard` — header, header user-menu dropdown (Config/Log out), weekly
+  schedule matrix, live roster section (hidden as expected on this route), Shows & Volunteer
+  Slots empty state, Spontaneity Engine warm-up draw (including a live re-spin on reload).
+- `/performers` — KPI strip, filter/search bar, volunteers-only pill, status filter pills
+  (All/Active/Inactive), roster table.
+- `/backstage/shows` — KPI strip, Full Run/On Deck/Gone Dark filter pills, Sync Bookings/Sync
+  Shows/+Add Show buttons, show cards.
+
+**Could not verify** (not a code problem, a route problem — see 6.11):
+- `?mock_preview=1` on `/dashboard` never activates the mock block — `dashboard()` in
+  `routes/settings.py` never reads that query param at all. The 6.3b-1/6.3b-2 mock-block
+  conversion has never been seen rendered, by anyone, ever.
+- `/backstage/scene-library` renders `scene_library.html`, not `admin.html` —
+  `#bs-scenelibrary` (part of 6.3b-3) is unreachable dead code.
+- `/backstage/reports` renders `reports.html`, not `admin.html` — `#bs-reports` (6.3b-4) is
+  unreachable dead code. (`reports.html` itself is real and already queued in 6.3e.)
+- The 3-way shift-state color ternary (accepted/requested/unassigned, in the live Shows &
+  Volunteer Slots card) couldn't be exercised — current calendar week has no shows scheduled.
+  `/backstage/volunteer-shifts` (a different template entirely) does show assigned/accepted
+  shifts for a past week, confirming shift data exists in this vessel, just not in-week right
+  now.
+- Mobile drawer: attempted via `resize_window` to 420×800, but the screenshot tool kept
+  returning the desktop layout — not conclusive either way, not a code finding.
+
+**Net assessment**: everything that could be checked, checked out clean. The dead-code/
+mock_preview findings don't indicate anything wrong with the CSS conversion work itself — they're
+pre-existing routing gaps, same family as 6.3a's CSS-chain 404 and 6.9c's volunteer-shifts 404,
+just never surfaced before because nobody had browser access to check until this session.
+
+**Next: commit 6.3b-3/6.3b-4 (see commands below — unchanged from before verification), decide
+what to do about 6.11 (wire up or delete the dead branches — not blocking, not urgent), then
+6.3b-5 (modal/tab-bar markup — re-confirm exact current line numbers first, same caution as
+6.3b-3) or a pause if today's session is wrapping up.**
+
 ---
 
 ## 2026-07-31 (Session 8) — Phase 6 CSS resumed: 6.3b split into six, 6.3b-1 done and verified

@@ -600,13 +600,51 @@
     `style` ternary to a class ternary.
   - Commit: `phase(6.3b-2): convert admin.html mock-preview and roster/shows inline styles`
 
-- [ ] 6.3b-3 Convert lines 1106–~1560 (bookings + scene library sections — roughly half of the
-  243 `style=` lines in the 1106–1981 range; confirm the exact boundary at execution time and
-  cut it at a section edge, not mid-element).
-  Commit: `phase(6.3b-3): convert admin.html bookings/scene-library inline styles`
+- [x] 6.3b-3 **DONE 2026-08-11, not yet browser-verified.** Converted the `shows_bookings`
+  section (`#bs-shows-bookings`, lines 1114–1194: page header, KPI strip, filter pills, status
+  bar, loading state) and the `scene_library` section (`#bs-scenelibrary`, lines 1197–1216:
+  header, clear-all button, empty-state list) — both are `{% elif show_section == ... %}`
+  branches, each rendered at its own `/backstage/...` URL, not the live `/dashboard`.
+  - **Scope came out much smaller than the original ~1106–1560/243-line estimate**: only 25
+    `style=` lines in these two sections combined (451 → 426). The 243-line figure for the
+    1106–1981 range evidently included the `reports` section too (`{% elif show_section ==
+    'reports' %}` starts immediately after scene_library, at what's now line 1218) — that
+    section was never actually in scope for 6.3b-3's stated sections and is now 6.3b-4's entire
+    remaining scope, not "the other half."
+  - Standard conversions throughout (`border:var(--by-bd)` → `border border-by-ink`, filter-pill
+    `border-radius:999px` → `rounded-full`, etc.) — no new patterns, no exceptions, no Jinja
+    conditionals in the converted styles.
+  - Jinja parse verified clean.
+  - **CORRECTED 2026-08-11, after browser verification.** `#bs-shows-bookings` is confirmed
+    live and correctly rendered at `bigyes.lvh.me:5004/backstage/shows` — `routes/bigyes.py`'s
+    `backstage_shows()` renders `admin.html` with `show_section='shows_bookings'`, and the KPI
+    strip/filter pills/sync buttons all render with the intended colors and hard shadows.
+    **`#bs-scenelibrary`, however, is dead code.** `routes/bigyes.py`'s `backstage_scene_library()`
+    (the actual handler for `/backstage/scene-library`) renders a **separate template,
+    `scene_library.html`** — it never sets `show_section='scene_library'` or renders `admin.html`
+    at all. The `{% elif show_section == 'scene_library' %}` branch inside `admin.html` has no
+    route that can ever reach it. The conversion done above is harmless (no behavior change to
+    anything live) but **unverifiable and currently unreachable** — not a completed, checked
+    microstep in the sense Rule S6 intends. Flagged as a new open item — see 6.11 below. Do not
+    delete the dead branch as part of this phase; that's a separate decision (dead-code removal
+    vs. someday wiring it up), not a CSS conversion task.
+  - Commit: `phase(6.3b-3): convert admin.html bookings/scene-library inline styles`
 
-- [ ] 6.3b-4 Convert the remainder of ~1560–1981 (reports section).
-  Commit: `phase(6.3b-4): convert admin.html reports-section inline styles`
+- [x] 6.3b-4 **DONE 2026-08-11, not yet browser-verified.** Converted the `reports` section
+  (`#bs-reports`, lines 1211–1244: header + 4 export-report cards). This closes the
+  `{% if show_section == 'shows_bookings' %}...{% elif ... %}...{% endif %}` chain that 6.3b-3
+  started — all three backstage-section branches (`shows_bookings`, `scene_library`, `reports`)
+  are now fully converted. 15 `style=` lines converted (426 → 411). No exceptions, no dynamic
+  Jinja styles, no new patterns.
+  - Jinja parse verified clean.
+  - **CORRECTED 2026-08-11, after browser verification: `#bs-reports` is also dead code**, same
+    pattern as `#bs-scenelibrary` in 6.3b-3 above. `routes/finance.py`'s `backstage_reports()`
+    renders a separate template, `reports.html` — not `admin.html`, and never sets
+    `show_section='reports'`. The `{% elif show_section == 'reports' %}` branch is unreachable.
+    Conversion done, harmless, but unverifiable. `reports.html` (the real, live template) is
+    already 6.3e scope (94 `style=` occurrences) — this doesn't change that plan, it just means
+    today's `#bs-reports` work inside `admin.html` isn't the thing that actually needs it.
+  - Commit: `phase(6.3b-4): convert admin.html reports-section inline styles`
 
 - [ ] 6.3b-5 Convert the static markup in 1982–4611 (43 `style=` lines in 1982–3874, 104 in
   3875–4611 — includes the bottom tab bar and modal markup). Note ~64 of admin.html's `style=`
@@ -636,9 +674,43 @@
   - Commit: `phase(6.3d): replace inline styles in ensemble_room.html with Tailwind utilities`
 
 - [ ] 6.3e Replace styles in remaining files (reports.html, finances.html, partials).
-  - Files: reports.html, finances.html, activity_log.html, callboard.html, profile.html, comms.html, login.html, etc.
+  - Files: reports.html, finances.html, activity_log.html, callboard.html, profile.html,
+    comms.html, login.html, **and `scene_library.html`** (added 2026-08-11 — the actual live
+    template for `/backstage/scene-library`; small, 6 `style=` occurrences, was missing from
+    this list entirely before now — see 6.11).
   - Strategy: Systematic replacement of hex colors and inline styles
   - Commit: `phase(6.3e): replace hardcoded styles in remaining BigYes templates`
+
+- [ ] 6.11 **NEW, found 2026-08-11 during 6.3b-3/6.3b-4 browser verification.** `admin.html`
+  contains an `{% if show_section == 'shows_bookings' %}...{% elif == 'scene_library' %}
+  ...{% elif == 'reports' %}...{% endif %}` chain (~lines 1114–1244). Only the first branch is
+  reachable: `routes/bigyes.py`'s `backstage_shows()` is the only handler that renders
+  `admin.html` with a matching `show_section` value. `/backstage/scene-library` and
+  `/backstage/reports` are each served by their own dedicated route + template
+  (`scene_library.html`, `reports.html` respectively) that never touch `admin.html` at all. The
+  `scene_library`/`reports` branches inside `admin.html` are dead code — always false, unreachable
+  by any URL, silently sitting there since at least whenever this section was written (not dated
+  during this session's read of the file). Same *class* of bug as the CSS `<link>`-chain 404
+  (6.3a) and the volunteer-shifts routing gap (6.9c): plausible-looking code that was never
+  actually wired to a live path, discovered only by checking the browser instead of trusting the
+  template's own structure.
+  - **Also found in the same pass**: `{% if mock_preview %}` (admin.html line 640, the 6.3b-1/
+    6.3b-2 mock design block) is *also* unreachable — `routes/settings.py`'s `dashboard()` never
+    reads `request.args.get('mock_preview')` or passes `mock_preview` into
+    `_build_bigyes_context()`'s context at all, so the variable is always Jinja-undefined
+    (falsy) regardless of the `?mock_preview=1` query string MASTER_PLAN's own 6.3b-1/6.3b-2
+    entries instruct verifying it with. Confirmed via a repo-wide grep for the string
+    `mock_preview` in every `.py` file — zero matches outside `admin.html` itself.
+  - **Not fixed here — this is a routing/behavior decision, not a CSS conversion task,** and
+    fixing it is out of scope for Phase 6. Decide: (a) wire up `mock_preview`/the three
+    `show_section` branches for real, or (b) delete the dead blocks outright (matches what
+    already happened to `profile.html`'s equivalent `mock_preview` block per
+    `bigyes-changelog.md`, which removed it entirely rather than fixing it). Until decided,
+    6.3b-1/6.3b-2/6.3b-3(partial)/6.3b-4's Tailwind conversions inside these branches are real
+    but **unverified in a browser and cannot be verified until one of the two options above
+    happens** — noted, not blocking, since the conversions are low-risk mechanical property
+    swaps consistent with everything else already verified live in this phase.
+  - No commit — documentation-only finding, folded into SESSION_STATE.md/MASTER_PLAN.md.
 
 - [ ] 6.10 BUGFIX — header avatar does not update after saving the Config modal.
   **Found 2026-07-31 (Session 8)** while the user was visually verifying 6.3b-1. Reported as
