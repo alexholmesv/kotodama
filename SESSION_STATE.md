@@ -150,10 +150,74 @@ mock_preview findings don't indicate anything wrong with the CSS conversion work
 pre-existing routing gaps, same family as 6.3a's CSS-chain 404 and 6.9c's volunteer-shifts 404,
 just never surfaced before because nobody had browser access to check until this session.
 
-**Next: commit 6.3b-3/6.3b-4 (see commands below — unchanged from before verification), decide
-what to do about 6.11 (wire up or delete the dead branches — not blocking, not urgent), then
-6.3b-5 (modal/tab-bar markup — re-confirm exact current line numbers first, same caution as
-6.3b-3) or a pause if today's session is wrapping up.**
+**RESOLVED, same day**: bigyes committed `fd3f4e8` ("phase(6.3b-3,6.3b-4): ..."), parent
+committed the pointer advance + doc updates and pushed `579ed28..46d1aeb` to `kotodama` staging,
+pre-push hook verified all three submodule SHAs. **6.3b-1 through 6.3b-4 are all committed,
+pushed, and (except for the dead-code branches documented in 6.11) browser-verified.**
+
+**Session 9 close-out — `style=` count in admin.html across today**: 583 → 562 (6.3b-1) → 451
+(6.3b-2) → 426 (6.3b-3) → 411 (6.3b-4). Two commits landed: bigyes `5291c77` (6.3b-1+6.3b-2) and
+`fd3f4e8` (6.3b-3+6.3b-4); parent `37e1c83` and `46d1aeb`.
+
+**Next microstep: 6.3b-5** — modal/tab-bar markup, originally estimated ~1982–4611 (43 lines in
+1982–3874, 104 in 3875–4611). **Re-confirm the exact current line range before starting** —
+today's edits shifted line numbers below where they were originally counted, and 6.3b-3 already
+showed the original range estimates can be meaningfully off once earlier phases (6.3a, 6.9) have
+already compacted a section. After 6.3b-5: 6.3b-6 (JS-generated inline styles — different risk
+profile, needs clicking through actual UI paths, not just a template check), then 6.10 (header
+avatar bugfix), then 6.3c/6.3d/6.3e, then 6.8b. **6.11 (dead `show_section`/`mock_preview`
+branches) remains open, not blocking** — a routing decision for the project owner, not a CSS
+task.
+
+**UPDATE, same day — 6.3b-5 done, redefined scope, two real bugs prevented (not shipped).**
+Full detail in MASTER_PLAN.md 6.3b-5; summary here:
+
+- The original "1982–4611 modal/tab-bar markup" estimate didn't match the file — a `<script>`
+  tag starts at line ~1982, and 7 modals (Add Person, Add Class, Add Show, Assign Volunteer,
+  Student Info, Bulk Upload, My Config) actually sit **before** that, right after the page
+  footer. Converted that real contiguous block instead: footer + those 7 modals, lines
+  ~1246–1981. `style=`-bearing lines: 411 → 219 (192 converted, the largest single-microstep
+  drop this phase).
+  Split the untouched remainder (`modal-show-fin`, `modal-edit-show`, `modal-delete-show`,
+  `modal-delete-all-shows`, `modal-spont-pool`, `modal-send-mail`, `modal-improv-warn` —
+  interleaved with `<script>` blocks past line ~4200) into a new 6.3b-5b.
+- **Generalized 6.3b-1's header-avatar caution into a repeatable check**: before converting any
+  `id`-bearing element's inline style, grep the file for JS touching that element's `.style.*`.
+  If JS always assigns explicit values, converting is safe (JS overrides classes on interaction
+  regardless). If JS ever clears to `''` on any branch, the property must stay inline — a
+  Tailwind class would outlive the clear and get stuck, same bug class as the header avatar.
+- **This check caught two more real instances of the same bug pattern before they shipped**,
+  both left correctly inline with `WHY` comments:
+  - `#roster-selected-summary` (Add Class modal) — `toggleRosterStudent()` sets `display` to
+    `''`/`'none'` by selection count.
+  - `#cfg-av-img`/`#cfg-av-init` (**My Config avatar preview**) — `_updateCfgPreview()` uses the
+    exact same clear-to-`''` pattern as `_updateHeaderAvatar()`. Notable because this modal is
+    adjacent to the still-open 6.10 avatar bug (config-save response staleness) — a different
+    bug, but same feature area, so this is worth double-checking stays correct once 6.10 is
+    eventually fixed.
+  - Also confirmed **safe** (JS always explicit, never clears): `#spill-*`/`#volOnly-pill`
+    filter pills from 6.3b-2 (retroactively verified, no issue), `#sys-role-btn-*`,
+    `#new-person-fin-track`/`-thumb`, `#sp-active-track`/`-thumb`, `.cfg-char-btn`. `.sp-role-btn`
+    turned out to be pure CSS-class-driven already (`.sp-role-btn.active`), no JS risk at all.
+- Jinja parse verified clean after each modal.
+- **Browser-verified via Claude in Chrome, same session, on the live-mounted file (git commit
+  status irrelevant — Flask reads the actual file on disk).** Both risky spots exercised
+  directly, both correct in both directions:
+  - Add Class modal: checked 2 members → "2 member(s) selected for initial enrollment" appeared
+    correctly; unchecked both → disappeared correctly. `#roster-selected-summary` confirmed
+    working.
+  - My Config modal: switched avatar gradient → "The Director" character → preview image
+    correctly replaced the gradient initials, character grid highlighted the selection. Switched
+    back character → gradient → preview correctly reverted to gradient initials, character grid
+    correctly cleared its highlight. `#cfg-av-img`/`#cfg-av-init` confirmed working in both
+    directions — the higher-stakes one, given adjacency to 6.10.
+  - Add Show/Add Person/Assign Volunteer/Bulk Upload/footer not individually re-screenshotted
+    this pass (their conversions carry no display-toggle risk, same category already proven safe
+    in 6.3b-1/6.3b-2/6.3b-3/6.3b-4).
+  - `#past-term-warning` not exercisable — this vessel has no terms configured besides "No
+    specific term," so the past-term branch never renders regardless of build. Not a code
+    concern, just untestable with current data.
+- **Not yet committed** — still awaiting the commands below.
 
 ---
 
@@ -344,18 +408,17 @@ isolation". Full detail in MASTER_PLAN.md's 6.5.10/6.5.13/6.5.14 entries; summar
 
 **Status**: PHASE 6 IN PROGRESS — 6.7 (bigyes only), 6.8a (tests), 6.9 (CSS relocation), 6.9b
   (token naming consolidation), 6.9c (volunteer shifts routing bug), 6.3a (hex cleanup on
-  admin.html, classes.html, ensemble_room.html), **6.3b-1 (2026-07-31)**, and **6.3b-2
-  (2026-08-11)** all done; 6.3b-3..6.3b-6, 6.3c–6.3e (inline-`style=` cleanup), 6.10 (avatar
-  bugfix) and 6.8b (visual audit, other vessels) still open.
-**Current Microstep**: **6.3b-1 and 6.3b-2 both complete but neither committed nor
-  browser-verified yet (as of 2026-08-11) — see "Commands to run now" below.** 6.3b was split
-  into 6.3b-1..6.3b-6 first, per AI_LAWS Rule S2 (583 `style=`-bearing lines is ~2× the 250-line
-  cap). `style=`-bearing lines in admin.html: 583 → 562 (6.3b-1) → 451 (6.3b-2). **Next: 6.3b-3**
-  (bookings + scene-library sections — re-confirm the exact current line range before starting,
-  since 6.3b-2 shifted line numbers slightly), then 6.3b-4..6, then 6.10 (header-avatar bugfix,
-  found in Session 8), then 6.3c (classes.html), 6.3d (ensemble_room.html), 6.3e (remaining
-  files: reports.html, finances.html, activity_log.html, callboard.html, profile.html,
-  comms.html, login.html), then 6.8b.
+  admin.html, classes.html, ensemble_room.html), **6.3b-1, 6.3b-2, 6.3b-3, 6.3b-4 (all committed
+  + pushed), and 6.3b-5 (done, not yet committed)** all done; 6.3b-5b, 6.3b-6, 6.3c–6.3e
+  (inline-`style=` cleanup), 6.10 (avatar bugfix), and 6.11 (dead branches/mock_preview,
+  not blocking) still open. 6.8b (visual audit, other vessels) still open.
+**Current Microstep**: **6.3b-5 complete, not yet committed or browser-verified — see commands
+  below.** `style=`-bearing lines in admin.html: 583 → 562 (6.3b-1) → 451 (6.3b-2) → 426
+  (6.3b-3) → 411 (6.3b-4) → 219 (6.3b-5). **Next: 6.3b-5b** (the 7 remaining modals, interleaved
+  with `<script>` blocks past line ~4200 — re-confirm exact lines at execution time), applying
+  the same JS-touch-grep discipline established in 6.3b-5. Then 6.3b-6 (JS-generated inline
+  styles), then 6.10 (header-avatar bugfix), then 6.3c (classes.html), 6.3d (ensemble_room.html),
+  6.3e (remaining files, now including `scene_library.html` per 6.11), then 6.8b.
   **Unblocked 2026-07-31**: Tailwind utilities beat the page's own `.by-*` classes (injection
   order, verified in-browser) — 6.3b-2..6 can proceed on the same strategy without re-testing
   that question. See the Session 8 entry above for the caveat about `!important`/ID rules.

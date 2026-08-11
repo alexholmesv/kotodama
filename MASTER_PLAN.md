@@ -646,10 +646,58 @@
     today's `#bs-reports` work inside `admin.html` isn't the thing that actually needs it.
   - Commit: `phase(6.3b-4): convert admin.html reports-section inline styles`
 
-- [ ] 6.3b-5 Convert the static markup in 1982–4611 (43 `style=` lines in 1982–3874, 104 in
-  3875–4611 — includes the bottom tab bar and modal markup). Note ~64 of admin.html's `style=`
-  occurrences sit **inside `<script>` blocks**, not markup; skip those here, they are 6.3b-6.
-  Commit: `phase(6.3b-5): convert admin.html modal and tab-bar inline styles`
+- [x] 6.3b-5 **DONE 2026-08-11, not yet browser-verified. Redefined from the original estimate**
+  after finding the actual file structure doesn't match it: modal markup isn't a clean
+  1982–4611 block — the first `<script>` tag starts at line ~1982 itself, and 7 of admin.html's
+  modals (`modal-add-person`, `modal-add-class`, `modal-add-show`, `modal-assign-volunteer`,
+  `modal-student-info`, `modal-bulk-upload`, `modal-my-config`) sit **before** 1982, immediately
+  after `</main>`, interleaved with nothing but the page footer. Converted that actual
+  contiguous block instead: the footer (copyright/privacy link) plus all 7 of those modals,
+  lines ~1246–1981 — a clean cut ending right at the first `<script>` tag. `style=`-bearing
+  lines: 411 → 219 (192 converted). The remaining modals (`modal-show-fin`, `modal-edit-show`,
+  `modal-delete-show`, `modal-delete-all-shows`, `modal-spont-pool`, `modal-send-mail`,
+  `modal-improv-warn`) are physically interleaved with `<script>` blocks further down
+  (~4200–4900+) and were **not** touched — see new 6.3b-5b below.
+  - **New discipline established this microstep, generalizing 6.3b-1's header-avatar caution
+    beyond `display`**: before converting any inline style whose element has an `id`, grepped
+    the whole file for `document.getElementById('that-id')` (or the element's class, for
+    repeated elements like `.cfg-char-btn`/`.sp-role-btn`) to check what JS does to it. Two
+    outcomes:
+    1. **JS always assigns an explicit value on every branch, never clears to `''`** — safe to
+       convert to a static-or-Jinja-conditional class for the default render state, since JS
+       unconditionally overwrites via inline style on interaction regardless of what class is
+       present. Confirmed and converted under this reasoning: `#spill-*`/`#volOnly-pill` filter
+       pills (6.3b-2, retroactively confirmed safe), `#sys-role-btn-*`, `#new-person-fin-track`/
+       `-thumb`, `#sp-active-track`/`-thumb`, `.cfg-char-btn` (border-color/background — all of
+       `cfgPickCharacter()`/`cfgHandleUpload()`/`cfgPickTint()`/`openMyConfig()` always set
+       concrete values). `.sp-role-btn`'s active state turned out to be CSS-class-driven already
+       (`.sp-role-btn.active` in the `<style>` block, not JS inline styles) — no JS risk at all.
+    2. **JS clears to `''` (falls back to CSS cascade) on at least one branch** — inline style
+       must stay, exactly like the header avatar. Found and kept inline, each with a `WHY`
+       comment: `#past-term-warning`'s `display` (`_resetClassModal()` sets literal `'none'`,
+       nothing re-shows it via class, kept for consistency with the pattern);
+       `#roster-selected-summary`'s `display` (`toggleRosterStudent()` sets `''`/`'none'` by
+       selection count — a real find, would have broken silently, this is the same failure class
+       as the header avatar bug, just in a modal instead of the header); `#cfg-av-img`/
+       `#cfg-av-init`'s `display` (`_updateCfgPreview()`, same pattern as
+       `_updateHeaderAvatar()` — also a real find, this is the **My Config avatar preview**,
+       adjacent to the already-known 6.10 avatar bug, so extra caution paid off here
+       specifically).
+  - Jinja parse verified clean after each modal.
+  - **Verify**: open each modal from `bigyes.lvh.me:5004/dashboard` or `/performers` (Add
+    Performer, Add Class, Add Show, Assign Volunteer via a shift, click a roster row for Student
+    Info, Import Excel, the Config gear). Specifically exercise the two real finds above — toggle
+    enrollment checkboxes in Add Class until the "N selected" summary should appear/disappear,
+    and switch avatar mode in Config (character → gradient → upload) to confirm the preview
+    image/initials never get stuck.
+  - Commit: `phase(6.3b-5): convert admin.html footer and first 7 modals' inline styles`
+
+- [ ] 6.3b-5b **NEW, split off 6.3b-5 2026-08-11.** Convert the remaining modals:
+  `modal-show-fin`, `modal-edit-show`, `modal-delete-show`, `modal-delete-all-shows`,
+  `modal-spont-pool`, `modal-send-mail`, `modal-improv-warn` (~4200–4900+, re-confirm exact
+  lines at execution time — they're interleaved with `<script>` blocks, not contiguous). Apply
+  the same JS-touch grep discipline established in 6.3b-5 before converting any `id`-bearing
+  element's style. Commit: `phase(6.3b-5b): convert admin.html remaining modal inline styles`
 
 - [ ] 6.3b-6 Convert inline styles inside JS-generated HTML strings (script blocks at 2119–3873,
   3921–4222, 4612–5075 — 51 `style=` lines in the 4612–5078 range alone).
