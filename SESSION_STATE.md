@@ -4,6 +4,76 @@
 
 ---
 
+## 2026-08-19 (Session 10, continued) — 6.10 fix completed (2 more duplicate copies), two unrelated new bugs found + fixed via live browser verification
+
+Picked back up after the Session 10 entry below landed and got committed (`25dd87f` parent,
+`aa89e92` bigyes — user ran the handoff commands from their own terminal in between). Then did
+the browser verification that was deferred, using Claude in Chrome against the user's own
+running `localhost:5004` server (bigyes.lvh.me subdomain). That surfaced real, previously-
+undetected problems — not visual nitpicks, actual broken functionality:
+
+**1. 6.10 was only 1/3 fixed.** `saveMyConfig()`/`_updateHeaderAvatar()` — the exact bug this
+microstep exists for — turned out to be duplicated in `classes.html` (independent copy, no
+`resolveAvatarUrl()` at all) and `partials/_user_config_modal.html` (included by `profile.html`
+and `ensemble_room.html`, same gap). Added the same helper + fix to both. Full detail in
+MASTER_PLAN.md's 6.10 entry.
+
+**2. New, unrelated, vessel-wide bug: all 5 CSS files 404'd on every page.**
+`url_for('static', filename='css/tokens.css')` (used by every bigyes template) resolves to
+Flask's default static folder — `app.root_path/static/`, which has no `css/` directory at all.
+The real files live at `instances/<slug>/static/`. Nothing in the codebase ever served that
+path. Confirmed via direct navigation (Flask's own 404 page) and a full-codebase grep (no
+route/blueprint/middleware serves vessel-scoped static anywhere). This has apparently been true
+since Phase 6 began — every "browser-verified, no regressions" note across Sessions 5-9 was
+checking visual output on Tailwind-utility-heavy pages, which don't need the real CSS files
+(base.html also loads Tailwind CDN with an inline config duplicating the same palette as literal
+hex). **Fixed in `app.py`**: `static_folder=None` + a replacement route registered at the same
+`static` endpoint, tenant-aware via `g.tenant` (already resolved per-request from the Host
+header), falling back to `app.root_path/static/` for admin-panel/engine assets. Zero template
+changes needed. New tests: `tests/test_vessel_static.py` (4 cases). Browser-verified: all 5 files
+now 200 on `bigyes.lvh.me:5004/dashboard`.
+
+**3. Separate bug, `login.html` only: three circular CSS custom properties.**
+`--by-ink: var(--by-ink)`, `--by-yes: var(--by-yes)`, `--by-tomato: var(--by-tomato)` — invalid
+at computed-value time per spec, so the wordmark's yellow highlight, the card's hard-shadow
+border, the submit button's fill, the accent bar, and the input borders all silently lost their
+styling. This is what the user was actually seeing when they reported "css is broken on the
+login page" — unrelated to bug #2 above (`login.html` is self-contained, doesn't load the vessel
+CSS chain at all). Fixed by hardcoding the real values from `tokens.css`. User confirmed visually
+fixed on their own screen.
+
+**Full suite: 73 passed** (69 prior + 4 new). Same test-running workaround as earlier this
+session (tar snapshot → cloud container venv, since `device_bash` has no network) — see
+`KOTODAMA_CRITICAL_RULES.md` project memory for the exact commands, already filed.
+
+**Not committed** — same reasoning as below (commits go through the user's own terminal). Ran
+`bash scripts/git-clean.sh` immediately before this handoff (standing rule, always run it first,
+not just on a lock error):
+
+```bash
+bash scripts/git-clean.sh
+
+# 1. bigyes vessel — login.html, classes.html, partials/_user_config_modal.html
+cd instances/bigyes
+git status
+git add templates/login.html templates/classes.html templates/partials/_user_config_modal.html
+git commit -m "fix(6.10): finish avatar-resolve fix in classes.html + shared config modal; fix(login): restore broken CSS custom properties"
+git push origin staging
+
+# 2. parent — tenant-aware static serving, new test, docs, submodule pointer advance
+cd ../..
+git status
+git add app.py tests/test_vessel_static.py SESSION_STATE.md MASTER_PLAN.md instances/bigyes
+git commit -m "fix(static): serve vessel-scoped static files (tokens.css et al. were 404ing app-wide)"
+git push origin staging
+```
+
+**Next microstep after commit: 6.3c** (`classes.html`, 330 `style=` occurrences) — unchanged
+from before, still the next item in the Phase 6.3 sequence. The Session 9 methodology notes
+further down remain current.
+
+---
+
 ## 2026-08-19 (Session 10) — 6.10 implemented (both stacked bugs), tests added, full suite green; not yet committed
 
 Resumed from Session 9's "START HERE" pointer (6.10). Reconciled against the real repo first

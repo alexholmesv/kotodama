@@ -902,6 +902,54 @@
   - **Not committed from here** — see SESSION_STATE.md Session 10 for exact commands, vessel
     (bigyes) first, then parent.
 
+  **Update, same session (2026-08-19) — two more real bugs found during browser verification,
+  both fixed, both distinct from the original 6.10 scope:**
+
+  1. **6.10 fix was incomplete** — `saveMyConfig()`/`_updateHeaderAvatar()` turned out to be
+     duplicated in THREE places in bigyes, not one: `admin.html` (fixed first), `classes.html`
+     (its own independent copy, no `resolveAvatarUrl()` at all), and
+     `partials/_user_config_modal.html` (included by `profile.html` and `ensemble_room.html`,
+     also missing `resolveAvatarUrl()`). Added the same `resolveAvatarUrl()` helper and the same
+     `newAvatarRaw` fix to both remaining copies. Verified live via Claude in Chrome on
+     `bigyes.lvh.me:5004/dashboard`: switched avatar to a character (header updated immediately,
+     no reload) and back to gradient (header correctly reverted to initials), both via the
+     `admin.html` copy — `classes.html`/the partial share the identical code shape and are
+     covered by the same reasoning, not independently browser-verified this session.
+
+  2. **New bug, unrelated to 6.10 — vessel static files were unreachable app-wide.** Every
+     vessel template links its CSS via `url_for('static', filename='css/tokens.css')`, but
+     Flask's default static route only ever serves `app.root_path/static/` (no `css/`
+     subfolder there) — the real files live at `instances/<slug>/static/`. No route/blueprint/
+     middleware anywhere served that path; templates get vessel-aware resolution via
+     `vessel_engine/renderer.py`, but static assets never got an equivalent. All 5 CSS files
+     (tokens/components/layout/nd-mode/overrides) 404'd on every single page, vessel-wide,
+     apparently since Phase 6 began — masked on Tailwind-utility-heavy pages because `base.html`
+     also loads Tailwind CDN with an inline config that duplicates the same palette as literal
+     hex values, so only pages depending on the real CSS (like `login.html`, self-contained,
+     doesn't extend `base.html`) showed it visually.
+     **Fix** (`app.py`): disabled Flask's built-in static route (`static_folder=None`) and
+     registered a replacement at the same `static` endpoint — resolves `instances/<slug>/static/`
+     first (via `g.tenant`, already set per-request from the Host header), falls back to
+     `app.root_path/static/` for admin-panel/engine-level assets. Zero template changes needed,
+     since every template already calls `url_for('static', ...)`. New tests:
+     `tests/test_vessel_static.py` (4 cases — vessel CSS served, missing-file 404, admin-panel
+     fallback, cross-tenant isolation). Browser-verified live: all 5 CSS files now return 200 on
+     `bigyes.lvh.me:5004/dashboard`.
+
+  3. **Separate bug found in `login.html` itself, unrelated to either of the above.** Its
+     self-contained `:root` block (deliberately not loading the shared `tokens.css`, since the
+     page doesn't extend `base.html`) defined three custom properties circularly —
+     `--by-ink: var(--by-ink)`, `--by-yes: var(--by-yes)`, `--by-tomato: var(--by-tomato)` — a
+     CSS custom property referencing itself is invalid at computed-value time, so every rule
+     using them (`--by-yes-block`'s background, `.login-card`'s hard-shadow border, `.btn-submit`,
+     `.accent-bar`, `.field-input` borders) silently lost its value. Fixed by hardcoding the real
+     values from `tokens.css` (`#141210`, `#FFC629`, `#E5482A`) directly, matching how the rest
+     of that `:root` block is already written. Browser-verified live, before/after screenshots
+     confirmed by the user.
+
+  **Full suite after all three fixes: 73 passed** (69 prior + 4 new `test_vessel_static.py`).
+  **Still not committed from here** (same reasoning as above) — see SESSION_STATE.md.
+
 - [ ] 6.4 Create `instances/bigyes/static/css/overrides.css`.
   - Populate with any known style patches currently scattered in templates or inline.
   - Every rule must have a `/* WHY: ... */` comment.

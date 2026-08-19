@@ -9,7 +9,7 @@ from extensions import limiter, babel
 
 
 def create_app() -> Flask:
-    app = Flask(__name__, template_folder='templates')
+    app = Flask(__name__, template_folder='templates', static_folder=None)
 
     app.secret_key = os.environ.get('SECRET_KEY', 'dev_secret_change_me_before_use')
 
@@ -257,6 +257,49 @@ def create_app() -> Flask:
             'profile_mtime':    profile_mtime,
             'python':           _pf.python_version(),
         }
+
+    # -----------------------------------------------------------------------
+    # Static file serving — tenant-aware (fix for MASTER_PLAN item logged
+    # 2026-08-19: every vessel template links its CSS via
+    # url_for('static', filename='css/tokens.css'), but Flask's *default*
+    # static route only ever serves from the app-root static/ folder — which
+    # has no css/ directory at all. The real per-vessel CSS lives under
+    # instances/<slug>/static/. Flask's built-in static route is disabled
+    # above (static_folder=None) so this can register at the SAME endpoint
+    # name ('static'), meaning every existing url_for('static', ...) call
+    # needs no changes.
+    #
+    # Resolution order: vessel-specific file (g.tenant, set per-request by
+    # resolve_tenant() above, from the Host header) → app-root static/ as
+    # fallback, for admin-panel assets (kotodama_admin/, templates_forge/)
+    # and engine-level files with no vessel context (e.g. familiar_avatars/,
+    # written by vessel_engine/familiars/avatar.py).
+    # -----------------------------------------------------------------------
+    @app.route('/static/<path:filename>', endpoint='static')
+    def serve_static(filename):
+        from flask import send_from_directory, abort
+        from werkzeug.exceptions import NotFound
+
+        tenant = g.get('tenant')
+        if tenant:
+            slug = tenant.get('vessel_slug') or tenant.get('slug')
+            if slug:
+                vessel_static_dir = os.path.join(
+                    app.root_path,
+                    app.config.get('INSTANCES_DIR', 'instances'),
+                    slug, 'static',
+                )
+                candidate = os.path.join(vessel_static_dir, filename)
+                # os.path.isfile also guards traversal here since send_from_directory
+                # re-validates the path itself and raises NotFound on escape attempts.
+                if os.path.isdir(vessel_static_dir) and os.path.isfile(candidate):
+                    return send_from_directory(vessel_static_dir, filename)
+
+        app_static_dir = os.path.join(app.root_path, 'static')
+        try:
+            return send_from_directory(app_static_dir, filename)
+        except NotFound:
+            abort(404)
 
     # -----------------------------------------------------------------------
     # Public health check — returns git SHA for deploy verification.
