@@ -4,6 +4,30 @@
 
 ---
 
+## 2026-08-19 (Session 10, continued further) — Phase 6 closure plan written, per user request
+
+User pushback: Phase 6 has run over a month (started 2026-07-16) against ~10 days for Phases 1-5
+combined, and felt like it was "going in circles." Asked for a concrete accounting of what's
+left before Phase 7, not reassurance. Response: broke the three vague remaining line items
+(6.3c/6.3d/6.3e, covering 1,051 total `style=` occurrences across 8 files with zero sub-step
+detail) into real numbered sub-microsteps, sized against admin.html's actual observed rate
+(595 → 7 substeps). Full detail written directly into MASTER_PLAN.md's Phase 6 section (search
+"PHASE 6 CLOSURE PLAN"), not a separate doc — kept the plan doc as the single source of truth.
+Also fixed a stale checkbox: 6.4 (overrides.css) was marked `[ ]` despite being done for weeks
+(85 lines, real content) — itself a small contributor to the "did we even progress" feeling.
+
+**Estimated remaining Phase 6 work**: ~16 substeps for 6.3c+6.3d+6.3e (flagged as a planning
+estimate, not a promise), plus 6.11 (decision, not coding), 6.12 (small scoped bugfix, not
+started), 6.8b (final visual pass). **Open scope question, not yet answered by the user**:
+whether "Phase 6 complete" requires 6.5/6.6 (dojodesk/rayfitness), both currently
+blocked/deprioritized for reasons unrelated to CSS work — flagged in MASTER_PLAN.md rather than
+assumed either way.
+
+**Next actual coding microstep**: 6.3c-1 (start converting classes.html's inline styles),
+once the user confirms the closure plan / answers the dojodesk-rayfitness scope question.
+
+---
+
 ## 2026-08-19 (Session 10, continued) — 6.10 fix completed (2 more duplicate copies), two unrelated new bugs found + fixed via live browser verification
 
 Picked back up after the Session 10 entry below landed and got committed (`25dd87f` parent,

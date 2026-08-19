@@ -776,23 +776,72 @@
     exceptions above). Jinja parse verified clean throughout.
   - Commit: `phase(6.3b-6): convert admin.html JS-generated inline styles`
 
-- [ ] 6.3c Replace inline `style=` attributes in classes.html.
-  - File: classes.html (330 style= occurrences)
-  - Strategy: Same as 6.3b
-  - Commit: `phase(6.3c): replace inline styles in classes.html with Tailwind utilities`
+## PHASE 6 CLOSURE PLAN — rewritten 2026-08-19 in response to user feedback that Phase 6
+## has run far longer than scoped (started 2026-07-16; over a month vs. Phases 1-5's ~10 days
+## combined). 6.3c/6.3d/6.3e below were three vague line items covering 1,051 total inline
+## styles across 8 files with no real breakdown — that vagueness is part of why progress felt
+## invisible. Broken into concrete numbered sub-microsteps below, sized against admin.html's
+## actual observed rate (595 style= occurrences → 7 sub-microsteps, 6.3b-1 through 6.3b-6/5b,
+## ~85 conversions/substep average). Substep counts below are a PLANNING ESTIMATE based on that
+## one data point — actual pace may differ once a file's real structure (how much is static
+## Jinja markup vs. JS-generated HTML strings, like admin.html's 6.3b-6) is known. Verify by
+## checking off substeps as they land rather than trusting the estimate going in.
+##
+## Remaining `style=` counts, verified by grep 2026-08-19 (deterministic, not an estimate):
+## classes.html 330, ensemble_room.html 237, profile.html 142, callboard.html 102,
+## reports.html 94, comms.html 59, finances.html 51, activity_log.html 30, scene_library.html 6.
+## Total: 1,051.
 
-- [ ] 6.3d Replace inline `style=` attributes in ensemble_room.html.
-  - File: ensemble_room.html (237 style= occurrences)
-  - Strategy: Same as 6.3b
-  - Commit: `phase(6.3d): replace inline styles in ensemble_room.html with Tailwind utilities`
+- [ ] 6.3c Replace inline `style=` attributes in classes.html. (330 occurrences — largest
+  remaining file, similar scale to admin.html's 595, so budget a similar number of substeps.)
+  - [ ] 6.3c-1 through 6.3c-4 (estimated ~4 substeps at ~85/substep): convert in file order,
+    same discipline as 6.3b — JS-touch-grep check before converting any `id`-bearing element,
+    Tailwind arbitrary-value verification for non-standard numeric values, Jinja parse check
+    after each substep. Re-scope substep boundaries once the file's actual section structure
+    is visible (admin.html's original single-file estimate was also wrong going in).
+  - [ ] 6.3c-JS: a dedicated pass for any inline styles inside `<script>`-generated HTML
+    strings (admin.html's 6.3b-6 equivalent) — confirm whether this file has that pattern
+    before assuming it needs a separate substep.
+  - [ ] 6.3c-verify: browser-verify via Claude in Chrome against the user's running server —
+    every substep needs this before being considered done, not deferred to the end.
+  - Commit per substep: `phase(6.3c-N): [section] — classes.html`
 
-- [ ] 6.3e Replace styles in remaining files (reports.html, finances.html, partials).
-  - Files: reports.html, finances.html, activity_log.html, callboard.html, profile.html,
-    comms.html, login.html, **and `scene_library.html`** (added 2026-08-11 — the actual live
-    template for `/backstage/scene-library`; small, 6 `style=` occurrences, was missing from
-    this list entirely before now — see 6.11).
-  - Strategy: Systematic replacement of hex colors and inline styles
-  - Commit: `phase(6.3e): replace hardcoded styles in remaining BigYes templates`
+- [ ] 6.3d Replace inline `style=` attributes in ensemble_room.html. (237 occurrences)
+  - [ ] 6.3d-1 through 6.3d-3 (estimated ~3 substeps)
+  - [ ] 6.3d-JS: same JS-generated-string check as 6.3c-JS
+  - [ ] 6.3d-verify: browser-verify
+  - Commit per substep: `phase(6.3d-N): [section] — ensemble_room.html`
+
+- [ ] 6.3e Replace styles in the remaining 7 files. Each is small enough to likely be 1-2
+  substeps on its own; group naturally by route/feature rather than forcing a fixed count.
+  - [ ] 6.3e-1 profile.html (142) — ~2 substeps
+  - [ ] 6.3e-2 callboard.html (102) — ~1-2 substeps
+  - [ ] 6.3e-3 reports.html (94) — ~1-2 substeps
+  - [ ] 6.3e-4 comms.html (59) — ~1 substep
+  - [ ] 6.3e-5 finances.html (51) — ~1 substep
+  - [ ] 6.3e-6 activity_log.html (30) — ~1 substep
+  - [ ] 6.3e-7 scene_library.html (6) — trivial, fold into whichever substep is convenient
+  - [ ] 6.3e-verify: browser-verify each file after its substep(s) land
+  - Commit per file: `phase(6.3e-N): [file] — replace inline styles with Tailwind utilities`
+  - **Estimated total for 6.3c+6.3d+6.3e: ~16 substeps** (4 + 3 + 9), each substep = 1 vessel
+    commit + 1 parent pointer-advance commit + a browser-verify, matching the established
+    per-substep cadence from 6.3b. This is a planning number, not a promise — flag it to the
+    user if the actual per-substep rate diverges meaningfully once work starts.
+
+**After 6.3c/6.3d/6.3e — remaining Phase 6 items before it can be called closed:**
+- [ ] 6.11 decision needed (not a coding task): `admin.html`'s dead `show_section`/`mock_preview`
+  branches — wire up for real or delete. Ask the user; don't decide unilaterally.
+- [ ] 6.12 actual bug fix needed: ticket-tier add/render field-name mismatch
+  (`capacity`/`price`/`sold` vs. `quantity`/`unit_price`/`tier_type`) — small, scoped, not yet
+  started.
+- [ ] 6.8b one final full visual/CSS-network-tab inspection pass across BigYes once 6.3c-e land
+  — this session's ad hoc verification (login page, dashboard, avatar modal) is real but partial,
+  not the formal close-out pass.
+- [x] **Scope decision — answered by the user 2026-08-19: BigYes only.** Phase 6 closes once
+  BigYes's inline-style conversion (6.3c/6.3d/6.3e) + 6.11 (decision) + 6.12 (bugfix) + 6.8b
+  (final visual pass) are done. 6.5/6.6 (dojodesk/rayfitness CSS architecture) are explicitly
+  carved out as separate, independently-tracked future tasks — dojodesk waits on its external
+  reimport, rayfitness waits on its gym-template redo. Neither blocks Phase 7.
 
 - [ ] 6.11 **NEW, found 2026-08-11 during 6.3b-3/6.3b-4 browser verification.** `admin.html`
   contains an `{% if show_section == 'shows_bookings' %}...{% elif == 'scene_library' %}
@@ -950,7 +999,7 @@
   **Full suite after all three fixes: 73 passed** (69 prior + 4 new `test_vessel_static.py`).
   **Still not committed from here** (same reasoning as above) — see SESSION_STATE.md.
 
-- [ ] 6.4 Create `instances/bigyes/static/css/overrides.css`.
+- [x] 6.4 Create `instances/bigyes/static/css/overrides.css` — **stale checkbox, fixed 2026-08-19: this was already done** (85 lines, real content, part of the 6.9/6.3b work along the way) but never checked off here, which was itself part of why Phase 6 looked less complete than it actually was.
   - Populate with any known style patches currently scattered in templates or inline.
   - Every rule must have a `/* WHY: ... */` comment.
   - Commit: `phase(6.4): create BigYes overrides.css with documented patches`
