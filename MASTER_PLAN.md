@@ -847,7 +847,7 @@
   default to when unset.
   - No commit — documentation-only finding, folded into SESSION_STATE.md/MASTER_PLAN.md.
 
-- [ ] 6.10 BUGFIX — header avatar does not update after saving the Config modal.
+- [x] 6.10 BUGFIX — header avatar does not update after saving the Config modal.
   **Found 2026-07-31 (Session 8)** while the user was visually verifying 6.3b-1. Reported as
   "avatar gets changed in config, but doesn't change in button itself". **Not caused by the
   6.3b-1 CSS work** — the mechanism is server/JS and predates this session; confirmed by reading
@@ -884,6 +884,23 @@
   `POST /api/profile/update-self` with a new avatar returns that new avatar in `avatar_url`,
   not the previous one.
   - Commit: `fix(6.10): header avatar now updates after config save — stale + unresolved avatar_url`
+
+  **Done 2026-08-19 (Session 10).** Both stacked bugs fixed as scoped:
+  - Server (`vessel_engine/routes/settings.py::api_profile_update_self`): now echoes back the
+    submitted `avatar` value directly when one was provided, instead of reading
+    `g.current_identity` (a pre-request snapshot that never reflects this request's own UPDATE).
+  - Client (`instances/bigyes/templates/admin.html::saveMyConfig`): `newAvatarRaw` is now computed
+    before `_updateHeaderAvatar()` is called and passed through `resolveAvatarUrl()`, so the header
+    button gets a real `img.src` (or `null` to fall back to gradient initials) instead of the raw
+    stored string. The roster-row/card repaint (`avUrl`) uses the same resolved value — it had the
+    identical defect.
+  - New test `tests/test_profile_api.py::TestProfileUpdateSelfAvatar` — two cases: a second save to
+    a different avatar returns the NEW value (would have returned the previous one pre-fix), and
+    switching back to `'gradient'` doesn't echo a leftover char/data avatar.
+  - Jinja parse verified clean on admin.html. Full suite: 69 passed (67 pre-existing + 2 new), run
+    in a fresh venv against the real requirements files — see environment note below.
+  - **Not committed from here** — see SESSION_STATE.md Session 10 for exact commands, vessel
+    (bigyes) first, then parent.
 
 - [ ] 6.4 Create `instances/bigyes/static/css/overrides.css`.
   - Populate with any known style patches currently scattered in templates or inline.

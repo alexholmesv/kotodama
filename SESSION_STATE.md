@@ -4,6 +4,70 @@
 
 ---
 
+## 2026-08-19 (Session 10) — 6.10 implemented (both stacked bugs), tests added, full suite green; not yet committed
+
+Resumed from Session 9's "START HERE" pointer (6.10). Reconciled against the real repo first
+(`git status`/`git log`) via the device bridge — matched SESSION_STATE.md exactly: on `staging`,
+last commit `3a1c856` (6.3b-6 pointer advance), only `SESSION_STATE.md` itself dirty (Session 9's
+own doc updates, uncommitted). `instances/dojodesk` still mid-cherry-pick (known, untouched),
+`instances/rayfitness` still has untracked content (known, untouched).
+
+**Implemented 6.10 exactly as scoped in MASTER_PLAN.md** — see that entry for full detail, summary
+here:
+- `vessel_engine/routes/settings.py::api_profile_update_self` — when `avatar` is present in the
+  request, echo it back directly instead of reading `g.current_identity` (pre-request snapshot,
+  bug #1 — stale response).
+- `instances/bigyes/templates/admin.html::saveMyConfig` — `newAvatarRaw` now computed before
+  `_updateHeaderAvatar()` and passed through `resolveAvatarUrl()` instead of the raw
+  `data.avatar_url` (bug #2 — unresolved raw value used as `img.src`). Same fix applied to the
+  roster-row/card repaint (`avUrl`), which had the identical defect, not previously called out as
+  a separate line item in the 6.10 write-up but same root cause.
+- New file `tests/test_profile_api.py` (`TestProfileUpdateSelfAvatar`, 2 tests) — per AI_LAWS §9's
+  "no endpoint change without a test."
+
+**Environment note, new this session**: the device-bridge `device_bash` tool (this project's
+local-VM mount) has **no network access** — `pip install` fails there (`ProxyError`/`403`), so
+the documented "fresh /tmp venv" workaround from the 2026-07-28 memory correction doesn't work
+verbatim in *this* tool. Worked around it by tarring the repo (excluding `.git`, `venv`,
+caches — 45MB) via `device_bash`, staging the archive into the cloud container (which does have
+network), extracting there, and building/running the venv + test suite in that copy instead. Test
+results are trustworthy (real requirements.txt, real code, real sqlite fixtures) but that copy is
+a snapshot — it does NOT auto-sync back, so any edit must still be made against the live-mounted
+file via `device_bash` (as this session's actual code edits were), never against the cloud-side
+extracted copy. Filed to project memory (`KOTODAMA_CRITICAL_RULES.md`) so future sessions don't
+rediscover this the slow way.
+
+**Full suite: 69 passed** (67 pre-existing + 2 new `test_profile_api.py`), 0 failures, run in a
+fresh venv (`python3 -m venv` + `pip install -r requirements.txt -r requirements-dev.txt`) against
+the real files. Jinja parse verified clean on `admin.html` after the edit.
+
+**Not committed** — per this project's standing practice (git commits/pushes happen from the
+user's own terminal, never from here), handing off exact commands. Vessel first, then parent
+(per `GIT_WORKFLOW.md`/`Claude.md` push order):
+
+```bash
+# 1. bigyes vessel — the admin.html JS fix
+cd instances/bigyes
+git status                          # confirm only admin.html changed, branch = staging
+git add templates/admin.html
+git commit -m "fix(6.10): resolve avatar before repainting header/roster on config save"
+git push origin staging
+
+# 2. parent — engine fix, new test, docs, submodule pointer advance
+cd ../..
+git status                          # confirm branch = staging
+git add vessel_engine/routes/settings.py tests/test_profile_api.py SESSION_STATE.md MASTER_PLAN.md instances/bigyes
+git commit -m "fix(6.10): header avatar now updates after config save — stale + unresolved avatar_url"
+git push origin staging
+```
+
+**Next microstep after commit: 6.3c** (`classes.html`, 330 `style=` occurrences) — Session 9's
+"START HERE" section below still has the full standing methodology (JS-touch-grep discipline,
+Tailwind arbitrary-value verification, browser-verify-with-real-clicks) and remains current;
+not repeating it here.
+
+---
+
 ## 2026-08-11 (Session 9) — 6.3b-2 done; 6.3b-1 and 6.3b-2 both still awaiting commit
 
 Started this session by reconciling SESSION_STATE.md against actual repo state (per
@@ -304,15 +368,75 @@ Full detail in MASTER_PLAN.md 6.3b-6; summary here:
   appropriate against seed data).
 - `style=` count inside `<script>` blocks: 64 → 11 (all 11 are documented dynamic exceptions).
   Jinja parse verified clean throughout.
-- **Not yet committed.**
+- **Committed and pushed to staging.** bigyes vessel: `51cb6d6`. Parent pointer advance:
+  `3d6b47d..3a1c856` (commit `3a1c856`, "vessel(bigyes): advance submodule pointer — 6.3b-6,
+  phase 6.3b complete"). Pre-push hook verified all three vessel submodule SHAs exist on their
+  remotes before pushing. User confirmed via pasted terminal output.
 
 **Phase 6.3b (admin.html inline-style cleanup) is now fully done — 6.3b-1 through 6.3b-6 all
-  complete.** `style=` count in admin.html: 595 (phase start) → 99 (non-script done) → 46
-  (script-block statics also done). Remaining 46 are the accumulated, documented dynamic/
-  exception spots across the whole file. **Next: commit 6.3b-6, then 6.10 (header-avatar
-  bugfix), 6.3c (classes.html), 6.3d (ensemble_room.html), 6.3e (remaining files, now including
-  `scene_library.html` per 6.11), then 6.8b.** 6.11 and 6.12 remain open, non-blocking routing/
-  bug findings for the project owner to triage.
+  complete, committed, pushed.** `style=` count in admin.html: 595 (phase start) → 99
+  (non-script done) → 46 (script-block statics also done). Remaining 46 are the accumulated,
+  documented dynamic/exception spots across the whole file — not further reducible without
+  changing runtime behavior.
+
+---
+
+## Session 9 entry point (superseded — see Session 10 above for current next-step)
+
+**Historical note**: this section originally said "Next microstep: 6.10" — 6.10 is now
+implemented (Session 10, 2026-08-19), pending only the commit. The standing methodology below
+is still current and applies to 6.3c onward.
+
+**After 6.10, the Phase 6.3 sequence continues**: 6.3c (classes.html, 330 `style=` occurrences),
+6.3d (ensemble_room.html, 237), 6.3e (remaining files — reports.html, finances.html,
+activity_log.html, callboard.html, profile.html, comms.html, login.html, and
+`scene_library.html` per 6.11), then 6.8b (visual audit of other vessels).
+
+**Two open, non-blocking findings for the project owner to triage (not microsteps, no fix
+scheduled)** — surface these if the user asks "what's outstanding" or brings up either area:
+- **6.11**: `admin.html` has dead `show_section` branches (`scene_library`/`reports`) and a
+  dead `mock_preview` block — never reachable from any route. Decide: wire up for real, or
+  delete.
+- **6.12**: ticket-tier add/render is broken for every show (`undefined × €NaN`, badge always
+  gray) — API response field names (`capacity`/`price`/`sold`) don't match what
+  `renderSfinTiers()` reads (`quantity`/`unit_price`/`tier_type`). Pre-existing, not caused by
+  any CSS work this phase.
+
+**Standing methodology, established across Sessions 8–9, keep applying:**
+- **JS-touch-grep discipline**: before converting any `id`-bearing element's inline style, grep
+  the whole file for `getElementById('that-id')` and any `.style.X =` assignment on it. If every
+  branch always assigns an explicit value, converting the *default/rest* state to a class is
+  safe (inline style set by JS still overrides the class when it fires). If any branch clears a
+  style to `''`, that property must stay inline.
+  - Static parts of the DOM structure written directly in Jinja templates: keep the JS-touch
+    check.
+  - Static parts inside JS *string-builder* templates (`` `<div style="...">...` `` returned by
+    a JS function): the JS-touch check works the same way, but treat template literals more
+    liberally — a value is convertible if it's the same on every call (a lookup table over a
+    closed, known enum counts as "same"), not convertible if it's computed per-instance from
+    arbitrary runtime data (colors from a user's tint array, computed percentages, etc.).
+- **Verify Tailwind arbitrary values, don't assume the class exists.** Tailwind's default scales
+  (opacity, spacing, etc.) have gaps — `opacity-45` silently generates nothing because 45 isn't
+  a stop. When converting a numeric inline value that isn't a "nice" number, use the
+  arbitrary-value bracket syntax (`opacity-[.45]`) rather than guessing a same-named utility
+  exists.
+- **Verify existing "obvious" utility matches actually match, don't reach for the nearest
+  named one.** `shadow-by-hard` is 4px; some inline shadows in this file are 3px. Same story for
+  colors mapped to the wrong CSS var (`by-night-on` bug, still unfixed, documented in Session 8
+  notes above). Diff the inline value against the utility's actual definition before using it.
+- **Browser-verify with real interaction, not direct JS class manipulation.** Calling
+  `openModal()`/adding a class directly via `javascript_tool` can leave animation-driving
+  `requestAnimationFrame` chains stuck if the tab isn't actively painting, producing a false
+  "broken" reading. Use a real `computer` click, a real elapsed-time `wait`, then screenshot.
+  If reading `getComputedStyle` right after adding a class via JS, wait ~300ms first — Tailwind
+  CDN's JIT compiler needs a moment to catch the class via its MutationObserver.
+- **bigyes dev login**: `http://bigyes.lvh.me:5004/` (subdomain-based tenant routing; the bare
+  `localhost:5004` root hits the engine-level KamiSama sanctum login, not the vessel). Session
+  cookie from prior verification usually still valid; if not, ask the user rather than guessing
+  credentials.
+- **Git**: always hand the user exact commands to run from their own terminal — never commit/push
+  from the sandbox. Vessel pushes to its own `staging` first, then the parent advances the
+  submodule pointer, also to `staging`. Never `main`.
 
 ---
 
