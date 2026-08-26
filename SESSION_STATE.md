@@ -4,6 +4,73 @@
 
 ---
 
+## 2026-08-26 (Session 11, continued further) — 6.3c-5-2 confirmed committed & pushed; 6.3c-5-3 done, browser-verified
+
+User ran the handoff commands from the previous entry and confirmed the push ("push ready").
+Verified independently before starting new work (after a transient "workspace still
+starting" retry, resolved the same way as before, plus a stale
+`.git/modules/instances/bigyes/index.lock` cleared via the `_to_delete/` mv workaround):
+parent `git log` shows `9b2c1ac` (submodule pointer advance) on top of `19046c6`; bigyes
+vessel `git log` shows `ac19f05` (the 6.3c-5-2 delete-confirm-panel conversion) on top of
+`40a5406`; both working trees clean against `origin/staging`. `grep -c 'style='` in
+classes.html confirmed at 149, matching the prior handoff.
+
+Did **6.3c-5-3**: converted the `modal-add-person` modal in full (overlay, panel-inner
+wrapper, header with title/subtitle/close button, Full Name / Email inputs, Role Type
+label, the Student/Teacher Access Level toggle buttons, the subrole helper note, and the
+footer Cancel button) — all 19 `style=` attributes in that block. `grep -c 'style='`: 149
+-> 130. Full detail in MASTER_PLAN.md's 6.3c-5-3 entry.
+
+**Re-measured the modal's actual span first**, per the 6.3c-5-2 lesson: confirmed via
+`awk`/`grep` that lines 1900-1987 contain no embedded `<script>` block before
+`modal-add-class` begins, so this modal's original rough size estimate was accurate (unlike
+`delete-confirm-panel`'s).
+
+JS-touch-grep: `openModal()`/`closeModal()` only touch `classList`, never `.style`, on this
+modal. `selectSystemRole()` always sets `.style.background`/`.style.color` to a concrete
+value on both `sys-role-btn-student` and `sys-role-btn-teacher` on every call (same pattern
+as 6.3c-5-1's tab buttons) — safe to convert their full default styles including the
+active-state background/color. `showFeedback()` (used for `add-person-status`) never
+touches `.style`. No split-style exceptions needed. Two substitution rules needed extra
+surrounding context (header block, footer block, and the overlay+panel-inner pair) to stay
+unique against `modal-add-class`'s markup, which shares several identical `style=` strings.
+
+Browser-verified live against the user's running server: clicked "Add Performer" to open
+the modal — header, inputs, Role Type cards, and Access Level buttons all rendered
+correctly (Student active by default). Clicked "Teacher" to exercise
+`selectSystemRole()`'s direct style writes — Teacher correctly highlighted, Student
+correctly reverted — confirming JS still overrides the converted classes. Clicked "Cancel"
+(never "Add Person", to avoid creating a real person record) and confirmed the modal closed
+cleanly. No console errors.
+
+**Not committed** — commits go through the user's own terminal (Rule 0). Ran
+`bash scripts/git-clean.sh` immediately before this handoff, last git-touching action this
+session:
+
+```bash
+bash scripts/git-clean.sh
+
+# 1. bigyes vessel
+cd instances/bigyes
+git status
+git add templates/classes.html
+git commit -m "phase(6.3c-5-3): convert classes.html modal-add-person inline styles"
+git push origin staging
+
+# 2. parent — docs + submodule pointer advance
+cd ../..
+git add MASTER_PLAN.md SESSION_STATE.md instances/bigyes
+git commit -m "vessel(bigyes): advance submodule pointer — 6.3c-5-3"
+git push origin staging
+```
+
+**Next microstep after commit: 6.3c-5-4** — the `modal-add-class` modal. Re-measure its
+actual span before scoping (per the 6.3c-5-2 finding), then same discipline: JS-touch-grep,
+Jinja parse check, diff-against-backup, browser-verify the actual add-class flow before
+calling it done.
+
+---
+
 ## 2026-08-26 (Session 11, continued further) — 6.3c-5-1 confirmed committed & pushed; 6.3c-5-2 done, browser-verified
 
 User ran the handoff commands from the previous entry and confirmed the push ("push ready").
