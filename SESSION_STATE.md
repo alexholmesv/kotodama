@@ -4,6 +4,61 @@
 
 ---
 
+## 2026-08-26 (Session 11) — 6.3c-1 committed; 6.3c-2 done, browser-verified
+
+Picked up after a week's gap. Found 6.3c-1's classes.html conversion (from Session 10,
+2026-08-19) still uncommitted on disk — browser-verified back then but never actually
+committed. User confirmed: commit it first, then continue. Ran `bash scripts/git-clean.sh`
+before handing off; commit commands given to the user for both 6.3c-1 and this session's
+6.3c-2 together (see handoff block at the bottom of this entry) since neither had landed yet.
+
+Then did 6.3c-2: converted classes.html's "STUDIO CALENDAR" section (week/month nav header,
+the month-grid and week-grid calendar, and the Today/Class-session legend) — lines 598-769 of
+the pre-edit file, all 40 `style=` attributes in that block. Full detail (conversion patterns,
+verification steps) written into MASTER_PLAN.md's 6.3c-2 entry — summary here: no new Tailwind
+config tokens needed (6.3c-1 already added everything this section uses); established
+`grid-cols-[repeat(7,1fr)]` and `border-b-[1.5px] border-by-ink` as the patterns for the
+remaining grid/border conversions; moved several `{% if %}...{% endif %}` conditionals from
+inside `style=` directly into `class=`. Applied via a regex-substitution script that asserted
+every rule's expected match count before writing (no silent misses possible). JS-touch-grep
+clean (no `id`s in this block), Jinja parse check passed, browser-verified live against the
+user's running server on both `/classes` (week view) and `/classes?view=month` (month view) —
+nav, grid, today-highlight (both views), non-current-month dimming, and legend swatches all
+render correctly, all 5 CSS files still 200, no new console errors. Mobile-viewport check via
+Claude in Chrome's `resize_window` was inconclusive (tool kept returning the desktop-width
+screenshot regardless of requested size) — flagged as a follow-up manual check, not treated as
+a blocker since the same utility classes already proved correct on desktop.
+
+`grep -c 'style='` in classes.html: 330 (original) -> 300 (after 6.3c-1) -> 260 (after 6.3c-2).
+
+**Not committed** — commits go through the user's own terminal (Rule 0). Ran
+`bash scripts/git-clean.sh` immediately before this handoff, last git-touching action this
+session:
+
+```bash
+bash scripts/git-clean.sh
+
+# 1. bigyes vessel — both 6.3c-1 (from 2026-08-19, never committed) and 6.3c-2 land together
+cd instances/bigyes
+git status
+git add templates/classes.html
+git commit -m "phase(6.3c-1,6.3c-2): convert classes.html header/nav/KPI-strip and calendar-section inline styles to Tailwind"
+git push origin staging
+
+# 2. parent — docs + submodule pointer advance
+cd ../..
+git add MASTER_PLAN.md SESSION_STATE.md instances/bigyes
+git commit -m "vessel(bigyes): advance submodule pointer — 6.3c-1/6.3c-2"
+git push origin staging
+```
+
+**Next microstep after commit: 6.3c-3** — the term-boundary-manager section, starting around
+line 770 (post-edit line numbers will shift slightly once the above is committed and re-read).
+Same discipline: natural section-break scoping, JS-touch-grep, Jinja parse check, browser-verify
+before calling it done.
+
+---
+
 ## 2026-08-19 (Session 10, continued further still) — 6.3c-1 done, browser-verified
 
 Reconciled MASTER_PLAN.md's old 6.3a follow-up note (the unnumbered "add a real Flask static

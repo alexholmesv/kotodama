@@ -823,11 +823,36 @@
       user-menu dropdown (position, border, hard-shadow) all render correctly; network tab shows
       all 5 CSS files still 200; no console errors.
     - Commit: `phase(6.3c-1): convert classes.html header/nav/KPI-strip inline styles`
-  - [ ] 6.3c-2 through 6.3c-4 (remaining ~157 `style=` occurrences in the header/nav/page-body
-    range, lines 584-1238, plus the rest of the file): same discipline as 6.3b — JS-touch-grep
-    check before converting any `id`-bearing element, Tailwind arbitrary-value verification for
-    non-standard numeric values, Jinja parse check after each substep. Re-scope substep
-    boundaries by natural section breaks as they become visible, same as 6.3c-1.
+  - [x] 6.3c-2 **DONE 2026-08-26 (Session 11), browser-verified.** Converted the "STUDIO
+    CALENDAR" section (week/month nav header, the month-grid and week-grid calendar itself, and
+    the Today/Class-session legend) — lines 598-769 of the pre-edit file, all 40 `style=`
+    attributes in that block (`grep -c` line-count 300 -> 260; the file-wide substring count
+    dropped by exactly 40 too, confirming nothing was missed). No new Tailwind config tokens
+    needed — all colors/borders were already exposed by 6.3c-1's config additions.
+    New conversion patterns established for later substeps: `grid-cols-[repeat(7,1fr)]` for
+    `grid-template-columns:repeat(7,1fr)`; `border-b-[1.5px] border-by-ink` for
+    `border-bottom:var(--by-bd-thick)`; and moving a `{% if %}...{% else %}...{% endif %}`
+    conditional directly into `class=` (each branch its own utility/color class) to replace the
+    same conditional previously built inside `style=` — used for the today-highlight, the
+    non-current-month dimming, and the today/non-today text-color swaps.
+    - Applied via a regex-substitution script run against the live file: each of the 34 rules
+      asserted its expected match count (1 or 2) before writing anything, so a miscount would
+      have aborted with zero changes rather than silently corrupting the file.
+    - JS-touch-grep: no `id` attributes in this block — nothing for `getElementById`/
+      `querySelector` to touch. Confirmed clean.
+    - Jinja parse check: passed.
+    - Browser-verified live against `bigyes.lvh.me:5004/classes` (week view) and `?view=month`
+      (month view): nav buttons, calendar grid, today highlight in both views, non-current-month
+      dimming, and the legend swatches all render correctly; all 5 vessel CSS files still 200;
+      no new console errors (only the pre-existing, unrelated Tailwind-CDN production-use
+      warning). Mobile-viewport check via `resize_window` was inconclusive — the screenshot tool
+      kept returning the desktop layout regardless of window size, a browser-tool quirk, not a
+      code issue — worth a manual mobile check next time the user is at their own browser.
+    - Commit: `phase(6.3c-2): convert classes.html calendar section inline styles`
+  - [ ] 6.3c-3 through 6.3c-4 (remaining ~260 `style=` occurrences — the term-boundary-manager
+    section and the classes-grid section, roughly line 770 onward, plus the rest of the file):
+    same discipline as above. Re-scope substep boundaries by natural section breaks as they
+    become visible, same as 6.3c-1/6.3c-2.
   - [ ] 6.3c-JS: a dedicated pass for any inline styles inside `<script>`-generated HTML
     strings (admin.html's 6.3b-6 equivalent) — confirm whether this file has that pattern
     before assuming it needs a separate substep.
