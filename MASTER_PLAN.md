@@ -808,10 +808,10 @@
 
 - [ ] 6.3c Replace inline `style=` attributes in classes.html. (330 occurrences — largest
   remaining file, similar scale to admin.html's 595, so budget a similar number of substeps.)
-  **IN PROGRESS as of 2026-08-26 (Session 11): 6.3c-1 through 6.3c-4 done and pushed through
-  parent `06964e9`/bigyes `b5dc006`; 6.3c-5-1 done, changes committed pending user push.
-  330 -> 158 remaining `style=` occurrences, almost entirely in the five modals still
-  scoped by 6.3c-5-2 through 6.3c-5-6 below.**
+  **IN PROGRESS as of 2026-08-26 (Session 11): 6.3c-1 through 6.3c-5-1 done and pushed
+  through parent `19046c6`/bigyes `40a5406`; 6.3c-5-2 done, changes committed pending user
+  push. 330 -> 149 remaining `style=` occurrences, almost entirely in the four modals still
+  scoped by 6.3c-5-3 through 6.3c-5-6 below.**
   - [x] 6.3c-1 **DONE 2026-08-19 (Session 10), browser-verified.** Converted the mobile top
     bar, sticky header (sync/add-class/add-show/add-performer buttons, user-menu button +
     dropdown), page title, and KPI strip — lines 403-583, 31 of 32 `style=` attributes in that
@@ -976,11 +976,46 @@
         or after these interactions.
       - Commit: `phase(6.3c-5-1): convert classes.html footer and class-detail-panel modal
         inline styles`
-    - [ ] 6.3c-5-2 through 6.3c-5-6: the remaining five modals
-      (`delete-confirm-panel`, `modal-add-person`, `modal-add-class`, `modal-add-show`,
-      `modal-my-config`), taken one at a time in that order. `delete-confirm-panel`'s actual
-      boundary needs re-verifying before scoping it (see the flagged concern that its
-      id-to-next-marker span looked unusually long in an earlier rough scan).
+    - [x] 6.3c-5-2 **DONE 2026-08-26 (Session 11, continued further), browser-verified.**
+      Converted the `delete-confirm-panel` modal in full: overlay, panel-inner wrapper,
+      warning header (eyebrow + title), body paragraph, the permanent-deletion warning box,
+      the footer, and the "strike the set" confirm button — all 9 `style=` attributes in
+      that block. `grep -c 'style='`: 158 -> 149.
+      - **Re-verified the flagged boundary concern before scoping**: the earlier rough
+        per-marker scan measured `delete-confirm-panel` to `modal-add-person` as 694 lines
+        and warned this likely wasn't all modal content. Confirmed correct: the actual
+        modal markup is only lines 1207-1226 (20 lines, 9 `style=` attributes); everything
+        from line ~1228 to ~1901 is a single `<script>` block containing every shared JS
+        function for the page (already read/documented in earlier substeps —
+        `openClassPanel`, `closeClassPanel`, `switchCpTab`, `deleteClassFromPanel`,
+        `cancelDeletePanel`, `confirmDeleteClass`, etc.) before `modal-add-person` begins.
+        This means 6.3c-5's per-modal size estimates from that same rough scan were
+        measuring modal-to-modal distance, not modal size, for every modal after the first
+        — a scoping detail worth remembering for 6.3c-5-3 through 6.3c-5-6 too.
+      - JS-touch-grep: `deleteClassFromPanel()`, `cancelDeletePanel()`, and
+        `confirmDeleteClass()` (already read during 6.3c-5-1's JS survey) only touch this
+        modal's elements via `.textContent` (`dcp-title`, `dcp-body`) and `.classList`
+        (`delete-confirm-panel` itself, via the `hidden`/`open` classes) — no `.style`
+        writes anywhere in this modal's open/close/confirm path. Every `style=` attribute
+        in this block was therefore fully convertible, no split-style exceptions needed.
+      - Jinja parse check: passed. Diff against pre-edit backup and the defensive
+        whole-file scan (same heuristic as 6.3c-4/6.3c-5-1) both came back clean — no
+        merge-corruption.
+      - Browser-verified live against `bigyes.lvh.me:5004/classes`: opened a class's detail
+        panel, clicked "Cut from the Show" to trigger `deleteClassFromPanel()` — the
+        confirmation panel slid in correctly with the warning header (tomato text on
+        alert-bg background, tomato left border), the populated title/body text, the
+        permanent-warning box, and both buttons all rendering correctly. Clicked
+        "No wait, keep them!" (never "Yes, strike the set", to avoid deleting real data)
+        and confirmed `cancelDeletePanel()` still closes the panel correctly, returning to
+        the class detail panel underneath. No console errors.
+      - Commit: `phase(6.3c-5-2): convert classes.html delete-confirmation-panel modal
+        inline styles`
+    - [ ] 6.3c-5-3 through 6.3c-5-6: the remaining four modals
+      (`modal-add-person`, `modal-add-class`, `modal-add-show`, `modal-my-config`), taken
+      one at a time in that order. Per the 6.3c-5-2 finding above, re-measure each modal's
+      own markup span (not just its distance to the next `id=` marker) before scoping —
+      there may be more `<script>` blocks or other non-modal content between them.
   - [ ] 6.3c-JS: a dedicated pass for any inline styles inside `<script>`-generated HTML
     strings (admin.html's 6.3b-6 equivalent) — confirm whether this file has that pattern
     before assuming it needs a separate substep.

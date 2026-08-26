@@ -4,6 +4,69 @@
 
 ---
 
+## 2026-08-26 (Session 11, continued further) — 6.3c-5-1 confirmed committed & pushed; 6.3c-5-2 done, browser-verified
+
+User ran the handoff commands from the previous entry and confirmed the push ("push ready").
+Verified independently before starting new work (after two transient "workspace still
+starting" retries, resolved the same way as before): parent `git log` shows `19046c6`
+(submodule pointer advance) on top of `06964e9`; bigyes vessel `git log` shows `40a5406`
+(the 6.3c-5-1 footer + class-detail-panel conversion) on top of `b5dc006`; both working
+trees clean against `origin/staging`. `grep -c 'style='` in classes.html confirmed at 158,
+matching the prior handoff.
+
+Did **6.3c-5-2**: converted the `delete-confirm-panel` modal in full (overlay, panel-inner
+wrapper, warning header, body paragraph, permanent-deletion warning box, footer, confirm
+button) — all 9 `style=` attributes in that block. `grep -c 'style='`: 158 -> 149. Full
+detail in MASTER_PLAN.md's 6.3c-5-2 entry.
+
+**Re-verified the flagged scoping concern first**: an earlier rough scan measured
+`delete-confirm-panel` to `modal-add-person` as 694 lines and flagged that as suspiciously
+long for one modal. Confirmed why: the modal itself is only 20 lines (1207-1226); the rest
+is a single shared `<script>` block with every JS function for the page, already read
+during 6.3c-5-1. Worth remembering for 6.3c-5-3 through 6.3c-5-6: the remaining "~19/33/
+25/49 style= lines" estimates from that same rough scan were measuring distance-to-next-
+marker, not actual modal size, so each remaining modal's real span needs re-measuring
+before scoping it, the same way this one was.
+
+JS-touch-grep (from functions already read in 6.3c-5-1): `deleteClassFromPanel()`,
+`cancelDeletePanel()`, `confirmDeleteClass()` only touch this modal via `.textContent` and
+`.classList` — no `.style` writes at all, so every `style=` attribute converted cleanly
+with no split-style exceptions needed this time.
+
+Browser-verified live against the user's running server: opened a class panel, clicked
+"Cut from the Show" to trigger the confirmation panel — warning header, title, body text,
+warning box, and both buttons all rendered correctly. Clicked "No wait, keep them!" (never
+"Yes, strike the set" — didn't want to delete real data) and confirmed the cancel path
+still closes the panel correctly. No console errors.
+
+**Not committed** — commits go through the user's own terminal (Rule 0). Ran
+`bash scripts/git-clean.sh` immediately before this handoff, last git-touching action this
+session:
+
+```bash
+bash scripts/git-clean.sh
+
+# 1. bigyes vessel
+cd instances/bigyes
+git status
+git add templates/classes.html
+git commit -m "phase(6.3c-5-2): convert classes.html delete-confirmation-panel modal inline styles"
+git push origin staging
+
+# 2. parent — docs + submodule pointer advance
+cd ../..
+git add MASTER_PLAN.md SESSION_STATE.md instances/bigyes
+git commit -m "vessel(bigyes): advance submodule pointer — 6.3c-5-2"
+git push origin staging
+```
+
+**Next microstep after commit: 6.3c-5-3** — the `modal-add-person` modal. Re-measure its
+actual span before scoping (per the finding above), then same discipline: JS-touch-grep,
+Jinja parse check, diff-against-backup, browser-verify the actual add-person flow before
+calling it done.
+
+---
+
 ## 2026-08-26 (Session 11, continued further) — 6.3c-4 confirmed committed & pushed; 6.3c-5-1 done, browser-verified
 
 User ran the handoff commands from the previous entry and confirmed the push ("push ready").
