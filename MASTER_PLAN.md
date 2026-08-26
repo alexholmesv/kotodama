@@ -808,10 +808,10 @@
 
 - [ ] 6.3c Replace inline `style=` attributes in classes.html. (330 occurrences — largest
   remaining file, similar scale to admin.html's 595, so budget a similar number of substeps.)
-  **IN PROGRESS as of 2026-08-26 (Session 11): 6.3c-1 through 6.3c-5-3 done and pushed
-  through parent `f6f6d50`/bigyes `cdfac70`; 6.3c-5-4 done, changes committed pending user
-  push. 330 -> 99 remaining `style=` occurrences, almost entirely in the two modals still
-  scoped by 6.3c-5-5 through 6.3c-5-6 below.**
+  **IN PROGRESS as of 2026-08-26 (Session 12): 6.3c-1 through 6.3c-5-5 done and pushed
+  through parent `fc9e2ba`/bigyes `6be6358`; 6.3c-5-5 done, changes committed pending user
+  push. 330 -> 74 remaining `style=` occurrences, all in `modal-my-config` (6.3c-5-6) plus
+  the 6.3c-JS pass (confirmed needed — see 6.3c-5-5's `initShowModal()` finding).**
   - [x] 6.3c-1 **DONE 2026-08-19 (Session 10), browser-verified.** Converted the mobile top
     bar, sticky header (sync/add-class/add-show/add-performer buttons, user-menu button +
     dropdown), page title, and KPI strip — lines 403-583, 31 of 32 `style=` attributes in that
@@ -1083,11 +1083,40 @@
         avoid creating a real class record) and confirmed the modal closed cleanly. No
         console errors.
       - Commit: `phase(6.3c-5-4): convert classes.html modal-add-class inline styles`
-    - [ ] 6.3c-5-5 through 6.3c-5-6: the remaining two modals
-      (`modal-add-show`, `modal-my-config`), taken one at a time in that order. Per the
-      6.3c-5-2 finding, re-measure each modal's own markup span (not just its distance to
-      the next `id=` marker) before scoping — there may be more `<script>` blocks or other
-      non-modal content between them.
+    - [x] 6.3c-5-5 **DONE 2026-08-26 (Session 11/12, continued), browser-verified.**
+      Converted the `modal-add-show` modal in full (backdrop, panel-inner wrapper, header
+      with title/subtitle/close button, Show Type select, Title field, Day/Time/Date/Ticket
+      cost grid, Cast section, and the footer Cancel/Schedule Show buttons) — all 25 of 25
+      `style=` attributes in that block, zero exceptions needed. `grep -c 'style='`: 99 -> 74.
+      - **Re-measured the modal's actual span first**, per the 6.3c-5-2 lesson: confirmed via
+        grep that lines 2096-2169 contain no embedded `<script>` block before `modal-my-config`
+        begins.
+      - JS-touch-grep on every `id`-bearing element in the block (`show-type-select`,
+        `show-title-wrap`, `show-title`, `show-day`, `show-time`, `show-date`, `show-cost`,
+        `cast-count`, `cast-list`, `add-show-status`, `show-type-hint`) found only
+        `.value`/`.textContent`/`.classList`/`.required`/`.innerHTML` writes — no direct
+        `.style.` mutation on any element that itself carried a `style=` attribute, so no
+        split-style exceptions were needed here (unlike 6.3c-5-1/5-4). One indirect hit:
+        `onShowTypeChange()` sets `titleWrap.style.display` on `#show-title-wrap`, but that
+        div has no `style=`/inline styling of its own in the markup, so nothing to preserve.
+      - **Confirmed the 6.3c-JS pattern is real, found while reading `initShowModal()`**:
+        the cast-list roster rows are built via a JS template literal
+        (`castList.innerHTML = CAST_PERFORMERS.map(p => ...)`) containing its own
+        `style="background:var(--by-bg);" onmouseover="this.style.background=...">` markup —
+        out of scope for this substep (HTML markup only), left for 6.3c-JS as planned.
+      - Jinja parse check: passed.
+      - Browser-verified live: opened "Add Show" — header, Show Type/Title/Day/Time/Date/
+        Ticket-cost fields, Cast section, and Cancel/Schedule Show buttons all rendered
+        correctly. Left Title empty and clicked "Schedule Show" to exercise the JS validation
+        path — the `#add-show-status` message correctly un-hid ("Enter a title or select a
+        show type."), confirming no record was created and the `hidden`-class toggle (separate
+        from the style-attribute conversion) still works. Clicked Cancel — modal closed
+        cleanly. All 5 CSS files still 200, no console errors.
+      - Commit: `phase(6.3c-5-5): convert classes.html modal-add-show inline styles`
+    - [ ] 6.3c-5-6: the last modal, `modal-my-config`. Per the 6.3c-5-2 finding, re-measure its
+      actual markup span first (not just its distance to the next `id=`/`<script>` marker) —
+      lines 2170-2288 by the pre-6.3c-5-5 line numbers, but re-confirm against the current file
+      since 6.3c-5-5 shifted line numbers by removing raw `style=` text.
   - [ ] 6.3c-JS: a dedicated pass for any inline styles inside `<script>`-generated HTML
     strings (admin.html's 6.3b-6 equivalent) — confirm whether this file has that pattern
     before assuming it needs a separate substep.

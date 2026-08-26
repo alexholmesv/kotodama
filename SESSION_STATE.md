@@ -4,6 +4,63 @@
 
 ---
 
+## 2026-08-26 (Session 12) — resumed after a gap, caught up to Session 11's real progress, then did 6.3c-5-4 confirm + 6.3c-5-5
+
+This session resumed from an older checkpoint (its own context still said "6.3c-1, about to
+start 6.3c-2"), but the real repo had already moved much further — Session 11 had independently
+picked up MASTER_PLAN.md/SESSION_STATE.md (per Claude.md's read-the-docs-first protocol) and
+done 6.3c-2 through 6.3c-5-4 today, all committed with full discipline (browser-verified each
+time). First action this session: `git log` showed commits I didn't recognize (6.3c-5-2 through
+6.3c-5-4) — investigated rather than plowing ahead blind, confirmed via commit timestamps
+(all today, 2026-08-26) and re-reading the live MASTER_PLAN.md/SESSION_STATE.md from disk that
+this was legitimate continuation work, not a conflict. Re-synced local working copies to the
+real current state before touching anything.
+
+User's "pushed" this session confirmed Session 11's last handoff (6.3c-5-4). Verified via
+`git log`: parent `fc9e2ba` (submodule pointer advance) on top of `f6f6d50`; bigyes vessel
+`6be6358` (the 6.3c-5-4 modal-add-class conversion) on top of `cdfac70`; both clean against
+`origin/staging`. `grep -c 'style='` in classes.html confirmed at 99.
+
+Did **6.3c-5-5**: converted the `modal-add-show` modal in full — 25 of 25 `style=` attributes,
+zero exceptions needed (JS-touch-grep on every id in the block found only `.value`/
+`.textContent`/`.classList`/`.required`/`.innerHTML` writes, no direct `.style.` mutation on
+anything that had an inline style). `grep -c 'style='`: 99 -> 74. Full detail in
+MASTER_PLAN.md's 6.3c-5-5 entry, including confirmation that the 6.3c-JS pattern (inline
+styles inside `<script>`-generated HTML strings) is real — found in `initShowModal()`'s
+cast-list roster rows — left out of scope for 6.3c-JS as planned.
+
+Jinja parse check passed. Browser-verified live against the user's running server: opened
+"Add Show", all fields rendered correctly, exercised the JS validation path (empty title ->
+`#add-show-status` message correctly appeared, no record created), Cancel closed cleanly.
+5 CSS files still 200, no console errors.
+
+**Not committed** — commits go through the user's own terminal (Rule 0). Ran
+`bash scripts/git-clean.sh` immediately before this handoff, last git-touching action this
+session:
+
+```bash
+bash scripts/git-clean.sh
+
+# 1. bigyes vessel
+cd instances/bigyes
+git add templates/classes.html
+git commit -m "phase(6.3c-5-5): convert classes.html modal-add-show inline styles"
+git push origin staging
+
+# 2. parent — docs + submodule pointer advance
+cd ../..
+git add MASTER_PLAN.md SESSION_STATE.md instances/bigyes
+git commit -m "vessel(bigyes): advance submodule pointer — 6.3c-5-5"
+git push origin staging
+```
+
+**Next microstep after commit: 6.3c-5-6** — the last modal, `modal-my-config`. Re-measure its
+actual span first (line numbers shifted after 6.3c-5-5's edits), same discipline. After that,
+**6.3c-JS** (the `initShowModal()` cast-list JS-generated-string styles, now confirmed needed)
+closes out 6.3c entirely, then 6.3c-verify, then on to 6.3d (ensemble_room.html).
+
+---
+
 ## 2026-08-26 (Session 11, continued further) — 6.3c-5-3 confirmed committed & pushed; 6.3c-5-4 done, browser-verified
 
 User ran the handoff commands from the previous entry and confirmed the push ("push ready").
