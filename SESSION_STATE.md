@@ -4,6 +4,69 @@
 
 ---
 
+## 2026-08-26 (Session 11, continued further) — 6.3c-4 confirmed committed & pushed; 6.3c-5-1 done, browser-verified
+
+User ran the handoff commands from the previous entry and confirmed the push ("push ready").
+Verified independently before starting new work (after two transient "workspace still
+starting" retries, resolved the same way as before): parent `git log` shows `06964e9`
+(submodule pointer advance) on top of `f000afe`; bigyes vessel `git log` shows `b5dc006`
+(the 6.3c-4 Troupe's-Workshops conversion) on top of `3918939`; both working trees clean
+against `origin/staging`. `grep -c 'style='` in classes.html confirmed at 202, matching the
+prior handoff.
+
+Scoped out **6.3c-5** as six separate microsteps (one per modal, rather than one big
+substep) and started with the first: **6.3c-5-1**, converting the page footer (3 `style=`
+attributes) plus the entire "Class detail panel" (`#class-panel`) modal — overlay,
+panel-inner wrapper, header, Cast/Finances tab bar, teacher section, capacity section,
+add-to-cast section, the Finances tab (revenue calculator, expense line items), and the
+panel footer — lines 1024-1211 of the pre-edit file. 44 of 45 `style=` attributes in that
+block converted. `grep -c 'style='`: 202 -> 158. Full detail, including the JS-touch
+reasoning for `switchCpTab()`'s tab-button styling and the split-style treatment of
+`cp-enroll-empty`'s `display:none` exception, in MASTER_PLAN.md's 6.3c-5-1 entry.
+
+Applied all 44 substitution rules successfully on the first attempt this time — no
+mismatches, no multi-line class/style merge corruption (the bug class caught in 6.3c-4).
+Diffed against a pre-edit backup and ran the same defensive whole-file scan as 6.3c-4 to
+confirm no other instances of that bug pattern; both came back clean.
+
+Browser-verified live against the user's running server: opened the class detail panel from
+a class card, confirmed the header/tab-bar/teacher/capacity sections and student roster all
+render correctly, clicked into the Finances tab to exercise `switchCpTab()`'s direct
+`.style.color`/`.style.borderBottomColor` writes (active/inactive tab coloring swapped
+correctly), and typed a non-matching search query in "Add Student" to exercise the
+`cp-enroll-empty` split-style exception (the empty-state message correctly appeared, then
+disappeared when the query was cleared). No console errors on fresh load or after these
+interactions.
+
+**Not committed** — commits go through the user's own terminal (Rule 0). Ran
+`bash scripts/git-clean.sh` immediately before this handoff, last git-touching action this
+session:
+
+```bash
+bash scripts/git-clean.sh
+
+# 1. bigyes vessel
+cd instances/bigyes
+git status
+git add templates/classes.html
+git commit -m "phase(6.3c-5-1): convert classes.html footer and class-detail-panel modal inline styles"
+git push origin staging
+
+# 2. parent — docs + submodule pointer advance
+cd ../..
+git add MASTER_PLAN.md SESSION_STATE.md instances/bigyes
+git commit -m "vessel(bigyes): advance submodule pointer — 6.3c-5-1"
+git push origin staging
+```
+
+**Next microstep after commit: 6.3c-5-2** — the `delete-confirm-panel` modal. Its actual
+boundary needs re-verifying before scoping (an earlier rough per-marker line scan suggested
+its span to the next modal marker was unusually long, likely including non-modal content) —
+same discipline: JS-touch-grep, Jinja parse check, diff-against-backup, browser-verify the
+actual delete-confirmation flow before calling it done.
+
+---
+
 ## 2026-08-26 (Session 11, continued further) — 6.3c-3 confirmed committed & pushed; 6.3c-4 done, browser-verified
 
 User ran the handoff commands from the previous entry and confirmed the push:

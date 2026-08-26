@@ -809,8 +809,9 @@
 - [ ] 6.3c Replace inline `style=` attributes in classes.html. (330 occurrences — largest
   remaining file, similar scale to admin.html's 595, so budget a similar number of substeps.)
   **IN PROGRESS as of 2026-08-26 (Session 11): 6.3c-1 through 6.3c-4 done and pushed through
-  `f000afe`/bigyes `3918939`; 6.3c-4's changes committed pending user push. 330 -> 202
-  remaining `style=` occurrences, almost entirely in the modals scoped by 6.3c-5 below.**
+  parent `06964e9`/bigyes `b5dc006`; 6.3c-5-1 done, changes committed pending user push.
+  330 -> 158 remaining `style=` occurrences, almost entirely in the five modals still
+  scoped by 6.3c-5-2 through 6.3c-5-6 below.**
   - [x] 6.3c-1 **DONE 2026-08-19 (Session 10), browser-verified.** Converted the mobile top
     bar, sticky header (sync/add-class/add-show/add-performer buttons, user-menu button +
     dropdown), page title, and KPI strip — lines 403-583, 31 of 32 `style=` attributes in that
@@ -921,20 +922,65 @@
       against the mix of new Tailwind classes and the untouched inline `display:none`. No
       console errors.
     - Commit: `phase(6.3c-4): convert classes.html "Troupe's Workshops" section inline styles`
-  - [ ] 6.3c-5 (the remaining ~202 `style=` occurrences, lines 1025-2829 of the current file
-    — six named modals: `class-panel` (~42 `style=` lines), `delete-confirm-panel` (~24,
-    though its id..next-marker span is unusually long at 694 lines, so this range likely
-    contains other non-modal content too — re-verify actual modal boundaries when scoping
-    this substep rather than trusting this line range), `modal-add-person` (~19),
-    `modal-add-class` (~33), `modal-add-show` (~25), `modal-my-config` (~49, the largest).
-    Counts are approximate, taken from a quick per-marker line scan, not a verified
-    section-by-section read.): same discipline as 6.3c-1 through 6.3c-4 — one modal at a
-    time, JS-touch-grep before converting (modals are opened/closed via JS, so check for
-    direct `.style.display`/`.style.X` writes the same way `applyClassFilter()` was checked
-    in 6.3c-4), Jinja parse check, browser-verify each modal's open/close/submit
-    interactions before calling it done. Re-scope substep boundaries by natural modal
-    boundaries as they become visible — may take more than one microstep for the larger
-    modals (`class-panel` and `modal-my-config` look like the biggest by this rough count).
+  - [ ] 6.3c-5 (the remaining `style=` occurrences past line 1024 — six named modals, taken
+    one at a time as separate microsteps: `class-panel`, `delete-confirm-panel`,
+    `modal-add-person`, `modal-add-class`, `modal-add-show`, `modal-my-config`). Same
+    discipline as 6.3c-1 through 6.3c-4: JS-touch-grep before converting (modals are
+    opened/closed via JS, so check for direct `.style.display`/`.style.X` writes the same
+    way `applyClassFilter()` was checked in 6.3c-4), Jinja parse check, diff-against-backup
+    before other checks, browser-verify each modal's actual open/close/submit interactions
+    before calling it done. `<script>`-generated inline styles inside these modals' JS
+    (e.g. `renderCfinFees()`'s templated `<li>` strings) are OUT of scope here — they belong
+    to 6.3c-JS below, not this substep.
+    - [x] 6.3c-5-1 **DONE 2026-08-26 (Session 11, continued further), browser-verified.**
+      Converted the page footer (3 `style=` attributes, just before the modals begin) and
+      the full "Class detail panel" (`#class-panel`) modal: overlay, panel-inner wrapper,
+      header (title, close button), Cast/Finances tab bar, teacher section (select, Assign
+      button), capacity section (percent, meter fill, summary, input, Save button, status
+      message), add-to-cast section (search icon/input, empty-state message), the Finances
+      tab's revenue calculator, expense line items, and the panel footer — lines 1024-1211
+      of the pre-edit file. 44 of the 45 `style=` attributes in that block converted (44
+      substitution rules, applied cleanly on the first attempt — no mismatches, no
+      merge-corruption on retry this time). `grep -c 'style='`: 202 -> 158.
+      - **1 intentional exception, split rather than left whole**: `cp-enroll-empty`'s
+        `style="display:none;color:var(--by-ink-4);"` — `_renderCpEnrollList()` sets
+        `emptyEl.style.display` directly to `''` or `'none'` to reveal/hide the "No members
+        to add" message, the same pattern as 6.3c-4's `display:none` exceptions. Rather than
+        leaving the whole attribute inline (as 6.3c-4 did, since those cases had no other
+        convertible property), split it: kept `style="display:none;"` inline (JS-protected)
+        and moved the unrelated `color` into a `text-by-ink-4` class, since JS never touches
+        color on this element. This is a refinement of the JS-touch discipline: never leave
+        a JS-safe property inline just because it's bundled with an unsafe one.
+      - JS-touch-grep covered: `switchCpTab()` always sets `.style.color` and
+        `.style.borderBottomColor` on both tab buttons on every call (never clears to a
+        default) — safe to convert their full styles, including the active-state
+        color/border, since JS's direct writes still override Tailwind classes. Likewise
+        `cp-capacity-fill`'s width, `cp-capacity-summary`'s color, `cp-capacity-status`'s
+        color, `cfin-gross`'s color, and `cfin-net`'s color are all always set to a concrete
+        value by `_renderPanelCapacity()`/`saveClassCapacity()`/`calcClassNet()` on every
+        call — safe to convert their template-default styles. `cfin-enrolled`,
+        `cfin-fees-total`, and `cfin-fee-status` are only touched via `.textContent` /
+        `.classList`, never `.style` — fully safe.
+      - Jinja parse check: passed. Defensive whole-file scan (same heuristic as 6.3c-4's
+        bug-catch, checking for a closed attribute-quote line followed by a bare-token line)
+        found zero suspects this time.
+      - Browser-verified live against `bigyes.lvh.me:5004/classes`: opened the class detail
+        panel from a class card — header, tab bar, teacher/capacity sections, and student
+        roster all render correctly (Assign/Save buttons show the correct hard-shadow
+        styling). Clicked the Finances tab to specifically exercise `switchCpTab()`'s direct
+        style writes: active/inactive tab coloring swapped correctly, revenue calculator
+        rendered with correct figures and colors. Typed a non-matching search query in the
+        "Add Student" field to specifically exercise the `cp-enroll-empty` split-style
+        exception: the "No members to add" message correctly appeared, then correctly
+        disappeared again when the query was cleared. No console errors on fresh page load
+        or after these interactions.
+      - Commit: `phase(6.3c-5-1): convert classes.html footer and class-detail-panel modal
+        inline styles`
+    - [ ] 6.3c-5-2 through 6.3c-5-6: the remaining five modals
+      (`delete-confirm-panel`, `modal-add-person`, `modal-add-class`, `modal-add-show`,
+      `modal-my-config`), taken one at a time in that order. `delete-confirm-panel`'s actual
+      boundary needs re-verifying before scoping it (see the flagged concern that its
+      id-to-next-marker span looked unusually long in an earlier rough scan).
   - [ ] 6.3c-JS: a dedicated pass for any inline styles inside `<script>`-generated HTML
     strings (admin.html's 6.3b-6 equivalent) — confirm whether this file has that pattern
     before assuming it needs a separate substep.
