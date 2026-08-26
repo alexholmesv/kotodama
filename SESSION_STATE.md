@@ -4,6 +4,74 @@
 
 ---
 
+## 2026-08-26 (Session 11, continued further) — 6.3c-5-3 confirmed committed & pushed; 6.3c-5-4 done, browser-verified
+
+User ran the handoff commands from the previous entry and confirmed the push ("push ready").
+Verified independently before starting new work (after two transient "workspace still
+starting" retries, resolved the same way as before): parent `git log` shows `f6f6d50`
+(submodule pointer advance) on top of `9b2c1ac`; bigyes vessel `git log` shows `cdfac70`
+(the 6.3c-5-3 modal-add-person conversion) on top of `ac19f05`; both working trees clean
+against `origin/staging`. `grep -c 'style='` in classes.html confirmed at 130, matching the
+prior handoff.
+
+Did **6.3c-5-4**: converted the `modal-add-class` modal in full (overlay, panel-inner
+wrapper, header, Class Name/Day/Time/Select Term/Assign Teacher fields, the
+past-term-warning box, the Initial Enrollment roster search block, the "Tip" note, Maximum
+Students/Tuition Fee fields, and the footer) — 33 of 33 `style=` attributes in that block
+(35 raw occurrences, two lines carried a label plus an inline optional-span). `grep -c
+'style='`: 130 -> 99. Full detail in MASTER_PLAN.md's 6.3c-5-4 entry.
+
+**Re-measured the modal's actual span first**, per the 6.3c-5-2 lesson: confirmed via `awk`
+that lines 1985-2096 contain no embedded `<script>` block before `modal-add-show` begins,
+so this modal's original rough estimate was accurate.
+
+**2 split-style exceptions**: `#past-term-warning`'s `display:none` stays inline
+(`handleTermChange()`, `confirmPastTerm()`, `resetTermSelect()`, `_resetClassModal()`, and
+`createClass()` all set `.style.display` directly) while its background/border/padding were
+converted. `#roster-selected-summary`'s `display:none` stays inline
+(`toggleRosterStudent()`/`_resetClassModal()`) while its color/font-family were converted.
+Everything else in the modal (including `#roster-search-list`, which JS only ever touches
+via `.innerHTML`) converted cleanly with no exceptions.
+
+Jinja parse check passed; diff against the pre-edit backup and the defensive whole-file scan
+both came back clean. The modal's clock emoji (🕰️) was matched by splitting its rule so the
+multi-codepoint glyph itself never had to be retyped in the substitution script.
+
+Browser-verified live against the user's running server: opened "Add Class" — all fields
+and the roster search box rendered correctly. Selected a past term ("Winter 2026") to
+exercise `handleTermChange()`'s direct style write — the past-term-warning box appeared
+correctly. Clicked "Pick another term" to exercise `resetTermSelect()`'s direct style
+write — the warning correctly disappeared. Clicked "Cancel" (never "Add Class", to avoid
+creating a real class record) and confirmed the modal closed cleanly. No console errors.
+
+**Not committed** — commits go through the user's own terminal (Rule 0). Ran
+`bash scripts/git-clean.sh` immediately before this handoff, last git-touching action this
+session:
+
+```bash
+bash scripts/git-clean.sh
+
+# 1. bigyes vessel
+cd instances/bigyes
+git status
+git add templates/classes.html
+git commit -m "phase(6.3c-5-4): convert classes.html modal-add-class inline styles"
+git push origin staging
+
+# 2. parent — docs + submodule pointer advance
+cd ../..
+git add MASTER_PLAN.md SESSION_STATE.md instances/bigyes
+git commit -m "vessel(bigyes): advance submodule pointer — 6.3c-5-4"
+git push origin staging
+```
+
+**Next microstep after commit: 6.3c-5-5** — the `modal-add-show` modal. Re-measure its
+actual span before scoping (per the 6.3c-5-2 finding), then same discipline: JS-touch-grep,
+Jinja parse check, diff-against-backup, browser-verify the actual add-show flow before
+calling it done.
+
+---
+
 ## 2026-08-26 (Session 11, continued further) — 6.3c-5-2 confirmed committed & pushed; 6.3c-5-3 done, browser-verified
 
 User ran the handoff commands from the previous entry and confirmed the push ("push ready").

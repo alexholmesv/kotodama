@@ -808,10 +808,10 @@
 
 - [ ] 6.3c Replace inline `style=` attributes in classes.html. (330 occurrences — largest
   remaining file, similar scale to admin.html's 595, so budget a similar number of substeps.)
-  **IN PROGRESS as of 2026-08-26 (Session 11): 6.3c-1 through 6.3c-5-2 done and pushed
-  through parent `9b2c1ac`/bigyes `ac19f05`; 6.3c-5-3 done, changes committed pending user
-  push. 330 -> 130 remaining `style=` occurrences, almost entirely in the three modals still
-  scoped by 6.3c-5-4 through 6.3c-5-6 below.**
+  **IN PROGRESS as of 2026-08-26 (Session 11): 6.3c-1 through 6.3c-5-3 done and pushed
+  through parent `f6f6d50`/bigyes `cdfac70`; 6.3c-5-4 done, changes committed pending user
+  push. 330 -> 99 remaining `style=` occurrences, almost entirely in the two modals still
+  scoped by 6.3c-5-5 through 6.3c-5-6 below.**
   - [x] 6.3c-1 **DONE 2026-08-19 (Session 10), browser-verified.** Converted the mobile top
     bar, sticky header (sync/add-class/add-show/add-performer buttons, user-menu button +
     dropdown), page title, and KPI strip — lines 403-583, 31 of 32 `style=` attributes in that
@@ -1046,11 +1046,48 @@
         converted classes. Clicked "Cancel" (never "Add Person", to avoid creating a real
         person record) and confirmed the modal closed cleanly. No console errors.
       - Commit: `phase(6.3c-5-3): convert classes.html modal-add-person inline styles`
-    - [ ] 6.3c-5-4 through 6.3c-5-6: the remaining three modals
-      (`modal-add-class`, `modal-add-show`, `modal-my-config`), taken one at a time in
-      that order. Per the 6.3c-5-2 finding, re-measure each modal's own markup span (not
-      just its distance to the next `id=` marker) before scoping — there may be more
-      `<script>` blocks or other non-modal content between them.
+    - [x] 6.3c-5-4 **DONE 2026-08-26 (Session 11, continued further), browser-verified.**
+      Converted the `modal-add-class` modal in full: overlay, panel-inner wrapper, header,
+      Class Name / Day / Time / Select Term / Assign Teacher fields, the past-term-warning
+      box, the Initial Enrollment roster search (icon, input, results list, selected-count
+      summary), the "Tip" note, Maximum Students / Tuition Fee fields with their optional
+      sub-labels, and the footer — 33 of 33 `style=` attributes in that block (35 raw
+      `style=` occurrences, since two lines each carried a label plus an inline `(optional)`
+      span). `grep -c 'style='`: 130 -> 99.
+      - **Re-measured the modal's actual span first**, per the 6.3c-5-2 lesson: confirmed
+        via `awk` that lines 1985-2096 (before `modal-add-show` begins) contain no embedded
+        `<script>` block, so this modal's original rough estimate was accurate.
+      - **2 split-style exceptions**, same discipline as 6.3c-5-1's `cp-enroll-empty`:
+        `#past-term-warning`'s `display:none` stays inline — `handleTermChange()`,
+        `confirmPastTerm()`, `resetTermSelect()`, `_resetClassModal()`, and `createClass()`
+        all set `.style.display` directly to a concrete value — but its `background`,
+        `border`, and `padding` were never JS-touched and were converted to classes.
+        Likewise `#roster-selected-summary`'s `display:none` stays inline
+        (`toggleRosterStudent()`/`_resetClassModal()` set it directly) while its `color`
+        and `font-family` were converted. `#roster-search-list` (JS only ever sets
+        `.innerHTML`, never `.style`) and the clock-emoji span / warning-body paragraph
+        (never JS-touched) were all fully converted with no exceptions.
+      - Jinja parse check: passed. Diff against the pre-edit backup and the defensive
+        whole-file scan both came back clean — no merge-corruption. The clock emoji
+        (`🕰️`) was matched by splitting its rule so the multi-codepoint glyph itself never
+        had to be retyped in the substitution script — only the surrounding tag text was
+        matched, with the emoji left completely untouched in place.
+      - Browser-verified live against `bigyes.lvh.me:5004/classes`: opened "Add Class" —
+        all fields, the select-term dropdown, and the Initial Enrollment search box (icon,
+        input, "No students found." result) rendered correctly. Selected a past term
+        ("Winter 2026", ended) to specifically exercise `handleTermChange()`'s direct
+        style write: the past-term-warning box appeared correctly (gold background, clock
+        emoji, both buttons). Clicked "Pick another term" to exercise
+        `resetTermSelect()`'s direct style write: the warning correctly disappeared and
+        the term reset to "— No specific term —". Clicked "Cancel" (never "Add Class", to
+        avoid creating a real class record) and confirmed the modal closed cleanly. No
+        console errors.
+      - Commit: `phase(6.3c-5-4): convert classes.html modal-add-class inline styles`
+    - [ ] 6.3c-5-5 through 6.3c-5-6: the remaining two modals
+      (`modal-add-show`, `modal-my-config`), taken one at a time in that order. Per the
+      6.3c-5-2 finding, re-measure each modal's own markup span (not just its distance to
+      the next `id=` marker) before scoping — there may be more `<script>` blocks or other
+      non-modal content between them.
   - [ ] 6.3c-JS: a dedicated pass for any inline styles inside `<script>`-generated HTML
     strings (admin.html's 6.3b-6 equivalent) — confirm whether this file has that pattern
     before assuming it needs a separate substep.
