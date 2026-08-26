@@ -4,6 +4,57 @@
 
 ---
 
+## 2026-08-26 (Session 11, continued) — 6.3c-1/6.3c-2 confirmed committed & pushed; 6.3c-3 done, browser-verified
+
+User ran the handoff commands from the previous entry and confirmed the push:
+`b12d80e..38ccb5a staging -> staging` on the parent repo. Verified independently before
+starting new work: parent `git log` shows `38ccb5a` (submodule pointer advance) on top of
+`b12d80e`; bigyes vessel `git log` shows `8d5b488` (the actual 6.3c-1+6.3c-2 style conversion)
+on top of the 6.10/login fixes; both working trees clean against `origin/staging`. The
+`git status` check itself recreated the documented stale `index.lock` in the bigyes submodule
+(known FUSE quirk) — cleared with `bash scripts/git-clean.sh` before starting 6.3c-3.
+
+Did 6.3c-3: converted the "TERM BOUNDARY MANAGER" section (the collapsible "Season Acts &
+Curtain Calls" panel — 4 term cards, their active/past/upcoming status dots and labels, the
+start/end date inputs, and the per-term save-status message) — all 9 `style=` attributes in
+that block. Full detail in MASTER_PLAN.md's 6.3c-3 entry. Two elements needed a JS-touch check
+before converting (both cleared as safe: `toggleCollapse()` and `saveTerm()` both always write
+their target style property directly on every interaction, so the class-based default is only
+ever visible pre-interaction). `grep -c 'style='` in classes.html: 260 -> 251.
+
+Browser-verified live against the user's running server: term cards render with correct
+status-dot/label colors, date inputs keep their styling, and clicking the collapse toggle
+correctly closes and re-opens the section (confirms the JS still works against the new
+`max-h-[999px]` class default). Deliberately did not click any "Lock It In!" button, to avoid
+submitting a real date change as a side effect of verification. No console errors.
+
+**Not committed** — commits go through the user's own terminal (Rule 0). Ran
+`bash scripts/git-clean.sh` immediately before this handoff, last git-touching action this
+session:
+
+```bash
+bash scripts/git-clean.sh
+
+# 1. bigyes vessel
+cd instances/bigyes
+git status
+git add templates/classes.html
+git commit -m "phase(6.3c-3): convert classes.html term-boundary-manager section inline styles"
+git push origin staging
+
+# 2. parent — docs + submodule pointer advance
+cd ../..
+git add MASTER_PLAN.md SESSION_STATE.md instances/bigyes
+git commit -m "vessel(bigyes): advance submodule pointer — 6.3c-3"
+git push origin staging
+```
+
+**Next microstep after commit: 6.3c-4** — the classes-grid section ("THE TROUPE'S WORKSHOPS"
+onward, ~251 `style=` occurrences remaining in the file). Same discipline: natural
+section-break scoping, JS-touch-grep, Jinja parse check, browser-verify before calling it done.
+
+---
+
 ## 2026-08-26 (Session 11) — 6.3c-1 committed; 6.3c-2 done, browser-verified
 
 Picked up after a week's gap. Found 6.3c-1's classes.html conversion (from Session 10,

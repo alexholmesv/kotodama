@@ -849,10 +849,31 @@
       kept returning the desktop layout regardless of window size, a browser-tool quirk, not a
       code issue — worth a manual mobile check next time the user is at their own browser.
     - Commit: `phase(6.3c-2): convert classes.html calendar section inline styles`
-  - [ ] 6.3c-3 through 6.3c-4 (remaining ~260 `style=` occurrences — the term-boundary-manager
-    section and the classes-grid section, roughly line 770 onward, plus the rest of the file):
-    same discipline as above. Re-scope substep boundaries by natural section breaks as they
-    become visible, same as 6.3c-1/6.3c-2.
+  - [x] 6.3c-3 **DONE 2026-08-26 (Session 11, continued), browser-verified.** Converted the
+    "TERM BOUNDARY MANAGER" section (the collapsible "Season Acts & Curtain Calls" panel, its
+    4 term cards with active/past/upcoming status dots and labels, the start/end date inputs,
+    and the per-term save-status message) — lines 767-821 of the pre-6.3c-3 file, all 9
+    `style=` attributes in that block. `grep -c 'style='`: 260 -> 251.
+    - Two elements needed a JS-touch check before converting (both cleared): `#term-section`'s
+      `max-height` is always set directly by `toggleCollapse()` on every open/close, so the
+      inline write permanently overrides whatever the class says once the user interacts —
+      converting the initial `999px` to `max-h-[999px]` is safe. Same reasoning for
+      `#term-status-{{ term.id }}`'s color: `saveTerm()` always sets `statusEl.style.color`
+      explicitly on both its success and error paths, so the class default
+      (`text-by-ink-3`) is only ever visible pre-interaction.
+    - The two conditional-color spans (status dot, Active/Past/Upcoming label) moved their
+      `{% if is_active %}...{% elif is_past %}...{% else %}...{% endif %}` from inside `style=`
+      directly into `class=`, same pattern as 6.3c-2.
+    - Browser-verified live against `bigyes.lvh.me:5004/classes`: all 4 term cards render with
+      correct status dot/label colors (grey "Past" x3, gold "Active" x1), date inputs keep their
+      bordered/mono styling, and clicking the section's collapse toggle still closes and
+      re-opens it correctly (confirms `toggleCollapse()`'s direct `style.maxHeight` writes still
+      work against the new `max-h-[999px]` class default) — no console errors. Did not click any
+      "Lock It In!" save button, to avoid submitting an unintended date change to real data.
+    - Commit: `phase(6.3c-3): convert classes.html term-boundary-manager section inline styles`
+  - [ ] 6.3c-4 (remaining ~251 `style=` occurrences — the classes-grid section, "THE TROUPE'S
+    WORKSHOPS" onward, plus the rest of the file): same discipline as above. Re-scope substep
+    boundaries by natural section breaks as they become visible.
   - [ ] 6.3c-JS: a dedicated pass for any inline styles inside `<script>`-generated HTML
     strings (admin.html's 6.3b-6 equivalent) — confirm whether this file has that pattern
     before assuming it needs a separate substep.
