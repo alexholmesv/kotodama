@@ -466,6 +466,20 @@
   - First push (`af5c8c8` bigyes / `656c3e5` parent) already landed on staging with the broken
     link-chain version. This revert is a follow-up commit — not yet pushed, see SESSION_STATE.md
     for the exact commands.
+  - **RESOLVED, 2026-08-19 (Session 10, during 6.10):** the "New follow-up item" above (a real
+    Flask route serving `instances/<slug>/static/<path:filename>`) is done. `app.py` now sets
+    `static_folder=None` and registers a tenant-aware replacement at the `static` endpoint
+    (checks `instances/<slug>/static/` first when `g.tenant` is set, falls back to app-root
+    `static/`), covered by `tests/test_vessel_static.py` (4 tests: vessel CSS served, missing
+    file 404s cleanly, admin-panel/no-tenant fallback, cross-tenant isolation). Confirmed live
+    via browser network tab: all 5 CSS files (tokens/components/layout/nd-mode/overrides) now
+    return 200 on both `/dashboard` and `/profile`.
+    The local `:root` REVERT blocks added above (in admin.html, classes.html,
+    ensemble_room.html) are now redundant — the real `<link>` chain works — but are left in
+    place as-is: their values are correct (unlike the unrelated login.html circular-var bug
+    also found and fixed this session), so they're inert duplication, not a live bug. Cleanup
+    (deleting the three blocks) is optional and non-blocking; not scheduled as its own
+    microstep to avoid opening a new side-quest before Phase 6 closes.
 
 - [ ] 6.3b Replace inline `style=` attributes in admin.html.
   - File: admin.html (595 `style="` occurrences across 583 lines; file is 5078 lines)
@@ -794,11 +808,26 @@
 
 - [ ] 6.3c Replace inline `style=` attributes in classes.html. (330 occurrences — largest
   remaining file, similar scale to admin.html's 595, so budget a similar number of substeps.)
-  - [ ] 6.3c-1 through 6.3c-4 (estimated ~4 substeps at ~85/substep): convert in file order,
-    same discipline as 6.3b — JS-touch-grep check before converting any `id`-bearing element,
-    Tailwind arbitrary-value verification for non-standard numeric values, Jinja parse check
-    after each substep. Re-scope substep boundaries once the file's actual section structure
-    is visible (admin.html's original single-file estimate was also wrong going in).
+  - [x] 6.3c-1 **DONE 2026-08-19 (Session 10), browser-verified.** Converted the mobile top
+    bar, sticky header (sync/add-class/add-show/add-performer buttons, user-menu button +
+    dropdown), page title, and KPI strip — lines 403-583, 31 of 32 `style=` attributes in that
+    block. Extended the local Tailwind config with the missing `by-*` color tokens the file
+    needed but never exposed as utilities (`by-on-accent`, `by-success-green`,
+    `by-future-purple`, `by-warning-*`, `by-alert-bg`) plus a `boxShadow.by-hard`/`by-hard-yes`
+    pair — same fix admin.html needed in 6.3b-1.
+    - The 1 surviving inline style is `#header-av-img`/`#header-av-init`'s `display`/size/border
+      block, kept inline on purpose: `_updateHeaderAvatar()` sets `.style.display` directly, so
+      a Tailwind `hidden` class would outlive that JS write — identical exception to admin.html's
+      6.3b-1.
+    - Browser-verified live against `bigyes.lvh.me:5004/classes`: header, KPI cards, and the
+      user-menu dropdown (position, border, hard-shadow) all render correctly; network tab shows
+      all 5 CSS files still 200; no console errors.
+    - Commit: `phase(6.3c-1): convert classes.html header/nav/KPI-strip inline styles`
+  - [ ] 6.3c-2 through 6.3c-4 (remaining ~157 `style=` occurrences in the header/nav/page-body
+    range, lines 584-1238, plus the rest of the file): same discipline as 6.3b — JS-touch-grep
+    check before converting any `id`-bearing element, Tailwind arbitrary-value verification for
+    non-standard numeric values, Jinja parse check after each substep. Re-scope substep
+    boundaries by natural section breaks as they become visible, same as 6.3c-1.
   - [ ] 6.3c-JS: a dedicated pass for any inline styles inside `<script>`-generated HTML
     strings (admin.html's 6.3b-6 equivalent) — confirm whether this file has that pattern
     before assuming it needs a separate substep.

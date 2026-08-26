@@ -4,6 +4,33 @@
 
 ---
 
+## 2026-08-19 (Session 10, continued further still) — 6.3c-1 done, browser-verified
+
+Reconciled MASTER_PLAN.md's old 6.3a follow-up note (the unnumbered "add a real Flask static
+route" item) against this session's earlier `app.py` fix — marked it resolved, flagged the now-
+redundant local `:root` REVERT blocks in admin.html/classes.html/ensemble_room.html as optional
+non-blocking cleanup.
+
+Then started actual 6.3c-1: converted classes.html's mobile top bar, sticky header (action
+buttons, user-menu button + dropdown), page title, and KPI strip (lines 403-583) from inline
+`style=` attributes to Tailwind utility classes — 31 of 32 in that block. Extended the file's
+local Tailwind config with the `by-*` color tokens it was missing (`by-on-accent`,
+`by-success-green`, `by-future-purple`, `by-warning-*`, `by-alert-bg`, `boxShadow.by-hard(-yes)`)
+— same gap admin.html had before 6.3b-1. Left `#header-av-img`/`#header-av-init`'s style
+attribute inline on purpose (JS writes `.style.display` directly — same documented exception as
+admin.html). Jinja parse check passed. Browser-verified live against the user's running
+`bigyes.lvh.me:5004/classes`: header/KPI/dropdown all render correctly, all 5 CSS files still
+200, no console errors. MASTER_PLAN.md's 6.3c-1 entry updated with full detail; 6.3c-2..4 left
+as the next ~157 `style=` occurrences (lines 584-1238 plus the rest of the file).
+
+**Next actual coding microstep**: 6.3c-2 — continue converting classes.html in file order,
+starting around line 584 (KPI strip ends, "STUDIO CALENDAR" section begins). Same discipline:
+JS-touch-grep before converting any `id`-bearing element, Tailwind arbitrary-value syntax for
+non-standard values, Jinja parse check, browser-verify, `git-clean.sh` before every commit
+handoff.
+
+---
+
 ## 2026-08-19 (Session 10, continued further) — Phase 6 closure plan written, per user request
 
 User pushback: Phase 6 has run over a month (started 2026-07-16) against ~10 days for Phases 1-5
