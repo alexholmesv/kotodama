@@ -4,6 +4,73 @@
 
 ---
 
+## 2026-08-26 (Session 11, continued further) — 6.3c-3 confirmed committed & pushed; 6.3c-4 done, browser-verified
+
+User ran the handoff commands from the previous entry and confirmed the push:
+`38ccb5a..f000afe staging -> staging` on the parent repo. Verified independently before
+starting new work: parent `git log` shows `f000afe` (submodule pointer advance) on top of
+`38ccb5a`; bigyes vessel `git log` shows `3918939` (the 6.3c-3 term-boundary-manager
+conversion) on top of `8d5b488`; both working trees clean against `origin/staging`
+(two `device_bash` calls hit transient "workspace still starting" errors during this check —
+resolved by waiting ~15-25s and retrying, not a real problem).
+
+Did 6.3c-4: converted the "THE TROUPE'S WORKSHOPS" classes-grid section in full — section
+header, sync button, the 3 filter pills with status dots, the "Full Ensemble" pill, all 3
+class-group headers (On Stage/Warming Up/Curtain Down — background, border, shadow, colored
+left accent bar), all 3 repeated class-card blocks (title, status chip, fee tag,
+schedule/teacher line, left accent bar, hover transition, enrollment numeral, chevron icon),
+and the empty-state message — lines 819-1024 of the pre-edit file. 49 of the 54 `style=`
+attributes in that block converted (38 substitution rules). `grep -c 'style='` in
+classes.html: 251 -> 202. Full detail, including the 5 intentional exceptions left inline
+(2 `display:none` class-card styles required by `applyClassFilter()`'s direct style writes,
+3 genuinely-dynamic `enrollment-meter-fill` width values), in MASTER_PLAN.md's 6.3c-4 entry.
+
+**Caught and fixed a self-inflicted bug before verification**: the first conversion pass
+merged 3 class-group-header style attributes incorrectly where the source had `class="..."`
+on one line and `style="...">` on the next — the regex matched only the `style=` chunk and
+left its replacement as a bogus second HTML attribute outside `class="..."` instead of
+merging into it. Caught by diffing the edited file against a pre-edit backup before running
+any further checks; fixed with a follow-up script that matched the full two-line span and
+replaced it with one correctly-merged `class="...">`. A defensive whole-file scan afterward
+found no other instances of the same bug. Lesson recorded in MASTER_PLAN.md for future
+substeps: a multi-line `class="A"` then `style="B">` source needs the regex to span *and
+replace* both attributes together.
+
+Browser-verified live against the user's running server: full "On Stage" default view
+renders correctly, and all 4 filter-pill states (On Stage -> Warming Up -> Full Ensemble ->
+back to On Stage) were clicked through specifically to exercise the preserved `display:none`
+inline styles — `applyClassFilter()` still shows/hides cards and group headers correctly
+against the mix of new Tailwind classes and untouched inline styles. No console errors.
+
+**Not committed** — commits go through the user's own terminal (Rule 0). Ran
+`bash scripts/git-clean.sh` immediately before this handoff, last git-touching action this
+session:
+
+```bash
+bash scripts/git-clean.sh
+
+# 1. bigyes vessel
+cd instances/bigyes
+git status
+git add templates/classes.html
+git commit -m "phase(6.3c-4): convert classes.html \"Troupe's Workshops\" section inline styles"
+git push origin staging
+
+# 2. parent — docs + submodule pointer advance
+cd ../..
+git add MASTER_PLAN.md SESSION_STATE.md instances/bigyes
+git commit -m "vessel(bigyes): advance submodule pointer — 6.3c-4"
+git push origin staging
+```
+
+**Next microstep after commit: 6.3c-5** — the remaining modals (class-panel,
+delete-confirm-panel, modal-add-person, modal-add-class, modal-add-show, modal-my-config),
+which account for nearly all of the file's remaining ~202 `style=` occurrences. Same
+discipline: natural section-break scoping, JS-touch-grep, Jinja parse check, browser-verify
+before calling it done.
+
+---
+
 ## 2026-08-26 (Session 11, continued) — 6.3c-1/6.3c-2 confirmed committed & pushed; 6.3c-3 done, browser-verified
 
 User ran the handoff commands from the previous entry and confirmed the push:

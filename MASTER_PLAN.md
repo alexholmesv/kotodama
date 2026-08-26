@@ -808,6 +808,9 @@
 
 - [ ] 6.3c Replace inline `style=` attributes in classes.html. (330 occurrences — largest
   remaining file, similar scale to admin.html's 595, so budget a similar number of substeps.)
+  **IN PROGRESS as of 2026-08-26 (Session 11): 6.3c-1 through 6.3c-4 done and pushed through
+  `f000afe`/bigyes `3918939`; 6.3c-4's changes committed pending user push. 330 -> 202
+  remaining `style=` occurrences, almost entirely in the modals scoped by 6.3c-5 below.**
   - [x] 6.3c-1 **DONE 2026-08-19 (Session 10), browser-verified.** Converted the mobile top
     bar, sticky header (sync/add-class/add-show/add-performer buttons, user-menu button +
     dropdown), page title, and KPI strip — lines 403-583, 31 of 32 `style=` attributes in that
@@ -871,9 +874,67 @@
       work against the new `max-h-[999px]` class default) — no console errors. Did not click any
       "Lock It In!" save button, to avoid submitting an unintended date change to real data.
     - Commit: `phase(6.3c-3): convert classes.html term-boundary-manager section inline styles`
-  - [ ] 6.3c-4 (remaining ~251 `style=` occurrences — the classes-grid section, "THE TROUPE'S
-    WORKSHOPS" onward, plus the rest of the file): same discipline as above. Re-scope substep
-    boundaries by natural section breaks as they become visible.
+  - [x] 6.3c-4 **DONE 2026-08-26 (Session 11, continued further), browser-verified.**
+    Converted the "THE TROUPE'S WORKSHOPS" section in full: the section header, the sync
+    button, the 3 filter pills (with their status dots), the "Full Ensemble" pill, all 3
+    class-group headers (On Stage/Warming Up/Curtain Down — background, border, shadow, the
+    colored left accent bar), all 3 repeated class-card blocks (title, status chip, fee tag,
+    schedule/teacher line, left accent bar, hover transition, enrollment numeral, chevron
+    icon), and the empty-state message — lines 819-1024 of the pre-6.3c-4 file. 49 of the 54
+    `style=` attributes in that block converted (38 substitution rules, several matching more
+    than one nearly-identical occurrence across the active/future/past blocks).
+    `grep -c 'style='`: 251 -> 202.
+    - **5 intentional exceptions, left inline, same category as the header-avatar exception
+      from 6.10/6.3c-1**: the future- and past-status class-cards' `style="display:none;"` /
+      `style="display:none;opacity:.65;"` — `applyClassFilter()` sets `card.style.display`
+      directly on every filter click, including setting it back to `''` (empty) to reveal a
+      card, which only works if nothing else is holding `display:none` via a permanent CSS
+      class; converting these to a `hidden` Tailwind class would have permanently pinned them
+      hidden regardless of filter, since JS never removes classes here, only clears the inline
+      style. Verified by re-testing every filter pill live (see below). The 3
+      `enrollment-meter-fill` divs' `style="width:{{ bar_pct }}%;"` were also left inline — a
+      genuinely continuous per-class server-computed value, not a fixed design token, same
+      category as admin.html's per-user avatar-tint gradients (6.3b's documented exception).
+    - **Caught and fixed a self-inflicted bug before verification**: the first pass of the
+      conversion script wrote the 3 class-group headers' new utility classes as a *second*,
+      separate attribute after `class="...">` had already closed (multi-line `class="..."`
+      then `style="...">` source layout — the regex matched only the `style=` part and
+      dropped the replacement in its place instead of merging it back into the `class=` value),
+      producing invalid HTML like `class="...px-4 py-2.5" bg-by-yes border-[1.5px] ...">`.
+      Caught by diffing against the pre-edit backup before running any further checks; fixed
+      with a follow-up script that matched the full two-line `class="..."` / `style="...">`
+      span and replaced it with one correctly-merged `class="...">`. Lesson for future
+      substeps: a multi-line `class="A"` then `style="B">` source needs the regex to span
+      *and replace* both attributes together, not just swap out the `style=` piece in isolation.
+    - JS-touch-grep and reasoning documented above for the 2 `display:none` exceptions;
+      `enrollment-meter-fill` and `enrollment-meter-top`/`.term-status-dot` conditional colors
+      confirmed not JS-touched (server-rendered Jinja conditionals only).
+    - Jinja parse check: passed.
+    - Browser-verified live against `bigyes.lvh.me:5004/classes`: full "On Stage" default view
+      renders correctly (chips, fee tags, schedule/teacher text, enrollment bars, chevrons, left
+      accent bars, sync button, filter pills with colored dots). Clicked through all 4 filter
+      pills (On Stage -> Warming Up -> Full Ensemble -> back to On Stage) to specifically
+      exercise the `display:none` exception path: Warming Up (0 matches) correctly hid every
+      card with no group headers shown; Full Ensemble correctly showed all 3 group headers
+      (On Stage gold, Warming Up purple-accented, Curtain Down grey/85%-opacity) with their
+      counts and all class cards, confirming `applyClassFilter()` still works exactly as before
+      against the mix of new Tailwind classes and the untouched inline `display:none`. No
+      console errors.
+    - Commit: `phase(6.3c-4): convert classes.html "Troupe's Workshops" section inline styles`
+  - [ ] 6.3c-5 (the remaining ~202 `style=` occurrences, lines 1025-2829 of the current file
+    — six named modals: `class-panel` (~42 `style=` lines), `delete-confirm-panel` (~24,
+    though its id..next-marker span is unusually long at 694 lines, so this range likely
+    contains other non-modal content too — re-verify actual modal boundaries when scoping
+    this substep rather than trusting this line range), `modal-add-person` (~19),
+    `modal-add-class` (~33), `modal-add-show` (~25), `modal-my-config` (~49, the largest).
+    Counts are approximate, taken from a quick per-marker line scan, not a verified
+    section-by-section read.): same discipline as 6.3c-1 through 6.3c-4 — one modal at a
+    time, JS-touch-grep before converting (modals are opened/closed via JS, so check for
+    direct `.style.display`/`.style.X` writes the same way `applyClassFilter()` was checked
+    in 6.3c-4), Jinja parse check, browser-verify each modal's open/close/submit
+    interactions before calling it done. Re-scope substep boundaries by natural modal
+    boundaries as they become visible — may take more than one microstep for the larger
+    modals (`class-panel` and `modal-my-config` look like the biggest by this rough count).
   - [ ] 6.3c-JS: a dedicated pass for any inline styles inside `<script>`-generated HTML
     strings (admin.html's 6.3b-6 equivalent) — confirm whether this file has that pattern
     before assuming it needs a separate substep.
