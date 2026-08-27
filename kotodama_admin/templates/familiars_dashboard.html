@@ -45,7 +45,7 @@
             {{ f.familiar_name }} - {{ f.project_name }}
           </p>
           <p style="font-family:var(--ff-mono); font-size:11px; color:var(--ink-mid); letter-spacing:.08em;">
-            {{ f.slug }} · {{ f.subdomain }}
+            {{ f.slug }} · {{ f.subdomain }}{% if f.custom_domain %} · {{ f.custom_domain }}{% endif %}
           </p>
         </div>
         {% if f.health_status == 'ok' %}
@@ -143,7 +143,16 @@
             <label>Project Name</label>
             <input type="text" name="project_name" value="{{ f.project_name }}"/>
           </div>
-          <button type="submit" class="btn btn-sm btn-primary" data-element="aether" style="margin-top:8px;">Save Names</button>
+          <div class="field">
+            <label>Custom Domain</label>
+            <input type="text" name="custom_domain" value="{{ f.custom_domain or '' }}" placeholder="e.g. www.masterkoldo.com"/>
+            <div class="hint">
+              Point this domain's DNS at Kotodama and add it as a Custom Domain in the
+              Render dashboard first (see DEPLOY.md) — then save it here so Kotodama
+              knows which Familiar it belongs to. Leave blank to remove.
+            </div>
+          </div>
+          <button type="submit" class="btn btn-sm btn-primary" data-element="aether" style="margin-top:8px;">Save Changes</button>
         </form>
         <div class="flex gap-2 flex-wrap" style="border-top:1px solid var(--line); padding-top:14px;">
           <form method="POST" action="{{ url_for('admin.familiar_reroll_name', slug=f.slug) }}">
@@ -202,6 +211,11 @@
           <label>Import from Git URL</label>
           <input type="text" name="git_remote_url" placeholder="Leave blank for a blank scaffold, e.g. https://github.com/you/repo.git"/>
           <div class="hint">Optional. For a Familiar already built and pushed elsewhere (like Caelorum) — registers it here, then use "Sync from Git" to pull its files onto this server.</div>
+        </div>
+        <div class="field">
+          <label>Custom Domain</label>
+          <input type="text" name="custom_domain" placeholder="Optional, e.g. www.masterkoldo.com"/>
+          <div class="hint">Optional — can also be added later from the Edit dialog. Requires DNS + a matching Render Custom Domain entry (see DEPLOY.md) before it will actually resolve.</div>
         </div>
       </div>
       <div class="dialog-foot">

@@ -97,6 +97,7 @@ CREATE TABLE IF NOT EXISTS familiars (
     avatar_asset_path TEXT,
     avatar_generation_prompt TEXT,
     git_remote_url TEXT,
+    custom_domain TEXT,        -- optional; exact Host-header match only, mirrors vessels.custom_domain
     health_status TEXT NOT NULL DEFAULT 'ok' CHECK (health_status IN ('ok', 'missing_folder')),
     status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'suspended')),
     last_health_check TIMESTAMP,
@@ -363,6 +364,7 @@ CREATE TABLE IF NOT EXISTS familiars (
     avatar_asset_path TEXT,
     avatar_generation_prompt TEXT,
     git_remote_url TEXT,
+    custom_domain TEXT,        -- optional; exact Host-header match only, mirrors vessels.custom_domain
     health_status TEXT NOT NULL DEFAULT 'ok' CHECK (health_status IN ('ok', 'missing_folder')),
     last_health_check TIMESTAMP,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -419,6 +421,33 @@ def migrate_familiars_git_remote_url():
         columns = {row[1] for row in db.execute("PRAGMA table_info(familiars)").fetchall()}
         if 'git_remote_url' not in columns:
             db.execute("ALTER TABLE familiars ADD COLUMN git_remote_url TEXT")
+            db.commit()
+    finally:
+        db.close()
+
+
+def migrate_familiars_custom_domain_column():
+    """Add familiars.custom_domain if missing (2026-08-26 — per-Familiar custom domain support).
+
+    Mirrors vessels.custom_domain exactly (same column name, same exact-Host-header-match
+    semantics — see resolve_tenant() in app.py and get_familiar_by_host() in
+    familiar_service.py). Nullable and optional: a Familiar with no custom_domain set is
+    unaffected and keeps resolving only at its own <slug>.<BASE_DOMAIN> subdomain.
+
+    Uniqueness is NOT a DB constraint (SQLite can't express a UNIQUE spanning the
+    `vessels` and `familiars` tables at once, same reasoning as `slug` — see
+    is_slug_available()'s docstring) — enforced in application code instead, by
+    is_custom_domain_available() in familiar_service.py, called from both create_familiar()
+    and familiar_edit_service.update_familiar_custom_domain().
+
+    Returns:
+        None
+    """
+    db = open_platform_db()
+    try:
+        columns = {row[1] for row in db.execute("PRAGMA table_info(familiars)").fetchall()}
+        if 'custom_domain' not in columns:
+            db.execute("ALTER TABLE familiars ADD COLUMN custom_domain TEXT")
             db.commit()
     finally:
         db.close()

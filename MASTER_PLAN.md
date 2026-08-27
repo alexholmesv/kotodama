@@ -2032,6 +2032,71 @@ and origin.
   - Commit: `feat(6.5.15): git-backed Familiar sync pipeline for production hosting` (staging
     `ffd506a`, merged to `main` same day).
 
+- [x] 6.5.16 Add per-Familiar custom domain support. **Done 2026-08-26**, prompted by a user
+  question about hosting a plain static site (masterkoldo.com) on the engine: Vessels already had
+  a working `custom_domain` column checked in `resolve_tenant()` (`WHERE vessel_slug = ? OR
+  custom_domain = ?`), but Familiars — the actually-correct fit for "a small static site, no CMS"
+  — had no equivalent. Investigated the live repo before proposing anything (`app.py`,
+  `db_init.py`, `FAMILIARS.md`) rather than assuming; confirmed the gap was real, not imagined.
+  - Three design calls confirmed with the user before implementing (not baked in as flagged
+    "open questions" per the standing "ask 3-5 clarifying questions" feedback rule): (1) settable
+    both at Summon time AND via the post-creation Edit dialog, not just one; (2) exact Host-header
+    string match only, matching Vessels' existing behavior — no www/apex normalization, so
+    `www.masterkoldo.com` and `masterkoldo.com` are two distinct values needing two separate
+    domain slots if both are wanted; (3) uniqueness checked across **both** `vessels` and
+    `familiars` tables, mirroring the existing slug-collision guarantee — a domain claimed by one
+    can never silently be reachable from the other.
+  - `db_init.py`: new nullable `familiars.custom_domain` column (both `PLATFORM_SCHEMA` and
+    `migrate_familiars_table()`'s inline CREATE TABLE, for schema parity) plus a new idempotent
+    `migrate_familiars_custom_domain_column()` for already-running DBs, same ALTER-TABLE-if-
+    missing pattern as `migrate_familiars_status_column()`/`migrate_familiars_git_remote_url()`.
+    Wired into `app.py`'s cold-start migration block.
+  - `shared_backend/services/familiar_service.py`: new `is_custom_domain_available()` (mirrors
+    `is_slug_available()`'s cross-table reasoning) and new `get_familiar_by_host()` (mirrors
+    `resolve_tenant()`'s `slug = ? OR custom_domain = ?` pattern) — used only by
+    `resolve_and_serve_familiar()`, every other caller keeps using slug-only
+    `get_familiar_by_slug()`. `create_familiar()` gained an optional `custom_domain` param,
+    validated through the same availability check before insert.
+  - **Flagged discrepancy, not silently worked around** (AI_LAWS "flag the discrepancy rather
+    than silently picking one"): Vessels' own `custom_domain` has never actually been
+    uniqueness-checked anywhere in `tenant_service.py` — this microstep's cross-table check
+    protects against a *new* Familiar colliding with an existing Vessel, but a pre-existing Vessel
+    collision (if one already exists) predates this and wouldn't be caught. Documented in
+    `is_custom_domain_available()`'s docstring; fixing Vessels' side was out of scope for what was
+    asked and not done here.
+  - `shared_backend/services/familiar_edit_service.py`: new `update_familiar_custom_domain()` —
+    unlike `update_familiar_names()`, a blank value here is meaningful (clears the domain) rather
+    than "leave unchanged," since a Familiar has exactly one custom_domain, not a set of
+    independently-optional fields.
+  - `vessel_engine/familiars_bp.py`: `resolve_and_serve_familiar()` now calls
+    `get_familiar_by_host(host)` instead of `get_familiar_by_slug(slug)` — the rest of the
+    function (suspended-status check, missing-folder 404, CSP header) is unchanged.
+  - `kotodama_admin/routes.py`: `summon_familiar()` accepts an optional `custom_domain` form
+    field; `familiar_edit()` now applies `custom_domain` whenever the form key is present at all
+    (not gated on non-blank, unlike familiar_name/project_name) so an explicit blank clears it.
+  - `familiars_dashboard.html`: Summon modal and the per-Familiar Edit dialog both gained a
+    Custom Domain field (with a hint pointing at `DEPLOY.md` for the DNS + Render Custom Domain
+    steps a domain still needs before it resolves); the list row now shows the custom domain
+    alongside slug/subdomain when one is set.
+  - New `tests/test_familiar_custom_domain.py` (33 tests): availability checks (unused, claimed
+    by a Vessel, claimed by another Familiar, excluding-self), attach/clear/reject-collision via
+    both `create_familiar()` and `update_familiar_custom_domain()`, `get_familiar_by_host()`
+    resolution (by slug unchanged, by custom_domain, no www/apex normalization, unrelated host),
+    and two end-to-end `client.get()` tests against the real Flask app confirming a visitor
+    actually reaches the Familiar at its custom domain and gets a real 404 (not the Familiar's
+    content) at an unattached one.
+  - Verified via the documented cloud-container snapshot workaround (`device_bash` has no
+    network for `pip install`): 32/33 tests in `test_familiar_custom_domain.py` +
+    `test_familiar_security.py` combined pass. The one failure
+    (`TestUploadHygiene::test_unknown_slug_is_rejected`) is a **pre-existing, unrelated** test —
+    it takes no `seeded_platform` fixture at all and hits a real DB path lacking a `familiars`
+    table; nothing in this microstep touches `save_uploaded_file()` or that test. Not fixed here —
+    flagged, not chased, per the standing "note it, don't chase it" environment-artifact rule for
+    issues outside a microstep's own diff.
+  - **Not committed** — commits go through the user's own terminal (Rule 0 / KOTODAMA_CRITICAL_RULES.md).
+  - Commit: `feat(6.5.16): add per-Familiar custom domain support (attach a real registered
+    domain to a Familiar's own subdomain hosting)`
+
 ---
 
 ## Phase 7 — Neurodivergent Mode

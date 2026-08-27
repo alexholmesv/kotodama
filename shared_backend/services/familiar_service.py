@@ -72,6 +72,54 @@ def is_slug_available(slug: str) -> bool:
         db.close()
 
 
+def is_custom_domain_available(custom_domain: str, exclude_familiar_slug: str = None) -> bool:
+    """Check whether a custom domain is free to attach to a Familiar.
+
+    Added 2026-08-26 (per-Familiar custom domain support). Mirrors is_slug_available()'s
+    reasoning exactly, extended to `custom_domain`: `resolve_tenant()` in app.py already
+    matches Vessels by `vessel_slug = ? OR custom_domain = ?`, and
+    resolve_and_serve_familiar() (via get_familiar_by_host() below) does the equivalent
+    for Familiars — if the same domain string were ever stored on both a Vessel and a
+    Familiar, resolve_tenant() runs first and the Familiar would silently become
+    unreachable at that host with no error surfaced anywhere. Unlike `slug`, Vessels'
+    own custom_domain is NOT currently uniqueness-checked anywhere in tenant_service.py —
+    flagging that gap here rather than silently working around it (AI_LAWS "flag the
+    discrepancy rather than silently picking one"); it means a pre-existing Vessel could
+    theoretically already collide with a new Familiar's domain, and this check would not
+    have prevented that pre-existing Vessel row from being created. It does prevent this
+    codebase from ever making the problem worse going forward.
+
+    Args:
+        custom_domain: candidate domain, e.g. "www.masterkoldo.com" (exact string,
+            matched later against the raw Host header — no www/apex normalization)
+        exclude_familiar_slug: when editing an existing Familiar, its own slug — so a
+            Familiar keeping its own already-assigned domain doesn't collide with itself
+
+    Returns:
+        True if custom_domain is not set on any Vessel, and not set on any other Familiar.
+    """
+    db = open_platform_db()
+    try:
+        vessel_row = db.execute(
+            "SELECT 1 FROM vessels WHERE custom_domain = ?", (custom_domain,)
+        ).fetchone()
+        if vessel_row:
+            return False
+
+        if exclude_familiar_slug:
+            familiar_row = db.execute(
+                "SELECT 1 FROM familiars WHERE custom_domain = ? AND slug != ?",
+                (custom_domain, exclude_familiar_slug)
+            ).fetchone()
+        else:
+            familiar_row = db.execute(
+                "SELECT 1 FROM familiars WHERE custom_domain = ?", (custom_domain,)
+            ).fetchone()
+        return familiar_row is None
+    finally:
+        db.close()
+
+
 def _slugify(familiar_name: str, project_name: str) -> str:
     """Derive a URL/filesystem-safe slug from the Familiar and Project names.
 
@@ -166,7 +214,12 @@ def _create_familiar_folder(slug: str, familiar_name: str, project_name: str) ->
     return folder_path
 
 
-def create_familiar(project_name: str, familiar_name: str = None, git_remote_url: str = None) -> dict:
+def create_familiar(
+    project_name: str,
+    familiar_name: str = None,
+    git_remote_url: str = None,
+    custom_domain: str = None,
+) -> dict:
     """Create a new Familiar: folder, plain git repo, avatar, and registry row.
 
     Args:
@@ -180,13 +233,20 @@ def create_familiar(project_name: str, familiar_name: str = None, git_remote_url
             to populate via clone, either on next boot (start.sh) or an on-demand "Sync from
             Git" admin action. See db_init.py's migrate_familiars_git_remote_url for why this
             column exists: without it, a Familiar's real files had no path to production.
+        custom_domain: optional, e.g. "www.masterkoldo.com" (2026-08-26 addition). Exact
+            Host-header match only — see get_familiar_by_host() below and
+            is_custom_domain_available()'s docstring for why "www." and the bare apex are
+            treated as two distinct values, not aliases of each other. Can also be set
+            later via familiar_edit_service.update_familiar_custom_domain() — this isn't
+            the only way to attach one.
 
     Returns:
         dict of the inserted familiars row
 
     Raises:
-        ValueError: project_name is blank, or the derived slug is already taken by a
-            Vessel or another Familiar
+        ValueError: project_name is blank, the derived slug is already taken by a Vessel
+            or another Familiar, or custom_domain is already claimed by a Vessel or
+            another Familiar
     """
     project_name = (project_name or '').strip()
     if not project_name:
@@ -194,12 +254,15 @@ def create_familiar(project_name: str, familiar_name: str = None, git_remote_url
 
     familiar_name = (familiar_name or '').strip() or generate_familiar_name()
     git_remote_url = (git_remote_url or '').strip() or None
+    custom_domain = (custom_domain or '').strip() or None
 
     slug = _slugify(familiar_name, project_name)
     if not VALID_SLUG.match(slug):
         raise ValueError(f"Could not derive a valid slug from '{familiar_name}-{project_name}'.")
     if not is_slug_available(slug):
         raise ValueError(f"Slug '{slug}' is already in use by a Vessel or another Familiar.")
+    if custom_domain and not is_custom_domain_available(custom_domain):
+        raise ValueError(f"Custom domain '{custom_domain}' is already in use by a Vessel or another Familiar.")
 
     if git_remote_url:
         # Imported Familiar — leave the folder for familiar_sync_service to clone into.
@@ -222,11 +285,12 @@ def create_familiar(project_name: str, familiar_name: str = None, git_remote_url
         db.execute(
             """INSERT INTO familiars
                    (id, slug, familiar_name, project_name, subdomain, folder_path,
-                    avatar_asset_path, avatar_generation_prompt, git_remote_url, health_status,
-                    created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ok', ?, ?)""",
+                    avatar_asset_path, avatar_generation_prompt, git_remote_url, custom_domain,
+                    health_status, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ok', ?, ?)""",
             (familiar_id, slug, familiar_name, project_name, subdomain, folder_path,
-             avatar['avatar_asset_path'], avatar['avatar_generation_prompt'], git_remote_url, now, now)
+             avatar['avatar_asset_path'], avatar['avatar_generation_prompt'], git_remote_url,
+             custom_domain, now, now)
         )
         db.commit()
     finally:
@@ -242,6 +306,7 @@ def create_familiar(project_name: str, familiar_name: str = None, git_remote_url
         'avatar_asset_path': avatar['avatar_asset_path'],
         'avatar_generation_prompt': avatar['avatar_generation_prompt'],
         'git_remote_url': git_remote_url,
+        'custom_domain': custom_domain,
         'health_status': 'ok',
         'status': 'active',
         'created_at': now,
@@ -345,6 +410,39 @@ def get_familiar_by_slug(slug: str) -> dict | None:
     db = open_platform_db()
     try:
         row = db.execute("SELECT * FROM familiars WHERE slug = ?", (slug,)).fetchone()
+        return dict(row) if row else None
+    finally:
+        db.close()
+
+
+def get_familiar_by_host(host: str) -> dict | None:
+    """Look up a single Familiar by request Host header — subdomain slug OR custom domain.
+
+    Added 2026-08-26 (per-Familiar custom domain support). Used only by
+    vessel_engine/familiars_bp.py's resolve_and_serve_familiar() — every other caller in
+    this codebase (admin edit/upload/delete/etc. routes) wants slug-only matching and
+    should keep calling get_familiar_by_slug() instead, not this function, since a slug
+    URL param is never a full Host header.
+
+    Mirrors resolve_tenant()'s Vessel lookup in app.py exactly:
+    `WHERE (vessel_slug = ? OR custom_domain = ?)`, first param the subdomain label,
+    second the full host. custom_domain matching is an exact string compare against the
+    raw host — no www/apex normalization (see is_custom_domain_available()'s docstring).
+
+    Args:
+        host: request.host with any ":<port>" already stripped, e.g. "abraxas.kotodamaapp.com"
+            or "www.masterkoldo.com"
+
+    Returns:
+        familiars row dict, or None if host matches neither a slug nor a custom_domain
+    """
+    slug = host.split('.')[0]
+    db = open_platform_db()
+    try:
+        row = db.execute(
+            "SELECT * FROM familiars WHERE slug = ? OR custom_domain = ?",
+            (slug, host)
+        ).fetchone()
         return dict(row) if row else None
     finally:
         db.close()

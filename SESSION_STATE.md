@@ -4,6 +4,55 @@
 
 ---
 
+## 2026-08-26 (Cowork side session) — added per-Familiar custom domain support (MASTER_PLAN.md 6.5.16)
+
+Separate, unrelated side session (Cowork, not the active Phase 6.3c inline-style work below) —
+answering a user question about hosting a static site with a real registered domain
+(`www.masterkoldo.com`) pointed at the engine. Investigated the live repo first (`app.py`,
+`db_init.py`, `FAMILIARS.md`), confirmed Vessels already have `custom_domain` support end-to-end
+but Familiars — the actual right fit for a plain static site — didn't. Implemented it as
+MASTER_PLAN.md 6.5.16: full detail (design decisions confirmed with the user, files touched, test
+results) lives there and in FAMILIARS.md §1.7 — not duplicated here.
+
+**Files touched**: `db_init.py`, `app.py`, `shared_backend/services/familiar_service.py`,
+`shared_backend/services/familiar_edit_service.py`, `vessel_engine/familiars_bp.py`,
+`kotodama_admin/routes.py`, `kotodama_admin/templates/familiars_dashboard.html`, new
+`tests/test_familiar_custom_domain.py`, plus `FAMILIARS.md` and `MASTER_PLAN.md` (6.5.16) docs.
+
+Verified via the documented cloud-container snapshot workaround (device_bash has no network):
+32/33 tests pass across `test_familiar_custom_domain.py` + `test_familiar_security.py`. The one
+failure is pre-existing and unrelated (a zero-fixture test hitting a real DB path with no
+`familiars` table — not touched by this change).
+
+**Not committed** — commits go through the user's own terminal (Rule 0). Ran `bash
+scripts/git-clean.sh` before handing off; the exact commit sequence (parent repo only, no vessel
+submodule involved) is:
+
+```bash
+git status   # confirm exactly the files listed above, nothing else
+git add db_init.py app.py shared_backend/services/familiar_service.py \
+        shared_backend/services/familiar_edit_service.py vessel_engine/familiars_bp.py \
+        kotodama_admin/routes.py kotodama_admin/templates/familiars_dashboard.html \
+        tests/test_familiar_custom_domain.py FAMILIARS.md MASTER_PLAN.md SESSION_STATE.md
+git commit -m "feat(6.5.16): add per-Familiar custom domain support
+
+Vessels already resolved by custom_domain (resolve_tenant()); Familiars — the better
+fit for a plain static site — didn't. Adds a nullable familiars.custom_domain column,
+cross-table uniqueness against vessels.custom_domain (mirrors the existing slug
+guarantee), get_familiar_by_host() for resolution, and Summon/Edit UI fields. See
+MASTER_PLAN.md 6.5.16 and FAMILIARS.md §1.7 for full detail."
+git push origin staging
+```
+
+**Next microstep for this thread**: MASTER_PLAN.md 6.5.14 ("Run full test suite") is still open —
+this session only ran the two relevant familiar test files, not the whole suite. A future session
+picking this up should run the complete suite once before considering 6.5 fully closed out.
+
+**This does not change or supersede Session 12's Phase 6.3c handoff below** — that work is
+still where it left off; resume 6.3c-5-6 per that entry, not from here.
+
+---
+
 ## 2026-08-26 (Session 12) — resumed after a gap, caught up to Session 11's real progress, then did 6.3c-5-4 confirm + 6.3c-5-5
 
 This session resumed from an older checkpoint (its own context still said "6.3c-1, about to
