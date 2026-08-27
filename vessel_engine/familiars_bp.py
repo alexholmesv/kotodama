@@ -14,7 +14,7 @@ import os
 
 from flask import request, g, send_from_directory, Response
 
-from shared_backend.services.familiar_service import get_familiar_by_host
+from shared_backend.services.familiar_domain_service import get_familiar_by_host
 
 # Exact value locked in FAMILIARS.md §1.4 — permissive on inline script/style so simple
 # uploaded/AI-authored single-file apps work unmodified; connect-src 'self' means no

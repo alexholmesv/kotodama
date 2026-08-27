@@ -13,7 +13,8 @@ from werkzeug.utils import secure_filename
 from database import open_platform_db
 from vessel_engine.familiars.naming import generate_familiar_name
 from vessel_engine.familiars.avatar import generate_avatar
-from shared_backend.services.familiar_service import get_familiar_by_slug, is_custom_domain_available
+from shared_backend.services.familiar_service import get_familiar_by_slug
+from shared_backend.services.familiar_domain_service import is_custom_domain_available
 
 # Baseline upload hygiene (FAMILIARS.md §1.5) — an allowlist, not "active scanning" of
 # content (explicitly declined). No server-executable extension is ever accepted here,

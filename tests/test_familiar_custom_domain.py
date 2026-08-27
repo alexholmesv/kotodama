@@ -12,8 +12,8 @@ Covers the three moving parts:
 """
 import pytest
 
-from shared_backend.services.familiar_service import (
-    create_familiar,
+from shared_backend.services.familiar_service import create_familiar
+from shared_backend.services.familiar_domain_service import (
     get_familiar_by_host,
     is_custom_domain_available,
 )

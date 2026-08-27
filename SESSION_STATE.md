@@ -44,6 +44,13 @@ MASTER_PLAN.md 6.5.16 and FAMILIARS.md §1.7 for full detail."
 git push origin staging
 ```
 
+**Follow-up caught at this same session's own start-of-session review**: the 6.5.16 commit above
+had pushed `familiar_service.py` to 448 lines, over AI_LAWS Law 2's 400-line cap. Fixed by
+splitting `is_custom_domain_available()`/`get_familiar_by_host()` into a new
+`shared_backend/services/familiar_domain_service.py` (89 lines); `familiar_service.py` is back to
+368. Re-verified: still 32/33 on the same two test files. See MASTER_PLAN.md 6.5.16's follow-up
+note for full detail. **Also not committed yet** — same Rule 0 handoff as above.
+
 **Next microstep for this thread**: MASTER_PLAN.md 6.5.14 ("Run full test suite") is still open —
 this session only ran the two relevant familiar test files, not the whole suite. A future session
 picking this up should run the complete suite once before considering 6.5 fully closed out.

@@ -2096,6 +2096,19 @@ and origin.
   - **Not committed** — commits go through the user's own terminal (Rule 0 / KOTODAMA_CRITICAL_RULES.md).
   - Commit: `feat(6.5.16): add per-Familiar custom domain support (attach a real registered
     domain to a Familiar's own subdomain hosting)`
+  - **Follow-up fix, same day, caught after the commit above had already landed**:
+    the two new functions pushed `familiar_service.py` to 448 lines, over AI_LAWS Law 2's
+    400-line cap — caught during the next session's start-of-session review, not before the
+    original commit. Fixed by extracting `is_custom_domain_available()` and
+    `get_familiar_by_host()` into a new `shared_backend/services/familiar_domain_service.py`
+    (89 lines) — same reasoning `familiar_edit_service.py` was already split out for: a
+    cohesive, separable concern earns its own file. `familiar_service.py` is back to 368
+    lines. Updated the three call sites (`familiar_service.py`'s own `create_familiar()`,
+    `familiar_edit_service.py`, `vessel_engine/familiars_bp.py`) and the test file's imports.
+    Re-ran the full 33-test file plus `test_familiar_security.py`: still 32/33 (same
+    pre-existing, unrelated failure as before). Commit:
+    `refactor(6.5.16): split custom-domain lookup out of familiar_service.py — Law 2 (400-line
+    file cap) compliance`
 
 ---
 

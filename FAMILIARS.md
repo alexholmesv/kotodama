@@ -216,6 +216,10 @@ own registered domain (e.g. `www.masterkoldo.com`) at it." Vessels already had t
   `resolve_tenant()`'s own Vessel query. Every other caller in the codebase (admin edit/upload/
   delete routes) still uses slug-only `get_familiar_by_slug()` — a URL path parameter is never a
   full Host header, so that distinction matters.
+- `is_custom_domain_available()` and `get_familiar_by_host()` both live in
+  `shared_backend/services/familiar_domain_service.py`, not `familiar_service.py` — split out the
+  same day, after the two functions pushed `familiar_service.py` over AI_LAWS Law 2's 400-line
+  cap (448 lines). `get_familiar_by_slug()` and everything else stayed in `familiar_service.py`.
 - **Getting a domain to actually resolve still requires the same two external steps §2.1 already
   documents for reaching production at all**: (1) DNS at the registrar pointing the domain at
   Render (a `CNAME` for `www`, an `A`/ALIAS record for the apex), and (2) adding that domain as
