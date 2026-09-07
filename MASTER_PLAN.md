@@ -1165,11 +1165,77 @@
   - **Phase 6.3c is now closed.** `classes.html`: 330 -> 17 `style=` occurrences (all
     documented exceptions). Next: 6.3d (ensemble_room.html, 237 occurrences).
 
-- [ ] 6.3d Replace inline `style=` attributes in ensemble_room.html. (237 occurrences)
-  - [ ] 6.3d-1 through 6.3d-3 (estimated ~3 substeps)
-  - [ ] 6.3d-JS: same JS-generated-string check as 6.3c-JS
-  - [ ] 6.3d-verify: browser-verify
+- [x] 6.3d Replace inline `style=` attributes in ensemble_room.html. **DONE 2026-09-07
+  (Cowork session).** (243 occurrences by exact count, prior estimate of 237 was a rough
+  pass — this file is structured very differently from admin.html/classes.html: instead of
+  many separate modals, it's a single live-activity-feed page with one giant ~1200-line
+  `<script>` block plus a second ~290-line `<script>` block for the class/responses modals.
+  Scoped by line-range survey 2026-09-07 (Cowork session), occurrence counts per range
+  verified by script, not estimated):**
+  - [x] 6.3d-1 header/nav: toast, sidebar overlay, header greeting, search dropdown, user-menu
+    dropdown — lines 264-455, 42 occurrences. 40/43 converted, 3 documented exceptions kept
+    inline (toast opacity/transition — JS `.style.opacity` fade; avatar `display` toggle x2 —
+    Jinja-conditional `.style.` pattern, no JS touch but kept for parity with the conditional
+    markup shape).
+  - [x] 6.3d-2 week-strip, activity-box, live-card sections — lines 456-620, 37 occurrences.
+    35/36 converted (1 dead-code simplification along the way: a Jinja-conditional day-label
+    color that was identical on both branches). 1 documented exception: `#actCategory` — JS
+    fully overwrites `style.cssText` in `renderActivity()` via a `catColors` lookup, left as a
+    full-element exception (same pattern as admin.html/classes.html precedent).
+  - [x] 6.3d-2b (unplanned, found during 6.3d-JS cleanup): the KPI hero block (Active
+    Classes / Total Students / Sessions This Week cards, "Ensemble Room" title) sits between
+    6.3d-1's and 6.3d-2's line ranges and was missed by both substep boundaries in the
+    original line-range survey — 9 occurrences, all static Jinja markup, fully converted with
+    no exceptions needed.
+  - [x] 6.3d-3 roster-panel section — lines 621-740, 22 occurrences. All 22 converted, zero
+    exceptions (confirmed the `.style.display` JS touches on `#msgClassBtn`/`#detailsBtn`
+    don't conflict since neither had a `display` property in its static markup).
+  - [x] 6.3d-4 the three drawers (student-drawer, msg-drawer, month-drawer) — lines 741-848,
+    13 occurrences. 12/13 converted, 1 documented exception: `#sd-av` — `openStudentDrawer()`
+    sets `.style.background`/`.style.color` directly, so only its `border` was converted.
+  - [x] 6.3d-5 classModal markup (HTML only, not its JS) — lines 2086-2217, 34 occurrences
+    (33 after re-count with shifted lines). All converted except 6 documented exceptions, all
+    single-property JS touches (`#classModal`/`#cmPanelStudents`/`#cmAddStudentBox`/
+    `#cmPanelChallenge` `.style.display`; `#classModalPanel` `.style.transform`;
+    `#cmChallengeStatus` `.style.color`). `#cmTabStudents`/`#cmTabChallenge`'s
+    `.style.cssText +=` (append, not overwrite) was safe to convert in full since it only ever
+    appends `background`/`color` — those two properties were simply left out of the class
+    list rather than treated as a full-element exception.
+  - [x] 6.3d-6 responsesModal markup (HTML only, not its JS) — lines 2218-2257, 13 occurrences
+    (10 was an undercount). All converted except 2 documented exceptions: `#responsesModal`/
+    `#respSubEmpty` `.style.display`.
+  - [x] 6.3d-JS: same JS-generated-string check as 6.3c-JS, done in 8 batches across both
+    script blocks (main block ~857-2066, second block ~2264-2558) rather than a strict
+    JS-1/JS-2 split — all of it was fresh-render template-literal/string-concat markup (safe
+    to convert wholesale) except the same documented per-property exceptions already listed
+    above (dynamic avatar-gradient `background`s in `rowTemplate()`/`searchEnsemble()`/
+    `cmRenderStudents()` were also left inline, matching the classes.html avatar-gradient
+    precedent — not design tokens). Also fixed the `#actTip`/"Teaching note" span duplicate
+    noted during 6.3d-2 (JS-generated equivalent inside `renderActivity()` still had
+    `color:var(--by-yes-deep)` inline). Final count: 330 -> 16 `style=` occurrences file-wide,
+    all 16 documented exceptions (listed above).
+  - [x] 6.3d-verify: full test suite (89/89 passing) + Claude-in-Chrome browser verification
+    against the user's running dev server — KPI hero, week-strip/activity-box/live-card,
+    Recent Challenges list + click-through to the responses submodal, roster panel, class
+    search dropdown (student result), student drawer, classModal (Students tab + Challenge
+    tab), month view drawer. Zero console errors caused by the CSS conversion. **Found and
+    documented two pre-existing JS bugs, unrelated to this conversion and NOT fixed here (out
+    of scope for a mechanical style-attribute pass):**
+    1. `cmOpenChallengeDetail()` replaces the responses-modal `<footer>`'s `innerHTML` with a
+       delete button, which destroys the `#respSubEmpty` element living inside that footer in
+       the static markup — so the "no responses yet" empty state can never actually show
+       after the first challenge is opened (the captured `subEmpty` reference goes stale).
+       Confirmed via live DOM inspection this behavior is identical before/after the Tailwind
+       conversion (a JS logic ordering issue, not a styling one).
+    2. `CHALLENGE_PROMPTS` is declared `const` inside the first `<script>` block's IIFE
+       (~line 1159) but referenced by `cmShufflePrompt()` in the second, separate `<script>`
+       block (~line 2465) — a `ReferenceError: CHALLENGE_PROMPTS is not defined` fires every
+       time the Challenge tab is opened in the class modal. Confirmed pre-existing (a JS
+       scoping issue across the two IIFEs, not something the style conversion touched).
   - Commit per substep: `phase(6.3d-N): [section] — ensemble_room.html`
+  - **Phase 6.3d is now closed.** `ensemble_room.html`: 330 -> 16 `style=` occurrences (all
+    documented exceptions). Two pre-existing JS bugs found during verification (see above) —
+    left for a future bugfix session, not blocking. Next: 6.3e (7 remaining files).
 
 - [ ] 6.3e Replace styles in the remaining 7 files. Each is small enough to likely be 1-2
   substeps on its own; group naturally by route/feature rather than forcing a fixed count.

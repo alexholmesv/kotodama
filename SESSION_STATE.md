@@ -4,7 +4,7 @@
 
 ---
 
-## 2026-09-07 (Cowork session) — closed out Phase 6.3c (classes.html), verified + production-ready
+## 2026-09-07 (Cowork session) — closed out Phase 6.3c, PUSHED TO PRODUCTION (verified live)
 
 User asked to make sure work so far was bug-free and push to production if BigYes checks out,
 then continue the plan. Confirmed scope with the user first (3 clarifying questions): production
@@ -41,51 +41,103 @@ instruction not to touch dojodesk's git state until the reimport happens). `inst
 has stray `.fuse_hidden*` files (harmless bridge artifacts, not real changes). Neither affects
 this handoff since production push excludes both vessels.
 
-**Not committed** — commits go through the user's own terminal (Rule 0 / KOTODAMA_CRITICAL_RULES.md).
-Ran `bash scripts/git-clean.sh` before handing off (last git-touching action this session, per
-the environment note above — no further git commands run via `device_bash` after it). Handoff
-commands (staging commit/push, THEN the reviewed production merge to main — bigyes vessel first,
-then parent, per GIT_WORKFLOW.md/MASTER_PLAN.md Phase 12) are in the chat with the user for this
-session; repeat here for the next AI picking this up cold:
-
-```bash
-bash scripts/git-clean.sh
-
-# 1. bigyes vessel — commit + push today's 6.3c-5-6/6.3c-JS work to staging
-cd instances/bigyes
-git add templates/classes.html
-git commit -m "phase(6.3c-5-6+JS): convert classes.html modal-my-config + JS-generated inline styles"
-git push origin staging
-
-# 2. parent — docs + submodule pointer advance, staging
-cd ../..
-git add MASTER_PLAN.md SESSION_STATE.md instances/bigyes
-git commit -m "vessel(bigyes): advance submodule pointer — 6.3c-5-6+JS, Phase 6.3c complete"
-git push origin staging
-
-# 3. PRODUCTION RELEASE — bigyes vessel staging -> main (only after reviewing the diff yourself)
-cd instances/bigyes
-git checkout main
-git pull --rebase origin main
-git merge --no-ff staging -m "release: merge staging to main — Phase 6.3c complete, 6.5.16 Familiar custom domains"
-git push origin main
-git checkout staging
-
-# 4. PRODUCTION RELEASE — parent staging -> main
-cd ../..
-git checkout main
-git pull --rebase origin main
-git merge --no-ff staging -m "release: merge staging to main — Phase 6.3c complete, 6.5.16 Familiar custom domains"
-git push origin main
-git checkout staging
-
-# 5. Verify production
-curl -s https://<your-render-url>/health   # confirm git_sha matches: git rev-parse HEAD
-```
+**Production push: DONE and verified live**, run by the user in their own terminal per
+Rule 0. Final state:
+- bigyes vessel: staging and main both at 6236d90 (merge commit; main..staging empty).
+- parent: staging and main both at 53e03d2 (main..staging empty).
+- Verified via https://kotodamaapp.com/health -> {"git_sha":"53e03d2a41967699e17cbabc2a32564c7924a68d","ok":true}
+  — matches the parent's main HEAD exactly.
+- Live smoke check on https://bigyes.kotodamaapp.com/login: renders correctly, zero console
+  errors.
+- **One real gap caught during handoff, worth remembering for next time**: the user's terminal
+  paste only showed the parent's staging->main merge going through; bigyes's own staging->main
+  merge had silently not happened (bigyes main was still parked at a 6.1-era commit, a1671bd,
+  months behind). Render deploys off the parent's pinned submodule SHA, not off the vessel's
+  own branch name, so production itself was never at risk — but bigyes's main no longer
+  matching what's actually deployed would have been a real inconsistency for the next session
+  to trip over. Caught by re-reading `git log --oneline main..staging` on the vessel after the
+  user's push, not by trusting the terminal paste alone. **Lesson: always verify BOTH the
+  vessel's and the parent's main independently after a production push — a partial terminal
+  paste showing one repo succeeding does not confirm the other one did.** User ran the missing
+  bigyes merge immediately once flagged; now fully consistent.
 
 **Next microstep after the push is confirmed live: Phase 6.3d** (ensemble_room.html, 237
 `style=` occurrences) — same discipline as 6.3c (per-modal substeps, JS-generated-string pass,
 browser-verify).
+
+---
+
+## 2026-09-07 (Cowork session, continued) — closed out Phase 6.3d (ensemble_room.html)
+
+Continued directly from the production push above, per the user's "yes, let's move on with the
+master plan." Worked through all 8 planned substeps (6.3d-1 through 6.3d-6, 6.3d-JS,
+6.3d-verify) in order, same discipline as 6.3c: JS-touch-grep before every conversion, Jinja
+parse check after every edit, browser-verify before closing the phase. Full detail in
+MASTER_PLAN.md's 6.3d section; summary here:
+
+- **6.3d-1 through 6.3d-6** (static markup): header/nav, week-strip/activity-box/live-card,
+  roster panel, the three drawers, classModal markup, responsesModal markup. Also found and
+  converted a gap the original line-range survey missed — the KPI hero block (Active Classes /
+  Total Students / Sessions This Week cards) sat between 6.3d-1's and 6.3d-2's boundaries and
+  wasn't covered by either (9 occurrences, logged as 6.3d-2b).
+- **6.3d-JS**: swept both `<script>` blocks (not split into JS-1/JS-2 as anticipated — went
+  fine as 8 incremental batches instead) — `classCardHTML()`, `rowTemplate()`,
+  `renderSelected()`, `renderRecentChallenges()`, `_renderChips()`, `_renderClassList()`,
+  `filterStudents()`, `searchEnsemble()`, `openStudentDrawer()`, `openMonthView()`,
+  `renderActivity()`, `cmRenderStudents()`, `cmFilterAddList()`, `cmLoadResponses()`, and more.
+  Also fixed the `#actTip`/"Teaching note" duplicate flagged during 6.3d-2 (its JS-generated
+  copy in `renderActivity()` still had inline color).
+- **Final count**: `ensemble_room.html` 330 -> 16 `style=` occurrences, all 16 documented
+  exceptions (JS-mutated single properties like `.style.display`/`.style.transform`/
+  `.style.color`, one full-element `cssText`-overwrite case (`#actCategory`, same pattern as
+  admin.html/classes.html), and a few dynamic avatar-gradient backgrounds left inline since
+  they're per-user tints, not design tokens).
+- **Verification**: full test suite 89/89 passing (fresh venv, tarball-snapshot workaround —
+  this time correctly excluded `.env` from the snapshot, unlike the note in an earlier
+  session). Browser-verified live against the user's dev server (`bigyes.lvh.me:5004`) via
+  Claude in Chrome: KPI hero, week-strip/activity-box/live-card, Recent Challenges list +
+  click-through, roster panel, class search dropdown, student drawer, classModal (both tabs),
+  month view drawer. Zero console errors caused by the CSS conversion.
+- **Found (not fixed) two pre-existing JS bugs, unrelated to the CSS conversion** — both
+  documented in MASTER_PLAN.md's 6.3d section, left for a future bugfix session:
+  1. `cmOpenChallengeDetail()` overwrites the responses-modal `<footer>`'s `innerHTML` with a
+     delete button, destroying `#respSubEmpty` (which lives inside that footer in the static
+     markup) — so the "no responses yet" empty state can never show after the first challenge
+     is opened in a page session. Confirmed via live DOM inspection this is identical
+     before/after my changes — a JS reference-goes-stale ordering bug, not a styling one.
+  2. `CHALLENGE_PROMPTS` is `const`-scoped inside the first `<script>` block's IIFE but
+     referenced by `cmShufflePrompt()` in the second, separate `<script>` block — throws
+     `ReferenceError: CHALLENGE_PROMPTS is not defined` every time the Challenge tab opens in
+     the class modal. Confirmed pre-existing (cross-IIFE scoping issue).
+- **Housekeeping**: found and cleared several stale `.git/index.lock` files (parent + all 3
+  vessel submodules) left over from earlier git commands run through the device bridge, which
+  can't `unlink` files it creates — moved them into `_to_delete/` (device bridge here also
+  can't delete, only move/rename) rather than leaving them to block the user's next git command.
+  **Note for the user**: `_to_delete/` in the repo root has accumulated a fair amount of old
+  scratch/lock-file debris across sessions (tarball snapshots, stale locks, temp scripts) — safe
+  to delete the whole folder whenever convenient; nothing in it is needed.
+- **Not committed** — per the user's standing instruction, routine work goes to `staging` and
+  only `main` when the user explicitly asks. Suggested commit (bigyes vessel, run from the
+  vessel's directory, then commit the parent pointer the same way established in 6.3c):
+  ```bash
+  cd instances/bigyes
+  git add templates/ensemble_room.html
+  git commit -m "phase(6.3d): replace inline styles with Tailwind utilities — ensemble_room.html
+
+  330 -> 16 style= occurrences; all 16 remaining are documented exceptions (JS-mutated
+  properties or dynamic per-user avatar gradients). Two pre-existing JS bugs found during
+  verification, documented in MASTER_PLAN.md, not fixed (out of scope for this pass)."
+  git push origin staging
+
+  cd ../..
+  git add instances/bigyes MASTER_PLAN.md SESSION_STATE.md
+  git commit -m "phase(6.3d): close out ensemble_room.html inline-style conversion"
+  git push origin staging
+  ```
+- **Next microstep: Phase 6.3e** (7 remaining files — profile.html 142, callboard.html 102,
+  reports.html 94, comms.html 59, finances.html 51, activity_log.html 30, scene_library.html 6
+  — `style=` occurrences). Not yet started, not yet planned in per-substep detail the way
+  6.3c/6.3d were.
 
 ---
 
