@@ -4,6 +4,91 @@
 
 ---
 
+## 2026-09-07 (Cowork session) — closed out Phase 6.3c (classes.html), verified + production-ready
+
+User asked to make sure work so far was bug-free and push to production if BigYes checks out,
+then continue the plan. Confirmed scope with the user first (3 clarifying questions): production
+push covers bigyes + parent only (dojodesk stays excluded — still mid-reimport with an unresolved
+merge conflict on tokens.css; rayfitness stays excluded — demo vessel per standing notes), and
+finish Phase 6.3c before pushing rather than shipping mid-refactor.
+
+**Did 6.3c-5-6, 6.3c-JS, and 6.3c-verify** (full detail in MASTER_PLAN.md's 6.3c section):
+- 6.3c-5-6: converted the `modal-my-config` panel's remaining inline styles (30 of 33; 3 kept
+  as documented JS-touched/dynamic exceptions).
+- 6.3c-JS: swept every JS-generated inline style in the file (not just `initShowModal()`'s cast
+  list) — roster rows, teacher display, class finances list, student search — plus one
+  additional find, the global `#by-confirm-modal` (static markup never covered by the six
+  tracked modals). `grep -c 'style='`: 74 -> 17, all 17 remaining are documented exceptions.
+- 6.3c-verify: browser-verified live against the user's actual running server (Claude in
+  Chrome, signed in as BigYes Admin) — My Config panel (avatar swap, character picker,
+  password section), a class's Cast tab (roster, teacher states) and Finances tab (added/
+  removed a real test expense to exercise the populated row template), Add Class modal. Zero
+  console errors. Also loaded the Studio Dashboard — no cross-page regressions.
+
+**Phase 6.3c is now closed.**
+
+**Full test suite run** (cloud-container snapshot workaround, since `device_bash` has no
+network): 89/89 passing, including a live Flask test-client render of `/classes` itself —
+confirms the template is server-side-render-clean, not just Jinja-parse-clean. This also
+covers the previously-uncommitted-at-time-of-writing 6.5.16 work (Familiar custom domain),
+which — per `git log` this session — the user had already committed and pushed to staging
+since the last SESSION_STATE.md update (commits `93cbc7c`/`6fa0f74`); that work is confirmed
+live on `staging` and covered by this same green test run.
+
+**Repo state checked this session**: `instances/dojodesk` has an unresolved `AA` merge
+conflict on `tokens.css` (matches the known-blocked reimport status — untouched, per standing
+instruction not to touch dojodesk's git state until the reimport happens). `instances/rayfitness`
+has stray `.fuse_hidden*` files (harmless bridge artifacts, not real changes). Neither affects
+this handoff since production push excludes both vessels.
+
+**Not committed** — commits go through the user's own terminal (Rule 0 / KOTODAMA_CRITICAL_RULES.md).
+Ran `bash scripts/git-clean.sh` before handing off (last git-touching action this session, per
+the environment note above — no further git commands run via `device_bash` after it). Handoff
+commands (staging commit/push, THEN the reviewed production merge to main — bigyes vessel first,
+then parent, per GIT_WORKFLOW.md/MASTER_PLAN.md Phase 12) are in the chat with the user for this
+session; repeat here for the next AI picking this up cold:
+
+```bash
+bash scripts/git-clean.sh
+
+# 1. bigyes vessel — commit + push today's 6.3c-5-6/6.3c-JS work to staging
+cd instances/bigyes
+git add templates/classes.html
+git commit -m "phase(6.3c-5-6+JS): convert classes.html modal-my-config + JS-generated inline styles"
+git push origin staging
+
+# 2. parent — docs + submodule pointer advance, staging
+cd ../..
+git add MASTER_PLAN.md SESSION_STATE.md instances/bigyes
+git commit -m "vessel(bigyes): advance submodule pointer — 6.3c-5-6+JS, Phase 6.3c complete"
+git push origin staging
+
+# 3. PRODUCTION RELEASE — bigyes vessel staging -> main (only after reviewing the diff yourself)
+cd instances/bigyes
+git checkout main
+git pull --rebase origin main
+git merge --no-ff staging -m "release: merge staging to main — Phase 6.3c complete, 6.5.16 Familiar custom domains"
+git push origin main
+git checkout staging
+
+# 4. PRODUCTION RELEASE — parent staging -> main
+cd ../..
+git checkout main
+git pull --rebase origin main
+git merge --no-ff staging -m "release: merge staging to main — Phase 6.3c complete, 6.5.16 Familiar custom domains"
+git push origin main
+git checkout staging
+
+# 5. Verify production
+curl -s https://<your-render-url>/health   # confirm git_sha matches: git rev-parse HEAD
+```
+
+**Next microstep after the push is confirmed live: Phase 6.3d** (ensemble_room.html, 237
+`style=` occurrences) — same discipline as 6.3c (per-modal substeps, JS-generated-string pass,
+browser-verify).
+
+---
+
 ## 2026-08-26 (Cowork side session) — added per-Familiar custom domain support (MASTER_PLAN.md 6.5.16)
 
 Separate, unrelated side session (Cowork, not the active Phase 6.3c inline-style work below) —

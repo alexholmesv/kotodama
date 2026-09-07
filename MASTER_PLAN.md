@@ -806,12 +806,12 @@
 ## reports.html 94, comms.html 59, finances.html 51, activity_log.html 30, scene_library.html 6.
 ## Total: 1,051.
 
-- [ ] 6.3c Replace inline `style=` attributes in classes.html. (330 occurrences — largest
-  remaining file, similar scale to admin.html's 595, so budget a similar number of substeps.)
-  **IN PROGRESS as of 2026-08-26 (Session 12): 6.3c-1 through 6.3c-5-5 done and pushed
-  through parent `fc9e2ba`/bigyes `6be6358`; 6.3c-5-5 done, changes committed pending user
-  push. 330 -> 74 remaining `style=` occurrences, all in `modal-my-config` (6.3c-5-6) plus
-  the 6.3c-JS pass (confirmed needed — see 6.3c-5-5's `initShowModal()` finding).**
+- [x] 6.3c Replace inline `style=` attributes in classes.html. (330 occurrences — largest
+  remaining file, similar scale to admin.html's 595.)
+  **DONE 2026-09-07 (Cowork session): 6.3c-1 through 6.3c-verify all complete, browser-verified
+  against the user's live server, full test suite green (89/89). 330 -> 17 remaining `style=`
+  occurrences, all documented exceptions (dynamic values or JS-touched toggles) — see
+  6.3c-JS/6.3c-verify entries below for full detail.**
   - [x] 6.3c-1 **DONE 2026-08-19 (Session 10), browser-verified.** Converted the mobile top
     bar, sticky header (sync/add-class/add-show/add-performer buttons, user-menu button +
     dropdown), page title, and KPI strip — lines 403-583, 31 of 32 `style=` attributes in that
@@ -1113,16 +1113,57 @@
         from the style-attribute conversion) still works. Clicked Cancel — modal closed
         cleanly. All 5 CSS files still 200, no console errors.
       - Commit: `phase(6.3c-5-5): convert classes.html modal-add-show inline styles`
-    - [ ] 6.3c-5-6: the last modal, `modal-my-config`. Per the 6.3c-5-2 finding, re-measure its
-      actual markup span first (not just its distance to the next `id=`/`<script>` marker) —
-      lines 2170-2288 by the pre-6.3c-5-5 line numbers, but re-confirm against the current file
-      since 6.3c-5-5 shifted line numbers by removing raw `style=` text.
-  - [ ] 6.3c-JS: a dedicated pass for any inline styles inside `<script>`-generated HTML
-    strings (admin.html's 6.3b-6 equivalent) — confirm whether this file has that pattern
-    before assuming it needs a separate substep.
-  - [ ] 6.3c-verify: browser-verify via Claude in Chrome against the user's running server —
-    every substep needs this before being considered done, not deferred to the end.
+    - [x] 6.3c-5-6 **DONE 2026-09-07 (Cowork session), browser-verified.** Converted the
+      `modal-my-config` panel in full: overlay, panel-inner wrapper, header, avatar section
+      (label, wrapper div, character grid images/names, upload-photo label, gradient-colour
+      label), name/bio fields (6 label+input/textarea pairs sharing one regex-driven pass),
+      change-password section (wrapper, heading, 3 label+input pairs, Update button), and the
+      footer (Cancel button). 30 of 33 `style=` attributes converted; `grep -c 'style='`:
+      74 -> 44 file-wide.
+      - **3 split-style exceptions, same discipline as 6.3c-5-1/5-4**: `#cfg-av-img`/
+        `#cfg-av-init` keep their `display` toggle inline (`_updateCfgPreview()` sets
+        `.style.display`/`.style.background` directly — identical pattern to the header-avatar
+        and 6.3c-5-1 exceptions); the `.cfg-char-btn` template (Jinja-rendered per character,
+        JS-touched via `.style.borderColor`/`.style.background` in `cfgPickCharacter()`/
+        `cfgHandleUpload()`/`cfgPickTint()`/`openMyConfig()`) is left inline in full.
+      - Jinja parse check: passed.
+      - Commit: `phase(6.3c-5-6): convert classes.html modal-my-config inline styles`
+  - [x] 6.3c-JS **DONE 2026-09-07 (Cowork session), browser-verified.** Confirmed the pattern
+    is real (per 6.3c-5-5's finding) and swept every JS-generated inline style in the file, not
+    just `initShowModal()`'s cast list: `_renderPanelRoster()`/`_renderCpEnrollList()` roster
+    rows, `_renderPanelTeacher()`'s three display states, `renderCfinFees()`'s expense list,
+    and `_renderRosterList()`'s student search results (Add Class modal) — plus one additional
+    find beyond the six tracked modals, the global `#by-confirm-modal` (static HTML markup, not
+    JS-generated, but never covered by any of the six-modal substeps — same category as
+    admin.html's 6.3b-5b "new real find"). The cast-list's `onmouseover`/`onmouseout` pair was
+    replaced with a `hover:bg-by-bg-2` utility instead of preserved as JS (unlike admin.html's
+    6.3b-5b precedent) since it was a pure color-swap with no other logic — removes 2 inline
+    handlers per row. `grep -c 'style='`: 44 -> 17.
+    - **All 17 remaining `style=` occurrences in the file are documented, intentional
+      exceptions**: header-avatar display toggle (6.3c-1), class-card filter `display:none`
+      and enrollment-meter-fill `width:%` (6.3c-5-1), `cp-enroll-empty` display toggle
+      (6.3c-5-1), 3x hardcoded two-color avatar gradients in JS templates (not design tokens,
+      same category as the existing per-user tint exception), `past-term-warning`/
+      `roster-selected-summary` display toggles (6.3c-5-4), and this session's `cfg-av-img`/
+      `cfg-av-init`/`.cfg-char-btn`/tint-swatch-gradient exceptions above. Nothing left
+      unconverted without a documented reason.
+    - Jinja parse check: passed after every edit.
+    - Commit: `phase(6.3c-JS): convert classes.html JS-generated inline styles + by-confirm-modal`
+  - [x] 6.3c-verify **DONE 2026-09-07 (Cowork session).** Browser-verified live via Claude in
+    Chrome against the user's actual running server (`bigyes.lvh.me:5004`, signed in as
+    BigYes Admin): opened My Config (avatar preview swap character->gradient and back,
+    character-grid selection highlight, password section) — all rendering and JS interactions
+    correct; opened a class's detail panel Cast tab (populated roster rows, "no teacher
+    assigned" state) and Finances tab (empty state, added and removed a real test expense to
+    exercise the populated row template, revenue calc updated live); opened Add Class modal
+    (form fields, Tip box, enrollment search empty state). Also loaded the Studio Dashboard to
+    confirm no cross-page regressions. Zero console errors across all of it. Full automated
+    suite also run same session: 89/89 passing (includes a live Flask test-client render of
+    `/classes` itself, confirming the template is also server-side-render-clean, not just
+    Jinja-parse-clean).
   - Commit per substep: `phase(6.3c-N): [section] — classes.html`
+  - **Phase 6.3c is now closed.** `classes.html`: 330 -> 17 `style=` occurrences (all
+    documented exceptions). Next: 6.3d (ensemble_room.html, 237 occurrences).
 
 - [ ] 6.3d Replace inline `style=` attributes in ensemble_room.html. (237 occurrences)
   - [ ] 6.3d-1 through 6.3d-3 (estimated ~3 substeps)
