@@ -14,6 +14,7 @@ from database import open_platform_db
 from vessel_engine.familiars.naming import generate_familiar_name
 from vessel_engine.familiars.avatar import generate_avatar
 from shared_backend.services.familiar_service import get_familiar_by_slug
+from shared_backend.services.familiar_domain_service import is_custom_domain_available
 
 # Baseline upload hygiene (FAMILIARS.md §1.5) — an allowlist, not "active scanning" of
 # content (explicitly declined). No server-executable extension is ever accepted here,
@@ -122,6 +123,39 @@ def update_familiar_names(slug: str, familiar_name: str = None, project_name: st
         raise ValueError("Nothing to update — provide a new Familiar Name and/or Project Name.")
 
     _touch_familiar(slug, **updates)
+    return get_familiar_by_slug(slug)
+
+
+def update_familiar_custom_domain(slug: str, custom_domain: str = None) -> dict:
+    """Attach, change, or clear a Familiar's custom domain (2026-08-26 addition).
+
+    Unlike update_familiar_names(), an explicit blank/None here is meaningful (clears the
+    domain) rather than "leave unchanged" — a Familiar's custom domain is one value, not
+    a set of optional fields, so there's no ambiguity to resolve the way there is between
+    familiar_name/project_name. Callers that want to leave it untouched simply don't call
+    this function at all (see kotodama_admin/routes.py's familiar_edit()).
+
+    Args:
+        slug: Familiar slug
+        custom_domain: new domain (e.g. "www.masterkoldo.com"), or None/blank to remove
+            the Familiar's custom domain entirely (it keeps resolving at its own
+            <slug>.<BASE_DOMAIN> subdomain either way)
+
+    Returns:
+        The updated familiars row dict
+
+    Raises:
+        ValueError: slug not found, or custom_domain is already claimed by a Vessel or
+            another Familiar
+    """
+    if not get_familiar_by_slug(slug):
+        raise ValueError(f"No Familiar found for slug '{slug}'.")
+
+    custom_domain = (custom_domain or '').strip() or None
+    if custom_domain and not is_custom_domain_available(custom_domain, exclude_familiar_slug=slug):
+        raise ValueError(f"Custom domain '{custom_domain}' is already in use by a Vessel or another Familiar.")
+
+    _touch_familiar(slug, custom_domain=custom_domain)
     return get_familiar_by_slug(slug)
 
 

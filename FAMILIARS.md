@@ -184,6 +184,50 @@ practice, distinct from scanning, and applies regardless:
 **LOCKED**: explicitly deferred. No file-size, total-storage, or upload-rate caps in this phase —
 a deliberate scope cut for a personal-hosting context. Revisit only if it becomes a real problem.
 
+### 1.7 Custom domains (LOCKED 2026-08-26, added retroactively)
+
+Added after a user question: "I want to host a static site with a proper subdomain, and point my
+own registered domain (e.g. `www.masterkoldo.com`) at it." Vessels already had this — a
+`custom_domain` column checked in `resolve_tenant()` (`WHERE vessel_slug = ? OR custom_domain =
+?`) — but Familiars, the better conceptual fit for "small static site, no CMS," did not.
+
+- `familiars.custom_domain` (nullable TEXT, §3) — optional, set at Summon time or anytime after
+  via the Edit dialog. A Familiar with none set is unaffected and keeps resolving only at its own
+  `<slug>.<BASE_DOMAIN>` subdomain.
+- **Exact Host-header match only** — deliberately mirrors Vessels' existing behavior rather than
+  being "smarter." `www.masterkoldo.com` and the bare apex `masterkoldo.com` are two distinct
+  values; storing one does not make the other resolve. If both are wanted, that's either two
+  Familiars' worth of custom_domain slots (not useful — a slug can only belong to one Familiar) or,
+  more practically, a plain DNS/registrar-level redirect from the apex to `www`, outside Kotodama
+  entirely.
+- **Cross-table uniqueness enforced** (`is_custom_domain_available()` in `familiar_service.py`,
+  mirrors `is_slug_available()`'s §1.1 reasoning exactly): a domain already set on a Vessel is
+  rejected for a Familiar, and vice versa — checked at both `create_familiar()` and
+  `update_familiar_custom_domain()`. SQLite can't express a UNIQUE constraint spanning two
+  separate tables, same reasoning as `slug`, so this lives in application code.
+  - **Known gap, documented rather than silently fixed**: Vessels' own `custom_domain` was never
+    itself uniqueness-checked anywhere in `tenant_service.py`, before or after this addition. This
+    means a pre-existing Vessel *could* already collide with a domain a new Familiar tries to
+    claim — the check above stops the collision from being created going forward but can't
+    retroactively catch one that already exists. Worth a small follow-up in `tenant_service.py`
+    if this ever actually bites.
+- Resolution: `resolve_and_serve_familiar()` (§1.3) now calls a new `get_familiar_by_host(host)`
+  instead of slug-only lookup — `WHERE slug = ? OR custom_domain = ?`, same shape as
+  `resolve_tenant()`'s own Vessel query. Every other caller in the codebase (admin edit/upload/
+  delete routes) still uses slug-only `get_familiar_by_slug()` — a URL path parameter is never a
+  full Host header, so that distinction matters.
+- `is_custom_domain_available()` and `get_familiar_by_host()` both live in
+  `shared_backend/services/familiar_domain_service.py`, not `familiar_service.py` — split out the
+  same day, after the two functions pushed `familiar_service.py` over AI_LAWS Law 2's 400-line
+  cap (448 lines). `get_familiar_by_slug()` and everything else stayed in `familiar_service.py`.
+- **Getting a domain to actually resolve still requires the same two external steps §2.1 already
+  documents for reaching production at all**: (1) DNS at the registrar pointing the domain at
+  Render (a `CNAME` for `www`, an `A`/ALIAS record for the apex), and (2) adding that domain as
+  its own **Custom Domain** entry on the Kotodama Render service (Render supports multiple domains
+  per service — see `DEPLOY.md` Step 5). Saving `custom_domain` in the Familiars registry only
+  controls which Familiar Kotodama serves once a request already arrives with that Host header —
+  it does not by itself make DNS or TLS work.
+
 ---
 
 ## 2 — Folder & git contract
@@ -202,6 +246,42 @@ a deliberate scope cut for a personal-hosting context. Revisit only if it become
 - `slug` validation: reuse the existing pattern from `scripts/provision_new_instance.py`
   (`^[a-z0-9][a-z0-9\-]{1,48}[a-z0-9]$`) for consistency and because it's already proven safe for
   filesystem/subdomain use.
+
+### 2.1 — Getting a Familiar's files to production (LOCKED 2026-07-28, added retroactively)
+
+The rest of this section describes the local/dev picture. **Missed until Caelorum's actual
+production launch**: because a Familiar's contents are gitignored from Kotodama's own repo by
+design (above), there was — for the entire time this spec existed — no mechanism whatsoever for a
+Familiar's files to reach the production server. A Familiar created locally only ever existed on
+the machine that created it; the production platform DB and persistent disk had no record of it
+and no copy of its files. This is now fixed, and the fix is part of the spec, not a one-off:
+
+- `familiars.git_remote_url` (nullable) — a Familiar may optionally point at its own external git
+  remote (e.g. `https://github.com/you/your-familiar.git`). Set via the Scrying Pool's "Import from
+  Git URL" field on Summon, alongside `project_name`/`familiar_name` — when set,
+  `create_familiar()` skips the blank local scaffold entirely (no placeholder `index.html`, no
+  local `git init`) since the folder will be populated by a clone instead.
+- `shared_backend/services/familiar_sync_service.py` clones (first time) or fetches +
+  `reset --hard` + `clean -fd` (every time after) that remote's default branch onto
+  `FAMILIARS_DIR/<slug>` — the production folder is meant to be an exact mirror of the remote, not
+  a working copy with local drift.
+- Two ways this runs: automatically, every boot, via `start.sh` calling
+  `sync_all_familiars_from_git()` (never raises — one Familiar's sync failure is logged and
+  skipped, every other Familiar and the app's own startup continue); or on demand, via the "⟳ Sync
+  from Git" admin button, for when you don't want to wait for a full redeploy.
+- **Render-specific requirement**: `render.yaml` must set `FAMILIARS_DIR`/`FAMILIAR_AVATAR_DIR` to
+  paths on the persistent disk (`/var/data/...`) — same reasoning as `INSTANCES_DIR` for Vessels.
+  Without this, a Familiar's folder defaults to a relative path inside the ephemeral build
+  container and is wiped on every deploy.
+- **Private-repo gotcha, confirmed live**: cloning a private Familiar repo requires that repo be
+  explicitly added to the `GITHUB_TOKEN` fine-grained PAT's repository access list (Contents:
+  Read-only is enough) — the same PAT already used for the three vessel submodules in
+  `render.yaml`'s `buildCommand`. Those three never actually exercised the token because they're
+  public; a private Familiar repo is likely the first real test of its scope. The failure mode
+  looks like `remote: Write access to repository not granted` / `403` — misleading wording, it
+  really means "this repo isn't in the token's list at all," not a literal write-permission gap.
+- A Familiar with no `git_remote_url` (the original, still-supported path) is entirely unaffected
+  — it just never gets swept into the sync loop.
 
 ---
 
@@ -223,6 +303,9 @@ guard-check everywhere Vessel code runs).
 | `folder_path` | TEXT | relative path, `familiars/<slug>` |
 | `avatar_asset_path` | TEXT | see §4.2 — stored **outside** the Familiar's own repo |
 | `avatar_generation_prompt` | TEXT | the literal prompt used, for regeneration/debugging |
+| `git_remote_url` | TEXT, nullable | optional (§2.1) — external git remote a Familiar syncs from |
+| `custom_domain` | TEXT, nullable | optional (§1.7) — exact Host-header match, cross-table unique with `vessels.custom_domain` |
+| `status` | TEXT | `'active'` \| `'suspended'` (6.5.7b) |
 | `created_at` | TEXT (ISO) | |
 | `health_status` | TEXT | `'ok'` \| `'missing_folder'` |
 | `last_health_check` | TEXT (ISO) | |
@@ -351,6 +434,12 @@ instantly which protocol applies.
 
 ### Decision log
 
+- **2026-08-26** — per-Familiar custom domains added (§1.7), after a user question about
+  pointing their own registered domain at a Familiar-hosted static site. Three design calls
+  confirmed with the user before building (settable both at Summon and via post-creation Edit;
+  exact Host-header match, no www/apex normalization, matching Vessels' existing behavior;
+  cross-table uniqueness against `vessels.custom_domain` too) rather than picked unilaterally and
+  flagged after the fact.
 - **2026-07-28** — §1.2/§1.3's cookie-isolation guarantee now has an automated regression test
   (`tests/test_familiar_security.py::TestCookieIsolation::test_session_cookie_has_no_domain_scope`),
   closing the exact gap this document flagged in 6.5.0/6.5.13: "protected by the 6.5.13

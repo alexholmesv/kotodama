@@ -65,22 +65,33 @@ Vessel submodules under `instances/`:
 Full rules and the release procedure live in `GIT_WORKFLOW.md`. Read that file
 for anything git-related. The two laws every AI must know from memory:
 
-1. **All commits go to `staging`.** Never commit or push directly to `main`.
-   `main` is production. It is only updated by a merge from staging after
-   tests pass.
+1. **All commits go to `staging`. This applies to vessel submodules exactly as it
+   applies to the parent repo.** Never commit or push directly to `main`.
+   `main` is production — for a vessel too, not just for the parent. It is only
+   updated by a merge from staging after tests pass and a human has reviewed.
 
 2. **Vessel push order.** Always push the vessel submodule before advancing
-   the parent pointer. The parent pointer always advances on `staging`.
+   the parent pointer. Both push to `staging`.
 
 ```bash
 # Vessel change — correct order:
 cd instances/<vessel>
-git add -A && git commit -m "..." && git push origin main   # vessel → its own main
+git add <specific files>            # read `git status` first; never blind `git add -A`
+git commit -m "..."
+git push origin staging             # vessel → its own STAGING (never main — that's production)
 
 cd ../..
 git add instances/<vessel>
 git commit -m "vessel(<vessel>): advance submodule pointer"
 git push origin staging   # parent pointer → staging (NOT main)
 ```
+
+> **Corrected 2026-07-31.** This snippet previously read `git push origin main`
+> for the vessel, described as "vessel → its own main". That was wrong and
+> directly contradicted `GIT_WORKFLOW.md` §1, which corrected the same mistake on
+> 2026-07-16. Following it would have pushed a vessel straight to production from
+> routine development work — the exact failure the rule above exists to prevent.
+> The `git add -A` was also replaced: `GIT_WORKFLOW.md` §3 requires reading
+> `git status` before staging, or you commit `.env`, `.db` and venv files.
 
 Multiple vessels changed: push all vessels first, then one parent commit for all pointer updates.

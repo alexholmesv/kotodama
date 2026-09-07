@@ -14,7 +14,7 @@ import os
 
 from flask import request, g, send_from_directory, Response
 
-from shared_backend.services.familiar_service import get_familiar_by_slug
+from shared_backend.services.familiar_domain_service import get_familiar_by_host
 
 # Exact value locked in FAMILIARS.md §1.4 — permissive on inline script/style so simple
 # uploaded/AI-authored single-file apps work unmodified; connect-src 'self' means no
@@ -35,7 +35,9 @@ def resolve_and_serve_familiar():
     Familiars share one flat subdomain namespace (FAMILIARS.md §1.1), but the slug
     uniqueness check in familiar_service.is_slug_available() guarantees a slug can never
     exist in both tables, so this two-step lookup is unambiguous: a given host resolves
-    to exactly one of "Vessel," "Familiar," or "neither."
+    to exactly one of "Vessel," "Familiar," or "neither." The same guarantee extends to
+    custom_domain (2026-08-26 addition) via is_custom_domain_available() — see
+    get_familiar_by_host()'s docstring.
 
     X-Content-Type-Options, X-Frame-Options, Referrer-Policy, and Permissions-Policy are
     NOT set here — app.py's apply_security_headers() after_request hook already applies
@@ -52,11 +54,10 @@ def resolve_and_serve_familiar():
         return None  # a Vessel already claimed this host
 
     host = request.host.split(':')[0]
-    slug = host.split('.')[0]
 
-    familiar = get_familiar_by_slug(slug)
+    familiar = get_familiar_by_host(host)
     if not familiar:
-        return None  # not a Familiar host either — let normal routing 404 it
+        return None  # not a Familiar host (by slug or custom_domain) either — let normal routing 404 it
 
     if familiar.get('status') == 'suspended':
         # Deactivated via the Scrying Pool (6.5.7b) — behaves as if it doesn't exist to

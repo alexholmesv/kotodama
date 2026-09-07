@@ -26,7 +26,7 @@ from shared_backend.services.familiar_service import (
 )
 from shared_backend.services.familiar_edit_service import (
     save_uploaded_file, update_familiar_names, reroll_familiar_name,
-    regenerate_familiar_avatar, set_familiar_status,
+    regenerate_familiar_avatar, set_familiar_status, update_familiar_custom_domain,
 )
 from shared_backend.services.familiar_sync_service import sync_familiar_from_git
 from vessel_backup_restore import (
@@ -808,6 +808,8 @@ def summon_familiar():
       (e.g. Caelorum) instead of scaffolding a blank one. When set, the folder is left
       empty for a follow-up "Sync from Git" action (or the next boot's automatic sync via
       start.sh) to clone into — see familiar_sync_service.py.
+    - custom_domain: optional (2026-08-26 addition) — e.g. "www.masterkoldo.com". Can also
+      be attached/changed later via the Edit dialog (familiar_edit() below).
 
     Returns:
         Redirect to admin.familiars with a flash message
@@ -815,19 +817,22 @@ def summon_familiar():
     project_name = request.form.get('project_name', '').strip()
     familiar_name = request.form.get('familiar_name', '').strip()
     git_remote_url = request.form.get('git_remote_url', '').strip()
+    custom_domain = request.form.get('custom_domain', '').strip()
 
     try:
         familiar = create_familiar(
             project_name=project_name,
             familiar_name=familiar_name or None,
             git_remote_url=git_remote_url or None,
+            custom_domain=custom_domain or None,
         )
         log_platform_audit(
             actor_email=get_audit_actor(g.current_person),
             action='summon_familiar',
             tenant_slug=familiar['slug'],
             details=f"familiar_name={familiar['familiar_name']} project_name={familiar['project_name']}"
-                    f"{' git_remote_url=' + git_remote_url if git_remote_url else ''}",
+                    f"{' git_remote_url=' + git_remote_url if git_remote_url else ''}"
+                    f"{' custom_domain=' + custom_domain if custom_domain else ''}",
             ip_address=request.remote_addr,
         )
         if git_remote_url:
@@ -908,19 +913,29 @@ def familiar_upload(slug):
 @admin_bp.route('/familiars/<slug>/edit', methods=['POST'])
 @require_kamisama
 def familiar_edit(slug):
-    """Edit a Familiar's Familiar Name and/or Project Name.
+    """Edit a Familiar's Familiar Name, Project Name, and/or custom domain.
 
-    Form params: familiar_name, project_name (either or both, blank = unchanged).
+    Form params:
+    - familiar_name, project_name: either or both, blank = unchanged (see
+      update_familiar_names()'s "nothing to update" semantics)
+    - custom_domain: unlike the two above, this field is applied whenever the form key is
+      present at all (2026-08-26 addition) — an explicit blank clears the domain rather
+      than meaning "unchanged," since a Familiar's custom domain is one value, not a set
+      of independently-optional fields. The Edit dialog template always includes this
+      input, so submitting that form is always an explicit choice about the domain.
 
     Returns:
         Redirect to admin.familiars with a flash message
     """
     try:
-        update_familiar_names(
-            slug,
-            familiar_name=request.form.get('familiar_name', ''),
-            project_name=request.form.get('project_name', ''),
-        )
+        if request.form.get('familiar_name', '').strip() or request.form.get('project_name', '').strip():
+            update_familiar_names(
+                slug,
+                familiar_name=request.form.get('familiar_name', ''),
+                project_name=request.form.get('project_name', ''),
+            )
+        if 'custom_domain' in request.form:
+            update_familiar_custom_domain(slug, request.form.get('custom_domain', ''))
         flash(f'Familiar "{slug}" updated.', 'success')
     except ValueError as exc:
         flash(f'Update failed: {exc}', 'error')

@@ -623,7 +623,14 @@ def api_profile_update_self():
         if len(parts) >= 2
         else (full_name[:2].upper() if full_name else '')
     )
-    avatar_raw = (g.current_identity or {}).get('avatar') or ''
+    # Echo back the submitted avatar rather than reading g.current_identity: that's a
+    # per-request row snapshot taken before this handler's UPDATE above, so it never
+    # reflects the change just made — returning it here silently echoed the OLD avatar
+    # back to the client that just replaced it (fix for 6.10).
+    if 'avatar' in data:
+        avatar_raw = (data['avatar'] or '').strip()
+    else:
+        avatar_raw = (g.current_identity or {}).get('avatar') or ''
     return jsonify({"ok": True, "name": full_name, "initials": initials, "avatar_url": avatar_raw or None})
 
 

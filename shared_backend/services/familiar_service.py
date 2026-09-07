@@ -19,6 +19,7 @@ from datetime import datetime
 
 from database import open_platform_db
 from scripts.provision_new_instance import VALID_SLUG
+from shared_backend.services.familiar_domain_service import is_custom_domain_available
 from vessel_engine.familiars.naming import generate_familiar_name
 from vessel_engine.familiars.avatar import generate_avatar, PLACEHOLDER_ASSET_PATH, AVATAR_DIR
 
@@ -166,7 +167,12 @@ def _create_familiar_folder(slug: str, familiar_name: str, project_name: str) ->
     return folder_path
 
 
-def create_familiar(project_name: str, familiar_name: str = None, git_remote_url: str = None) -> dict:
+def create_familiar(
+    project_name: str,
+    familiar_name: str = None,
+    git_remote_url: str = None,
+    custom_domain: str = None,
+) -> dict:
     """Create a new Familiar: folder, plain git repo, avatar, and registry row.
 
     Args:
@@ -180,13 +186,20 @@ def create_familiar(project_name: str, familiar_name: str = None, git_remote_url
             to populate via clone, either on next boot (start.sh) or an on-demand "Sync from
             Git" admin action. See db_init.py's migrate_familiars_git_remote_url for why this
             column exists: without it, a Familiar's real files had no path to production.
+        custom_domain: optional, e.g. "www.masterkoldo.com" (2026-08-26 addition). Exact
+            Host-header match only — see get_familiar_by_host() below and
+            is_custom_domain_available()'s docstring for why "www." and the bare apex are
+            treated as two distinct values, not aliases of each other. Can also be set
+            later via familiar_edit_service.update_familiar_custom_domain() — this isn't
+            the only way to attach one.
 
     Returns:
         dict of the inserted familiars row
 
     Raises:
-        ValueError: project_name is blank, or the derived slug is already taken by a
-            Vessel or another Familiar
+        ValueError: project_name is blank, the derived slug is already taken by a Vessel
+            or another Familiar, or custom_domain is already claimed by a Vessel or
+            another Familiar
     """
     project_name = (project_name or '').strip()
     if not project_name:
@@ -194,12 +207,15 @@ def create_familiar(project_name: str, familiar_name: str = None, git_remote_url
 
     familiar_name = (familiar_name or '').strip() or generate_familiar_name()
     git_remote_url = (git_remote_url or '').strip() or None
+    custom_domain = (custom_domain or '').strip() or None
 
     slug = _slugify(familiar_name, project_name)
     if not VALID_SLUG.match(slug):
         raise ValueError(f"Could not derive a valid slug from '{familiar_name}-{project_name}'.")
     if not is_slug_available(slug):
         raise ValueError(f"Slug '{slug}' is already in use by a Vessel or another Familiar.")
+    if custom_domain and not is_custom_domain_available(custom_domain):
+        raise ValueError(f"Custom domain '{custom_domain}' is already in use by a Vessel or another Familiar.")
 
     if git_remote_url:
         # Imported Familiar — leave the folder for familiar_sync_service to clone into.
@@ -222,11 +238,12 @@ def create_familiar(project_name: str, familiar_name: str = None, git_remote_url
         db.execute(
             """INSERT INTO familiars
                    (id, slug, familiar_name, project_name, subdomain, folder_path,
-                    avatar_asset_path, avatar_generation_prompt, git_remote_url, health_status,
-                    created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ok', ?, ?)""",
+                    avatar_asset_path, avatar_generation_prompt, git_remote_url, custom_domain,
+                    health_status, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ok', ?, ?)""",
             (familiar_id, slug, familiar_name, project_name, subdomain, folder_path,
-             avatar['avatar_asset_path'], avatar['avatar_generation_prompt'], git_remote_url, now, now)
+             avatar['avatar_asset_path'], avatar['avatar_generation_prompt'], git_remote_url,
+             custom_domain, now, now)
         )
         db.commit()
     finally:
@@ -242,6 +259,7 @@ def create_familiar(project_name: str, familiar_name: str = None, git_remote_url
         'avatar_asset_path': avatar['avatar_asset_path'],
         'avatar_generation_prompt': avatar['avatar_generation_prompt'],
         'git_remote_url': git_remote_url,
+        'custom_domain': custom_domain,
         'health_status': 'ok',
         'status': 'active',
         'created_at': now,

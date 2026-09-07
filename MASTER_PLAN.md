@@ -466,29 +466,899 @@
   - First push (`af5c8c8` bigyes / `656c3e5` parent) already landed on staging with the broken
     link-chain version. This revert is a follow-up commit — not yet pushed, see SESSION_STATE.md
     for the exact commands.
+  - **RESOLVED, 2026-08-19 (Session 10, during 6.10):** the "New follow-up item" above (a real
+    Flask route serving `instances/<slug>/static/<path:filename>`) is done. `app.py` now sets
+    `static_folder=None` and registers a tenant-aware replacement at the `static` endpoint
+    (checks `instances/<slug>/static/` first when `g.tenant` is set, falls back to app-root
+    `static/`), covered by `tests/test_vessel_static.py` (4 tests: vessel CSS served, missing
+    file 404s cleanly, admin-panel/no-tenant fallback, cross-tenant isolation). Confirmed live
+    via browser network tab: all 5 CSS files (tokens/components/layout/nd-mode/overrides) now
+    return 200 on both `/dashboard` and `/profile`.
+    The local `:root` REVERT blocks added above (in admin.html, classes.html,
+    ensemble_room.html) are now redundant — the real `<link>` chain works — but are left in
+    place as-is: their values are correct (unlike the unrelated login.html circular-var bug
+    also found and fixed this session), so they're inert duplication, not a live bug. Cleanup
+    (deleting the three blocks) is optional and non-blocking; not scheduled as its own
+    microstep to avoid opening a new side-quest before Phase 6 closes.
 
 - [ ] 6.3b Replace inline `style=` attributes in admin.html.
-  - File: admin.html (583 style= occurrences)
+  - File: admin.html (595 `style="` occurrences across 583 lines; file is 5078 lines)
   - Strategy: Convert inline styles to Tailwind utility classes where possible; move complex styles to overrides.css
-  - Expected outcome: ~250–300 lines of changes
   - Commit: `phase(6.3b): replace inline styles in admin.html with Tailwind utilities`
 
-- [ ] 6.3c Replace inline `style=` attributes in classes.html.
-  - File: classes.html (330 style= occurrences)
-  - Strategy: Same as 6.3b
-  - Commit: `phase(6.3c): replace inline styles in classes.html with Tailwind utilities`
+  **SPLIT INTO SUB-MICROSTEPS (2026-07-31, Session 8) — per AI_LAWS Rule S2.**
+  The original "~250–300 lines of changes" estimate was low: 583 lines of admin.html carry a
+  `style=` attribute, so a single pass is roughly double the 250-line cap Rule S2 sets. Split
+  into six sub-microsteps below, each independently committable and browser-verifiable.
 
-- [ ] 6.3d Replace inline `style=` attributes in ensemble_room.html.
-  - File: ensemble_room.html (237 style= occurrences)
-  - Strategy: Same as 6.3b
-  - Commit: `phase(6.3d): replace inline styles in ensemble_room.html with Tailwind utilities`
+  **Pre-work findings that shape this split (verified 2026-07-31 by grep against the file):**
+  - **6.3a already did the hex→var work here.** Inline styles are now almost entirely
+    `var(--by-*)`: 222 `--by-ink`, 144 `--by-ink-3`, 106 `--by-bg`, 69 `--by-ink-2`,
+    44 `--by-bd`, 37 `--by-ink-4`, 34 `--by-tomato`, 25 each `--by-yes`/`--by-bg-3`,
+    23 `--by-bg-2`, plus a long tail. Only **4 raw hex values** remain inside inline styles
+    (`#FBBF24` ×2, `#F472B6`, `#818CF8`) — these are chart/avatar-tint values, check against
+    6.3a's documented exception list before converting.
+  - **Only 3 inline styles are Jinja-dynamic** (`style="...{{ ... }}..."`). Conversion risk from
+    template expressions is therefore near zero — the risk is CSS ordering, not Jinja.
+  - **Property mix is overwhelmingly color**: `color:` 389, `background:` 214,
+    `border-color:` 111 — i.e. ~72% of all declarations map onto Tailwind color utilities the
+    config already knows about. Layout properties (`width`, `padding`, `display`, `flex`) are a
+    small minority and several belong in `overrides.css`, not a utility class.
+  - **Tailwind here is the browser CDN JIT** (`cdn.tailwindcss.com?plugins=forms`), configured
+    by an inline `tailwind.config` object at admin.html lines 13–44 that maps utility names onto
+    `var(--by-*)`. This is *not* the broken external-CSS-chain situation from 6.3a — the CDN
+    genuinely loads and the `--by-*` tokens genuinely resolve (they come from the local `:root`
+    block that 6.3a's revert restored, lines 58–459). Tailwind utilities are therefore a real,
+    working conversion target here in a way `instances/<vessel>/static/*.css` still is not.
+  - **The config is incomplete relative to what the markup actually uses — but less so than a
+    first pass suggests. Corrected 2026-07-31 after reading the `:root` block (lines 69–95):**
+    - `--by-bd` (44×), `--by-bd-thick` (16×), `--by-bd-soft`, `--by-bd-dash` are **border
+      shorthands, not colors** (`--by-bd:1px solid var(--by-ink)`). A `borderColor` config entry
+      for them would emit `border-color:1px solid #141210` — invalid CSS. Correct conversion is
+      to split the shorthand: `border:var(--by-bd)` → `border border-by-ink`;
+      `border:var(--by-bd-thick)` (1.5px) → `border-[1.5px] border-by-ink`;
+      `--by-bd-soft` → `border border-by-bg-3`. No config change needed for any of them.
+    - `--by-sh-1` (9×) is `4px 4px 0 0 var(--by-ink)` — **already in the config** as
+      `boxShadow['by-hard']`. Use `shadow-by-hard`. Likewise `--by-sh-yes` → `shadow-by-hard-yes`.
+      No config change needed.
+    - `--by-f-display/-sans/-body/-mono` (27×) already map to the config's `fontFamily`
+      display/sans/body/mono. Use `font-display`/`font-sans`/`font-body`/`font-mono`.
+      No config change needed.
+    - **Genuinely missing, and the only additions 6.3b-1 makes** — all colors:
+      `--by-on-accent`, `--by-success-green`, `--by-success-dark-bg`, `--by-success-dark-text`,
+      `--by-warning-bg`, `--by-warning-text`, `--by-warning-accent`, `--by-tier-discount`,
+      `--by-error-dark-bg/-text/-border`.
+    Converting a token before its utility exists would produce a class name Tailwind never
+    generates — a silent-failure mode in the same family as the 6.3a link-chain bug. **Extend
+    the config first (6.3b-1), convert second.**
+  - **Pre-existing config bug found, not fixed here**: the config maps
+    `'by-night-on': 'var(--by-night-soft)'`, but `--by-night-soft` is `#1E1B17` (a near-black)
+    while `--by-night-on` is `#C9BFA8` (the light on-night text color). Any existing
+    `text-by-night-on` therefore renders near-black on near-black. Left alone deliberately —
+    changing it is a visual change to whatever currently uses it, which belongs in its own
+    microstep with its own browser check, not folded into a mechanical conversion pass.
+  - **The open risk this split was designed to surface early**: the CDN injects its generated
+    stylesheet at runtime, and admin.html has its own `<style>` block (58–459) defining `.by-*`
+    component classes. An inline `style=` beats both; a Tailwind class does not. Where a
+    converted element also carries a `.by-*` class touching the same property, the winner is
+    decided by injection order, not specificity. 6.3b-1 was deliberately small so this could be
+    proven or disproven in the browser before ~500 further conversions depended on it.
+  - **RESOLVED 2026-07-31 — Tailwind wins. 6.3b-2..6 are cleared to proceed.** User visually
+    verified `bigyes.lvh.me:5004/dashboard` after 6.3b-1. The decisive test case was the header
+    avatar: the page's own `.av` rule sets `width:32px;height:32px`, and 6.3b-1 replaced the
+    inline 28px override with Tailwind's `w-7 h-7`. The avatar rendered at 28px, i.e. the
+    Tailwind utility beat the `.by-*`/`.av` component class at equal specificity — consistent
+    with the Play CDN appending its generated `<style>` to `<head>` after the page's own.
+    Also confirmed correct in the same pass: user-menu dropdown position + hard shadow, the
+    "Add performer" button (1.5px border, uppercase, hard shadow), and the mobile drawer.
+    **Consequence**: converting `style=` → Tailwind utility is safe in this file even when the
+    element also carries a `.by-*` class. This does NOT extend to `!important` rules (e.g.
+    `#user-menu-drop button:hover` at line ~414) or to ID-selector rules, which still outrank
+    utilities on specificity regardless of order — check those individually if one is touched.
 
-- [ ] 6.3e Replace styles in remaining files (reports.html, finances.html, partials).
-  - Files: reports.html, finances.html, activity_log.html, callboard.html, profile.html, comms.html, login.html, etc.
-  - Strategy: Systematic replacement of hex colors and inline styles
-  - Commit: `phase(6.3e): replace hardcoded styles in remaining BigYes templates`
+- [x] 6.3b-1 **DONE 2026-07-31 (Session 8), verified in browser.** Extended admin.html's inline
+  `tailwind.config` with the 11 missing **color** tokens (list above — no borderColor/boxShadow/
+  fontFamily additions were needed, see the correction above), then converted lines 463–622:
+  flash messages, mobile top bar, mobile drawer, and the sticky header. `style=`-bearing lines in
+  admin.html: 583 → 562. Jinja parse confirmed clean.
+  - **Two inline styles deliberately survive in this range, both commented in-place:**
+    1. `#header-av-img` / `#header-av-init` keep their `display` declaration inline.
+       `_updateHeaderAvatar()` (line ~3131) reveals each node by assigning `style.display = ''`.
+       A Tailwind `hidden` class would outlive that assignment and leave the element permanently
+       hidden — a mechanical convert-everything pass breaks the avatar here. This is the
+       generalisable lesson for 6.3b-2..6: **before converting a `display` declaration, grep for
+       JS that assigns `.style.display` on that element.**
+    2. `#header-av-init`'s per-user tint gradient (`linear-gradient(135deg,{{ tint[0] }},…)`) —
+       computed per request, not a design token. Same documented exception as profile.html's.
+  - **Boundary corrected from 463–806 to 463–622 (2026-07-31).** Lines 626–806 sit inside
+    `{% if mock_preview %}` — a static design mockup that only renders with `?mock_preview=1`
+    on the URL. Converting it in the pilot would mean the pilot's headline risk (CSS injection
+    order) gets "verified" against markup the user isn't actually looking at on a normal
+    `/dashboard` load. The mock block moves to 6.3b-2, where it is called out explicitly so
+    whoever verifies it knows to append the query param.
+  - **Verification (do not skip, Rule S6)**: user loads `bigyes.lvh.me:5004/dashboard` and
+    confirms the header/drawer render identically. Specifically confirm a converted element that
+    also carries a `.by-*` class still shows the intended color — that is the ordering test, and
+    it is the whole reason this sub-microstep is small.
+  - Commit: `phase(6.3b-1): extend admin.html tailwind config; convert header/drawer inline styles`
 
-- [ ] 6.4 Create `instances/bigyes/static/css/overrides.css`.
+- [x] 6.3b-2 **DONE 2026-08-11, not yet browser-verified.** Converted lines 640–1113: the
+  `mock_preview` block (roster table + volunteer-pool/scene-generator mock), the dashboard and
+  performers-page headers, the Weekly Schedule Matrix, the live Roster section, the Shows &
+  Volunteer Slots section (including the accepted/requested/unassigned shift-row states, which
+  had a 3-way Jinja-conditional inline `background`/`border-color` — converted to a matching
+  3-way conditional Tailwind class list rather than left inline, consistent with 6.3b-1's
+  ordering-safety finding), and the Spontaneity Engine / Warm-up Draw section.
+  - Boundary actually ends at line 1113 (`</section>` closing Spontaneity Engine, right before
+    `{% endif %}` and the unrelated `bs-shows-bookings` backstage section begins) rather than the
+    planned ~1105 — cut at the section edge per the plan's own instruction not to split mid-element.
+  - `style=`-bearing lines in admin.html: 562 → 451 (~111 converted, slightly above the ~100
+    estimate).
+  - **`#roster-section`'s Jinja-only `display:none` (server-rendered once, not JS-toggled)
+    converted to a conditional `hidden` class** — confirmed safe by grepping the whole file for
+    `.style.display` assignments targeting `roster-section`; none exist (unlike the
+    `#header-av-img`/`#header-av-init` case from 6.3b-1, which does have JS toggling it and was
+    correctly left inline there).
+  - **7 inline styles deliberately survive, each with a `WHY` comment in the markup:**
+    `grid-template-columns` (layout, not a color token), `min-height:110px` (same), two
+    `rgba(20,18,16,...)`/`rgba(255,255,255,.35)` translucent tints and one
+    `rgba(193,122,32,.15)` tint with no registered Tailwind opacity utility for their underlying
+    `--by-*` token, two per-performer avatar-tint `linear-gradient` values (same documented
+    exception class as profile.html's), and one `font-size`/`padding` pair on `.chip-waiting`
+    (layout, not color).
+  - Jinja parse verified clean (`jinja2.Environment().parse()`) after the edit.
+  - **Not yet committed or browser-verified** — see SESSION_STATE.md for commands. Verify the
+    mock block with `?mock_preview=1` appended to the URL (only path that renders it), and verify
+    the three shift-row states (accepted/requested/unassigned) on `/backstage/volunteer-shifts`
+    or a dashboard with live shift data, since that conditional was restructured from an inline
+    `style` ternary to a class ternary.
+  - Commit: `phase(6.3b-2): convert admin.html mock-preview and roster/shows inline styles`
+
+- [x] 6.3b-3 **DONE 2026-08-11, not yet browser-verified.** Converted the `shows_bookings`
+  section (`#bs-shows-bookings`, lines 1114–1194: page header, KPI strip, filter pills, status
+  bar, loading state) and the `scene_library` section (`#bs-scenelibrary`, lines 1197–1216:
+  header, clear-all button, empty-state list) — both are `{% elif show_section == ... %}`
+  branches, each rendered at its own `/backstage/...` URL, not the live `/dashboard`.
+  - **Scope came out much smaller than the original ~1106–1560/243-line estimate**: only 25
+    `style=` lines in these two sections combined (451 → 426). The 243-line figure for the
+    1106–1981 range evidently included the `reports` section too (`{% elif show_section ==
+    'reports' %}` starts immediately after scene_library, at what's now line 1218) — that
+    section was never actually in scope for 6.3b-3's stated sections and is now 6.3b-4's entire
+    remaining scope, not "the other half."
+  - Standard conversions throughout (`border:var(--by-bd)` → `border border-by-ink`, filter-pill
+    `border-radius:999px` → `rounded-full`, etc.) — no new patterns, no exceptions, no Jinja
+    conditionals in the converted styles.
+  - Jinja parse verified clean.
+  - **CORRECTED 2026-08-11, after browser verification.** `#bs-shows-bookings` is confirmed
+    live and correctly rendered at `bigyes.lvh.me:5004/backstage/shows` — `routes/bigyes.py`'s
+    `backstage_shows()` renders `admin.html` with `show_section='shows_bookings'`, and the KPI
+    strip/filter pills/sync buttons all render with the intended colors and hard shadows.
+    **`#bs-scenelibrary`, however, is dead code.** `routes/bigyes.py`'s `backstage_scene_library()`
+    (the actual handler for `/backstage/scene-library`) renders a **separate template,
+    `scene_library.html`** — it never sets `show_section='scene_library'` or renders `admin.html`
+    at all. The `{% elif show_section == 'scene_library' %}` branch inside `admin.html` has no
+    route that can ever reach it. The conversion done above is harmless (no behavior change to
+    anything live) but **unverifiable and currently unreachable** — not a completed, checked
+    microstep in the sense Rule S6 intends. Flagged as a new open item — see 6.11 below. Do not
+    delete the dead branch as part of this phase; that's a separate decision (dead-code removal
+    vs. someday wiring it up), not a CSS conversion task.
+  - Commit: `phase(6.3b-3): convert admin.html bookings/scene-library inline styles`
+
+- [x] 6.3b-4 **DONE 2026-08-11, not yet browser-verified.** Converted the `reports` section
+  (`#bs-reports`, lines 1211–1244: header + 4 export-report cards). This closes the
+  `{% if show_section == 'shows_bookings' %}...{% elif ... %}...{% endif %}` chain that 6.3b-3
+  started — all three backstage-section branches (`shows_bookings`, `scene_library`, `reports`)
+  are now fully converted. 15 `style=` lines converted (426 → 411). No exceptions, no dynamic
+  Jinja styles, no new patterns.
+  - Jinja parse verified clean.
+  - **CORRECTED 2026-08-11, after browser verification: `#bs-reports` is also dead code**, same
+    pattern as `#bs-scenelibrary` in 6.3b-3 above. `routes/finance.py`'s `backstage_reports()`
+    renders a separate template, `reports.html` — not `admin.html`, and never sets
+    `show_section='reports'`. The `{% elif show_section == 'reports' %}` branch is unreachable.
+    Conversion done, harmless, but unverifiable. `reports.html` (the real, live template) is
+    already 6.3e scope (94 `style=` occurrences) — this doesn't change that plan, it just means
+    today's `#bs-reports` work inside `admin.html` isn't the thing that actually needs it.
+  - Commit: `phase(6.3b-4): convert admin.html reports-section inline styles`
+
+- [x] 6.3b-5 **DONE 2026-08-11, not yet browser-verified. Redefined from the original estimate**
+  after finding the actual file structure doesn't match it: modal markup isn't a clean
+  1982–4611 block — the first `<script>` tag starts at line ~1982 itself, and 7 of admin.html's
+  modals (`modal-add-person`, `modal-add-class`, `modal-add-show`, `modal-assign-volunteer`,
+  `modal-student-info`, `modal-bulk-upload`, `modal-my-config`) sit **before** 1982, immediately
+  after `</main>`, interleaved with nothing but the page footer. Converted that actual
+  contiguous block instead: the footer (copyright/privacy link) plus all 7 of those modals,
+  lines ~1246–1981 — a clean cut ending right at the first `<script>` tag. `style=`-bearing
+  lines: 411 → 219 (192 converted). The remaining modals (`modal-show-fin`, `modal-edit-show`,
+  `modal-delete-show`, `modal-delete-all-shows`, `modal-spont-pool`, `modal-send-mail`,
+  `modal-improv-warn`) are physically interleaved with `<script>` blocks further down
+  (~4200–4900+) and were **not** touched — see new 6.3b-5b below.
+  - **New discipline established this microstep, generalizing 6.3b-1's header-avatar caution
+    beyond `display`**: before converting any inline style whose element has an `id`, grepped
+    the whole file for `document.getElementById('that-id')` (or the element's class, for
+    repeated elements like `.cfg-char-btn`/`.sp-role-btn`) to check what JS does to it. Two
+    outcomes:
+    1. **JS always assigns an explicit value on every branch, never clears to `''`** — safe to
+       convert to a static-or-Jinja-conditional class for the default render state, since JS
+       unconditionally overwrites via inline style on interaction regardless of what class is
+       present. Confirmed and converted under this reasoning: `#spill-*`/`#volOnly-pill` filter
+       pills (6.3b-2, retroactively confirmed safe), `#sys-role-btn-*`, `#new-person-fin-track`/
+       `-thumb`, `#sp-active-track`/`-thumb`, `.cfg-char-btn` (border-color/background — all of
+       `cfgPickCharacter()`/`cfgHandleUpload()`/`cfgPickTint()`/`openMyConfig()` always set
+       concrete values). `.sp-role-btn`'s active state turned out to be CSS-class-driven already
+       (`.sp-role-btn.active` in the `<style>` block, not JS inline styles) — no JS risk at all.
+    2. **JS clears to `''` (falls back to CSS cascade) on at least one branch** — inline style
+       must stay, exactly like the header avatar. Found and kept inline, each with a `WHY`
+       comment: `#past-term-warning`'s `display` (`_resetClassModal()` sets literal `'none'`,
+       nothing re-shows it via class, kept for consistency with the pattern);
+       `#roster-selected-summary`'s `display` (`toggleRosterStudent()` sets `''`/`'none'` by
+       selection count — a real find, would have broken silently, this is the same failure class
+       as the header avatar bug, just in a modal instead of the header); `#cfg-av-img`/
+       `#cfg-av-init`'s `display` (`_updateCfgPreview()`, same pattern as
+       `_updateHeaderAvatar()` — also a real find, this is the **My Config avatar preview**,
+       adjacent to the already-known 6.10 avatar bug, so extra caution paid off here
+       specifically).
+  - Jinja parse verified clean after each modal.
+  - **Verify**: open each modal from `bigyes.lvh.me:5004/dashboard` or `/performers` (Add
+    Performer, Add Class, Add Show, Assign Volunteer via a shift, click a roster row for Student
+    Info, Import Excel, the Config gear). Specifically exercise the two real finds above — toggle
+    enrollment checkboxes in Add Class until the "N selected" summary should appear/disappear,
+    and switch avatar mode in Config (character → gradient → upload) to confirm the preview
+    image/initials never get stuck.
+  - Commit: `phase(6.3b-5): convert admin.html footer and first 7 modals' inline styles`
+
+- [x] 6.3b-5b **DONE 2026-08-11, not yet committed/browser-verified.** Converted the remaining
+  modals: `modal-show-fin`, `modal-edit-show`, `modal-delete-show`, `modal-delete-all-shows`,
+  `modal-spont-pool`, `modal-send-mail`, the global `#by-confirm-modal`, `#bulk-fab`, and
+  `modal-improv-warn`. `style=`-bearing lines: 183 → 99 (84 converted).
+  - **Milestone: this closes out all non-script markup in admin.html.** A follow-up check
+    (counting `style="` occurrences that fall outside every `<script>...</script>` region)
+    found only 35 remaining outside scripts, and all 35 are already-justified exceptions:
+    every modal's `rgba(20,18,16,.5)` scrim overlay (never mapped to a token — translucent
+    black, no matching utility), the header/config avatar tint gradients and display toggles
+    (6.3b-1/6.3b-5 exceptions), the weekly-matrix grid/min-height layout properties (6.3b-2),
+    two `3px 3px 0 0 var(--by-ink)` shadows that don't match the 4px `shadow-by-hard` token
+    (modal-show-fin's tier/fee Add buttons), and one **new, real find**: `by-confirm-modal`'s
+    "BigYes · Confirm" label used `color:var(--by-night-on)` — converting it to the
+    `text-by-night-on` utility would have hit the **already-documented, not-yet-fixed Tailwind
+    config bug** (`'by-night-on': 'var(--by-night-soft)'` — wrong token, near-black instead of
+    light — see the 2026-07-21 note under "Current Status" in SESSION_STATE.md). Left inline,
+    referencing the CSS var directly, to bypass the broken utility rather than ship invisible
+    text. The remaining 64 `style=` occurrences are all inside `<script>` blocks — 6.3b-6 scope.
+  - **New pattern this pass**: `#by-confirm-modal`'s Cancel button couples an inline
+    `background:var(--by-bg)`-turned-class with an `onmouseover`/`onmouseout` pair that sets
+    `this.style.background` explicitly on both hover and leave (never clears to `''`) — same
+    safe "always-explicit" category as everything else, converted normally, hover JS left
+    untouched (didn't attempt to also replace it with a `hover:` utility — that changes the
+    interaction mechanism, not just the color source, and is out of scope for a style-property
+    conversion pass).
+  - Jinja parse verified clean after each modal.
+  - Commit: `phase(6.3b-5b): convert admin.html remaining modal inline styles`
+
+- [x] 6.3b-6 Convert inline styles inside JS-generated HTML strings. **Done 2026-08-11.**
+  Surveyed all 64 `style=` occurrences inside `<script>` blocks (19 line clusters, matching the
+  original ~2119–3873/3921–4222/4612–5075 estimate) before touching anything, and split them by
+  whether the value is a fixed/static token or a genuinely runtime-computed value:
+  - **Converted (static tokens, ~53 of 64)**: roster row/card renderer (`rowHTML`, `cardHTML` —
+    inactive-state dimming, the inactive badge, vol-toggle button, status chip sizing), the
+    volunteer-pool list, `openStudentPanel`'s badges/enrolled-classes list/big avatar `<img>`,
+    the `updateRole` success-handler badge duplicate, the cast picker in Add Show, the roster
+    search list in Add Class (kept the `onmouseover`/`onmouseout` hover-background JS untouched,
+    same "don't change the interaction mechanism" rule as 6.3b-5b), the bulk-upload result/error
+    banners, the "recently added" list item in Add Person, the show-finance ticket-tier and fee
+    list renderers (including converting the `tier_type → CSS var` badge-color lookup table to a
+    `tier_type → Tailwind class` lookup — safe because it's a closed 4-value enum, not an
+    arbitrary runtime value), and the undo-batch toast (`_renderContainer` — fully static, the
+    single largest block at ~30 style properties).
+  - **Left inline (genuinely dynamic, 11 of 64)**: every avatar `background:` using a per-user
+    `linear-gradient(...)` tint pair, and the level-bar's `width:${pct}%`. Same exception family
+    as the avatar-tint spots already documented in 6.3b-1..5b. Where a dynamic-bg element also
+    had static sibling properties (e.g. `width:36px;height:36px;flex-shrink:0` alongside
+    `background:${tint}`), split the two apart: static parts moved to classes (`w-9 h-9
+    flex-shrink-0`), only `style="background:${tint}"` stays inline.
+  - **Real bug caught by testing, fixed before commit**: first pass converted the inactive-row
+    dimmer to a class named `opacity-45`, mirroring the original `opacity:0.45` inline value —
+    but Tailwind's default opacity scale doesn't include 45 as a stop, so `opacity-45` silently
+    generates no rule at all (classic silent-failure risk flagged for this whole microstep).
+    Caught by injecting the class live via `javascript_tool` and reading `getComputedStyle`
+    (`opacity` came back `"1"`, not `0.45`) — fixed to the arbitrary-value form
+    `opacity-[.45]`, then re-verified the same way (`0.45` confirmed, with Tailwind's CDN JIT
+    given a ~300ms settle delay — reading `getComputedStyle` immediately after adding a class
+    can race the CDN's MutationObserver and falsely look broken; always allow a brief wait).
+  - **Real shadow-value catch**: the undo-batch toast's box-shadow is `3px 3px 0 0 var(--by-ink)`
+    — 1px smaller than the `shadow-by-hard` utility (`4px 4px 0 0`) already used everywhere else
+    in the file. Used the arbitrary-value form `shadow-[3px_3px_0_0_var(--by-ink)]` instead of
+    reaching for the existing utility, avoiding a silent 3px→4px regression (same "shadow
+    mismatch" exception family already noted in 6.3b-5b).
+  - **Real pre-existing bug found, NOT caused by this conversion, NOT fixed here**: added a real
+    test ticket tier via the live "Money Things" drawer to verify the tier-badge color-lookup
+    conversion. The row rendered as `undefined × €NaN = €0.00` with the badge always falling
+    back to its gray default color. Root cause: `/api/show/<id>/ticket-tiers/add` returns
+    `{capacity, id, label, price, sold}`, but `renderSfinTiers()` reads `t.quantity`,
+    `t.unit_price`, and `t.tier_type` — none of which exist on the response. This field-name
+    mismatch is identical for the pre-existing inline-style code and the converted Tailwind
+    code (verified by reading the untouched interpolation logic — I only changed the
+    surrounding `style=`/`class=`, never the `${t.quantity}`/`${t.unit_price}` expressions
+    themselves), so it is not a regression from this pass. Test tier deleted afterward, no
+    lasting data change. Logged here as a new finding for the project owner; not in scope to
+    fix as part of a CSS conversion microstep.
+  - Verified live via `bigyes.lvh.me:5004`: Performers page (roster dimming/sizing, bulk-select,
+    student panel), Add Class modal (roster search + hover), Add Show modal (cast picker),
+    Money Things drawer (tier add/delete), and the undo-batch toast (verified via direct DOM
+    injection of the exact converted template output, since triggering it for real requires an
+    actual destructive delete which wasn't appropriate against seed data).
+  - `style=` count inside `<script>` blocks: 64 → 11 (all 11 are the documented dynamic
+    exceptions above). Jinja parse verified clean throughout.
+  - Commit: `phase(6.3b-6): convert admin.html JS-generated inline styles`
+
+## PHASE 6 CLOSURE PLAN — rewritten 2026-08-19 in response to user feedback that Phase 6
+## has run far longer than scoped (started 2026-07-16; over a month vs. Phases 1-5's ~10 days
+## combined). 6.3c/6.3d/6.3e below were three vague line items covering 1,051 total inline
+## styles across 8 files with no real breakdown — that vagueness is part of why progress felt
+## invisible. Broken into concrete numbered sub-microsteps below, sized against admin.html's
+## actual observed rate (595 style= occurrences → 7 sub-microsteps, 6.3b-1 through 6.3b-6/5b,
+## ~85 conversions/substep average). Substep counts below are a PLANNING ESTIMATE based on that
+## one data point — actual pace may differ once a file's real structure (how much is static
+## Jinja markup vs. JS-generated HTML strings, like admin.html's 6.3b-6) is known. Verify by
+## checking off substeps as they land rather than trusting the estimate going in.
+##
+## Remaining `style=` counts, verified by grep 2026-08-19 (deterministic, not an estimate):
+## classes.html 330, ensemble_room.html 237, profile.html 142, callboard.html 102,
+## reports.html 94, comms.html 59, finances.html 51, activity_log.html 30, scene_library.html 6.
+## Total: 1,051.
+
+- [x] 6.3c Replace inline `style=` attributes in classes.html. (330 occurrences — largest
+  remaining file, similar scale to admin.html's 595.)
+  **DONE 2026-09-07 (Cowork session): 6.3c-1 through 6.3c-verify all complete, browser-verified
+  against the user's live server, full test suite green (89/89). 330 -> 17 remaining `style=`
+  occurrences, all documented exceptions (dynamic values or JS-touched toggles) — see
+  6.3c-JS/6.3c-verify entries below for full detail.**
+  - [x] 6.3c-1 **DONE 2026-08-19 (Session 10), browser-verified.** Converted the mobile top
+    bar, sticky header (sync/add-class/add-show/add-performer buttons, user-menu button +
+    dropdown), page title, and KPI strip — lines 403-583, 31 of 32 `style=` attributes in that
+    block. Extended the local Tailwind config with the missing `by-*` color tokens the file
+    needed but never exposed as utilities (`by-on-accent`, `by-success-green`,
+    `by-future-purple`, `by-warning-*`, `by-alert-bg`) plus a `boxShadow.by-hard`/`by-hard-yes`
+    pair — same fix admin.html needed in 6.3b-1.
+    - The 1 surviving inline style is `#header-av-img`/`#header-av-init`'s `display`/size/border
+      block, kept inline on purpose: `_updateHeaderAvatar()` sets `.style.display` directly, so
+      a Tailwind `hidden` class would outlive that JS write — identical exception to admin.html's
+      6.3b-1.
+    - Browser-verified live against `bigyes.lvh.me:5004/classes`: header, KPI cards, and the
+      user-menu dropdown (position, border, hard-shadow) all render correctly; network tab shows
+      all 5 CSS files still 200; no console errors.
+    - Commit: `phase(6.3c-1): convert classes.html header/nav/KPI-strip inline styles`
+  - [x] 6.3c-2 **DONE 2026-08-26 (Session 11), browser-verified.** Converted the "STUDIO
+    CALENDAR" section (week/month nav header, the month-grid and week-grid calendar itself, and
+    the Today/Class-session legend) — lines 598-769 of the pre-edit file, all 40 `style=`
+    attributes in that block (`grep -c` line-count 300 -> 260; the file-wide substring count
+    dropped by exactly 40 too, confirming nothing was missed). No new Tailwind config tokens
+    needed — all colors/borders were already exposed by 6.3c-1's config additions.
+    New conversion patterns established for later substeps: `grid-cols-[repeat(7,1fr)]` for
+    `grid-template-columns:repeat(7,1fr)`; `border-b-[1.5px] border-by-ink` for
+    `border-bottom:var(--by-bd-thick)`; and moving a `{% if %}...{% else %}...{% endif %}`
+    conditional directly into `class=` (each branch its own utility/color class) to replace the
+    same conditional previously built inside `style=` — used for the today-highlight, the
+    non-current-month dimming, and the today/non-today text-color swaps.
+    - Applied via a regex-substitution script run against the live file: each of the 34 rules
+      asserted its expected match count (1 or 2) before writing anything, so a miscount would
+      have aborted with zero changes rather than silently corrupting the file.
+    - JS-touch-grep: no `id` attributes in this block — nothing for `getElementById`/
+      `querySelector` to touch. Confirmed clean.
+    - Jinja parse check: passed.
+    - Browser-verified live against `bigyes.lvh.me:5004/classes` (week view) and `?view=month`
+      (month view): nav buttons, calendar grid, today highlight in both views, non-current-month
+      dimming, and the legend swatches all render correctly; all 5 vessel CSS files still 200;
+      no new console errors (only the pre-existing, unrelated Tailwind-CDN production-use
+      warning). Mobile-viewport check via `resize_window` was inconclusive — the screenshot tool
+      kept returning the desktop layout regardless of window size, a browser-tool quirk, not a
+      code issue — worth a manual mobile check next time the user is at their own browser.
+    - Commit: `phase(6.3c-2): convert classes.html calendar section inline styles`
+  - [x] 6.3c-3 **DONE 2026-08-26 (Session 11, continued), browser-verified.** Converted the
+    "TERM BOUNDARY MANAGER" section (the collapsible "Season Acts & Curtain Calls" panel, its
+    4 term cards with active/past/upcoming status dots and labels, the start/end date inputs,
+    and the per-term save-status message) — lines 767-821 of the pre-6.3c-3 file, all 9
+    `style=` attributes in that block. `grep -c 'style='`: 260 -> 251.
+    - Two elements needed a JS-touch check before converting (both cleared): `#term-section`'s
+      `max-height` is always set directly by `toggleCollapse()` on every open/close, so the
+      inline write permanently overrides whatever the class says once the user interacts —
+      converting the initial `999px` to `max-h-[999px]` is safe. Same reasoning for
+      `#term-status-{{ term.id }}`'s color: `saveTerm()` always sets `statusEl.style.color`
+      explicitly on both its success and error paths, so the class default
+      (`text-by-ink-3`) is only ever visible pre-interaction.
+    - The two conditional-color spans (status dot, Active/Past/Upcoming label) moved their
+      `{% if is_active %}...{% elif is_past %}...{% else %}...{% endif %}` from inside `style=`
+      directly into `class=`, same pattern as 6.3c-2.
+    - Browser-verified live against `bigyes.lvh.me:5004/classes`: all 4 term cards render with
+      correct status dot/label colors (grey "Past" x3, gold "Active" x1), date inputs keep their
+      bordered/mono styling, and clicking the section's collapse toggle still closes and
+      re-opens it correctly (confirms `toggleCollapse()`'s direct `style.maxHeight` writes still
+      work against the new `max-h-[999px]` class default) — no console errors. Did not click any
+      "Lock It In!" save button, to avoid submitting an unintended date change to real data.
+    - Commit: `phase(6.3c-3): convert classes.html term-boundary-manager section inline styles`
+  - [x] 6.3c-4 **DONE 2026-08-26 (Session 11, continued further), browser-verified.**
+    Converted the "THE TROUPE'S WORKSHOPS" section in full: the section header, the sync
+    button, the 3 filter pills (with their status dots), the "Full Ensemble" pill, all 3
+    class-group headers (On Stage/Warming Up/Curtain Down — background, border, shadow, the
+    colored left accent bar), all 3 repeated class-card blocks (title, status chip, fee tag,
+    schedule/teacher line, left accent bar, hover transition, enrollment numeral, chevron
+    icon), and the empty-state message — lines 819-1024 of the pre-6.3c-4 file. 49 of the 54
+    `style=` attributes in that block converted (38 substitution rules, several matching more
+    than one nearly-identical occurrence across the active/future/past blocks).
+    `grep -c 'style='`: 251 -> 202.
+    - **5 intentional exceptions, left inline, same category as the header-avatar exception
+      from 6.10/6.3c-1**: the future- and past-status class-cards' `style="display:none;"` /
+      `style="display:none;opacity:.65;"` — `applyClassFilter()` sets `card.style.display`
+      directly on every filter click, including setting it back to `''` (empty) to reveal a
+      card, which only works if nothing else is holding `display:none` via a permanent CSS
+      class; converting these to a `hidden` Tailwind class would have permanently pinned them
+      hidden regardless of filter, since JS never removes classes here, only clears the inline
+      style. Verified by re-testing every filter pill live (see below). The 3
+      `enrollment-meter-fill` divs' `style="width:{{ bar_pct }}%;"` were also left inline — a
+      genuinely continuous per-class server-computed value, not a fixed design token, same
+      category as admin.html's per-user avatar-tint gradients (6.3b's documented exception).
+    - **Caught and fixed a self-inflicted bug before verification**: the first pass of the
+      conversion script wrote the 3 class-group headers' new utility classes as a *second*,
+      separate attribute after `class="...">` had already closed (multi-line `class="..."`
+      then `style="...">` source layout — the regex matched only the `style=` part and
+      dropped the replacement in its place instead of merging it back into the `class=` value),
+      producing invalid HTML like `class="...px-4 py-2.5" bg-by-yes border-[1.5px] ...">`.
+      Caught by diffing against the pre-edit backup before running any further checks; fixed
+      with a follow-up script that matched the full two-line `class="..."` / `style="...">`
+      span and replaced it with one correctly-merged `class="...">`. Lesson for future
+      substeps: a multi-line `class="A"` then `style="B">` source needs the regex to span
+      *and replace* both attributes together, not just swap out the `style=` piece in isolation.
+    - JS-touch-grep and reasoning documented above for the 2 `display:none` exceptions;
+      `enrollment-meter-fill` and `enrollment-meter-top`/`.term-status-dot` conditional colors
+      confirmed not JS-touched (server-rendered Jinja conditionals only).
+    - Jinja parse check: passed.
+    - Browser-verified live against `bigyes.lvh.me:5004/classes`: full "On Stage" default view
+      renders correctly (chips, fee tags, schedule/teacher text, enrollment bars, chevrons, left
+      accent bars, sync button, filter pills with colored dots). Clicked through all 4 filter
+      pills (On Stage -> Warming Up -> Full Ensemble -> back to On Stage) to specifically
+      exercise the `display:none` exception path: Warming Up (0 matches) correctly hid every
+      card with no group headers shown; Full Ensemble correctly showed all 3 group headers
+      (On Stage gold, Warming Up purple-accented, Curtain Down grey/85%-opacity) with their
+      counts and all class cards, confirming `applyClassFilter()` still works exactly as before
+      against the mix of new Tailwind classes and the untouched inline `display:none`. No
+      console errors.
+    - Commit: `phase(6.3c-4): convert classes.html "Troupe's Workshops" section inline styles`
+  - [ ] 6.3c-5 (the remaining `style=` occurrences past line 1024 — six named modals, taken
+    one at a time as separate microsteps: `class-panel`, `delete-confirm-panel`,
+    `modal-add-person`, `modal-add-class`, `modal-add-show`, `modal-my-config`). Same
+    discipline as 6.3c-1 through 6.3c-4: JS-touch-grep before converting (modals are
+    opened/closed via JS, so check for direct `.style.display`/`.style.X` writes the same
+    way `applyClassFilter()` was checked in 6.3c-4), Jinja parse check, diff-against-backup
+    before other checks, browser-verify each modal's actual open/close/submit interactions
+    before calling it done. `<script>`-generated inline styles inside these modals' JS
+    (e.g. `renderCfinFees()`'s templated `<li>` strings) are OUT of scope here — they belong
+    to 6.3c-JS below, not this substep.
+    - [x] 6.3c-5-1 **DONE 2026-08-26 (Session 11, continued further), browser-verified.**
+      Converted the page footer (3 `style=` attributes, just before the modals begin) and
+      the full "Class detail panel" (`#class-panel`) modal: overlay, panel-inner wrapper,
+      header (title, close button), Cast/Finances tab bar, teacher section (select, Assign
+      button), capacity section (percent, meter fill, summary, input, Save button, status
+      message), add-to-cast section (search icon/input, empty-state message), the Finances
+      tab's revenue calculator, expense line items, and the panel footer — lines 1024-1211
+      of the pre-edit file. 44 of the 45 `style=` attributes in that block converted (44
+      substitution rules, applied cleanly on the first attempt — no mismatches, no
+      merge-corruption on retry this time). `grep -c 'style='`: 202 -> 158.
+      - **1 intentional exception, split rather than left whole**: `cp-enroll-empty`'s
+        `style="display:none;color:var(--by-ink-4);"` — `_renderCpEnrollList()` sets
+        `emptyEl.style.display` directly to `''` or `'none'` to reveal/hide the "No members
+        to add" message, the same pattern as 6.3c-4's `display:none` exceptions. Rather than
+        leaving the whole attribute inline (as 6.3c-4 did, since those cases had no other
+        convertible property), split it: kept `style="display:none;"` inline (JS-protected)
+        and moved the unrelated `color` into a `text-by-ink-4` class, since JS never touches
+        color on this element. This is a refinement of the JS-touch discipline: never leave
+        a JS-safe property inline just because it's bundled with an unsafe one.
+      - JS-touch-grep covered: `switchCpTab()` always sets `.style.color` and
+        `.style.borderBottomColor` on both tab buttons on every call (never clears to a
+        default) — safe to convert their full styles, including the active-state
+        color/border, since JS's direct writes still override Tailwind classes. Likewise
+        `cp-capacity-fill`'s width, `cp-capacity-summary`'s color, `cp-capacity-status`'s
+        color, `cfin-gross`'s color, and `cfin-net`'s color are all always set to a concrete
+        value by `_renderPanelCapacity()`/`saveClassCapacity()`/`calcClassNet()` on every
+        call — safe to convert their template-default styles. `cfin-enrolled`,
+        `cfin-fees-total`, and `cfin-fee-status` are only touched via `.textContent` /
+        `.classList`, never `.style` — fully safe.
+      - Jinja parse check: passed. Defensive whole-file scan (same heuristic as 6.3c-4's
+        bug-catch, checking for a closed attribute-quote line followed by a bare-token line)
+        found zero suspects this time.
+      - Browser-verified live against `bigyes.lvh.me:5004/classes`: opened the class detail
+        panel from a class card — header, tab bar, teacher/capacity sections, and student
+        roster all render correctly (Assign/Save buttons show the correct hard-shadow
+        styling). Clicked the Finances tab to specifically exercise `switchCpTab()`'s direct
+        style writes: active/inactive tab coloring swapped correctly, revenue calculator
+        rendered with correct figures and colors. Typed a non-matching search query in the
+        "Add Student" field to specifically exercise the `cp-enroll-empty` split-style
+        exception: the "No members to add" message correctly appeared, then correctly
+        disappeared again when the query was cleared. No console errors on fresh page load
+        or after these interactions.
+      - Commit: `phase(6.3c-5-1): convert classes.html footer and class-detail-panel modal
+        inline styles`
+    - [x] 6.3c-5-2 **DONE 2026-08-26 (Session 11, continued further), browser-verified.**
+      Converted the `delete-confirm-panel` modal in full: overlay, panel-inner wrapper,
+      warning header (eyebrow + title), body paragraph, the permanent-deletion warning box,
+      the footer, and the "strike the set" confirm button — all 9 `style=` attributes in
+      that block. `grep -c 'style='`: 158 -> 149.
+      - **Re-verified the flagged boundary concern before scoping**: the earlier rough
+        per-marker scan measured `delete-confirm-panel` to `modal-add-person` as 694 lines
+        and warned this likely wasn't all modal content. Confirmed correct: the actual
+        modal markup is only lines 1207-1226 (20 lines, 9 `style=` attributes); everything
+        from line ~1228 to ~1901 is a single `<script>` block containing every shared JS
+        function for the page (already read/documented in earlier substeps —
+        `openClassPanel`, `closeClassPanel`, `switchCpTab`, `deleteClassFromPanel`,
+        `cancelDeletePanel`, `confirmDeleteClass`, etc.) before `modal-add-person` begins.
+        This means 6.3c-5's per-modal size estimates from that same rough scan were
+        measuring modal-to-modal distance, not modal size, for every modal after the first
+        — a scoping detail worth remembering for 6.3c-5-3 through 6.3c-5-6 too.
+      - JS-touch-grep: `deleteClassFromPanel()`, `cancelDeletePanel()`, and
+        `confirmDeleteClass()` (already read during 6.3c-5-1's JS survey) only touch this
+        modal's elements via `.textContent` (`dcp-title`, `dcp-body`) and `.classList`
+        (`delete-confirm-panel` itself, via the `hidden`/`open` classes) — no `.style`
+        writes anywhere in this modal's open/close/confirm path. Every `style=` attribute
+        in this block was therefore fully convertible, no split-style exceptions needed.
+      - Jinja parse check: passed. Diff against pre-edit backup and the defensive
+        whole-file scan (same heuristic as 6.3c-4/6.3c-5-1) both came back clean — no
+        merge-corruption.
+      - Browser-verified live against `bigyes.lvh.me:5004/classes`: opened a class's detail
+        panel, clicked "Cut from the Show" to trigger `deleteClassFromPanel()` — the
+        confirmation panel slid in correctly with the warning header (tomato text on
+        alert-bg background, tomato left border), the populated title/body text, the
+        permanent-warning box, and both buttons all rendering correctly. Clicked
+        "No wait, keep them!" (never "Yes, strike the set", to avoid deleting real data)
+        and confirmed `cancelDeletePanel()` still closes the panel correctly, returning to
+        the class detail panel underneath. No console errors.
+      - Commit: `phase(6.3c-5-2): convert classes.html delete-confirmation-panel modal
+        inline styles`
+    - [x] 6.3c-5-3 **DONE 2026-08-26 (Session 11, continued further), browser-verified.**
+      Converted the `modal-add-person` modal in full: overlay, panel-inner wrapper, header
+      (title, subtitle, close button), Full Name / Email inputs, Role Type label, the two
+      Access Level toggle buttons (Student/Teacher), the subrole helper note, and the
+      footer (Cancel button) — all 19 `style=` attributes in that block. `grep -c 'style='`:
+      149 -> 130.
+      - **Re-measured the modal's actual span first**, per the 6.3c-5-2 lesson: confirmed
+        via `awk`/`grep` that lines 1900-1987 (before `modal-add-class` begins) contain no
+        embedded `<script>` block, so unlike `delete-confirm-panel` this modal's original
+        rough estimate was accurate — the full span is genuine modal markup.
+      - JS-touch-grep: `openModal()`/`closeModal()` only touch `classList` (`hidden`/
+        `open`), never `.style`, on the modal and its overlay/panel — safe to convert.
+        `selectSystemRole()` always sets `.style.background` and `.style.color` to a
+        concrete value on both `sys-role-btn-student` and `sys-role-btn-teacher` on every
+        call (never clears to empty) — same pattern as 6.3c-5-1's tab buttons — so their
+        full default styles (including the active-state background/color) were safely
+        converted to Tailwind classes. `showFeedback()` (used by `createPerson()` for
+        `add-person-status`) only ever sets `.className`/`.textContent`, never `.style`,
+        and that element has no `style=` attribute in the markup regardless. No split-style
+        exceptions were needed this substep.
+      - Jinja parse check: passed. Diff against the pre-edit backup and the defensive
+        whole-file scan (same heuristic as prior substeps) both came back clean — no
+        merge-corruption. Two substitution rules needed to include extra surrounding
+        context (the header block and the footer block, and the overlay+panel-inner pair)
+        to stay unique, since `modal-add-class`'s markup shares several identical
+        `style=` strings.
+      - Browser-verified live against `bigyes.lvh.me:5004/classes`: clicked "Add
+        Performer" to open the modal — header, Full Name/Email inputs, Role Type cards,
+        and Access Level buttons all render correctly (Student active by default, gold
+        background). Typed into the Email field, clicked "Teacher" to specifically
+        exercise `selectSystemRole()`'s direct style writes: Teacher correctly turned gold
+        and Student correctly reverted to white, confirming the JS still overrides the
+        converted classes. Clicked "Cancel" (never "Add Person", to avoid creating a real
+        person record) and confirmed the modal closed cleanly. No console errors.
+      - Commit: `phase(6.3c-5-3): convert classes.html modal-add-person inline styles`
+    - [x] 6.3c-5-4 **DONE 2026-08-26 (Session 11, continued further), browser-verified.**
+      Converted the `modal-add-class` modal in full: overlay, panel-inner wrapper, header,
+      Class Name / Day / Time / Select Term / Assign Teacher fields, the past-term-warning
+      box, the Initial Enrollment roster search (icon, input, results list, selected-count
+      summary), the "Tip" note, Maximum Students / Tuition Fee fields with their optional
+      sub-labels, and the footer — 33 of 33 `style=` attributes in that block (35 raw
+      `style=` occurrences, since two lines each carried a label plus an inline `(optional)`
+      span). `grep -c 'style='`: 130 -> 99.
+      - **Re-measured the modal's actual span first**, per the 6.3c-5-2 lesson: confirmed
+        via `awk` that lines 1985-2096 (before `modal-add-show` begins) contain no embedded
+        `<script>` block, so this modal's original rough estimate was accurate.
+      - **2 split-style exceptions**, same discipline as 6.3c-5-1's `cp-enroll-empty`:
+        `#past-term-warning`'s `display:none` stays inline — `handleTermChange()`,
+        `confirmPastTerm()`, `resetTermSelect()`, `_resetClassModal()`, and `createClass()`
+        all set `.style.display` directly to a concrete value — but its `background`,
+        `border`, and `padding` were never JS-touched and were converted to classes.
+        Likewise `#roster-selected-summary`'s `display:none` stays inline
+        (`toggleRosterStudent()`/`_resetClassModal()` set it directly) while its `color`
+        and `font-family` were converted. `#roster-search-list` (JS only ever sets
+        `.innerHTML`, never `.style`) and the clock-emoji span / warning-body paragraph
+        (never JS-touched) were all fully converted with no exceptions.
+      - Jinja parse check: passed. Diff against the pre-edit backup and the defensive
+        whole-file scan both came back clean — no merge-corruption. The clock emoji
+        (`🕰️`) was matched by splitting its rule so the multi-codepoint glyph itself never
+        had to be retyped in the substitution script — only the surrounding tag text was
+        matched, with the emoji left completely untouched in place.
+      - Browser-verified live against `bigyes.lvh.me:5004/classes`: opened "Add Class" —
+        all fields, the select-term dropdown, and the Initial Enrollment search box (icon,
+        input, "No students found." result) rendered correctly. Selected a past term
+        ("Winter 2026", ended) to specifically exercise `handleTermChange()`'s direct
+        style write: the past-term-warning box appeared correctly (gold background, clock
+        emoji, both buttons). Clicked "Pick another term" to exercise
+        `resetTermSelect()`'s direct style write: the warning correctly disappeared and
+        the term reset to "— No specific term —". Clicked "Cancel" (never "Add Class", to
+        avoid creating a real class record) and confirmed the modal closed cleanly. No
+        console errors.
+      - Commit: `phase(6.3c-5-4): convert classes.html modal-add-class inline styles`
+    - [x] 6.3c-5-5 **DONE 2026-08-26 (Session 11/12, continued), browser-verified.**
+      Converted the `modal-add-show` modal in full (backdrop, panel-inner wrapper, header
+      with title/subtitle/close button, Show Type select, Title field, Day/Time/Date/Ticket
+      cost grid, Cast section, and the footer Cancel/Schedule Show buttons) — all 25 of 25
+      `style=` attributes in that block, zero exceptions needed. `grep -c 'style='`: 99 -> 74.
+      - **Re-measured the modal's actual span first**, per the 6.3c-5-2 lesson: confirmed via
+        grep that lines 2096-2169 contain no embedded `<script>` block before `modal-my-config`
+        begins.
+      - JS-touch-grep on every `id`-bearing element in the block (`show-type-select`,
+        `show-title-wrap`, `show-title`, `show-day`, `show-time`, `show-date`, `show-cost`,
+        `cast-count`, `cast-list`, `add-show-status`, `show-type-hint`) found only
+        `.value`/`.textContent`/`.classList`/`.required`/`.innerHTML` writes — no direct
+        `.style.` mutation on any element that itself carried a `style=` attribute, so no
+        split-style exceptions were needed here (unlike 6.3c-5-1/5-4). One indirect hit:
+        `onShowTypeChange()` sets `titleWrap.style.display` on `#show-title-wrap`, but that
+        div has no `style=`/inline styling of its own in the markup, so nothing to preserve.
+      - **Confirmed the 6.3c-JS pattern is real, found while reading `initShowModal()`**:
+        the cast-list roster rows are built via a JS template literal
+        (`castList.innerHTML = CAST_PERFORMERS.map(p => ...)`) containing its own
+        `style="background:var(--by-bg);" onmouseover="this.style.background=...">` markup —
+        out of scope for this substep (HTML markup only), left for 6.3c-JS as planned.
+      - Jinja parse check: passed.
+      - Browser-verified live: opened "Add Show" — header, Show Type/Title/Day/Time/Date/
+        Ticket-cost fields, Cast section, and Cancel/Schedule Show buttons all rendered
+        correctly. Left Title empty and clicked "Schedule Show" to exercise the JS validation
+        path — the `#add-show-status` message correctly un-hid ("Enter a title or select a
+        show type."), confirming no record was created and the `hidden`-class toggle (separate
+        from the style-attribute conversion) still works. Clicked Cancel — modal closed
+        cleanly. All 5 CSS files still 200, no console errors.
+      - Commit: `phase(6.3c-5-5): convert classes.html modal-add-show inline styles`
+    - [x] 6.3c-5-6 **DONE 2026-09-07 (Cowork session), browser-verified.** Converted the
+      `modal-my-config` panel in full: overlay, panel-inner wrapper, header, avatar section
+      (label, wrapper div, character grid images/names, upload-photo label, gradient-colour
+      label), name/bio fields (6 label+input/textarea pairs sharing one regex-driven pass),
+      change-password section (wrapper, heading, 3 label+input pairs, Update button), and the
+      footer (Cancel button). 30 of 33 `style=` attributes converted; `grep -c 'style='`:
+      74 -> 44 file-wide.
+      - **3 split-style exceptions, same discipline as 6.3c-5-1/5-4**: `#cfg-av-img`/
+        `#cfg-av-init` keep their `display` toggle inline (`_updateCfgPreview()` sets
+        `.style.display`/`.style.background` directly — identical pattern to the header-avatar
+        and 6.3c-5-1 exceptions); the `.cfg-char-btn` template (Jinja-rendered per character,
+        JS-touched via `.style.borderColor`/`.style.background` in `cfgPickCharacter()`/
+        `cfgHandleUpload()`/`cfgPickTint()`/`openMyConfig()`) is left inline in full.
+      - Jinja parse check: passed.
+      - Commit: `phase(6.3c-5-6): convert classes.html modal-my-config inline styles`
+  - [x] 6.3c-JS **DONE 2026-09-07 (Cowork session), browser-verified.** Confirmed the pattern
+    is real (per 6.3c-5-5's finding) and swept every JS-generated inline style in the file, not
+    just `initShowModal()`'s cast list: `_renderPanelRoster()`/`_renderCpEnrollList()` roster
+    rows, `_renderPanelTeacher()`'s three display states, `renderCfinFees()`'s expense list,
+    and `_renderRosterList()`'s student search results (Add Class modal) — plus one additional
+    find beyond the six tracked modals, the global `#by-confirm-modal` (static HTML markup, not
+    JS-generated, but never covered by any of the six-modal substeps — same category as
+    admin.html's 6.3b-5b "new real find"). The cast-list's `onmouseover`/`onmouseout` pair was
+    replaced with a `hover:bg-by-bg-2` utility instead of preserved as JS (unlike admin.html's
+    6.3b-5b precedent) since it was a pure color-swap with no other logic — removes 2 inline
+    handlers per row. `grep -c 'style='`: 44 -> 17.
+    - **All 17 remaining `style=` occurrences in the file are documented, intentional
+      exceptions**: header-avatar display toggle (6.3c-1), class-card filter `display:none`
+      and enrollment-meter-fill `width:%` (6.3c-5-1), `cp-enroll-empty` display toggle
+      (6.3c-5-1), 3x hardcoded two-color avatar gradients in JS templates (not design tokens,
+      same category as the existing per-user tint exception), `past-term-warning`/
+      `roster-selected-summary` display toggles (6.3c-5-4), and this session's `cfg-av-img`/
+      `cfg-av-init`/`.cfg-char-btn`/tint-swatch-gradient exceptions above. Nothing left
+      unconverted without a documented reason.
+    - Jinja parse check: passed after every edit.
+    - Commit: `phase(6.3c-JS): convert classes.html JS-generated inline styles + by-confirm-modal`
+  - [x] 6.3c-verify **DONE 2026-09-07 (Cowork session).** Browser-verified live via Claude in
+    Chrome against the user's actual running server (`bigyes.lvh.me:5004`, signed in as
+    BigYes Admin): opened My Config (avatar preview swap character->gradient and back,
+    character-grid selection highlight, password section) — all rendering and JS interactions
+    correct; opened a class's detail panel Cast tab (populated roster rows, "no teacher
+    assigned" state) and Finances tab (empty state, added and removed a real test expense to
+    exercise the populated row template, revenue calc updated live); opened Add Class modal
+    (form fields, Tip box, enrollment search empty state). Also loaded the Studio Dashboard to
+    confirm no cross-page regressions. Zero console errors across all of it. Full automated
+    suite also run same session: 89/89 passing (includes a live Flask test-client render of
+    `/classes` itself, confirming the template is also server-side-render-clean, not just
+    Jinja-parse-clean).
+  - Commit per substep: `phase(6.3c-N): [section] — classes.html`
+  - **Phase 6.3c is now closed.** `classes.html`: 330 -> 17 `style=` occurrences (all
+    documented exceptions). Next: 6.3d (ensemble_room.html, 237 occurrences).
+
+- [ ] 6.3d Replace inline `style=` attributes in ensemble_room.html. (237 occurrences)
+  - [ ] 6.3d-1 through 6.3d-3 (estimated ~3 substeps)
+  - [ ] 6.3d-JS: same JS-generated-string check as 6.3c-JS
+  - [ ] 6.3d-verify: browser-verify
+  - Commit per substep: `phase(6.3d-N): [section] — ensemble_room.html`
+
+- [ ] 6.3e Replace styles in the remaining 7 files. Each is small enough to likely be 1-2
+  substeps on its own; group naturally by route/feature rather than forcing a fixed count.
+  - [ ] 6.3e-1 profile.html (142) — ~2 substeps
+  - [ ] 6.3e-2 callboard.html (102) — ~1-2 substeps
+  - [ ] 6.3e-3 reports.html (94) — ~1-2 substeps
+  - [ ] 6.3e-4 comms.html (59) — ~1 substep
+  - [ ] 6.3e-5 finances.html (51) — ~1 substep
+  - [ ] 6.3e-6 activity_log.html (30) — ~1 substep
+  - [ ] 6.3e-7 scene_library.html (6) — trivial, fold into whichever substep is convenient
+  - [ ] 6.3e-verify: browser-verify each file after its substep(s) land
+  - Commit per file: `phase(6.3e-N): [file] — replace inline styles with Tailwind utilities`
+  - **Estimated total for 6.3c+6.3d+6.3e: ~16 substeps** (4 + 3 + 9), each substep = 1 vessel
+    commit + 1 parent pointer-advance commit + a browser-verify, matching the established
+    per-substep cadence from 6.3b. This is a planning number, not a promise — flag it to the
+    user if the actual per-substep rate diverges meaningfully once work starts.
+
+**After 6.3c/6.3d/6.3e — remaining Phase 6 items before it can be called closed:**
+- [ ] 6.11 decision needed (not a coding task): `admin.html`'s dead `show_section`/`mock_preview`
+  branches — wire up for real or delete. Ask the user; don't decide unilaterally.
+- [ ] 6.12 actual bug fix needed: ticket-tier add/render field-name mismatch
+  (`capacity`/`price`/`sold` vs. `quantity`/`unit_price`/`tier_type`) — small, scoped, not yet
+  started.
+- [ ] 6.8b one final full visual/CSS-network-tab inspection pass across BigYes once 6.3c-e land
+  — this session's ad hoc verification (login page, dashboard, avatar modal) is real but partial,
+  not the formal close-out pass.
+- [x] **Scope decision — answered by the user 2026-08-19: BigYes only.** Phase 6 closes once
+  BigYes's inline-style conversion (6.3c/6.3d/6.3e) + 6.11 (decision) + 6.12 (bugfix) + 6.8b
+  (final visual pass) are done. 6.5/6.6 (dojodesk/rayfitness CSS architecture) are explicitly
+  carved out as separate, independently-tracked future tasks — dojodesk waits on its external
+  reimport, rayfitness waits on its gym-template redo. Neither blocks Phase 7.
+
+- [ ] 6.11 **NEW, found 2026-08-11 during 6.3b-3/6.3b-4 browser verification.** `admin.html`
+  contains an `{% if show_section == 'shows_bookings' %}...{% elif == 'scene_library' %}
+  ...{% elif == 'reports' %}...{% endif %}` chain (~lines 1114–1244). Only the first branch is
+  reachable: `routes/bigyes.py`'s `backstage_shows()` is the only handler that renders
+  `admin.html` with a matching `show_section` value. `/backstage/scene-library` and
+  `/backstage/reports` are each served by their own dedicated route + template
+  (`scene_library.html`, `reports.html` respectively) that never touch `admin.html` at all. The
+  `scene_library`/`reports` branches inside `admin.html` are dead code — always false, unreachable
+  by any URL, silently sitting there since at least whenever this section was written (not dated
+  during this session's read of the file). Same *class* of bug as the CSS `<link>`-chain 404
+  (6.3a) and the volunteer-shifts routing gap (6.9c): plausible-looking code that was never
+  actually wired to a live path, discovered only by checking the browser instead of trusting the
+  template's own structure.
+  - **Also found in the same pass**: `{% if mock_preview %}` (admin.html line 640, the 6.3b-1/
+    6.3b-2 mock design block) is *also* unreachable — `routes/settings.py`'s `dashboard()` never
+    reads `request.args.get('mock_preview')` or passes `mock_preview` into
+    `_build_bigyes_context()`'s context at all, so the variable is always Jinja-undefined
+    (falsy) regardless of the `?mock_preview=1` query string MASTER_PLAN's own 6.3b-1/6.3b-2
+    entries instruct verifying it with. Confirmed via a repo-wide grep for the string
+    `mock_preview` in every `.py` file — zero matches outside `admin.html` itself.
+  - **Not fixed here — this is a routing/behavior decision, not a CSS conversion task,** and
+    fixing it is out of scope for Phase 6. Decide: (a) wire up `mock_preview`/the three
+    `show_section` branches for real, or (b) delete the dead blocks outright (matches what
+    already happened to `profile.html`'s equivalent `mock_preview` block per
+    `bigyes-changelog.md`, which removed it entirely rather than fixing it). Until decided,
+    6.3b-1/6.3b-2/6.3b-3(partial)/6.3b-4's Tailwind conversions inside these branches are real
+    but **unverified in a browser and cannot be verified until one of the two options above
+    happens** — noted, not blocking, since the conversions are low-risk mechanical property
+    swaps consistent with everything else already verified live in this phase.
+  - No commit — documentation-only finding, folded into SESSION_STATE.md/MASTER_PLAN.md.
+  - **Third instance found 2026-08-11 during 6.3b-5b browser verification**: `openDeleteAllShows()`
+    (admin.html ~line 3995, opens `modal-delete-all-shows`) is defined but never referenced by any
+    `onclick`/event listener anywhere in the file — no UI path reaches it. Same bucket: wire up a
+    real bulk-delete-shows button, or delete the dead function + its modal. Not fixed here.
+
+- [ ] 6.12 **NEW BUG, found 2026-08-11 during 6.3b-6 browser verification.** Ticket-tier
+  add/render is broken for every show, unrelated to CSS: `POST
+  /api/show/<id>/ticket-tiers/add` returns `{capacity, id, label, price, sold}`, but
+  `renderSfinTiers()` (admin.html, "Money Things" drawer) reads `t.quantity`, `t.unit_price`, and
+  `t.tier_type` off the returned tier object — none of which exist on the response. Result:
+  every added tier displays as `undefined × €NaN = €0.00` and its type badge always falls back to
+  its default gray color, regardless of which tier type (Full Price/Door/Discount/Other) was
+  selected. Confirmed pre-existing: the interpolation expressions that read these three fields
+  were not touched by 6.3b-6 (only the surrounding `style=`/`class=` attributes were converted),
+  and the same lookup logic against the same object would have produced the identical failure
+  under the old inline-style code. Reproduced live by adding a real tier via the Show Costs & Fees
+  drawer on "Saturday Mainstage" and reading `_sfinTiers` directly; the test tier was deleted
+  afterward, no lasting data change. Not fixed here — this is a backend/frontend field-name
+  contract bug, out of scope for a CSS conversion pass. Fix requires either renaming the API
+  response fields to match the renderer, or vice versa, plus deciding what `tier_type` should
+  default to when unset.
+  - No commit — documentation-only finding, folded into SESSION_STATE.md/MASTER_PLAN.md.
+
+- [x] 6.10 BUGFIX — header avatar does not update after saving the Config modal.
+  **Found 2026-07-31 (Session 8)** while the user was visually verifying 6.3b-1. Reported as
+  "avatar gets changed in config, but doesn't change in button itself". **Not caused by the
+  6.3b-1 CSS work** — the mechanism is server/JS and predates this session; confirmed by reading
+  the code, and by the fact that a page reload renders the new avatar correctly (the template
+  path uses freshly-loaded `current_user_avatar`, the API path does not).
+
+  **Two stacked bugs, both real, both confirmed by code reading — not theories:**
+
+  1. **Stale response.** `api_profile_update_self()` in `vessel_engine/routes/settings.py`
+     UPDATEs the `identities` row at line ~605, then at line ~626 builds its response from
+     `(g.current_identity or {}).get('avatar')`. `g.current_identity` is a row snapshot assigned
+     once per request in `vessel_engine/auth.py` (line ~84), before the handler runs — it never
+     sees that UPDATE. So the endpoint **saves the new avatar and returns the old one**.
+     `saveMyConfig()` then feeds `data.avatar_url` straight into `_updateHeaderAvatar()`, so the
+     header button repaints with the avatar that was just replaced.
+
+  2. **Raw value, never resolved.** `avatar_url` returns the raw stored string — `'char:N'`,
+     `'gradient'`, or a `data:` URL — but `_updateHeaderAvatar()` assigns it directly to
+     `img.src`. The JS already has `resolveAvatarUrl()` (line ~2007) for exactly this conversion
+     and does not call it here. Even with bug 1 fixed, a character avatar would set
+     `img.src = "char:3"` (broken image) and the `'gradient'` case would set `img.src = "gradient"`
+     while *hiding* the gradient-initials span that should be showing.
+
+  **Proposed fix — client-side, no server change needed for the visible symptom.**
+  `saveMyConfig()` already computes `newAvatarRaw` (line ~3242). Pass
+  `resolveAvatarUrl(newAvatarRaw)` to `_updateHeaderAvatar()` instead of `data.avatar_url`; this
+  defeats both bugs at once, since the local value is neither stale nor unresolved. Line ~3247
+  (`const avUrl = data.avatar_url || null`, used to repaint the roster row) has the same defect
+  and should take the same value.
+  **Server-side follow-up, same microstep**: stop returning a knowingly stale field — either
+  re-read the identity row after the UPDATE, or echo back the submitted avatar. Leaving a
+  response field that lies is what made this bug possible in the first place.
+  **Test to add** (AI_LAWS §9 — no endpoint change without a test): assert that
+  `POST /api/profile/update-self` with a new avatar returns that new avatar in `avatar_url`,
+  not the previous one.
+  - Commit: `fix(6.10): header avatar now updates after config save — stale + unresolved avatar_url`
+
+  **Done 2026-08-19 (Session 10).** Both stacked bugs fixed as scoped:
+  - Server (`vessel_engine/routes/settings.py::api_profile_update_self`): now echoes back the
+    submitted `avatar` value directly when one was provided, instead of reading
+    `g.current_identity` (a pre-request snapshot that never reflects this request's own UPDATE).
+  - Client (`instances/bigyes/templates/admin.html::saveMyConfig`): `newAvatarRaw` is now computed
+    before `_updateHeaderAvatar()` is called and passed through `resolveAvatarUrl()`, so the header
+    button gets a real `img.src` (or `null` to fall back to gradient initials) instead of the raw
+    stored string. The roster-row/card repaint (`avUrl`) uses the same resolved value — it had the
+    identical defect.
+  - New test `tests/test_profile_api.py::TestProfileUpdateSelfAvatar` — two cases: a second save to
+    a different avatar returns the NEW value (would have returned the previous one pre-fix), and
+    switching back to `'gradient'` doesn't echo a leftover char/data avatar.
+  - Jinja parse verified clean on admin.html. Full suite: 69 passed (67 pre-existing + 2 new), run
+    in a fresh venv against the real requirements files — see environment note below.
+  - **Not committed from here** — see SESSION_STATE.md Session 10 for exact commands, vessel
+    (bigyes) first, then parent.
+
+  **Update, same session (2026-08-19) — two more real bugs found during browser verification,
+  both fixed, both distinct from the original 6.10 scope:**
+
+  1. **6.10 fix was incomplete** — `saveMyConfig()`/`_updateHeaderAvatar()` turned out to be
+     duplicated in THREE places in bigyes, not one: `admin.html` (fixed first), `classes.html`
+     (its own independent copy, no `resolveAvatarUrl()` at all), and
+     `partials/_user_config_modal.html` (included by `profile.html` and `ensemble_room.html`,
+     also missing `resolveAvatarUrl()`). Added the same `resolveAvatarUrl()` helper and the same
+     `newAvatarRaw` fix to both remaining copies. Verified live via Claude in Chrome on
+     `bigyes.lvh.me:5004/dashboard`: switched avatar to a character (header updated immediately,
+     no reload) and back to gradient (header correctly reverted to initials), both via the
+     `admin.html` copy — `classes.html`/the partial share the identical code shape and are
+     covered by the same reasoning, not independently browser-verified this session.
+
+  2. **New bug, unrelated to 6.10 — vessel static files were unreachable app-wide.** Every
+     vessel template links its CSS via `url_for('static', filename='css/tokens.css')`, but
+     Flask's default static route only ever serves `app.root_path/static/` (no `css/`
+     subfolder there) — the real files live at `instances/<slug>/static/`. No route/blueprint/
+     middleware anywhere served that path; templates get vessel-aware resolution via
+     `vessel_engine/renderer.py`, but static assets never got an equivalent. All 5 CSS files
+     (tokens/components/layout/nd-mode/overrides) 404'd on every single page, vessel-wide,
+     apparently since Phase 6 began — masked on Tailwind-utility-heavy pages because `base.html`
+     also loads Tailwind CDN with an inline config that duplicates the same palette as literal
+     hex values, so only pages depending on the real CSS (like `login.html`, self-contained,
+     doesn't extend `base.html`) showed it visually.
+     **Fix** (`app.py`): disabled Flask's built-in static route (`static_folder=None`) and
+     registered a replacement at the same `static` endpoint — resolves `instances/<slug>/static/`
+     first (via `g.tenant`, already set per-request from the Host header), falls back to
+     `app.root_path/static/` for admin-panel/engine-level assets. Zero template changes needed,
+     since every template already calls `url_for('static', ...)`. New tests:
+     `tests/test_vessel_static.py` (4 cases — vessel CSS served, missing-file 404, admin-panel
+     fallback, cross-tenant isolation). Browser-verified live: all 5 CSS files now return 200 on
+     `bigyes.lvh.me:5004/dashboard`.
+
+  3. **Separate bug found in `login.html` itself, unrelated to either of the above.** Its
+     self-contained `:root` block (deliberately not loading the shared `tokens.css`, since the
+     page doesn't extend `base.html`) defined three custom properties circularly —
+     `--by-ink: var(--by-ink)`, `--by-yes: var(--by-yes)`, `--by-tomato: var(--by-tomato)` — a
+     CSS custom property referencing itself is invalid at computed-value time, so every rule
+     using them (`--by-yes-block`'s background, `.login-card`'s hard-shadow border, `.btn-submit`,
+     `.accent-bar`, `.field-input` borders) silently lost its value. Fixed by hardcoding the real
+     values from `tokens.css` (`#141210`, `#FFC629`, `#E5482A`) directly, matching how the rest
+     of that `:root` block is already written. Browser-verified live, before/after screenshots
+     confirmed by the user.
+
+  **Full suite after all three fixes: 73 passed** (69 prior + 4 new `test_vessel_static.py`).
+  **Still not committed from here** (same reasoning as above) — see SESSION_STATE.md.
+
+- [x] 6.4 Create `instances/bigyes/static/css/overrides.css` — **stale checkbox, fixed 2026-08-19: this was already done** (85 lines, real content, part of the 6.9/6.3b work along the way) but never checked off here, which was itself part of why Phase 6 looked less complete than it actually was.
   - Populate with any known style patches currently scattered in templates or inline.
   - Every rule must have a `/* WHY: ... */` comment.
   - Commit: `phase(6.4): create BigYes overrides.css with documented patches`
@@ -1151,6 +2021,135 @@ and origin.
   - Not yet run as a formal phase-close pass. Full suite was run 2026-07-28 as part of 6.5.10's
     automation: 65 passed / 2 failed (2 failures pre-existing, unrelated, sandbox-environment-only
     — see 6.5.10 above). Close this out once 6.5.13's remaining scope is written.
+
+- [x] 6.5.15 Fix a real production-hosting gap discovered while taking Caelorum live: a Familiar's
+  actual files had **no path to production at all**. Root cause — two separate things, both true
+  at once: (1) `render.yaml` never set `FAMILIARS_DIR`/`FAMILIAR_AVATAR_DIR`, so even a Familiar
+  created in production would default to a relative path inside the ephemeral build container and
+  vanish on the next deploy (unlike Vessels, whose `INSTANCES_DIR` was already pointed at the
+  persistent disk); (2) more fundamentally, `start.sh` only ever synced `instances/*/` (Vessel
+  submodules) onto the persistent disk — Familiars are deliberately plain, unlinked git repos
+  (§2), so there was no local build-layer copy of a Familiar's contents to sync from in the first
+  place, and no mechanism of any kind for a Familiar's files to reach the server.
+  - **Fix**: a Familiar can now optionally carry its own `git_remote_url` (new nullable column,
+    `db_init.py`'s `migrate_familiars_git_remote_url`). `shared_backend/services/
+    familiar_sync_service.py` (new file, kept separate from `familiar_service.py`/
+    `familiar_edit_service.py` per Law 2) clones it on first sync, or fetches + hard-resets +
+    cleans to the remote's default branch on every subsequent sync — the production folder is
+    meant to be an exact mirror of the remote, not a working copy. `create_familiar()` accepts an
+    optional `git_remote_url`: when given, the blank-scaffold folder/git-init is skipped so the
+    later clone has an empty target to clone into.
+  - Wired into `start.sh`, which now re-asserts the `GITHUB_TOKEN` credential rewrite and calls
+    `sync_all_familiars_from_git()` on every boot (never raises — one Familiar's sync failure
+    logs and continues, same resilience pattern as `refresh_familiar_health()`). Also added an
+    on-demand **"⟳ Sync from Git"** admin button (`kotodama_admin/routes.py`'s new
+    `familiar_sync_git` route) so a sync doesn't require waiting for the next full redeploy.
+  - Admin UI: the Summon modal gained an optional "Import from Git URL" field
+    (`familiars_dashboard.html`), passed through to `create_familiar()`.
+  - `render.yaml`: added `FAMILIARS_DIR=/var/data/familiars` and
+    `FAMILIAR_AVATAR_DIR=/var/data/familiar_avatars`; documented that `GITHUB_TOKEN`'s
+    fine-grained PAT must separately list any *private* Familiar repo (discovered live: cloning
+    `caelorumTarot` 403'd with "Write access to repository not granted" — GitHub's fine-grained-PAT
+    error for "this repo isn't in the token's access list at all," not a literal write-permission
+    issue — until `caelorumTarot` was added to the `kotodama-render` token's repository list).
+    Vessel repos never needed this in practice because they're public.
+  - Verified: 17/17 `test_familiar_security.py` still pass (no regression), plus a manual
+    functional smoke test in an isolated tmp env proving clone → edit-and-recommit-on-remote →
+    re-sync correctly picks up new commits and new files. No dedicated pytest coverage was added
+    for `familiar_sync_service.py` itself — worth doing in a future microstep (mock or a local
+    throwaway repo fixture, same shape as the smoke test used here).
+  - **Caelorum is now live in production** via this path: registered as
+    `caelorum-tarot-reading` with `git_remote_url=https://github.com/alexholmesv/caelorumTarot.git`,
+    synced successfully after the token fix above.
+  - Also fixed in passing: `instances/dojodesk` and `instances/rayfitness` each had local commits
+    on their own `main` that had never been pushed to their own remote (`vessel-dojodesk`/
+    `vessel-rayfitness`) — this is exactly the failure GIT_WORKFLOW.md's vessel-push-order rule
+    exists to prevent, and it surfaced as a genuine Render build failure (`fatal: remote error:
+    upload-pack: not our ref <sha>`) for each, one after the other, when the `main` merge for this
+    microstep tried to deploy. Fixed by pushing each submodule's `main` from the user's own
+    terminal (the sandbox has no GitHub push credentials). A stale Render build cache also masked
+    the dojodesk fix on the first retry — resolved via "Clear build cache & deploy" instead of a
+    plain redeploy.
+  - Commit: `feat(6.5.15): git-backed Familiar sync pipeline for production hosting` (staging
+    `ffd506a`, merged to `main` same day).
+
+- [x] 6.5.16 Add per-Familiar custom domain support. **Done 2026-08-26**, prompted by a user
+  question about hosting a plain static site (masterkoldo.com) on the engine: Vessels already had
+  a working `custom_domain` column checked in `resolve_tenant()` (`WHERE vessel_slug = ? OR
+  custom_domain = ?`), but Familiars — the actually-correct fit for "a small static site, no CMS"
+  — had no equivalent. Investigated the live repo before proposing anything (`app.py`,
+  `db_init.py`, `FAMILIARS.md`) rather than assuming; confirmed the gap was real, not imagined.
+  - Three design calls confirmed with the user before implementing (not baked in as flagged
+    "open questions" per the standing "ask 3-5 clarifying questions" feedback rule): (1) settable
+    both at Summon time AND via the post-creation Edit dialog, not just one; (2) exact Host-header
+    string match only, matching Vessels' existing behavior — no www/apex normalization, so
+    `www.masterkoldo.com` and `masterkoldo.com` are two distinct values needing two separate
+    domain slots if both are wanted; (3) uniqueness checked across **both** `vessels` and
+    `familiars` tables, mirroring the existing slug-collision guarantee — a domain claimed by one
+    can never silently be reachable from the other.
+  - `db_init.py`: new nullable `familiars.custom_domain` column (both `PLATFORM_SCHEMA` and
+    `migrate_familiars_table()`'s inline CREATE TABLE, for schema parity) plus a new idempotent
+    `migrate_familiars_custom_domain_column()` for already-running DBs, same ALTER-TABLE-if-
+    missing pattern as `migrate_familiars_status_column()`/`migrate_familiars_git_remote_url()`.
+    Wired into `app.py`'s cold-start migration block.
+  - `shared_backend/services/familiar_service.py`: new `is_custom_domain_available()` (mirrors
+    `is_slug_available()`'s cross-table reasoning) and new `get_familiar_by_host()` (mirrors
+    `resolve_tenant()`'s `slug = ? OR custom_domain = ?` pattern) — used only by
+    `resolve_and_serve_familiar()`, every other caller keeps using slug-only
+    `get_familiar_by_slug()`. `create_familiar()` gained an optional `custom_domain` param,
+    validated through the same availability check before insert.
+  - **Flagged discrepancy, not silently worked around** (AI_LAWS "flag the discrepancy rather
+    than silently picking one"): Vessels' own `custom_domain` has never actually been
+    uniqueness-checked anywhere in `tenant_service.py` — this microstep's cross-table check
+    protects against a *new* Familiar colliding with an existing Vessel, but a pre-existing Vessel
+    collision (if one already exists) predates this and wouldn't be caught. Documented in
+    `is_custom_domain_available()`'s docstring; fixing Vessels' side was out of scope for what was
+    asked and not done here.
+  - `shared_backend/services/familiar_edit_service.py`: new `update_familiar_custom_domain()` —
+    unlike `update_familiar_names()`, a blank value here is meaningful (clears the domain) rather
+    than "leave unchanged," since a Familiar has exactly one custom_domain, not a set of
+    independently-optional fields.
+  - `vessel_engine/familiars_bp.py`: `resolve_and_serve_familiar()` now calls
+    `get_familiar_by_host(host)` instead of `get_familiar_by_slug(slug)` — the rest of the
+    function (suspended-status check, missing-folder 404, CSP header) is unchanged.
+  - `kotodama_admin/routes.py`: `summon_familiar()` accepts an optional `custom_domain` form
+    field; `familiar_edit()` now applies `custom_domain` whenever the form key is present at all
+    (not gated on non-blank, unlike familiar_name/project_name) so an explicit blank clears it.
+  - `familiars_dashboard.html`: Summon modal and the per-Familiar Edit dialog both gained a
+    Custom Domain field (with a hint pointing at `DEPLOY.md` for the DNS + Render Custom Domain
+    steps a domain still needs before it resolves); the list row now shows the custom domain
+    alongside slug/subdomain when one is set.
+  - New `tests/test_familiar_custom_domain.py` (33 tests): availability checks (unused, claimed
+    by a Vessel, claimed by another Familiar, excluding-self), attach/clear/reject-collision via
+    both `create_familiar()` and `update_familiar_custom_domain()`, `get_familiar_by_host()`
+    resolution (by slug unchanged, by custom_domain, no www/apex normalization, unrelated host),
+    and two end-to-end `client.get()` tests against the real Flask app confirming a visitor
+    actually reaches the Familiar at its custom domain and gets a real 404 (not the Familiar's
+    content) at an unattached one.
+  - Verified via the documented cloud-container snapshot workaround (`device_bash` has no
+    network for `pip install`): 32/33 tests in `test_familiar_custom_domain.py` +
+    `test_familiar_security.py` combined pass. The one failure
+    (`TestUploadHygiene::test_unknown_slug_is_rejected`) is a **pre-existing, unrelated** test —
+    it takes no `seeded_platform` fixture at all and hits a real DB path lacking a `familiars`
+    table; nothing in this microstep touches `save_uploaded_file()` or that test. Not fixed here —
+    flagged, not chased, per the standing "note it, don't chase it" environment-artifact rule for
+    issues outside a microstep's own diff.
+  - **Not committed** — commits go through the user's own terminal (Rule 0 / KOTODAMA_CRITICAL_RULES.md).
+  - Commit: `feat(6.5.16): add per-Familiar custom domain support (attach a real registered
+    domain to a Familiar's own subdomain hosting)`
+  - **Follow-up fix, same day, caught after the commit above had already landed**:
+    the two new functions pushed `familiar_service.py` to 448 lines, over AI_LAWS Law 2's
+    400-line cap — caught during the next session's start-of-session review, not before the
+    original commit. Fixed by extracting `is_custom_domain_available()` and
+    `get_familiar_by_host()` into a new `shared_backend/services/familiar_domain_service.py`
+    (89 lines) — same reasoning `familiar_edit_service.py` was already split out for: a
+    cohesive, separable concern earns its own file. `familiar_service.py` is back to 368
+    lines. Updated the three call sites (`familiar_service.py`'s own `create_familiar()`,
+    `familiar_edit_service.py`, `vessel_engine/familiars_bp.py`) and the test file's imports.
+    Re-ran the full 33-test file plus `test_familiar_security.py`: still 32/33 (same
+    pre-existing, unrelated failure as before). Commit:
+    `refactor(6.5.16): split custom-domain lookup out of familiar_service.py — Law 2 (400-line
+    file cap) compliance`
 
 ---
 
