@@ -4,6 +4,71 @@
 
 ---
 
+## 2026-09-07 (Cowork session, continued x4) — closed out Phase 6.3e-4 (comms.html)
+
+User confirmed "ready, let's move on" after running the 6.3e-1..6.3e-3 commit/push commands
+themselves — verified via git log/status that the bigyes vessel and parent repo were both
+clean and matched origin/staging before starting this microstep. Picked up 6.3e-4
+(comms.html) per the planned 6.3e file order, right after 6.3e-3 (reports.html).
+
+**What was done:** surveyed `instances/bigyes/templates/comms.html` (874 lines, 59 `style=`
+occurrences) fully before editing. Structural difference from every other 6.3e file so far:
+comms.html is a **standalone page** — it does not `{% extends "backstage_layout.html" %}` —
+so it carries its own duplicated inline `tailwind.config` block, its own `:root` CSS custom
+properties, and its own local component CSS, plus mobile-only markup (`.by-mob-bar`,
+`.by-mob-drawer`) not present in the templates converted so far. Two rounds of `python3
+.count()` dry-checks against the live file (no writes) nailed every candidate string,
+including several multi-line style attributes and JS template-literal HTML strings, before
+writing one 49-tuple replacement script (57 total occurrences) — all 49 matched on the first
+run. Full technical writeup (new hex-matches-token nuance, the two new
+`onmouseover`/`onmouseout`-overlap-vs-JS-adds-new-property rules, the avatar partial
+conversion, the statusCls partial conversion) is in MASTER_PLAN.md's 6.3e-4 entry.
+
+Mid-task the session's link to the local device dropped for a few minutes (transient
+connection issue, not a code problem) right after the dry-count-check phase and before the
+replacement script had been transferred over — nothing had been written to any file at that
+point, confirmed via git status once reconnected. Re-transferred the (unchanged) script and
+proceeded normally once the link came back.
+
+**Verification:** Jinja parse clean. `node --check` on the 251-line Jinja-neutralized
+`<script>` block (lines 606–856): clean. `grep -c style=` 59 -> 4, all four documented full
+exceptions (avatar gradient/border, tx-panel close button, Send button, statusCls ternary).
+0 duplicate `class=` attributes (file-wide check). Browser-verified live via Claude in
+Chrome (still signed in as BigYes Admin): loaded `/backstage/comms` fresh, sent a real test
+blast to populate the Transmission Log (log row rendered correctly — this is the JS-built
+`renderLogRow` path, distinct from the Jinja-rendered path, both share the same converted
+classes), opened the Transmission Detail modal and confirmed the header, DELIVERED status
+color, original message, conversation thread list, and reply textarea + Send button all
+render correctly, then resized to a 420px mobile viewport and opened the hamburger drawer to
+confirm the mobile-only markup (Studio · BCN header, Finances ✦ nav item, active Comms
+state) converted correctly too. Zero console errors throughout.
+
+**Not committed, per Rule 0** — the user runs these in their own terminal:
+
+```bash
+bash scripts/git-clean.sh
+
+cd instances/bigyes
+git add templates/comms.html
+git commit -m "phase(6.3e-4): replace inline styles with Tailwind utilities — comms.html
+
+59 -> 4 style= occurrences; all 4 remaining are documented exceptions (avatar gradient +
+one-off #000 border, tx-panel close button and Send button where onmouseover/onmouseout
+overwrite a static property, and the statusCls 3-way ternary with one non-token hex branch).
+New nuance: literal hex exactly matching a registered Tailwind by-* token (#141210=by-ink,
+#5C544A=by-ink-3) is now treated as convertible."
+git push origin staging
+
+cd ../..
+git add instances/bigyes MASTER_PLAN.md SESSION_STATE.md
+git commit -m "phase(6.3e-4): close out comms.html inline-style conversion"
+git push origin staging
+```
+
+**Next up:** 6.3e-5 (finances.html, 51 `style=` occurrences) — same methodology throughout.
+
+---
+
 ## 2026-09-07 (Cowork session, continued x3) — closed out Phase 6.3e-3 (reports.html)
 
 User said "Continue" (interrupted mid-response, then clarified: on mobile, can't push right

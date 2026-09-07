@@ -1393,7 +1393,48 @@
       "undefined" — a JS/API field-name mismatch, not a CSS regression; not touched).
     - Commit (bigyes vessel): `phase(6.3e-3): replace inline styles with Tailwind utilities —
       reports.html`
-  - [ ] 6.3e-4 comms.html (59) — ~1 substep
+  - [x] 6.3e-4 comms.html (59) — **DONE 2026-09-07 (Cowork session, continued x4),
+    browser-verified.** Single substep, same unified-pass methodology (49 distinct
+    (old,new,count) tuples, 57 total occurrences, all matched on the first script run).
+    Structural difference from 6.3e-1..3: comms.html is a **standalone page** (no
+    `{% extends "backstage_layout.html" %}`) with its own duplicated inline `tailwind.config`
+    and `:root` block, plus mobile-only markup (`.by-mob-bar`/`.by-mob-drawer`) not present
+    in the other backstage templates — browser-verified separately at a narrow viewport.
+    - New nuance discovered (first use this phase): a **literal hex that exactly matches a
+      registered Tailwind `by-*` token's value** — `#141210` (`by-ink`) and `#5C544A`
+      (`by-ink-3`) in the user-pill name/role text — is convertible, unlike reports.html's
+      badge-color literals which had no matching Tailwind class. `#fff`/`#000` one-offs
+      (avatar border, tx-panel header text/close-button) stayed inline/mapped to built-in
+      `text-white` only where genuinely static.
+    - New rule applied (first use this phase): where an `onmouseover`/`onmouseout` handler
+      directly **overwrites a property that is also in the static style** (the tx-panel close
+      button's `background`, the Send button's `box-shadow`), the whole `style=` attribute was
+      left as a **full exception** rather than risk a partial split. Where JS only ever sets a
+      property **not present** in the original static style (the reply textarea's
+      `onfocus`/`onblur` toggling `boxShadow`, never part of its static declaration), the
+      static properties converted fully and the JS handlers were left untouched.
+    - Partial conversion (established pattern, reused): the avatar span — static props
+      (size, radius, font, color) moved to classes; the `linear-gradient(...)` background and
+      one-off `#000` border stayed inline (both established exception types). Also the
+      `statusCls` 3-way ternary span — extracted `font-weight:700` to `font-bold`, left
+      `color:${statusCls}` inline since one branch (`#2A8A4F`) isn't a Tailwind-mapped token.
+    - The JS-built log-row (`renderLogRow`, ~line 820) mirrors the Jinja-rendered log-row
+      markup (~line 477) almost verbatim — the three shared tag-only merges (`by-eyebrow mb-1`
+      → `+text-by-yes-deep`, etc.) were written as count=2 replacements covering both call
+      sites in one entry rather than duplicated, confirmed correct by browser-verifying a
+      live-sent blast's row rendering identically to the Jinja-rendered ones.
+    - Verification: Jinja parse clean. `node --check` on the 251-line Jinja-neutralized
+      `<script>` block (lines 606–856): clean. `grep -c style=` 59 -> 4 (all 4 documented
+      exceptions: avatar gradient/border, tx-panel close button, Send button, statusCls
+      ternary). 0 duplicate `class=` attributes (file-wide check). Browser-verified live
+      (Claude in Chrome, `bigyes.lvh.me:5004`, signed in as BigYes Admin, `/backstage/comms`):
+      Directives Composer, empty-state Transmission Log, a live-sent test blast (log row
+      rendered correctly), the Transmission Detail modal (header, meta bar with DELIVERED
+      status color, original message, conversation thread list, reply textarea + Send
+      button), and the mobile drawer at a 420px viewport (Studio · BCN header, Finances ✦ nav
+      item, active Comms state) — all correct, zero console errors throughout.
+    - Commit (bigyes vessel): `phase(6.3e-4): replace inline styles with Tailwind utilities —
+      comms.html`
   - [ ] 6.3e-5 finances.html (51) — ~1 substep
   - [ ] 6.3e-6 activity_log.html (30) — ~1 substep
   - [ ] 6.3e-7 scene_library.html (6) — trivial, fold into whichever substep is convenient
