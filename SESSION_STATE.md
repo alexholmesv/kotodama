@@ -4,6 +4,224 @@
 
 ---
 
+## 2026-09-07 (Cowork session, continued x3) — closed out Phase 6.3e-3 (reports.html)
+
+User said "Continue" (interrupted mid-response, then clarified: on mobile, can't push right
+now, but wants work to continue — commit/push happens later from their own terminal). Picked
+up 6.3e-3 per the planned 6.3e file order, right after 6.3e-2 (callboard.html) below.
+
+**Still nothing pushed.** Git status at start of this entry: bigyes vessel has THREE
+uncommitted files stacked up — `profile.html` + `ensemble_room.html` (6.3e-1, oldest) and
+`callboard.html` (6.3e-2) — plus now `reports.html` (6.3e-3) on top. All four are staged as
+separate atomic commits below/in prior entries; run them in order (6.3e-1 → 6.3e-2 → 6.3e-3)
+whenever you're back at your terminal. Nothing else in the repo was touched.
+
+**What was done:** surveyed `instances/bigyes/templates/reports.html` (807 lines, 94
+`style=` occurrences) fully before editing — this file is heavier on custom `<style>`-block
+CSS classes (`.rpt-card`, `.stat-tile`, `.chart-box`, `.badge-*`, `.skeleton`, etc., all
+out of scope) and a single ~554-line `<script>` block driving four Chart.js report cards
+(Alpha/Beta/Gamma/Delta) plus several data tables. Found a new wrinkle this file: some of
+its status/badge colors (`--by-badge-green-text` etc.) live in a separate
+`static/css/tokens.css` file and are **not** registered in the Tailwind `colors` config —
+so unlike a plain by-* token, these have no `text-by-badge-*` class to convert to. Full
+technical writeup (new exception category, the reusable `shadow-by-hard` discovery, which
+ternaries were/weren't convertible and why) is in MASTER_PLAN.md's 6.3e-3 entry.
+
+Two dry-count-check rounds against the live file (as in 6.3e-1/6.3e-2) before writing the
+one 42-tuple replacement script (81 total occurrences) — all 42 matched on the first run.
+Caught and fixed one self-introduced near-miss before running anything: two of the planned
+replacements would have merged a `style=` fragment into a tag that ALREADY had a `class=`
+attribute right before it (`class="val" style="..."` and `class="rpt-card" style="box-
+shadow:...)"`) — had I searched only for the bare `style="..."` fragment as the old-string
+(as a first draft did), the replacement would have produced a second `class=` attribute on
+the same tag, i.e. exactly the ensemble_room.html duplicate-class regression from two
+sessions ago. Caught it during authoring (by checking each old-string's surrounding tag
+against the source before finalizing the script), not after running it — widened both
+old-strings to capture the full `class="..." style="..."` chunk so the merge is safe. No
+duplicates ended up in the file; verified with the standard `class="[^"]*" class="` grep
+regardless.
+
+**Verification:** Jinja parse clean. `node --check` on the single Jinja-neutralized
+`<script>` block: clean. `grep -c style=` 94 -> 14 (13 documented token/hex exceptions +
+one genuinely dynamic chart-height value that was never a candidate for conversion). 0
+duplicate `class=` attributes. Browser-verified live via Claude in Chrome (still signed in
+as BigYes Admin, same DNS-quirk workaround as before): loaded `/backstage/reports` fresh —
+this instance already had real seeded data (22 shows, 9 volunteers), so unlike callboard.html
+no test data needed to be created. Confirmed the filter bar, KPI strip, all four report
+cards with live Chart.js canvases, the Show Detail / Student Detail tables, and the three
+progress-bar-driven tables (Slow-Period Risk, Volunteer Reliability, Role Shortage) all
+render correctly — specifically checked that the newly-converted binary
+`bg-by-tomato`/`bg-by-yes` shortage bar shows the correct color. Zero console errors.
+**Noted, not fixed** (explicitly out of scope — a data/JS bug, not a CSS regression): several
+table cells render the literal string "undefined" (e.g. Ticket Class, volunteer Done/Dropped
+counts) — pre-existing, unrelated to any style= this session touched.
+
+**Not committed, per Rule 0** — the user runs these in their own terminal, in order. Run
+6.3e-1 and 6.3e-2 first (entries below), then this one:
+
+```bash
+bash scripts/git-clean.sh
+
+cd instances/bigyes
+git add templates/reports.html
+git commit -m "phase(6.3e-3): replace inline styles with Tailwind utilities — reports.html
+
+94 -> 14 style= occurrences; all 14 remaining are documented exceptions (a set of
+badge/status colors — by-badge-green-text and friends — that live in static/css/tokens.css
+but aren't registered in the Tailwind colors config, several literal one-off hex colors
+#166534/#7B5EA7, and one genuinely dynamic chart-height value). Also confirms box-
+shadow:var(--by-sh-1) maps to the existing shadow-by-hard Tailwind boxShadow token."
+git push origin staging
+
+cd ../..
+git add instances/bigyes MASTER_PLAN.md SESSION_STATE.md
+git commit -m "phase(6.3e-3): close out reports.html inline-style conversion"
+git push origin staging
+```
+
+**Next up:** 6.3e-4 (comms.html, 59 `style=` occurrences) — same methodology throughout.
+
+---
+
+## 2026-09-07 (Cowork session, continued again x2) — closed out Phase 6.3e-2 (callboard.html)
+
+User said "Let's continue" after the 6.3e-1 (profile.html) close-out below. Picked up with
+6.3e-2 per the planned 6.3e file order.
+
+**IMPORTANT — 6.3e-1 still not committed.** Re-checked git status before starting: the
+bigyes vessel still shows `templates/profile.html` and `templates/ensemble_room.html` as
+uncommitted modifications from the previous entry below. The user has not yet run that
+entry's handoff commands. This session's new work (callboard.html) is a THIRD uncommitted
+file on top of those two — the handoff below is written as its own atomic commit, to be run
+**after** the 6.3e-1 commands already on file below, not instead of them.
+
+**What was done:** surveyed `instances/bigyes/templates/callboard.html` (911 lines, 102
+`style=` occurrences) in full before touching it — read every section (Directives Composer,
+Transmission Log tabs, Email Send Log, Email Template Editor, Message Detail Drawer, and the
+full ~460-line `<script>` block) and cross-referenced the `backstage_layout.html` parent
+template for the shared `by-*` token palette and the `.hairline` helper class. Ran two rounds
+of `python3 .count()` dry-checks against the live file (no writes) to nail exact occurrence
+counts for every candidate string before writing a single replacement script, per the
+fail-safe methodology from 6.3e-1. Wrote and ran one script (66 distinct (old,new,count)
+tuples, 100 total occurrences) — all 66 matched on the first try, no mismatch/retry needed
+this time. Full writeup, including the two new conversion patterns established (the
+`hairline`-class trick for `by-bd-soft` borders, and the partial-conversion treatment of the
+3-way `roleStyle` JS ternary), is in MASTER_PLAN.md's 6.3e-2 line item — read that for the
+technical detail, not duplicated here.
+
+**Verification:** Jinja parse clean (`/usr/bin/python3` + `jinja2.Environment().parse()`).
+`node --check` on the single Jinja-neutralized `<script>` block: clean. `grep -c style=`
+102 -> 4, all 4 documented exceptions (target-chip display toggle, `roleStyle`, one
+non-token-hex color ternary, one non-token-hex literal). 0 duplicate `class=` attributes
+anywhere in the file (checked proactively this time, given the ensemble_room.html regression
+found last session). Browser-verified live via Claude in Chrome (the built-in browser pane
+still can't resolve `bigyes.lvh.me` — same DNS quirk as last session, used the Chrome
+extension instead, still signed in as BigYes Admin from before): loaded
+`/backstage/callboard` fresh, typed into the member search to confirm the roleStyle
+teacher/student badges render with correct distinct colors, then **sent one real test blast**
+(target: BigYes Admin itself, subject "6.3e-2 verification blast") to get real data into the
+Blast Log and Message Detail Drawer rather than only checking empty/idle states — confirmed
+the prepended blast row, the drawer's KPI cards (incl. both the convertible and the
+exception-left ternaries, correctly gray since read=0/replies=0), the meta row, and the
+message body all render correctly. Also checked the Inbox Activity tab (pre-existing "Hi"
+message, with a STUDENT badge) and scrolled through Email Send Log + Email Template Editor.
+Zero console errors throughout. That test blast is now permanent dev-data in the local
+SQLite DB (there's no delete-blast UI) — same as the pre-existing "Hi" message found at
+session start; noted here rather than treated as a problem, since this is local dev data,
+not production.
+
+**Not committed, per Rule 0** — the user runs these in their own terminal. Run the 6.3e-1
+block from the entry below FIRST if not already done, then this one:
+
+```bash
+bash scripts/git-clean.sh
+
+cd instances/bigyes
+git add templates/callboard.html
+git commit -m "phase(6.3e-2): replace inline styles with Tailwind utilities — callboard.html
+
+102 -> 4 style= occurrences; all 4 remaining are documented exceptions (Jinja-conditional +
+JS-mutated target-chip display toggle, a 3-way JS ternary mixing by-* tokens with a one-off
+teacher badge hex pair, and two non-token hex color literals in read-receipt/KPI ternaries).
+Also establishes a reusable border-bottom/left/right:var(--by-bd-soft) -> Tailwind border-*
+width utility + the existing .hairline helper class conversion pattern."
+git push origin staging
+
+cd ../..
+git add instances/bigyes MASTER_PLAN.md SESSION_STATE.md
+git commit -m "phase(6.3e-2): close out callboard.html inline-style conversion"
+git push origin staging
+```
+
+**Next up:** 6.3e-3 (reports.html, 94 `style=` occurrences) — same methodology: full survey
+first (including any JS-generated sections), dry-count-check candidate strings before writing
+the replacement script, `node --check` on any hand-edited JS, live browser-verify with real
+test data where feasible, update MASTER_PLAN.md + SESSION_STATE.md, prepare (don't run) the
+handoff commands.
+
+---
+
+## 2026-09-07 (Cowork session, continued again) — closed out Phase 6.3e-1 (profile.html)
+
+Continued the master plan per the user's "we're continuing the master plan today" — picked up
+right where the previous entry below (6.3d close-out) left off, confirming first that the
+6.3d commits (`73deb9e`..`070cdb1`) the user mentioned were already pushed to `staging` (both
+parent and bigyes vessel logs confirmed). Full detail in MASTER_PLAN.md's 6.3e-1 entry;
+summary here:
+
+- **Found and fixed a real regression from 6.3d-1, before starting new work**: 10 elements in
+  `ensemble_room.html`'s header/sidebar had two `class=` attributes on one tag (browsers keep
+  only the first, silently dropping the second) — the 6.3d-1 Tailwind conversion for the
+  sidebar logo/hamburger/badges/next-class card was never actually rendering, despite 6.3d's
+  own "zero console errors" browser-verify (a dropped duplicate attribute doesn't throw).
+  Merged into single `class=` attributes; confirmed 0 occurrences vessel-wide; browser-verified
+  the fix live (Claude in Chrome, signed in as BigYes Admin) — sidebar now renders correctly.
+- **Did 6.3e-1 (profile.html, 142 -> 14 `style=` occurrences)** as 3 substeps: header/nav/
+  sidebar (1a, directly mirrored ensemble_room.html's already-converted equivalent markup),
+  main content sections — points hero, My Classes, Live Challenge, Achievements, Volunteer
+  Shifts link, Dispatch inbox, footer (1b), and JS-generated template strings + classmates
+  modal drawer (1c).
+- **Caught and fixed a bug in this session's own JS-string editing (1c)**: a converted line
+  ended up missing its closing quote, throwing a real `SyntaxError` in the browser console
+  that would have silently broken the entire second `<script>` block (countdown, challenge
+  accept/vote, classmate loading — all of it). Caught by checking browser console after first
+  live load, not assumed clean from a screenshot. Fixed, then verified every hand-edited JS
+  block by extracting it, neutralizing Jinja `{{ }}`/`{% %}` tags, and running `node --check`
+  on each — both inline `<script>` blocks parse clean.
+- **Verification**: Jinja parse clean, 0 duplicate `class=` attributes anywhere in the vessel,
+  `node --check` clean on both script blocks, browser-verified live (`bigyes.lvh.me:5004`,
+  signed in as BigYes Admin) — header/sidebar, points hero, My Classes with live classmate
+  rows + message buttons, classmates modal drawer, Live Challenge idle state, Achievements,
+  Volunteer Shifts link all correct, zero console errors. **Not verified**: Live Challenge
+  active/countdown and locked/result states, and the Dispatch inbox section — no test data
+  available this session to trigger those states; the conversions there are the same
+  low-risk property-preserving color/background swaps as everything else in this pass.
+- **Not committed** — per standing instruction, routine work goes to `staging` from the
+  user's own terminal (Rule 0), never committed directly by the AI. Handoff commands below.
+- **Next microstep: 6.3e-2** (callboard.html, 102 `style=` occurrences). Not yet started.
+
+```bash
+bash scripts/git-clean.sh
+
+cd instances/bigyes
+git add templates/profile.html templates/ensemble_room.html
+git commit -m "phase(6.3e-1): replace inline styles with Tailwind utilities — profile.html
+
+142 -> 14 style= occurrences; all 14 remaining are documented exceptions (JS-mutated
+properties, dynamic per-item/per-user gradient tints, one pre-existing one-off indigo chip
+color not part of the by-* token set). Also fixes a duplicate class= attribute regression
+from 6.3d-1 in ensemble_room.html (10 elements silently dropping their converted Tailwind
+classes — browsers keep only the first of two class= attributes on one tag)."
+git push origin staging
+
+cd ../..
+git add instances/bigyes MASTER_PLAN.md SESSION_STATE.md
+git commit -m "phase(6.3e-1): close out profile.html inline-style conversion"
+git push origin staging
+```
+
+---
+
 ## 2026-09-07 (Cowork session) — closed out Phase 6.3c, PUSHED TO PRODUCTION (verified live)
 
 User asked to make sure work so far was bug-free and push to production if BigYes checks out,

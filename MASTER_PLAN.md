@@ -1239,9 +1239,160 @@
 
 - [ ] 6.3e Replace styles in the remaining 7 files. Each is small enough to likely be 1-2
   substeps on its own; group naturally by route/feature rather than forcing a fixed count.
-  - [ ] 6.3e-1 profile.html (142) — ~2 substeps
-  - [ ] 6.3e-2 callboard.html (102) — ~1-2 substeps
-  - [ ] 6.3e-3 reports.html (94) — ~1-2 substeps
+  - [x] 6.3e-1 profile.html (142) — **DONE 2026-09-07 (Cowork session), browser-verified.**
+    Done as 3 substeps instead of the estimated 2 (header/nav/sidebar; main content sections;
+    JS-generated strings + classmates modal), same discipline as 6.3c/6.3d.
+    - 6.3e-1a: toast, sidebar (logo, toggle, student-view badge, yes-and balance bar), mobile
+      top bar, sticky header (points indicator, user-menu dropdown). Directly mirrored
+      ensemble_room.html's already-converted header/sidebar markup (same structure, adapted
+      for Student vs Teacher copy) rather than re-deriving the Tailwind mapping from scratch.
+    - 6.3e-1b: Lifetime points hero (4 breakdown cards), My Classes grid, Live Challenge
+      idle/active/locked states, Achievements, Volunteer Shifts link, Dispatch inbox, footer.
+    - 6.3e-1c: JS-generated template strings (`_renderClassmateRow`, `_renderAvailable`,
+      `_renderVoting`) and the classmates modal (slide-in drawer) markup.
+    - **Found and fixed, pre-existing from 6.3d (not this substep): 10 elements in
+      `ensemble_room.html`'s header/sidebar (lines 289-345) had TWO `class=` attributes on
+      one tag** — e.g. `class="by-display" class="text-[20px] text-by-ink no-underline
+      leading-none"`. Per the HTML parsing spec, a duplicate attribute is a parse error and
+      the browser keeps only the FIRST occurrence, silently dropping the second — meaning the
+      6.3d-1 Tailwind conversion for the sidebar logo, hamburger button, "Teacher view" badge,
+      and "Next class" card was never actually taking effect live (no border, no background,
+      wrong font size/underline), despite 6.3d's own browser-verification pass reporting
+      "zero console errors" — a dropped duplicate attribute produces no console error, only a
+      silent visual regression, so it was missed. Merged all 10 into single `class=`
+      attributes via a script; confirmed 0 remaining `class="..." class="..."` occurrences
+      anywhere in the vessel; Jinja parse and browser-verify (Claude in Chrome, live dev
+      server, signed in as BigYes Admin) both confirmed the sidebar now renders correctly
+      (border/background on the toggle button and badges, no underline on the logo).
+      **Lesson for future substeps: grep for `class="[^"]*" class="'` after any inline-style
+      conversion pass, not just after this one — a passing browser-verify with no console
+      errors does not rule out a dropped duplicate attribute.**
+    - **Caught and fixed a bug introduced during this substep's own JS-string conversion
+      (1c)**: one converted line in `_renderClassmateRow`'s message-button builder ended up
+      missing its closing `'` (a JS string literal left unterminated across a newline),
+      which threw `SyntaxError: Invalid or unexpected token` in the browser console and
+      silently broke the entire second `<script>` block (nothing after it — countdown timer,
+      challenge accept/vote, classmate loading — would have run). Caught immediately by
+      checking browser console after the first live load, not assumed clean from a visual
+      screenshot alone. Fixed, then re-verified both `_renderClassmateRow` and
+      `_renderAvailable`/`_renderVoting` (the other hand-edited JS-string blocks) by
+      extracting every inline `<script>` block, neutralizing `{{ }}`/`{% %}` Jinja tags, and
+      running `node --check` on each — both blocks now parse clean. **Lesson: for any
+      substep that hand-edits JS string-concatenation blocks (not just static HTML), run a
+      real JS syntax check (`node --check` on the extracted, Jinja-neutralized script) before
+      calling it browser-verified — a visual screenshot can look correct even when a later
+      script block silently failed to execute.**
+    - Verification: Jinja parse clean, `grep -c style=` 142 -> 14 (all 14 remaining are
+      documented exceptions — JS-mutated single properties, dynamic per-item/per-user
+      gradient tints, and one pre-existing one-off indigo "Upcoming" chip color that isn't
+      part of the by-* token set, left as-is rather than inventing a new token). 0 duplicate
+      `class=` attributes (fixed the ensemble_room.html regression above, avoided introducing
+      any new ones here). Browser-verified live (Claude in Chrome, `bigyes.lvh.me:5004`,
+      signed in as BigYes Admin, `/profile` and `/ensemble-room`): header/sidebar, points
+      hero, My Classes grid with live-loaded classmate rows + message buttons, classmates
+      modal drawer, Live Challenge idle state, Achievements, Volunteer Shifts link — all
+      correct, zero console errors after the fix above. **Not verified live** (no test data
+      available for this account in this session): Live Challenge active/countdown and
+      locked/result states, and the Dispatch inbox section (both are conditional on state/data
+      this session didn't have a way to trigger) — the conversions there are property-preserving
+      color/background swaps only, same low-risk pattern as everything else in this pass, but
+      flagging per standing practice rather than claiming full coverage.
+    - Commit (bigyes vessel): `phase(6.3e-1): replace inline styles with Tailwind utilities —
+      profile.html; fix duplicate class= regression — ensemble_room.html`
+  - [x] 6.3e-2 callboard.html (102) — **DONE 2026-09-07 (Cowork session), browser-verified.**
+    Single substep — the file's repeating patterns (bare `<section>` borders, header
+    `border-bottom`s, 17x17 icon SVGs, panel-title divs, `by-eyebrow` labels, `px-6 py-N`
+    loading/empty-state placeholders) were identical across the static Jinja markup, the
+    JS-generated blast-log/inbox-activity/email-log/template-list renderers, *and* the
+    Message Detail Drawer, so — same lesson as profile.html — this was one unified
+    count-verified replacement pass (66 distinct (old,new,count) tuples covering 100 of the
+    102 `style=` occurrences), not split into static-vs-JS sub-passes.
+    - Extends `backstage_layout.html`; confirmed the same `by-*` Tailwind color tokens and
+      the `.hairline` helper class (`border-color:var(--by-bd-soft) !important`, i.e.
+      `#D4C9B3` — not a `by-*` palette color) are available here. Established a new
+      reusable conversion for `border-bottom/left/right:var(--by-bd-soft)`: pair a Tailwind
+      `border-*` width utility with the existing `hairline` class instead of an inline style
+      or an arbitrary-hex bracket class, e.g. `border-b hairline`, `border-l hairline`.
+    - New exception category confirmed: a 3-way JS ternary (`roleStyle` in
+      `cbSearchStudents()`) choosing background+color for stage_manager/teacher/other —
+      stage_manager and other use known `by-*` tokens but teacher uses a one-off
+      `#E0EEE8`/`#1D6138` pair (matching `.cb-badge-teacher`, itself outside the `by-*`
+      palette). Converted every *static* property on the badge span (font, size, weight,
+      tracking, case, padding) to Tailwind classes and left only `style="${roleStyle}"`
+      inline — same partial-conversion pattern as a mixed-token ternary, applied here to a
+      3-way JS variable instead of an inline conditional expression.
+    - Two binary ternaries between known `by-*` tokens (blast-log-detail KPI card
+      backgrounds: `readCount>0`/`replyCount>0` choosing `by-yes-soft` vs `by-bg-2`, and the
+      `replyCount` KPI's text color choosing `by-yes-deep` vs `by-ink-4`) converted to
+      JS-computed conditional class strings, e.g.
+      `` `${readCount>0?'bg-by-yes-soft':'bg-by-bg-2'}` ``, per the established precedent.
+      The sibling `readCount` KPI's text color ternary (`#2A8A4F` vs `by-ink-4`) was **not**
+      converted — one branch is a one-off hex (matching `.cb-badge-sent`'s green, outside the
+      `by-*` palette) — left as a documented exception, consistent with the roleStyle case
+      above. Same reasoning applied to the Inbox Activity read-receipt ternary: the "Read"
+      literal (`color:#2A8A4F`) stays inline, the "Unread" literal (`color:var(--by-ink-3)`)
+      converted to `text-by-ink-3`.
+    - Verification: Jinja parse clean. `node --check` on the single 460-line
+      Jinja-neutralized `<script>` block: clean. `grep -c style=` 102 -> 4 (all 4 documented
+      exceptions: the `cb-target-chip` Jinja-conditional+JS-mutated `display` toggle — same
+      exception class as ensemble_room.html/profile.html's JS-display-toggle elements — plus
+      the three above: `roleStyle`, the `readCount` hex-mixed color ternary, and the "Read"
+      hex literal). 0 duplicate `class=` attributes introduced (checked file-wide). Browser-
+      verified live (Claude in Chrome, `bigyes.lvh.me:5004`, signed in as BigYes Admin,
+      `/backstage/callboard`): Directives Composer (member search dropdown incl. the
+      teacher/student roleStyle badges, class selector, broadcast presets, target chip),
+      Transmission Log tabs (Blasts + Inbox Activity, including a live-sent test blast to
+      verify the prepended blast row and the full Message Detail Drawer — KPI cards, meta
+      row, message body, recipient thread row), Email Send Log, and Email Template Editor —
+      all correct, zero console errors throughout.
+    - Commit (bigyes vessel): `phase(6.3e-2): replace inline styles with Tailwind utilities —
+      callboard.html`
+  - [x] 6.3e-3 reports.html (94) — **DONE 2026-09-07 (Cowork session, continued x3),
+    browser-verified.** Single substep, same unified-pass methodology (42 distinct
+    (old,new,count) tuples, 81 total occurrences, all matched on the first script run).
+    - New token discovered: this file's badge/status colors (`--by-badge-green-text`,
+      `--by-badge-green-bg`, `--by-badge-yellow-text`, `--by-badge-red-bg`) live in a
+      separate `static/css/tokens.css` file, not in `backstage_layout.html`'s `:root` block,
+      and — critically — are **not** in the Tailwind `colors` config either, so they have no
+      `text-by-badge-*` / `bg-by-badge-*` utility class. Any ternary mixing one of these with
+      a real by-* token (e.g. net-profit/reliability/slow-probability color logic —
+      `by-badge-green-text` vs `by-tomato`, or a 3-way with `by-yes` added) was left inline as
+      a documented exception, same rule as callboard.html's roleStyle/hex cases. A handful of
+      *literal* hex one-offs (`#166534` — coincidentally the same value as
+      `--by-badge-green-text` but hardcoded rather than var()'d, and `#7B5EA7`, an
+      unregistered purple used only for "Discount ticket" styling) are exceptions for the
+      same reason. Where a ternary's only two branches were real by-* tokens (KPI
+      `danger` flag: by-tomato vs none; Role Shortage `shortage_pct` bar: by-tomato vs
+      by-yes), converted to a JS-computed conditional class per the established precedent.
+    - New token confirmed reusable: `box-shadow:var(--by-sh-1)` (`4px 4px 0 0 var(--by-ink)`)
+      is exactly the Tailwind `boxShadow.by-hard` value already in `tailwind.config` →
+      `shadow-by-hard` class, used on the four report cards.
+    - One genuinely dynamic inline style intentionally left untouched (not an exception in
+      the "missing token" sense, just not expressible as a static class): `chartBox()`'s
+      canvas-wrapper `height:${height}px` — a JS parameter, not a ternary between known
+      values. Same reasoning applies to the *width* half of the two progress-bar-fill divs
+      (`slow_probability_pct`/`reliability_pct`) even though their *background* ternaries are
+      exceptions for the token reason above — width stayed inline either way since percentage
+      values are computed per-row, not a fixed set of classes.
+    - Verification: Jinja parse clean. `node --check` on the single 554-line
+      Jinja-neutralized `<script>` block: clean. `grep -c style=` 94 -> 14 (13 documented
+      token/hex exceptions + the one dynamic chart-height value). 0 duplicate `class=`
+      attributes (double-checked every replacement against its exact surrounding tag before
+      running the script this time, having internalized the lesson from ensemble_room.html —
+      in particular the two spots here where a bare `style=` fragment sat right after an
+      *existing* `class="..."` attribute, e.g. `class="val" style="..."` and
+      `class="rpt-card" style="box-shadow:...)"`, both merged into one `class=` rather than
+      appended as a second one). Browser-verified live (Claude in Chrome, `bigyes.lvh.me:5004`,
+      signed in as BigYes Admin, `/backstage/reports`, real seeded data — 22 shows, 9
+      volunteers): filter bar, KPI strip, all four report cards (Alpha/Beta/Gamma/Delta)
+      including Chart.js canvases, Show Detail and Student Detail tables, the Slow-Period-Risk
+      and Volunteer-Reliability and Role-Shortage progress-bar tables (confirmed the converted
+      binary bg-by-tomato/bg-by-yes shortage bar renders the correct color) — all correct,
+      zero console errors. Noted but explicitly out of scope: pre-existing data-layer bugs
+      unrelated to this styling pass (several table cells render the literal string
+      "undefined" — a JS/API field-name mismatch, not a CSS regression; not touched).
+    - Commit (bigyes vessel): `phase(6.3e-3): replace inline styles with Tailwind utilities —
+      reports.html`
   - [ ] 6.3e-4 comms.html (59) — ~1 substep
   - [ ] 6.3e-5 finances.html (51) — ~1 substep
   - [ ] 6.3e-6 activity_log.html (30) — ~1 substep
