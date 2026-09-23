@@ -4,6 +4,90 @@
 
 ---
 
+## 2026-09-23 (Cowork session, continued x8) — closed out Phase 6.8b (final visual/network pass)
+
+User said "let's go by number order, 6.8b first and then work up to 6.11" after Phase 6.3e
+closed out fully (all 7 files). Picked up 6.8b next: the formal final visual/CSS-network-tab
+inspection pass across BigYes, which the plan explicitly required before Phase 6 could close.
+
+**Hex-color audit (the original 6.8b gap):** extracted every remaining hex literal (outside
+each file's own tailwind.config/`:root` block) from all 7 files named in the gap list —
+admin.html, comms.html, profile.html, classes.html, ensemble_room.html, reports.html,
+login.html. Every single one traced back to an already-documented exception from that file's
+own 6.3b/6.3c/6.3d/6.3e conversion phase (avatar-tint gradients, JS-mutated ternaries,
+semantic badge colors, or `<style>`-block CSS rules never in scope for `style=` conversion).
+login.html's one remaining hex is part of its already-fixed, intentionally self-contained
+`:root` block. **Conclusion: the gap is resolved, no new conversion work needed.** Two purely
+cosmetic touch-ups noted in profile.html (not fixed — postdate the hex-matches-token rule
+that was established later in this session, after profile.html's own conversion).
+
+**Live visual/network pass:** browser-verified every major BigYes route as BigYes Admin —
+Dashboard, Performers, Classes & Cohorts, Shows & Bookings, Volunteer Shifts, Scene Library,
+Activity Log, Callboard, Finances, Reports, Profile, Ensemble Room. Zero console errors
+anywhere. Network tab confirmed all 5 vessel CSS files still 200 (no regression on the
+earlier static-routing fix). Discovered `admin.html` is the shared template behind
+`/dashboard`, `/performers`, and `/backstage/shows` (different `show_section` values of the
+same 5078-line file) — all three already independently verified clean here, which de-risks
+the upcoming 6.11 decision.
+
+**Two new bugs found and fixed** (user chose "fix now" for both):
+1. Phantom `/gradient` 404 on every page load — `vessel_engine/renderer.py` didn't
+   special-case the `'gradient'` avatar sentinel the way the client-side 6.10 JS fix already
+   does. Fixed with one `elif` branch mirroring that fix exactly. This is a Python source
+   change, so it needed the user to restart their local Flask dev server before it took
+   effect — confirmed via Network tab before/after (1 `/gradient` 404 per page load → 0).
+2. Literal "undefined" text on `/backstage/reports`'s Show Detail table — two separate spots
+   (`classifyBadge()`'s label fallback, and the date-subtitle's `${s.show_type}`) had no
+   guard against a missing value. Both now fall back to `'—'`. Template-only change, live
+   immediately, browser-verified.
+
+**Verification:** could not run the project's actual pytest suite from this session's
+sandboxed device shell — the vessel's `venv/bin/python3` symlinks to
+`/Users/rulo/anaconda3/bin/python3`, a real path on the user's Mac unreachable from the
+isolated device-bridge VM. Used `ast.parse` for renderer.py's syntax, Jinja parse + `node
+--check` for reports.html, and full live browser verification of all three fixes instead.
+**Recommend the user run `pytest tests/ -q` themselves** as a final sanity check, matching
+6.8a's original precedent (50 passed baseline).
+
+**Not committed, per Rule 0** — the user runs these in their own terminal:
+
+```bash
+bash scripts/git-clean.sh
+
+cd instances/bigyes
+git add templates/reports.html
+git commit -m "phase(6.8b): fix literal undefined-text rendering on Show Detail table
+
+classifyBadge()'s L[c]||c fallback and the date-subtitle's \${s.show_type} both rendered the
+raw (missing) value as literal 'undefined' text for shows with no classification/type data.
+Both now fall back to '—'. Found during the formal 6.8b final visual pass, distinct from the
+already-tracked 6.12 bug (ticket-tier field names, not show classification/type)."
+git push origin staging
+
+cd ../..
+git add vessel_engine/renderer.py instances/bigyes MASTER_PLAN.md SESSION_STATE.md
+git commit -m "phase(6.8b): fix gradient-sentinel avatar 404; close out final visual/network pass
+
+renderer.py didn't resolve the 'gradient' avatar sentinel to '', unlike the already-fixed
+client-side 6.10 JS logic — every page view for a gradient-mode-avatar user (incl. BigYes
+Admin) fired a phantom GET /gradient that 404'd. Mirrors the 6.10 fix exactly. Also closes
+out 6.8b: the BigYes hex-color gap from 2026-07-16 is confirmed resolved (all remaining hex
+usage across the 7 named files is an already-documented per-file exception), and a full
+live visual/network pass across every major BigYes route found zero other issues."
+git push origin staging
+```
+
+**Reminder for the user:** this parent commit touches `vessel_engine/renderer.py`, a shared
+engine file — not vessel-scoped. Run `pytest tests/ -q` after pushing, if you haven't
+already restarted/tested locally beyond this session's browser verification.
+
+**Next up:** per the user's stated order (6.8b → 6.11), 6.11 is next — a decision, not code:
+`admin.html`'s dead `show_section`/`mock_preview` branches, wire up for real or delete. This
+session's discovery that admin.html backs 3 real routes (dashboard/performers/shows) via
+show_section is directly relevant context for that decision.
+
+---
+
 ## 2026-09-23 (Cowork session, continued x7) — closed out Phase 6.3e-7 (scene_library.html) — Phase 6.3e fully complete
 
 Picked up 6.3e-7 (scene_library.html, 6 `style=` occurrences) right after 6.3e-6 landed and

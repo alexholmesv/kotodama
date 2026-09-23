@@ -1567,9 +1567,9 @@
 - [ ] 6.12 actual bug fix needed: ticket-tier add/render field-name mismatch
   (`capacity`/`price`/`sold` vs. `quantity`/`unit_price`/`tier_type`) — small, scoped, not yet
   started.
-- [ ] 6.8b one final full visual/CSS-network-tab inspection pass across BigYes once 6.3c-e land
-  — this session's ad hoc verification (login page, dashboard, avatar modal) is real but partial,
-  not the formal close-out pass.
+- [x] 6.8b one final full visual/CSS-network-tab inspection pass across BigYes — **DONE
+  2026-09-23**, see the full write-up under the original 6.8b entry (Phase 6.8 section) for
+  the hex-audit results, the live visual/network pass, and the two bugs found and fixed.
 - [x] **Scope decision — answered by the user 2026-08-19: BigYes only.** Phase 6 closes once
   BigYes's inline-style conversion (6.3c/6.3d/6.3e) + 6.11 (decision) + 6.12 (bugfix) + 6.8b
   (final visual pass) are done. 6.5/6.6 (dojodesk/rayfitness CSS architecture) are explicitly
@@ -1753,16 +1753,80 @@
   pre-Phase-1 baseline exactly. No regressions from any Phase 6 work.
   Commit: `phase(6.8a): test suite verified, no regressions`
 
-- [ ] 6.8b Visual inspection of each vessel — deferred 2026-07-16, not yet done. Do not mark Phase 6
-  complete until this runs and the known gaps below are resolved or explicitly accepted:
+- [x] 6.8b Visual inspection of each vessel — **DONE 2026-09-23 (Cowork session, continued x8)
+  for BigYes** (the only in-scope vessel per the 2026-08-19 scope decision below; RayFitness
+  and DojoDesk gap items are explicitly out of scope and left as-is, see their own bullets).
   - ~~BigYes: `components.css` and `layout.css` are committed but empty (0 bytes).~~
     Superseded by 6.9 (2026-07-16) — both files now hold the real, relocated CSS.
-  - BigYes: raw hex values remain in admin.html, comms.html, profile.html, classes.html,
-    ensemble_room.html, reports.html, login.html (some legitimate — avatar tint gradients — some not).
+  - ~~BigYes: raw hex values remain in admin.html, comms.html, profile.html, classes.html,
+    ensemble_room.html, reports.html, login.html (some legitimate — avatar tint gradients —
+    some not).~~ **Resolved/confirmed clean 2026-09-23.** Audited all 7 files (regex-extracted
+    every remaining hex literal outside each file's own `tailwind.config`/`:root` block).
+    Every remaining occurrence is an already-documented exception from that file's own 6.3b/
+    6.3c/6.3d/6.3e conversion phase: avatar-tint gradient palettes (admin.html, classes.html,
+    ensemble_room.html — JS arrays of randomized non-token hex pairs), JS-mutated/ternary
+    inline styles (comms.html's `statusCls`, profile.html's countdown-bar color logic),
+    semantic report badge colors (reports.html's full-price/discount ticket colors, already
+    its own documented exception category), and `<style>`-block CSS class rules using literal
+    hex instead of a `var(--by-*)` reference (profile.html's `.chip-active .dot`, comms.html's
+    `.badge-sent`/`.badge-failed`) — out of scope for `style=` attribute conversion entirely,
+    since they were never inline attributes. `login.html`'s single remaining hex
+    (`background: #FEF0ED`) is part of its already-fixed, intentionally self-contained
+    `:root` block (see the circular-var bug fix above) — not a gap.
+    Two purely cosmetic, optional touch-ups were found in `profile.html` (not fixed, not
+    blocking): `bg-[#FFC629]`/`text-[#F4EEE2]` are arbitrary-value Tailwind classes that exact-
+    match the `by-yes`/`by-bg` tokens — could become `bg-by-yes`/`text-by-bg` per the hex-
+    matches-token rule established later in this session (6.3e-4), after profile.html's own
+    6.3e-1 conversion had already happened. Left as a documented, low-priority nit.
   - RayFitness: `base.html` never wired to tokens.css/tailwind.config.js at all — still on Tailwind
     CDN + inline JS config with an unrelated dark theme. Low priority: user confirmed rayfitness is
     demo-only and will be deleted/reused as a template — do not invest design effort without asking.
-  - DojoDesk: blocked entirely, needs external reimport (see SESSION_STATE.md). Skip until reimport.
+    **Out of scope per the 2026-08-19 BigYes-only decision — untouched.**
+  - DojoDesk: blocked entirely, needs external reimport (see SESSION_STATE.md). Skip until
+    reimport. **Out of scope per the 2026-08-19 BigYes-only decision — untouched.**
+  - **Live visual/network pass (new this session):** browser-verified every major BigYes route
+    signed in as BigYes Admin — `/dashboard`, `/performers`, `/classes`, `/backstage/shows`,
+    `/backstage/volunteer-shifts`, `/backstage/scene-library`, `/backstage/activity-log`,
+    `/backstage/callboard`, `/backstage/finances`, `/backstage/reports`, `/profile`,
+    `/ensemble-room` — zero console errors on any page (aside from the pre-existing, unrelated
+    `cdn.tailwindcss.com` production warning present everywhere). Network tab confirmed all 5
+    vessel CSS files (tokens/components/layout/nd-mode/overrides) still return 200 (no
+    regression on the earlier vessel-static-routing fix). Discovered that `admin.html` is
+    actually the shared template behind THREE routes (`/dashboard`, `/performers`,
+    `/backstage/shows` render different `show_section` values of the same 5078-line file) —
+    all three already independently browser-verified clean, which meaningfully de-risks 6.11's
+    upcoming `show_section` decision.
+  - **Two new bugs found and fixed** (both confirmed pre-existing, not caused by any 6.3
+    conversion — user chose "fix now" for both, 2026-09-23):
+    1. **Phantom `/gradient` 404 on every page load.** `vessel_engine/renderer.py`'s avatar-URL
+       resolver didn't special-case the `'gradient'` sentinel value (meaning "show initials,
+       no image") the way the client-side `resolveAvatarUrl()`/6.10 JS fix already does — so
+       `current_user_avatar` ended up literally set to the string `"gradient"`, and
+       `<img src="{{ current_user_avatar or '' }}">` rendered `src="gradient"`, which the
+       browser resolved to a real (404ing) `/gradient` request on every single page view for
+       any gradient-mode-avatar user (including BigYes Admin, the account used all session).
+       Fixed by adding `elif raw_avatar == 'gradient': resolved_avatar = ''` alongside the
+       existing `char:N` case — exact mirror of the already-verified 6.10 fix. Required a
+       Flask dev-server restart (Python source change, not a template) — user restarted,
+       re-verified via Network tab: 0 `/gradient` requests after restart, was 1 per page load
+       before.
+    2. **Literal "undefined" text rendering on `/backstage/reports`.** Two separate spots in
+       `reports.html`'s Show Detail table: `classifyBadge(c)`'s `L[c]||c` fallback rendered the
+       raw (missing) classification value as the badge label for shows with no gross/expenses
+       data, and the date-subtitle line's `${s.show_type}` had no fallback at all. Both fixed
+       to fall back to `'—'`. Distinct from the already-tracked 6.12 bug (that one is about
+       ticket-tier add/render field names, not show classification/type). Template-only
+       change, live immediately, browser-verified: both spots now show `—`.
+  - Verification: `python3 -m ast.parse` on `renderer.py` (syntax OK — could not run the actual
+    project test suite from this session's sandboxed device shell: the vessel's `venv/bin/
+    python3` symlinks to `/Users/rulo/anaconda3/bin/python3`, a real path on the user's Mac not
+    reachable from the isolated device-bridge VM; recommend the user run
+    `pytest tests/ -q` themselves as a final sanity check, matching 6.8a's precedent). Jinja
+    parse + `node --check` clean on `reports.html`. Live-verified all three fixes via Claude in
+    Chrome after the user's server restart.
+  - Commits: `phase(6.8b): fix gradient-sentinel 404 (renderer.py) and undefined-text
+    fallbacks (reports.html); confirm BigYes hex-audit gap resolved`
+
 
 - [x] 6.9 Populate BigYes `components.css` and `layout.css` — done 2026-07-16 via relocation,
   not fresh authoring. Discovered `base.html` had a ~190-line inline `<style>` block that was the
