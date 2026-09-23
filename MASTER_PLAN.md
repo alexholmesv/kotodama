@@ -1435,7 +1435,62 @@
       item, active Comms state) — all correct, zero console errors throughout.
     - Commit (bigyes vessel): `phase(6.3e-4): replace inline styles with Tailwind utilities —
       comms.html`
-  - [ ] 6.3e-5 finances.html (51) — ~1 substep
+  - [x] 6.3e-5 finances.html (51) — **DONE 2026-09-23 (Cowork session, continued x5),
+    browser-verified.** Single substep. Unlike comms.html, finances.html **extends**
+    `backstage_layout.html` (shares its Tailwind config and `:root` token block). Given the
+    unusually high number of near-identical `<th>`/`<td>`/`<tr>` opening tags across two
+    similar tables (Class Financials, Show Financials), candidate strings were extracted with
+    a Python regex pass (`re.finditer(r'style="[^"]*"', src)` + tag-boundary lookback) rather
+    than manual grep, to eliminate the whitespace/attribute-order transcription risk seen in
+    reports.html's near-miss. One 31-tuple replacement script (47 total occurrences) matched
+    on the first run.
+    - New nuance discovered (first use this phase): `--by-success-green` is defined in
+      `static/css/tokens.css` and is registered as a Tailwind color **only** via local
+      `tailwind.config` overrides inside `admin.html`/`classes.html`/`ensemble_room.html` —
+      it is **not** in `backstage_layout.html`'s shared config, so `text-by-success-green`
+      would silently generate a non-existent class for any template (like finances.html) that
+      extends the layout without its own override. The 4 occurrences (Net Balance value, two
+      per-row `b.net` cells across both tables, Class Totals footer sum) were initially left
+      as documented exceptions on this basis.
+    - New nuance discovered (first use this phase): a binary background ternary between two
+      **real, registered** Tailwind tokens (`by-yes`/`by-bg`, the Net Balance KPI card) is
+      convertible — same precedent as reports.html's `shortage_pct` ternary.
+    - New exception category discovered, then resolved as a live bug fix: the "Restricted ✦"
+      badge's inline `display:inline-block` sits alongside `class="hidden lg:inline-block"` —
+      inline styles always beat classes in specificity, so the class's responsive intent was
+      being fully overridden **at every viewport**, not just preserved at desktop width. This
+      existed identically in the pre-conversion source (not a regression introduced by this
+      phase) but was only caught via live browser verification at a 420px viewport, where the
+      badge was still visible when it should have been hidden. **User decision: fix now** —
+      the inline `style="display:inline-block;"` was dropped entirely, leaving
+      `class="hidden lg:inline-block ..."` to control visibility correctly on its own.
+    - **User decision: fix now** — the `--by-success-green` gap was fixed at the shared-layout
+      level rather than left as a permanent per-file exception: added
+      `--by-success-green:#2A8A4F;` to `backstage_layout.html`'s `:root` token block (matching
+      `tokens.css` exactly), so all 4 finances.html ternaries — and any other page extending
+      the shared layout — now resolve the CSS custom property correctly. The 4 `style=`
+      attributes themselves were **not** converted to `text-by-success-green` classes (still
+      not registered as a Tailwind color in the shared config — that's a separate, larger
+      change with more blast radius); they remain documented exceptions, but now render the
+      correct green color via the fixed underlying CSS variable rather than falling back to
+      inherited ink-black.
+    - Verification: Jinja parse clean on both `finances.html` and `backstage_layout.html`.
+      `grep -c style=` 51 -> 4 (all 4 are the `--by-success-green` exceptions described
+      above). 0 duplicate `class=` attributes (file-wide check, both files). Inline `<script>`
+      block (filter-preset buttons, date math) never touches inline styles — confirmed
+      unaffected. Browser-verified live (Claude in Chrome, `bigyes.lvh.me:5004`, signed in as
+      BigYes Admin, `/backstage/finances`, after re-authenticating a session that had expired
+      from ~12 days of inactivity): filter bar (Quick range presets, date pickers), all three
+      KPI cards including the Net Balance background ternary rendering the correct color for
+      `net_balance >= 0`, the Class Financials table (all columns, footer totals row, now
+      correctly green for positive `net` values), the Show Financials table, and the
+      Restricted badge's responsive visibility — confirmed hidden below 1024px and visible at
+      desktop width after the fix, both via direct screenshot comparison. Zero console errors
+      throughout (one pre-existing, unrelated `cdn.tailwindcss.com should not be used in
+      production` warning, present on every BigYes backstage page, not a new issue).
+    - Commit (bigyes vessel): `phase(6.3e-5): replace inline styles with Tailwind utilities —
+      finances.html; fix Restricted-badge responsive visibility and add missing
+      --by-success-green token to backstage_layout.html`
   - [ ] 6.3e-6 activity_log.html (30) — ~1 substep
   - [ ] 6.3e-7 scene_library.html (6) — trivial, fold into whichever substep is convenient
   - [ ] 6.3e-verify: browser-verify each file after its substep(s) land

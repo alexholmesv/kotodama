@@ -4,6 +4,76 @@
 
 ---
 
+## 2026-09-23 (Cowork session, continued x5) — closed out Phase 6.3e-5 (finances.html)
+
+User confirmed "pushed" for 6.3e-4 (comms.html); verified clean matching state on both
+repos. Picked up 6.3e-5 (finances.html) per the planned 6.3e file order.
+
+**What was done:** surveyed `instances/bigyes/templates/finances.html` (311 lines, 51
+`style=` occurrences) before editing. Unlike comms.html, finances.html extends
+`backstage_layout.html`. Used a Python regex extraction pass to build the categorization
+list precisely, given many near-identical `<th>`/`<td>`/`<tr>` patterns across the Class
+Financials and Show Financials tables, then wrote and ran one 31-tuple replacement script
+(47 total occurrences) — all matched on the first run.
+
+Live browser verification was blocked twice mid-task, both resolved by the user: (1) Claude
+in Chrome disconnected and the built-in browser couldn't resolve the custom `bigyes.lvh.me`
+DNS entry — user chose to wait, and the extension reconnected on retry; (2) the BigYes Admin
+session had expired after ~12 days of inactivity (redirected to the login page) — user
+signed back in themselves in the same Chrome tab (credentials never seen or handled here),
+then confirmed "done" to resume.
+
+**Two pre-existing bugs surfaced during live verification** (both existed identically in the
+original inline-style code — not regressions from this refactor — but only became visible
+when actually rendered in-browser):
+1. The "Restricted ✦" badge's inline `display:inline-block` always overrode its
+   `class="hidden lg:inline-block"`, so the badge showed at every viewport width instead of
+   only ≥1024px. **User chose to fix now**: dropped the inline style entirely.
+2. `--by-success-green` is defined in `tokens.css` but not in `backstage_layout.html`'s
+   shared `:root` block (only in local overrides inside admin.html/classes.html/
+   ensemble_room.html), so positive Net values rendered in default ink-black instead of
+   green. **User chose to fix now**: added `--by-success-green:#2A8A4F;` to
+   `backstage_layout.html`'s `:root` block — benefits any page extending the shared layout,
+   not just finances.html.
+
+**Verification:** Jinja parse clean on both files. `grep -c style=` 51 -> 4 (all 4 are
+`--by-success-green` color ternaries, now rendering correctly via the fixed CSS variable —
+still left as class-conversion exceptions since the color isn't a registered Tailwind token
+in the shared config). 0 duplicate `class=` attributes. Browser-verified live: filter bar,
+all three KPI cards (Net Balance background ternary correct for the sign of `net_balance`,
+now-green positive values), both tables including footer totals, and the Restricted badge's
+responsive visibility confirmed correct (hidden <1024px, visible ≥1024px) via direct
+screenshot comparison before/after the fix. Zero console errors (aside from the pre-existing,
+unrelated `cdn.tailwindcss.com` production warning present on every backstage page).
+
+**Not committed, per Rule 0** — the user runs these in their own terminal:
+
+```bash
+bash scripts/git-clean.sh
+
+cd instances/bigyes
+git add templates/finances.html templates/backstage_layout.html
+git commit -m "phase(6.3e-5): replace inline styles with Tailwind utilities — finances.html
+
+51 -> 4 style= occurrences; all 4 remaining are documented --by-success-green color-ternary
+exceptions (not a registered Tailwind token in the shared layout config). Also fixes two
+pre-existing bugs surfaced during live verification: the Restricted badge's inline
+display:inline-block was overriding its hidden lg:inline-block class at every viewport
+(dropped, per user decision); and --by-success-green was missing from
+backstage_layout.html's :root block, so positive Net values rendered ink-black instead of
+green (added the token, matching tokens.css, per user decision)."
+git push origin staging
+
+cd ../..
+git add instances/bigyes MASTER_PLAN.md SESSION_STATE.md
+git commit -m "phase(6.3e-5): close out finances.html inline-style conversion"
+git push origin staging
+```
+
+**Next up:** 6.3e-6 (activity_log.html, 30 `style=` occurrences) — same methodology throughout.
+
+---
+
 ## 2026-09-07 (Cowork session, continued x4) — closed out Phase 6.3e-4 (comms.html)
 
 User confirmed "ready, let's move on" after running the 6.3e-1..6.3e-3 commit/push commands
