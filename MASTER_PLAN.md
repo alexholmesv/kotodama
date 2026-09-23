@@ -1491,7 +1491,36 @@
     - Commit (bigyes vessel): `phase(6.3e-5): replace inline styles with Tailwind utilities —
       finances.html; fix Restricted-badge responsive visibility and add missing
       --by-success-green token to backstage_layout.html`
-  - [ ] 6.3e-6 activity_log.html (30) — ~1 substep
+  - [x] 6.3e-6 activity_log.html (30) — **DONE 2026-09-23 (Cowork session, continued x6),
+    browser-verified.** Single substep. Extends `backstage_layout.html`. All 30 `style=`
+    occurrences categorized via the same Python regex extraction pass as finances.html; one
+    25-tuple replacement script (30 total occurrences) matched on the first run.
+    - Structural note: unlike every prior 6.3e file, **zero full exceptions** this file —
+      every occurrence converted, either fully or as a partial split.
+    - New pattern extended (reuses the finances.html Restricted-badge / comms.html statusCls
+      precedent): the role-badge 3-way Jinja ternary (`stage_manager`/`teacher`/else), where
+      the `teacher` branch uses `--by-success-green` — still not a registered Tailwind color
+      in the shared config (only the raw CSS variable itself was added there in 6.3e-5) — was
+      **partially** converted: static properties (font, size, weight, tracking, case, padding)
+      moved to classes, only the background/color ternary stays inline.
+    - New nuance (first use this phase): the same partial-conversion split was mirrored
+      **inside the `<script>` block's JS-built drawer markup** (`openEntry`'s `roleStyle`
+      ternary, computed in JS exactly like the Jinja version) — confirmed via Tailwind's Play
+      CDN MutationObserver picking up classes introduced only in dynamically-inserted
+      `innerHTML` markup (same precedent established in comms.html's `renderLogRow`), verified
+      live by opening the detail drawer for both an empty-role and an `OWNER`-role entry.
+    - Verification: Jinja parse clean. `node --check` on the Jinja-neutralized `<script>`
+      block: clean. `grep -c style=` 30 -> 2 (both are the documented role-badge ternary
+      partial-exceptions, Jinja-side and JS-side). 0 duplicate `class=` attributes.
+      Browser-verified live (Claude in Chrome, `bigyes.lvh.me:5004`, signed in as BigYes
+      Admin, `/backstage/activity-log`): filter bar (Name/Role/From/To + Filter/Clear),
+      the log table (When/Who/Role/Action columns, `-` and `OWNER` role badges both rendering
+      correct colors), opening the Activity Detail drawer for two different entries (header,
+      Who/Role/Date/Time grid, Action box), and closing it via an overlay click. Zero console
+      errors (aside from the pre-existing, unrelated `cdn.tailwindcss.com` production
+      warning present on every backstage page).
+    - Commit (bigyes vessel): `phase(6.3e-6): replace inline styles with Tailwind utilities —
+      activity_log.html`
   - [ ] 6.3e-7 scene_library.html (6) — trivial, fold into whichever substep is convenient
   - [ ] 6.3e-verify: browser-verify each file after its substep(s) land
   - Commit per file: `phase(6.3e-N): [file] — replace inline styles with Tailwind utilities`

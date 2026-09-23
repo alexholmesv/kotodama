@@ -4,6 +4,59 @@
 
 ---
 
+## 2026-09-23 (Cowork session, continued x6) — closed out Phase 6.3e-6 (activity_log.html)
+
+Picked up 6.3e-6 (activity_log.html) right after 6.3e-5 (finances.html) landed and pushed.
+
+**What was done:** surveyed `instances/bigyes/templates/activity_log.html` (260 lines, 30
+`style=` occurrences) fully, extends `backstage_layout.html`. Used the same Python regex
+extraction pass as finances.html to build the categorization list precisely. Wrote and ran
+one 25-tuple replacement script (30 total occurrences) — all matched on the first run.
+Notably, this file needed **zero full exceptions** — every occurrence converted fully or as
+a documented partial split, unlike every prior 6.3e file.
+
+The role-badge 3-way ternary (`stage_manager`/`teacher`/else) reuses the established
+partial-conversion pattern (static props to classes, ternary color/background stays inline,
+since the `teacher` branch's `--by-success-green` still isn't a registered Tailwind color).
+The same split was mirrored inside the file's `<script>` block, where `openEntry()` builds
+the same role badge via JS template literal and a `roleStyle` variable computed identically
+to the Jinja ternary — confirmed working live via Tailwind's Play CDN MutationObserver
+picking up the new classes in dynamically-inserted `innerHTML`.
+
+**Verification:** Jinja parse clean. `node --check` on the Jinja-neutralized `<script>`
+block: clean. `grep -c style=` 30 -> 2 (both are the role-badge ternary partial exceptions,
+Jinja-side and JS-side). 0 duplicate `class=` attributes. Browser-verified live: filter bar,
+the log table with both `-` and `OWNER` role badges rendering correctly, opening the
+Activity Detail drawer for two different entries and closing it via an overlay click. Zero
+console errors beyond the pre-existing, unrelated Tailwind CDN production warning.
+
+**Not committed, per Rule 0** — the user runs these in their own terminal:
+
+```bash
+bash scripts/git-clean.sh
+
+cd instances/bigyes
+git add templates/activity_log.html
+git commit -m "phase(6.3e-6): replace inline styles with Tailwind utilities — activity_log.html
+
+30 -> 2 style= occurrences; both remaining are the role-badge 3-way ternary's
+background/color split (Jinja-side and its JS-mirrored drawer version), left inline because
+the teacher branch's --by-success-green still isn't a registered Tailwind color in the
+shared layout config. Zero full exceptions this file — everything else converted, including
+the JS-built drawer markup (Tailwind's Play CDN MutationObserver picks up classes introduced
+via dynamically-inserted innerHTML, same precedent as comms.html's renderLogRow)."
+git push origin staging
+
+cd ../..
+git add instances/bigyes MASTER_PLAN.md SESSION_STATE.md
+git commit -m "phase(6.3e-6): close out activity_log.html inline-style conversion"
+git push origin staging
+```
+
+**Next up:** 6.3e-7 (scene_library.html, 6 `style=` occurrences) — trivial, last file in 6.3e.
+
+---
+
 ## 2026-09-23 (Cowork session, continued x5) — closed out Phase 6.3e-5 (finances.html)
 
 User confirmed "pushed" for 6.3e-4 (comms.html); verified clean matching state on both
