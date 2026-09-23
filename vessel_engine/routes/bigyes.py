@@ -360,27 +360,42 @@ def api_show_finances_fee(show_id):
 @vessel_bp.route('/api/show/<show_id>/ticket-tiers', methods=['GET'])
 @require_vessel_auth
 def api_show_ticket_tiers(show_id):
-    """Return ticket tiers for a show (stub)."""
+    """Return ticket tiers for a show (stub — NOT persisted).
+
+    Always returns an empty list. Tiers added via
+    api_show_ticket_tiers_add() below live only in the browser tab's
+    in-memory _sfinTiers array (admin.html) and vanish the moment the
+    Show Costs & Fees drawer is reopened or the page reloads. Tracked
+    as a follow-up beyond 6.12 (field-name fix only) — see
+    MASTER_PLAN.md 6.12.
+    """
     return jsonify({"ok": True, "tiers": []})
 
 
 @vessel_bp.route('/api/show/<show_id>/ticket-tiers/add', methods=['POST'])
 @require_vessel_auth
 def api_show_ticket_tiers_add(show_id):
-    """Add a ticket tier to a show (stub — returns synthesised object).
+    """Add a ticket tier to a show (stub — still NOT persisted, see 6.12).
 
-    Expects JSON: {label, price, capacity}.
+    Field names now match what admin.html's renderSfinTiers()/addSfinTier()
+    actually send and read (quantity/unit_price/tier_type), fixing the
+    "undefined x EUR-NaN" rendering bug from 6.12. This does not fix
+    persistence: the response is synthesised and never saved, so it still
+    disappears once api_show_ticket_tiers() above is called again (e.g. on
+    modal reopen). That gap is tracked separately as a bigger follow-up.
+
+    Expects JSON: {label, tier_type, quantity, unit_price}.
 
     Returns:
         JSON {ok, tier}.
     """
     data = request.get_json(silent=True) or {}
     tier = {
-        "id":       str(_uuid_mod.uuid4()),
-        "label":    (data.get('label') or 'Standard').strip(),
-        "price":    float(data.get('price') or 0),
-        "capacity": int(data.get('capacity') or 0),
-        "sold":     0,
+        "id":         str(_uuid_mod.uuid4()),
+        "label":      (data.get('label') or 'Standard').strip(),
+        "tier_type":  data.get('tier_type') or 'other',
+        "quantity":   int(data.get('quantity') or 0),
+        "unit_price": float(data.get('unit_price') or 0),
     }
     return jsonify({"ok": True, "tier": tier})
 

@@ -1564,9 +1564,15 @@
 **After 6.3c/6.3d/6.3e — remaining Phase 6 items before it can be called closed:**
 - [ ] 6.11 decision needed (not a coding task): `admin.html`'s dead `show_section`/`mock_preview`
   branches — wire up for real or delete. Ask the user; don't decide unilaterally.
-- [ ] 6.12 actual bug fix needed: ticket-tier add/render field-name mismatch
-  (`capacity`/`price`/`sold` vs. `quantity`/`unit_price`/`tier_type`) — small, scoped, not yet
-  started.
+- [x] 6.12 ticket-tier add/render field-name mismatch — **DONE 2026-09-23**, see the full
+  write-up under the original 6.12 entry (Phase 6 section) for the fix. Surfaced a bigger,
+  separately-tracked gap while fixing it — see 6.12b below.
+- [ ] 6.12b **NEW, found 2026-09-23 while fixing 6.12.** Ticket-tier add/GET/update/delete are
+  all non-persisting stubs — nothing is saved to a database, so tiers vanish on reload even
+  after 6.12's field-name fix. Needs a real `ticket_tiers` table/model wired into
+  `vessel_engine/routes/bigyes.py`'s four `/api/show/.../ticket-tier(s)/...` routes. Flagged as
+  a higher-priority product-data-risk follow-up, not routine backlog — user's explicit call.
+  Not started.
 - [x] 6.8b one final full visual/CSS-network-tab inspection pass across BigYes — **DONE
   2026-09-23**, see the full write-up under the original 6.8b entry (Phase 6.8 section) for
   the hex-audit results, the live visual/network pass, and the two bugs found and fixed.
@@ -1574,7 +1580,10 @@
   BigYes's inline-style conversion (6.3c/6.3d/6.3e) + 6.11 (decision) + 6.12 (bugfix) + 6.8b
   (final visual pass) are done. 6.5/6.6 (dojodesk/rayfitness CSS architecture) are explicitly
   carved out as separate, independently-tracked future tasks — dojodesk waits on its external
-  reimport, rayfitness waits on its gym-template redo. Neither blocks Phase 7.
+  reimport, rayfitness waits on its gym-template redo. Neither blocks Phase 7. (6.12b, found
+  after this decision was made, does not block Phase 6/7 closure under the same "BigYes CSS
+  scope" reasoning — it's a backend data-persistence gap, not a CSS task; tracked here for
+  visibility.)
 
 - [ ] 6.11 **NEW, found 2026-08-11 during 6.3b-3/6.3b-4 browser verification.** `admin.html`
   contains an `{% if show_section == 'shows_bookings' %}...{% elif == 'scene_library' %}
@@ -1611,23 +1620,45 @@
     `onclick`/event listener anywhere in the file — no UI path reaches it. Same bucket: wire up a
     real bulk-delete-shows button, or delete the dead function + its modal. Not fixed here.
 
-- [ ] 6.12 **NEW BUG, found 2026-08-11 during 6.3b-6 browser verification.** Ticket-tier
-  add/render is broken for every show, unrelated to CSS: `POST
-  /api/show/<id>/ticket-tiers/add` returns `{capacity, id, label, price, sold}`, but
+- [x] 6.12 **NEW BUG, found 2026-08-11 during 6.3b-6 browser verification. FIXED
+  2026-09-23.** Ticket-tier add/render was broken for every show, unrelated to CSS: `POST
+  /api/show/<id>/ticket-tiers/add` returned `{capacity, id, label, price, sold}`, but
   `renderSfinTiers()` (admin.html, "Money Things" drawer) reads `t.quantity`, `t.unit_price`, and
-  `t.tier_type` off the returned tier object — none of which exist on the response. Result:
-  every added tier displays as `undefined × €NaN = €0.00` and its type badge always falls back to
+  `t.tier_type` off the returned tier object — none of which existed on the response. Result:
+  every added tier displayed as `undefined × €NaN = €0.00` and its type badge always fell back to
   its default gray color, regardless of which tier type (Full Price/Door/Discount/Other) was
   selected. Confirmed pre-existing: the interpolation expressions that read these three fields
   were not touched by 6.3b-6 (only the surrounding `style=`/`class=` attributes were converted),
   and the same lookup logic against the same object would have produced the identical failure
   under the old inline-style code. Reproduced live by adding a real tier via the Show Costs & Fees
   drawer on "Saturday Mainstage" and reading `_sfinTiers` directly; the test tier was deleted
-  afterward, no lasting data change. Not fixed here — this is a backend/frontend field-name
-  contract bug, out of scope for a CSS conversion pass. Fix requires either renaming the API
-  response fields to match the renderer, or vice versa, plus deciding what `tier_type` should
-  default to when unset.
-  - No commit — documentation-only finding, folded into SESSION_STATE.md/MASTER_PLAN.md.
+  afterward, no lasting data change.
+  - **Fix (2026-09-23)**: renamed the stub's fields in `vessel_engine/routes/bigyes.py`'s
+    `api_show_ticket_tiers_add()` from `price`/`capacity`/`sold` to `quantity`/`unit_price`/
+    `tier_type` — backend changed to match the frontend, per user decision, since the
+    frontend's tier-based revenue math and full_price/door/discount/other badge coloring
+    already assumed this shape and was the more invasive side to change. `tier_type` defaults
+    to `'other'` when unset/missing (defensive only — the UI's `<select>` always sends one of
+    the four valid values). No frontend changes were needed: `renderSfinTiers()`/
+    `addSfinTier()`/`calcSfinNet()` already read the correct field names — the mismatch was
+    entirely on the backend stub's side.
+  - **New finding while fixing this (tracked separately as 6.12b, NOT fixed here)**: both
+    `api_show_ticket_tiers()` (GET) and `api_show_ticket_tiers_add()` (POST) are explicitly
+    stubs that never touch a database — GET always returns `tiers: []`, POST synthesises a
+    response and never saves it, and `/update`/`/delete` are no-op stubs too. So even with
+    fields aligned, an added tier only survives in the browser tab's in-memory `_sfinTiers`
+    array and vanishes the moment the drawer is reopened or the page reloads. Flagged as a
+    higher-priority product-data-risk follow-up (real ticket revenue silently not saved), not
+    routine backlog — user's explicit call, 2026-09-23. See 6.12b above.
+  - Verification: `ast.parse` syntax check on `bigyes.py` (clean, could not run the project's
+    actual `pytest` suite from this session's sandboxed device shell — same `venv/bin/python3`
+    symlink limitation noted under 6.8b; recommend the user run `pytest tests/ -q` themselves
+    as a final sanity check). Live-verified via Claude in Chrome: reproduced the original
+    repro (add a tier via "Saturday Mainstage"'s Show Costs & Fees drawer), confirmed
+    label/qty/price/badge all render correctly, deleted the test tier afterward — no lasting
+    data change.
+  - Commit: `phase(6.12): fix ticket-tier add/render field-name mismatch (bigyes.py); flag
+    stub non-persistence as separate follow-up (6.12b)`
 
 - [x] 6.10 BUGFIX — header avatar does not update after saving the Config modal.
   **Found 2026-07-31 (Session 8)** while the user was visually verifying 6.3b-1. Reported as

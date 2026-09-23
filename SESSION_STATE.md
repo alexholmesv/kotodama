@@ -4,6 +4,76 @@
 
 ---
 
+## 2026-09-23 (Cowork session, continued x9) — closed out Phase 6.12 (ticket-tier field-name mismatch)
+
+Picked up 6.12 right after 6.8b closed: the documented ticket-tier add/render field-name
+mismatch (`POST /api/show/<id>/ticket-tiers/add` returns `{capacity, id, label, price, sold}`,
+but admin.html's `renderSfinTiers()` reads `t.quantity`/`t.unit_price`/`t.tier_type`).
+
+**Investigation surfaced more than the documented bug.** Reading both sides
+(`renderSfinTiers()`/`addSfinTier()`/`calcSfinNet()` in admin.html, and
+`vessel_engine/routes/bigyes.py`'s four `/api/show/.../ticket-tier(s)/...` routes) showed the
+backend routes are explicitly marked as stubs: GET always returns `tiers: []`, POST
+synthesises a response object and never saves it, and `/update`/`/delete` are no-ops. So the
+fix isn't just a field rename — even after aligning names, nothing persists to a database.
+
+**Asked the user (AskUserQuestion) before proceeding**, since this is a real scope decision:
+1. How to handle the newly-found non-persistence gap — chose **"field-align now, flag
+   persistence as a bigger follow-up"** (not silent backlog, not a full persistence build now).
+2. Which side to rename — chose **"change the backend to match the frontend"**, since the
+   frontend's tier-based revenue math (qty × unit_price) and full_price/door/discount/other
+   badge coloring already assumed that shape and was the more invasive side to change.
+
+**Fix applied** (`vessel_engine/routes/bigyes.py`, `api_show_ticket_tiers_add()`): renamed the
+stub's fields from `price`/`capacity`/`sold` to `quantity`/`unit_price`/`tier_type`, echoing
+back what the frontend actually sends. `tier_type` defaults to `'other'` when missing
+(defensive only — the UI's `<select>` always sends one of the four valid values). No frontend
+changes were needed — admin.html was already correct; the mismatch was entirely the backend
+stub's fault. Added doc-comments on both the GET and POST stubs flagging the non-persistence
+gap explicitly (not just a MASTER_PLAN note) so the next person touching this file sees it
+in-line.
+
+**New finding, tracked separately as 6.12b (not fixed here, per the user's explicit call):**
+the ticket-tier backend is entirely non-persisting — a real `ticket_tiers` table/model is
+needed. Flagged as a higher-priority product-data-risk item (real ticket revenue silently not
+saved), not routine backlog.
+
+**Verification:** `ast.parse` syntax check on `bigyes.py` (clean — same sandboxed-device
+`pytest` limitation as 6.8b, recommend the user run `pytest tests/ -q` themselves). Live
+browser-verified by reproducing the original repro exactly: opened "Saturday Mainstage"'s Show
+Costs & Fees drawer, added a real tier (label "QA612 Test Tier", type Discount, qty 12, price
+€15.50) — rendered correctly as `DISCOUNT  QA612 Test Tier  12 × €15.50 = €186.00`, Gross/Net
+updated to €186.00, zero console errors. Deleted the test tier afterward — no lasting data
+change (also re-confirms 6.12b: nothing was there to begin with, since GET always returns `[]`).
+
+**Not committed, per Rule 0** — the user runs this in their own terminal. This is a
+parent-repo-only change (`vessel_engine/` is not vessel-scoped), no vessel submodule commit
+needed:
+
+```bash
+bash scripts/git-clean.sh
+
+git add vessel_engine/routes/bigyes.py MASTER_PLAN.md SESSION_STATE.md
+git commit -m "phase(6.12): fix ticket-tier add/render field-name mismatch
+
+api_show_ticket_tiers_add() returned {capacity, id, label, price, sold}, but admin.html's
+renderSfinTiers()/addSfinTier() read t.quantity/t.unit_price/t.tier_type off the response --
+none of which existed, so every added tier rendered as 'undefined x EUR-NaN = EUR0.00' with
+a badge that always fell back to gray. Renamed the stub's fields to quantity/unit_price/
+tier_type to match what the frontend already sends and reads (tier_type defaults to 'other'
+when unset). No frontend changes needed. Also flagged (not fixed): the ticket-tier GET/add/
+update/delete routes are all non-persisting stubs -- tracked separately as 6.12b, a bigger
+follow-up per user decision."
+git push origin staging
+```
+
+**Next up:** 6.11 — a decision, not code: `admin.html`'s dead `show_section`/`mock_preview`
+branches, wire up for real or delete. 6.8b's discovery that admin.html backs 3 real routes
+(dashboard/performers/shows) via `show_section` is directly relevant context for that
+decision. Must ask the user, not decide unilaterally.
+
+---
+
 ## 2026-09-23 (Cowork session, continued x8) — closed out Phase 6.8b (final visual/network pass)
 
 User said "let's go by number order, 6.8b first and then work up to 6.11" after Phase 6.3e
