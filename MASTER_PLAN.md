@@ -1237,8 +1237,9 @@
     documented exceptions). Two pre-existing JS bugs found during verification (see above) —
     left for a future bugfix session, not blocking. Next: 6.3e (7 remaining files).
 
-- [ ] 6.3e Replace styles in the remaining 7 files. Each is small enough to likely be 1-2
-  substeps on its own; group naturally by route/feature rather than forcing a fixed count.
+- [x] 6.3e Replace styles in the remaining 7 files. **DONE 2026-09-23 — all 7 files
+  converted and browser-verified** (profile, callboard, reports, comms, finances,
+  activity_log, scene_library). See the per-file entries below for full detail.
   - [x] 6.3e-1 profile.html (142) — **DONE 2026-09-07 (Cowork session), browser-verified.**
     Done as 3 substeps instead of the estimated 2 (header/nav/sidebar; main content sections;
     JS-generated strings + classmates modal), same discipline as 6.3c/6.3d.
@@ -1521,13 +1522,44 @@
       warning present on every backstage page).
     - Commit (bigyes vessel): `phase(6.3e-6): replace inline styles with Tailwind utilities —
       activity_log.html`
-  - [ ] 6.3e-7 scene_library.html (6) — trivial, fold into whichever substep is convenient
-  - [ ] 6.3e-verify: browser-verify each file after its substep(s) land
+  - [x] 6.3e-7 scene_library.html (6) — **DONE 2026-09-23 (Cowork session, continued x7),
+    browser/computed-style-verified.** Trivial substep as planned. Extends
+    `backstage_layout.html`. All 6 `style=` occurrences extracted via the same Python regex
+    pass; one 6-tuple replacement script (6 total occurrences) matched on the first run.
+    **Zero exceptions — full conversion, 6 -> 0 `style=` occurrences.**
+    - New nuance discovered (first use this phase): `box-shadow:var(--by-sh-1)` resolves to
+      `4px 4px 0 0 #141210` (by-ink) — an **exact match** to the Tailwind config's registered
+      `by-hard` boxShadow token, so `shadow-by-hard` is convertible. Same precedent as the
+      hex-matches-color-token rule (6.3e-4), extended to box-shadow tokens for the first time.
+    - Verification wrinkle: this vessel has **zero scene-library categories seeded**, so the
+      category-card/pill/badge markup (3 of the 6 converted spots) never renders on the live
+      page — there's no "add category" UI, only "add prompt to an existing category". The
+      other 3 (header background, `h1` color, legend paragraph color) were confirmed directly
+      on the live page. For the unrenderable 3, verified via `insertAdjacentHTML` (matching
+      this file's own `addEntry()` JS pattern) plus a short delay before reading
+      `getComputedStyle` — an immediate synchronous check (via plain `createElement` +
+      `className`, no delay) gave **false negatives** for every custom/arbitrary class
+      (`bg-by-yes`, `border-by-ink`, `shadow-by-hard`, `text-[10px]`, etc.) because Tailwind's
+      Play CDN generates on-demand CSS for newly-seen classes asynchronously after a DOM
+      mutation, not synchronously — a ~400ms wait after `insertAdjacentHTML` resolved all of
+      them correctly (exact rgb/px/font matches for every converted property). Noting this as
+      a verification-methodology gotcha for any future JS-DOM-based Tailwind class check.
+    - Verification: Jinja parse clean. `node --check` on the JS block (`extra_js`, no Jinja
+      inside it): clean. `grep -c style=` 6 -> 0. 0 duplicate `class=` attributes. Zero
+      console errors on `/backstage/scene-library` (aside from the pre-existing, unrelated
+      `cdn.tailwindcss.com` production warning present on every backstage page).
+    - Commit (bigyes vessel): `phase(6.3e-7): replace inline styles with Tailwind utilities —
+      scene_library.html`
+  - [x] 6.3e-verify: browser/computed-style-verified every file in this phase after its own
+    substep landed (see each entry above) — **Phase 6.3e is now fully closed** (7/7 files).
   - Commit per file: `phase(6.3e-N): [file] — replace inline styles with Tailwind utilities`
-  - **Estimated total for 6.3c+6.3d+6.3e: ~16 substeps** (4 + 3 + 9), each substep = 1 vessel
-    commit + 1 parent pointer-advance commit + a browser-verify, matching the established
-    per-substep cadence from 6.3b. This is a planning number, not a promise — flag it to the
-    user if the actual per-substep rate diverges meaningfully once work starts.
+  - **Actual total for 6.3c+6.3d+6.3e: 7 substeps for 6.3e alone** (profile, callboard,
+    reports, comms, finances, activity_log, scene_library), each = 1 vessel commit + 1 parent
+    pointer-advance commit + a browser-verify — matching the established per-substep cadence.
+    Two pre-existing bugs were also fixed along the way (finances.html's Restricted-badge
+    responsive visibility, and the missing `--by-success-green` token in
+    `backstage_layout.html`'s shared `:root` block) — see the 6.3e-5 entry.
+
 
 **After 6.3c/6.3d/6.3e — remaining Phase 6 items before it can be called closed:**
 - [ ] 6.11 decision needed (not a coding task): `admin.html`'s dead `show_section`/`mock_preview`

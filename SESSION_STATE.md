@@ -4,6 +4,68 @@
 
 ---
 
+## 2026-09-23 (Cowork session, continued x7) — closed out Phase 6.3e-7 (scene_library.html) — Phase 6.3e fully complete
+
+Picked up 6.3e-7 (scene_library.html, 6 `style=` occurrences) right after 6.3e-6 landed and
+pushed — the last file in the 6.3e plan.
+
+**What was done:** surveyed the full 383-line file, extends `backstage_layout.html`. All 6
+`style=` occurrences extracted via the same Python regex pass used for finances.html and
+activity_log.html; one 6-tuple replacement script matched on the first run. **Zero
+exceptions — full conversion, 6 -> 0.** New nuance: `box-shadow:var(--by-sh-1)` resolves to
+`4px 4px 0 0 #141210`, an exact match to the Tailwind config's registered `by-hard` boxShadow
+token, so `shadow-by-hard` is convertible — same precedent as the hex-matches-color-token
+rule, extended to box-shadow for the first time this phase.
+
+**Verification wrinkle:** this vessel has zero scene-library categories seeded (no "add
+category" UI exists, only "add prompt to an existing category"), so 3 of the 6 converted
+spots (category card, pill, count badge) never render on the live page. Confirmed the other
+3 directly on `/backstage/scene-library`. For the unrenderable 3, verified via
+`insertAdjacentHTML` + a short delay before reading `getComputedStyle` (mirroring this file's
+own `addEntry()` JS pattern). Worth noting for future sessions: a first attempt using plain
+`document.createElement` + `className` with an immediate synchronous computed-style read gave
+false negatives for every custom/arbitrary Tailwind class — the Play CDN generates on-demand
+CSS for newly-seen classes asynchronously after a DOM mutation, not synchronously. A ~400ms
+wait after `insertAdjacentHTML` resolved all of them correctly (exact rgb/px/font matches).
+
+**Verification:** Jinja parse clean. `node --check` on the JS block: clean. `grep -c style=`
+6 -> 0. 0 duplicate `class=` attributes. Zero console errors (aside from the pre-existing,
+unrelated `cdn.tailwindcss.com` production warning).
+
+**Phase 6.3e is now fully closed — all 7 files done:** profile, callboard, reports, comms,
+finances, activity_log, scene_library. Two pre-existing bugs were also fixed along the way
+during finances.html's verification (Restricted-badge responsive visibility, and the missing
+`--by-success-green` token in `backstage_layout.html`'s shared `:root` block).
+
+**Not committed, per Rule 0** — the user runs these in their own terminal:
+
+```bash
+bash scripts/git-clean.sh
+
+cd instances/bigyes
+git add templates/scene_library.html
+git commit -m "phase(6.3e-7): replace inline styles with Tailwind utilities — scene_library.html
+
+6 -> 0 style= occurrences — full conversion, zero exceptions. New nuance: box-shadow token
+(--by-sh-1) exactly matches the Tailwind config's registered by-hard boxShadow token, so
+shadow-by-hard is convertible, same precedent as the hex-matches-color-token rule extended
+to box-shadow. This is the last file in Phase 6.3e — all 7 files now converted and verified."
+git push origin staging
+
+cd ../..
+git add instances/bigyes MASTER_PLAN.md SESSION_STATE.md
+git commit -m "phase(6.3e-7): close out scene_library.html inline-style conversion — Phase 6.3e complete"
+git push origin staging
+```
+
+**Next up:** Phase 6.3e is done. Remaining Phase 6 items before it can be called closed:
+6.11 (decision needed — admin.html's dead show_section/mock_preview branches, ask the user,
+don't decide unilaterally), 6.12 (bug fix — ticket-tier add/render field-name mismatch), and
+6.8b (final full visual/CSS-network-tab inspection pass across BigYes). Flag these to the
+user and ask which to tackle next rather than picking unilaterally.
+
+---
+
 ## 2026-09-23 (Cowork session, continued x6) — closed out Phase 6.3e-6 (activity_log.html)
 
 Picked up 6.3e-6 (activity_log.html) right after 6.3e-5 (finances.html) landed and pushed.
