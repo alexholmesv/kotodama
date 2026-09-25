@@ -43,6 +43,7 @@ from vessel_engine.routes import (  # noqa: E402, F401
     comms,
     settings,
     bigyes,
+    bigyes_ticket_tiers,
 )
 
 # ---------------------------------------------------------------------------

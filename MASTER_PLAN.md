@@ -1573,10 +1573,27 @@
   after 6.12's field-name fix. Needs a real `ticket_tiers` table/model wired into
   `vessel_engine/routes/bigyes.py`'s four `/api/show/.../ticket-tier(s)/...` routes. Flagged as
   a higher-priority product-data-risk follow-up, not routine backlog — user's explicit call.
-  Not started.
+  **2026-09-25: user chose to do this before Phase 7, storage = new `{prefix}_ticket_tiers`
+  table (AskUserQuestion).** Split per Rule S2 (routes/bigyes.py is already 424 lines, over
+  Law 2's 400, so new code must not land there):
+  - [x] 6.12b-1 **DONE 2026-09-25** (10 DB tests). New `vessel_engine/db/bigyes/ticket_tiers.py`: lazy `_ensure_ticket_tier_schema()`
+    (same pattern as trophies/challenges), `get_ticket_tiers`, `add_ticket_tier`,
+    `update_ticket_tier`, `delete_ticket_tier`, `delete_ticket_tiers_for_show`. Re-export via
+    `vessel_engine/db/__init__.py`. `delete_show`/`delete_all_shows` also clear tiers.
+    Tests: `tests/test_ticket_tiers.py` (DB layer).
+    Commit: `phase(6.12b-1): add persisted ticket_tiers table + db functions`
+  - [x] 6.12b-2 **DONE 2026-09-25** (11 API tests; also added `get_show()` to db/bigyes/shows.py
+    and removed 4 pre-existing unused imports from routes/bigyes.py, now 369 lines). Move the four ticket-tier routes out of `routes/bigyes.py` into a new
+    `routes/bigyes_ticket_tiers.py`, wired to the db functions (show must exist → 404 otherwise).
+    Route tests added to `tests/test_ticket_tiers.py`.
+    Commit: `phase(6.12b-2): persist ticket tiers through the API`
+  - [ ] 6.12b-3 Live browser check: add tier → close/reopen Show Costs & Fees drawer → reload →
+    tier still there; delete → gone after reload. Close out 6.12b.
 - [x] 6.8b one final full visual/CSS-network-tab inspection pass across BigYes — **DONE
   2026-09-23**, see the full write-up under the original 6.8b entry (Phase 6.8 section) for
   the hex-audit results, the live visual/network pass, and the two bugs found and fixed.
+- [x] **PHASE 6 CLOSED 2026-09-25** (user confirmed via AskUserQuestion). BigYes CSS scope
+  checklist fully met. 6.12b handled next, before Phase 7; 6.5/6.6 remain carved out.
 - [x] **Scope decision — answered by the user 2026-08-19: BigYes only.** Phase 6 closes once
   BigYes's inline-style conversion (6.3c/6.3d/6.3e) + 6.11 (decision) + 6.12 (bugfix) + 6.8b
   (final visual pass) are done. 6.5/6.6 (dojodesk/rayfitness CSS architecture) are explicitly
@@ -2657,6 +2674,20 @@ and origin.
 
 **Goal**: ND mode baked into every vessel: DB column, session var, template conditionals, CSS file.
 **Model**: Mid-tier for DB migration and renderer wiring, cheapest for CSS and template passes.
+
+**ND mode scope — decided by the user 2026-09-25 (AskUserQuestion), replaces the vague
+"layout reductions + visual adjustments" in 7.4:**
+- Less clutter / focus: hide secondary panels, more spacing, one primary action per view.
+- One action at a time.
+- Visible feedback every time a step is completed — "a dopamine hit for each properly entered
+  item" (user's words). Every successful save/add gets an immediate, clearly visible
+  confirmation in ND mode.
+- Reduced motion (disable/shorten transitions and animations).
+- Calmer visuals (lower saturation/contrast, fewer competing accents).
+- Readability (larger base text, more line height, readable font option).
+- Toggle lives on the **profile page only** (per 7.6), saved per person.
+- Note: "one action at a time" and completion feedback go beyond CSS — 7.4 will need splitting
+  into CSS vs. template/JS microsteps before execution (Rule S2).
 
 - [ ] 7.1 Add `accessibility_mode` migration to `db_init.py`.
   - Idempotent `ALTER TABLE persons ADD COLUMN accessibility_mode TEXT DEFAULT 'standard'`

@@ -4,6 +4,67 @@
 
 ---
 
+## 2026-09-25 (Cowork session) — Phase 6 closed; 6.12b-1 + 6.12b-2 done (ticket tiers persist), 6.12b-3 live check pending
+
+**Decisions (AskUserQuestion, written into MASTER_PLAN.md):**
+- Phase 6 formally CLOSED. 6.12b next, before Phase 7.
+- 6.12b storage: new `{prefix}_ticket_tiers` table.
+- Phase 7 ND-mode scope defined (less clutter, one action at a time, visible completion
+  feedback on every successful entry, reduced motion, calmer visuals, readability; toggle on
+  profile page only). See the "ND mode scope" block at the top of Phase 7.
+
+**6.12b-1 (DB layer):** new `vessel_engine/db/bigyes/ticket_tiers.py` — lazy
+`_ensure_ticket_tier_schema()` (trophies/challenges pattern, so existing vessel DBs get the
+table on first use, no migration run needed), `get_ticket_tiers`, `get_ticket_tier`,
+`add_ticket_tier`, `update_ticket_tier`, `delete_ticket_tier`, `delete_ticket_tiers_for_show`.
+Unknown tier_type → 'other'; blank label → 'Standard'. `delete_show`/`delete_all_shows` now
+clear tiers too (explicitly, same as shifts/cast — FK cascade isn't guaranteed on). Re-exported
+via `vessel_engine/db/__init__.py`, plus new `get_show()` in `db/bigyes/shows.py`.
+
+**6.12b-2 (API):** the four ticket-tier routes moved out of `routes/bigyes.py` (was 424 lines,
+over Law 2) into new `vessel_engine/routes/bigyes_ticket_tiers.py`, registered in
+`routes/__init__.py`. URLs and JSON shapes are unchanged, so admin.html needed no edits. Now:
+404 for unknown show/tier, 400 on invalid input (blank label, quantity < 1, negative price,
+empty update), add returns 201, each write is audit-logged (`ticket_tier_added/updated/deleted`).
+Also removed 4 unused imports already in routes/bigyes.py (datetime, timezone, current_app,
+fetch_one) → now 369 lines.
+
+**Tests:** new `tests/test_ticket_tiers.py`, 21 tests, all pass. Full `tests/` suite:
+109 passed, 1 failed — `test_familiar_security.py::TestUploadHygiene::test_unknown_slug_is_rejected`,
+a **snapshot artifact, not a regression**: that test takes no fixture and hits the real platform
+DB, which the cloud test snapshot excludes (`*.db`). Worth a later fix (test isolation) — it
+would also fail on any fresh clone. (Running `pytest` from repo root instead of `tests/` also
+errors on `vessel_engine/modules/challenges/tests/` — conftest fixtures aren't visible there;
+pre-existing.) Snapshot tip: exclude `./familiars` (81MB Caelorum) or staging times out.
+
+**6.12b-3 — NOT done yet:** live browser check needs (a) the user's server restarted on this
+code and (b) the user signed in to bigyes.localhost:5004 in the built-in browser. Steps: open a
+show's Show Costs & Fees drawer → add a tier → close/reopen drawer → reload page → tier still
+there → delete it → reload → gone.
+
+**Cleanup for the user:** `_to_delete/` has snapshot tarballs from this session (device_bash
+can't rm). `tt_snapshot.tar.gz` at the repo root too — moved into `_to_delete/` at handoff.
+
+**Commit (engine-only, no vessel change — one commit covers 6.12b-1 and 6.12b-2 since they
+share shows.py/db/__init__.py). Do NOT `git add` instances/dojodesk or instances/rayfitness —
+those show as modified/untracked but are unrelated:**
+
+```bash
+bash scripts/git-clean.sh
+
+git add vessel_engine/db/bigyes/ticket_tiers.py vessel_engine/db/bigyes/shows.py \
+        vessel_engine/db/__init__.py vessel_engine/routes/bigyes.py \
+        vessel_engine/routes/bigyes_ticket_tiers.py vessel_engine/routes/__init__.py \
+        tests/test_ticket_tiers.py MASTER_PLAN.md SESSION_STATE.md
+git commit -m "phase(6.12b-1/2): persist show ticket tiers — tiers no longer vanish on reload"
+git push origin staging
+```
+
+**Next up:** 6.12b-3 live check → close 6.12b → Phase 7 starting at 7.1 (split 7.4 first, see
+the ND scope block).
+
+---
+
 ## 2026-09-23 (Cowork session, continued x10) — closed out Phase 6.11 (dead admin.html code)
 
 Picked up 6.11 right after 6.12 closed: a decision task, not code — what to do with

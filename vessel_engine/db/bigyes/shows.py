@@ -8,6 +8,7 @@ import uuid
 
 from database import fetch_one, fetch_all, execute
 from vessel_engine.db._helpers import _db, _p, _table_exists
+from vessel_engine.db.bigyes.ticket_tiers import delete_ticket_tiers_for_show
 
 # Default volunteer shift roles auto-created with every new show.
 _DEFAULT_SHIFT_ROLES = ['Door', 'Bar', 'Bar', 'House Manager']
@@ -51,6 +52,14 @@ def get_shows(tenant: dict, upcoming_only: bool = False) -> list[dict]:
             (today,), db=db
         )
     return fetch_all(f"SELECT * FROM {p}_shows ORDER BY date DESC, time", db=db)
+
+
+def get_show(tenant: dict, show_id: str) -> dict | None:
+    """Return one show row by ID, or None if it doesn't exist (or table absent)."""
+    p, db = _p(tenant), _db(tenant)
+    if not _table_exists(db, f'{p}_shows'):
+        return None
+    return fetch_one(f"SELECT * FROM {p}_shows WHERE id = ?", (show_id,), db=db)
 
 
 def create_show(tenant: dict, title: str, day: str = None, time: str = None,
@@ -119,7 +128,7 @@ def update_show(tenant: dict, show_id: str, **fields) -> None:
 
 
 def delete_show(tenant: dict, show_id: str) -> None:
-    """Hard-delete a show and its associated shifts and cast rows.
+    """Hard-delete a show and its associated shifts, cast and ticket-tier rows.
 
     Args:
         tenant:  Vessel tenant dict.
@@ -130,11 +139,12 @@ def delete_show(tenant: dict, show_id: str) -> None:
         execute(f"DELETE FROM {p}_volunteer_shifts WHERE show_id = ?", (show_id,), db=db)
     if _table_exists(db, f'{p}_show_cast'):
         execute(f"DELETE FROM {p}_show_cast WHERE show_id = ?", (show_id,), db=db)
+    delete_ticket_tiers_for_show(tenant, show_id)
     execute(f"DELETE FROM {p}_shows WHERE id = ?", (show_id,), db=db)
 
 
 def delete_all_shows(tenant: dict) -> int:
-    """Hard-delete all shows, shifts, and cast rows for this vessel.
+    """Hard-delete all shows, shifts, cast and ticket-tier rows for this vessel.
 
     Args:
         tenant: Vessel tenant dict.
@@ -146,6 +156,7 @@ def delete_all_shows(tenant: dict) -> int:
         execute(f"DELETE FROM {p}_volunteer_shifts", db=db)
     if _table_exists(db, f'{p}_show_cast'):
         execute(f"DELETE FROM {p}_show_cast", db=db)
+    delete_ticket_tiers_for_show(tenant)
     row = fetch_one(f"SELECT COUNT(*) AS cnt FROM {p}_shows", db=db)
     count = row['cnt'] if row else 0
     execute(f"DELETE FROM {p}_shows", db=db)

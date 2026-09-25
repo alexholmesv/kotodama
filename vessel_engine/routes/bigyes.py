@@ -5,7 +5,8 @@ Covers:
   - /backstage/scene-library   — scene library page
   - /ensemble-room             — teacher ensemble room
   - /api/backstage/shows       — shows listing JSON
-  - /api/show/*                — show CRUD + finances stubs + ticket-tier stubs
+  - /api/show/*                — show CRUD + finances stubs
+                                 (ticket tiers: routes/bigyes_ticket_tiers.py)
 
 Note: Challenge routes moved to vessel_engine/modules/challenges/routes.py
       Trophy routes moved to vessel_engine/modules/trophies/routes.py
@@ -15,11 +16,9 @@ Note: Challenge routes moved to vessel_engine/modules/challenges/routes.py
 
 import json
 import uuid as _uuid_mod
-from datetime import datetime, timezone
 
-from flask import current_app, g, jsonify, request
+from flask import g, jsonify, request
 
-from database import fetch_one
 from vessel_engine.auth import require_vessel_auth
 from vessel_engine.context import DAYS_ORDER, _build_bigyes_context
 from vessel_engine.db import (
@@ -328,7 +327,8 @@ def api_shows_delete_all():
 
 
 # ---------------------------------------------------------------------------
-# API — Show finances + ticket tiers (stubs)
+# API — Show finances (stubs)
+# Ticket tiers live in routes/bigyes_ticket_tiers.py (persisted since 6.12b).
 # ---------------------------------------------------------------------------
 
 @vessel_bp.route('/api/show/<show_id>/finances', methods=['GET'])
@@ -355,63 +355,6 @@ def api_show_finances_fee(show_id):
         "fee_amount": float(data.get('fee_amount') or 0),
     }
     return jsonify({"ok": True, "fee": fee})
-
-
-@vessel_bp.route('/api/show/<show_id>/ticket-tiers', methods=['GET'])
-@require_vessel_auth
-def api_show_ticket_tiers(show_id):
-    """Return ticket tiers for a show (stub — NOT persisted).
-
-    Always returns an empty list. Tiers added via
-    api_show_ticket_tiers_add() below live only in the browser tab's
-    in-memory _sfinTiers array (admin.html) and vanish the moment the
-    Show Costs & Fees drawer is reopened or the page reloads. Tracked
-    as a follow-up beyond 6.12 (field-name fix only) — see
-    MASTER_PLAN.md 6.12.
-    """
-    return jsonify({"ok": True, "tiers": []})
-
-
-@vessel_bp.route('/api/show/<show_id>/ticket-tiers/add', methods=['POST'])
-@require_vessel_auth
-def api_show_ticket_tiers_add(show_id):
-    """Add a ticket tier to a show (stub — still NOT persisted, see 6.12).
-
-    Field names now match what admin.html's renderSfinTiers()/addSfinTier()
-    actually send and read (quantity/unit_price/tier_type), fixing the
-    "undefined x EUR-NaN" rendering bug from 6.12. This does not fix
-    persistence: the response is synthesised and never saved, so it still
-    disappears once api_show_ticket_tiers() above is called again (e.g. on
-    modal reopen). That gap is tracked separately as a bigger follow-up.
-
-    Expects JSON: {label, tier_type, quantity, unit_price}.
-
-    Returns:
-        JSON {ok, tier}.
-    """
-    data = request.get_json(silent=True) or {}
-    tier = {
-        "id":         str(_uuid_mod.uuid4()),
-        "label":      (data.get('label') or 'Standard').strip(),
-        "tier_type":  data.get('tier_type') or 'other',
-        "quantity":   int(data.get('quantity') or 0),
-        "unit_price": float(data.get('unit_price') or 0),
-    }
-    return jsonify({"ok": True, "tier": tier})
-
-
-@vessel_bp.route('/api/show/ticket-tier/<tier_id>/update', methods=['POST'])
-@require_vessel_auth
-def api_show_ticket_tier_update(tier_id):
-    """Update a ticket tier (stub)."""
-    return jsonify({"ok": True})
-
-
-@vessel_bp.route('/api/show/ticket-tier/<tier_id>/delete', methods=['POST'])
-@require_vessel_auth
-def api_show_ticket_tier_delete(tier_id):
-    """Delete a ticket tier (stub)."""
-    return jsonify({"ok": True})
 
 
 @vessel_bp.route('/api/finances/fee/delete/<fee_id>', methods=['POST'])
