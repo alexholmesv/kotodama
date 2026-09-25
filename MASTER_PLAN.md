@@ -1562,8 +1562,9 @@
 
 
 **After 6.3c/6.3d/6.3e — remaining Phase 6 items before it can be called closed:**
-- [ ] 6.11 decision needed (not a coding task): `admin.html`'s dead `show_section`/`mock_preview`
-  branches — wire up for real or delete. Ask the user; don't decide unilaterally.
+- [x] 6.11 `admin.html`'s dead `show_section`/`mock_preview`/`openDeleteAllShows` code — **DONE
+  2026-09-23**, see the full write-up under the original 6.11 entry (Phase 6 section) for the
+  three decisions (user-approved via AskUserQuestion) and the fix.
 - [x] 6.12 ticket-tier add/render field-name mismatch — **DONE 2026-09-23**, see the full
   write-up under the original 6.12 entry (Phase 6 section) for the fix. Surfaced a bigger,
   separately-tracked gap while fixing it — see 6.12b below.
@@ -1614,11 +1615,41 @@
     but **unverified in a browser and cannot be verified until one of the two options above
     happens** — noted, not blocking, since the conversions are low-risk mechanical property
     swaps consistent with everything else already verified live in this phase.
-  - No commit — documentation-only finding, folded into SESSION_STATE.md/MASTER_PLAN.md.
   - **Third instance found 2026-08-11 during 6.3b-5b browser verification**: `openDeleteAllShows()`
     (admin.html ~line 3995, opens `modal-delete-all-shows`) is defined but never referenced by any
-    `onclick`/event listener anywhere in the file — no UI path reaches it. Same bucket: wire up a
-    real bulk-delete-shows button, or delete the dead function + its modal. Not fixed here.
+    `onclick`/event listener anywhere in the file — no UI path reaches it. Unlike the other two
+    instances above, this one calls a real, fully-implemented backend endpoint
+    (`/api/shows/delete-all` → `delete_all_shows()`) — not a stub — it's just missing its
+    trigger.
+  - **Decisions (2026-09-23, re-confirmed all three findings fresh before asking, then asked
+    the user via AskUserQuestion — a decision task, not something to decide unilaterally):**
+    1. Dead `scene_library`/`reports` `show_section` branches → **delete** (their real,
+       actively-maintained equivalents already live in `scene_library.html`/`reports.html`).
+    2. Dead `mock_preview` design-mockup block → **delete** (matches what already happened to
+       `profile.html`'s equivalent block).
+    3. `openDeleteAllShows()`/the "Nuclear Option" modal → **wire up a real trigger button**,
+       since the feature is fully built end-to-end and only missing its entry point.
+  - **Fix (2026-09-23)**: in `admin.html` — removed the `{% if mock_preview %}...{% else %}`
+    wrapper (kept only the real `{% else %}` content, which is what has always actually
+    rendered); removed the dead `scene_library`/`reports` `{% elif %}` branches, leaving a
+    single `{% if show_section == 'shows_bookings' %}...{% endif %}`; removed the now-orphaned
+    `clearSceneLibrary()`/`exportReport()` JS functions, whose only callers were the buttons
+    inside the two deleted branches (`renderSceneLibrary()`/`_sceneLog`, used by the live
+    Spontaneity-Engine save flow, were left untouched — they already no-op today since their
+    target DOM elements never existed in production, so this changes no runtime behavior);
+    added a "Delete All" button (`#btn-sb-delete-all`, tomato/danger styling matching the
+    per-show delete button) to the Shows & Bookings page header, wired to the existing
+    `openDeleteAllShows()`.
+  - **Verification**: Jinja parse clean; `node --check` clean on all 13 `<script>` blocks;
+    confirmed zero remaining references to `clearSceneLibrary`/`exportReport` and exactly the
+    expected two references to `openDeleteAllShows` (the new button + its definition).
+    Live-verified all three routes admin.html backs — `/dashboard`, `/performers`,
+    `/backstage/shows` — render cleanly with zero console errors. Opened the new "Delete All"
+    button's confirmation modal to confirm the wiring reaches it end-to-end, then closed via
+    "Actually, Never Mind" without confirming — the destructive action itself was not
+    exercised (all 22 shows still present afterward).
+  - Commit: `phase(6.11): delete dead show_section/mock_preview branches, wire up Delete All
+    Shows button` (vessel repo, `instances/bigyes`)
 
 - [x] 6.12 **NEW BUG, found 2026-08-11 during 6.3b-6 browser verification. FIXED
   2026-09-23.** Ticket-tier add/render was broken for every show, unrelated to CSS: `POST

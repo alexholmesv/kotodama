@@ -4,6 +4,93 @@
 
 ---
 
+## 2026-09-23 (Cowork session, continued x10) — closed out Phase 6.11 (dead admin.html code)
+
+Picked up 6.11 right after 6.12 closed: a decision task, not code — what to do with
+admin.html's three known dead-code findings from earlier this project (documented since
+2026-08-11). Re-confirmed all three fresh before asking, since the file has changed a lot
+since they were first found:
+1. The `show_section` elif chain (lines ~1114-1241) — only `'shows_bookings'` is ever
+   reachable; `'scene_library'`/`'reports'` are dead since those routes render their own
+   dedicated templates and never set `show_section` to those values.
+2. The `{% if mock_preview %}` design-mockup block (lines 640-733, ~93 lines) — no route
+   anywhere passes `mock_preview` into context, so the `{% else %}` branch is what always
+   renders.
+3. `openDeleteAllShows()`/the "Nuclear Option — Delete All Shows" modal — defined, but never
+   wired to any `onclick`. Different from the other two: this calls a real, fully-implemented
+   backend endpoint (`/api/shows/delete-all` → `delete_all_shows()`), not a stub.
+
+**Asked the user (AskUserQuestion) for each of the three** — a decision task, not something to
+decide unilaterally:
+1. Dead `show_section` branches → **delete**.
+2. Dead `mock_preview` block → **delete**.
+3. `openDeleteAllShows()` → **wire up a real trigger button** (the one case where the feature
+   is fully built and just missing its entry point).
+
+**Fix applied** (`instances/bigyes/templates/admin.html`): removed the `mock_preview`
+if/else wrapper, keeping only the real content; removed the dead `scene_library`/`reports`
+elif branches, leaving a single `if show_section == 'shows_bookings' ... endif`; removed the
+now-orphaned `clearSceneLibrary()`/`exportReport()` JS (their only callers were inside the
+deleted branches — left `renderSceneLibrary()`/`_sceneLog` alone since the live
+Spontaneity-Engine save flow still uses them, and they already no-op today since their target
+DOM elements never existed in production); added a "Delete All" button to the Shows &
+Bookings header, styled to match the existing per-show danger-zone button, wired to
+`openDeleteAllShows()`.
+
+**Verification:** Jinja parse clean; `node --check` clean on all 13 `<script>` blocks in the
+file; confirmed zero dangling references to the removed JS functions and exactly the two
+expected references to `openDeleteAllShows` (new button + definition). Live-verified all
+three routes admin.html backs — `/dashboard`, `/performers`, `/backstage/shows` — render with
+zero console errors after the change. Opened the new "Delete All" button's confirmation modal
+to confirm it's wired correctly end-to-end, then closed it via "Actually, Never Mind" without
+confirming — did not exercise the actual destructive delete-all action (all 22 shows still
+present afterward).
+
+**Not committed, per Rule 0** — the user runs this in their own terminal. This is a
+vessel-scoped change (`instances/bigyes/templates/admin.html`), so it needs the vessel commit
+first, then the parent pointer bump + doc updates, per the standing vessel-then-parent push
+order:
+
+```bash
+bash scripts/git-clean.sh
+
+cd instances/bigyes
+git add templates/admin.html
+git commit -m "phase(6.11): delete dead show_section/mock_preview branches, wire up Delete All Shows button
+
+Three known dead-code findings, decided by the user (AskUserQuestion) rather than fixed
+unilaterally:
+- The show_section elif chain's 'scene_library'/'reports' branches were always-false dead
+  code (only 'shows_bookings' is ever set) -- deleted, since /backstage/scene-library and
+  /backstage/reports already render their own dedicated, actively-maintained templates.
+- The {% if mock_preview %} design-mockup block was unreachable (no route ever passes
+  mock_preview into context) -- deleted, keeping only the real {% else %} content that has
+  always actually rendered.
+- openDeleteAllShows()/the 'Nuclear Option' modal called a real, fully-implemented backend
+  endpoint but had no UI trigger anywhere -- wired up a Delete All button on the Shows &
+  Bookings page header instead of deleting a working feature.
+Also removed clearSceneLibrary()/exportReport(), now-orphaned JS whose only callers were the
+deleted branches."
+git push origin staging
+
+cd ../..
+git add instances/bigyes MASTER_PLAN.md SESSION_STATE.md
+git commit -m "phase(6.11): close out dead admin.html code decision
+
+Bumps the bigyes submodule pointer for the admin.html cleanup and folds the decision +
+verification write-up into MASTER_PLAN.md/SESSION_STATE.md."
+git push origin staging
+```
+
+**Next up:** Phase 6 scope check. With 6.3c/6.3d/6.3e (inline-style conversion), 6.8b (final
+visual pass), 6.11 (dead-code decision), and 6.12 (ticket-tier field-name fix) all done, the
+2026-08-19 scope decision's checklist for closing Phase 6 (BigYes only) is now fully met.
+6.12b (ticket-tier persistence gap) and 6.5/6.6 (dojodesk/rayfitness CSS architecture) remain
+open but don't block Phase 6/7 closure, per that same decision. Worth confirming with the
+user whether to formally close Phase 6 now and move to Phase 7, or handle 6.12b first.
+
+---
+
 ## 2026-09-23 (Cowork session, continued x9) — closed out Phase 6.12 (ticket-tier field-name mismatch)
 
 Picked up 6.12 right after 6.8b closed: the documented ticket-tier add/render field-name
