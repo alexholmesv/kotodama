@@ -4,6 +4,40 @@
 
 ---
 
+## 2026-09-26 (Cowork session, continued x2) — Phase 7.1 done (accessibility_mode column)
+
+6.12b-3 close-out committed + pushed by the user (`a748759`).
+
+**7.1:** `persons.accessibility_mode TEXT NOT NULL DEFAULT 'standard' CHECK IN ('standard','nd')`.
+- **Plan correction (written into MASTER_PLAN 7.1):** `persons` is on the platform DB, not
+  per-vessel, so there is no "apply to all vessel DBs" — one column, follows the person
+  everywhere.
+- `db_init.py`: column added to PLATFORM_SCHEMA; new `migrate_persons_accessibility_mode()`
+  (same PRAGMA-then-ALTER pattern as `migrate_familiars_custom_domain_column`).
+- `app.py`: migration imported + called in create_app() with the other idempotent migrations —
+  the user's local kotodama.db gets the column on next server start (additive ALTER, existing
+  rows → 'standard').
+- Tests: new `tests/test_accessibility_mode.py` (fresh schema, legacy migration + default,
+  idempotency, CHECK rejects unknown values) — 4 pass. Full `tests/`: 113 passed, 1 failed (the
+  known non-isolated familiar test, backlog 6.13).
+- Flag: db_init.py was 574 lines before this (Law 2) — not split here, out of scope.
+
+**Commit (engine only):**
+
+```bash
+bash scripts/git-clean.sh
+
+git add db_init.py app.py tests/test_accessibility_mode.py MASTER_PLAN.md SESSION_STATE.md
+git commit -m "phase(7.1): add accessibility_mode column migration — ND mode stored per person"
+git push origin staging
+```
+
+**Next up:** 7.2 — inject `nd_mode` into `vessel_engine/renderer.py` context (read the
+current person's `accessibility_mode`; check where renderer gets the person — likely
+g.current_person / session — before editing).
+
+---
+
 ## 2026-09-26 (Cowork session, continued) — 6.12b CLOSED (live-verified); dev password-reset script added
 
 6.12b-1/2 were committed and pushed by the user (`phase(6.12b-1/2): persist show ticket tiers`).

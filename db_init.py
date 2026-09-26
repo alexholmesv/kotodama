@@ -64,6 +64,8 @@ CREATE TABLE IF NOT EXISTS persons (
     is_active INTEGER NOT NULL DEFAULT 1,
     reset_token TEXT,              -- SHA-256 hex digest of the raw URL token
     reset_token_expiry TEXT,       -- ISO-8601 UTC timestamp; NULL when no active reset
+    accessibility_mode TEXT NOT NULL DEFAULT 'standard'
+        CHECK (accessibility_mode IN ('standard', 'nd')),  -- Phase 7: ND mode, per person
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -334,6 +336,29 @@ def migrate_persons_reset_columns():
             db.commit()
         if 'reset_token_expiry' not in cols:
             db.execute("ALTER TABLE persons ADD COLUMN reset_token_expiry TEXT")
+            db.commit()
+    finally:
+        db.close()
+
+
+def migrate_persons_accessibility_mode():
+    """Add persons.accessibility_mode if missing (Phase 7.1 — neurodivergent mode).
+
+    'standard' (default) or 'nd'. Lives on the platform `persons` table, not per vessel:
+    it is a personal preference that follows the person into every vessel they belong to.
+    Existing rows get 'standard'. Idempotent (PRAGMA table_info before ALTER TABLE).
+
+    Returns:
+        None
+    """
+    db = open_platform_db()
+    try:
+        columns = {row[1] for row in db.execute("PRAGMA table_info(persons)").fetchall()}
+        if 'accessibility_mode' not in columns:
+            db.execute(
+                "ALTER TABLE persons ADD COLUMN accessibility_mode TEXT NOT NULL "
+                "DEFAULT 'standard' CHECK (accessibility_mode IN ('standard', 'nd'))"
+            )
             db.commit()
     finally:
         db.close()

@@ -2697,7 +2697,14 @@ and origin.
 - Note: "one action at a time" and completion feedback go beyond CSS — 7.4 will need splitting
   into CSS vs. template/JS microsteps before execution (Rule S2).
 
-- [ ] 7.1 Add `accessibility_mode` migration to `db_init.py`.
+- [x] 7.1 **DONE 2026-09-26.** Plan correction: `persons` is a PLATFORM table (kotodama.db), not
+  a vessel-DB table, so "apply to all vessel DBs" didn't match the schema — the column lives once
+  on platform `persons` and follows the person into every vessel (right shape for a personal
+  preference). Added to PLATFORM_SCHEMA (fresh installs) + new idempotent
+  `migrate_persons_accessibility_mode()` wired into create_app(). Values constrained by CHECK to
+  'standard'|'nd'. Tests: `tests/test_accessibility_mode.py` (4). Note: db_init.py was already
+  574 lines (over Law 2) before this — splitting it is out of 7.1's scope, flagged for later.
+  Original text: Add `accessibility_mode` migration to `db_init.py`.
   - Idempotent `ALTER TABLE persons ADD COLUMN accessibility_mode TEXT DEFAULT 'standard'`
   - Apply to all vessel DBs on startup.
   - Verification: `python -c "from db_init import migrate_persons_reset_columns; print('ok')"`
