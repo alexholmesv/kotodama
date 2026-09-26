@@ -1568,7 +1568,7 @@
 - [x] 6.12 ticket-tier add/render field-name mismatch — **DONE 2026-09-23**, see the full
   write-up under the original 6.12 entry (Phase 6 section) for the fix. Surfaced a bigger,
   separately-tracked gap while fixing it — see 6.12b below.
-- [ ] 6.12b **NEW, found 2026-09-23 while fixing 6.12.** Ticket-tier add/GET/update/delete are
+- [x] 6.12b **DONE 2026-09-26 — ticket tiers persist, live-verified.** **NEW, found 2026-09-23 while fixing 6.12.** Ticket-tier add/GET/update/delete are
   all non-persisting stubs — nothing is saved to a database, so tiers vanish on reload even
   after 6.12's field-name fix. Needs a real `ticket_tiers` table/model wired into
   `vessel_engine/routes/bigyes.py`'s four `/api/show/.../ticket-tier(s)/...` routes. Flagged as
@@ -1587,11 +1587,19 @@
     `routes/bigyes_ticket_tiers.py`, wired to the db functions (show must exist → 404 otherwise).
     Route tests added to `tests/test_ticket_tiers.py`.
     Commit: `phase(6.12b-2): persist ticket tiers through the API`
-  - [ ] 6.12b-3 Live browser check: add tier → close/reopen Show Costs & Fees drawer → reload →
+  - [x] 6.12b-3 **DONE 2026-09-26** (Claude in Chrome, Saturday Mainstage sh_2ca42b23: add → reopen
+    → reload → delete → reload all correct, zero console errors). Live browser check: add tier → close/reopen Show Costs & Fees drawer → reload →
     tier still there; delete → gone after reload. Close out 6.12b.
 - [x] 6.8b one final full visual/CSS-network-tab inspection pass across BigYes — **DONE
   2026-09-23**, see the full write-up under the original 6.8b entry (Phase 6.8 section) for
   the hex-audit results, the live visual/network pass, and the two bugs found and fixed.
+- [ ] 6.13 **NEW, found 2026-09-26 during 6.12b-3 — small backlog, not blocking Phase 7.**
+  (a) BigYes `login.html` line ~169 shows "Forgot password? Ask your Stage Manager." as plain
+  text even though a working `/forgot-password` route exists — link it. (b) BigYes has no
+  `forgot_password.html`/`reset_password.html`; it falls back to templates_forge/school's
+  unthemed versions — add BigYes-styled ones (all strings through `_()`). (c)
+  `tests/test_familiar_security.py::TestUploadHygiene::test_unknown_slug_is_rejected` takes no
+  fixture and hits the real platform DB — fails on a fresh clone/snapshot; give it `seeded_platform`.
 - [x] **PHASE 6 CLOSED 2026-09-25** (user confirmed via AskUserQuestion). BigYes CSS scope
   checklist fully met. 6.12b handled next, before Phase 7; 6.5/6.6 remain carved out.
 - [x] **Scope decision — answered by the user 2026-08-19: BigYes only.** Phase 6 closes once

@@ -4,6 +4,48 @@
 
 ---
 
+## 2026-09-26 (Cowork session, continued) — 6.12b CLOSED (live-verified); dev password-reset script added
+
+6.12b-1/2 were committed and pushed by the user (`phase(6.12b-1/2): persist show ticket tiers`).
+
+**6.12b-3 live check — PASSED** via Claude in Chrome against the user's running server on
+bigyes.localhost:5004. First confirmed the new code was live (`GET /api/show/sh_does_not_exist/
+ticket-tiers` → 404; the old stub returned 200 + []). Then, on Saturday Mainstage
+(`sh_2ca42b23`), through the real Show Costs & Fees drawer buttons: added "QA Test Tier 6.12b"
+(discount, 7 × €9.50) → closed and reopened drawer → still there → full page reload → still
+there (`tt_bfb579b4`, all fields intact) → deleted via the drawer's × → reload → gone. Zero
+console errors. The test tier was removed; no leftover data.
+
+**Getting signed in (why this took several rounds):** the user's `admin@bigyes.com` is a
+made-up account, so the forgot-password email can't be received. User chose (AskUserQuestion)
+a local reset script: new `scripts/reset_local_password.py <email>` — hidden prompt, Enter uses
+`DEV_DEFAULT_PASSWORD = 'yesand123'` (user's explicit choice), stores only a bcrypt hash (12
+rounds, matching summon_vessel_owner), clears any pending reset token, refuses to run when
+`RENDER` is set. Tested against a throwaway platform DB in the cloud container (default path,
+token clearing, unknown-email rejection). Known: the default password is now in the repo — fine
+for seeded local accounts only; never reuse it on a real/production account.
+Note for future browser checks: the Chrome sign-in click once didn't submit (no error shown);
+posting the form via fetch worked — not an app bug, just automation flakiness.
+
+**New backlog item 6.13** (MASTER_PLAN, not blocking Phase 7): link the dead "Forgot password?"
+text on BigYes login, add BigYes-themed forgot/reset templates, fix the non-isolated familiar test.
+
+**Commit (engine/docs only, no vessel change):**
+
+```bash
+bash scripts/git-clean.sh
+
+git add scripts/reset_local_password.py MASTER_PLAN.md SESSION_STATE.md
+git commit -m "phase(6.12b-3): close ticket-tier persistence (live-verified); add local dev password-reset script"
+git push origin staging
+```
+
+**Next up:** Phase 7 (Neurodivergent Mode) at 7.1 — `accessibility_mode` migration. Before
+7.4, split it into CSS vs. template/JS microsteps per the ND scope block (one action at a time +
+completion feedback need more than CSS).
+
+---
+
 ## 2026-09-25 (Cowork session) — Phase 6 closed; 6.12b-1 + 6.12b-2 done (ticket tiers persist), 6.12b-3 live check pending
 
 **Decisions (AskUserQuestion, written into MASTER_PLAN.md):**
