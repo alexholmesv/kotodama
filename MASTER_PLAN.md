@@ -1600,6 +1600,9 @@
   unthemed versions — add BigYes-styled ones (all strings through `_()`). (c)
   `tests/test_familiar_security.py::TestUploadHygiene::test_unknown_slug_is_rejected` takes no
   fixture and hits the real platform DB — fails on a fresh clone/snapshot; give it `seeded_platform`.
+  (d) Docs drift: AI_LAWS.md Law 11 and the kotodama skill tell AIs to run
+  `scripts/babel_sync.sh <vessel> all`, which doesn't exist — the real script is
+  `scripts/compile_translations.sh <slug> [locale]`. Fix the references.
 - [x] **PHASE 6 CLOSED 2026-09-25** (user confirmed via AskUserQuestion). BigYes CSS scope
   checklist fully met. 6.12b handled next, before Phase 7; 6.5/6.6 remain carved out.
 - [x] **Scope decision — answered by the user 2026-08-19: BigYes only.** Phase 6 closes once
@@ -2750,7 +2753,9 @@ near-monochrome) when 7.4b starts.
   `vessel_engine/routes/accessibility.py` (settings.py is 801 lines — Law 2), registered in
   routes/__init__.py. Writes platform persons.accessibility_mode, audit-logged, 400 on bad mode.
   No session write needed (renderer reads g.current_person, reloaded per request). +3 tests.
-- [ ] 7.6 profile toggle UI (moved ahead — see below)
+- [x] 7.6 **DONE 2026-09-26.** BigYes profile.html: "ND mode" card with a role="switch" toggle
+  in the right-hand aside (under Volunteer Shifts); POSTs to 7.5's endpoint then reloads so
+  data-mode flips. All 3 new strings via `_()`/`| tojson`. Live-verified in Chrome.
 - [ ] 7.4a Link nd-mode.css from the 7 templates missing it; add an ND section to BIGYES_DESIGN.md.
 - [ ] 7.4b nd-mode.css: reduced motion + calmer visuals (ask calm level first).
 - [ ] 7.4c nd-mode.css: per-size font overrides for the common `text-[Npx]` values + line height.

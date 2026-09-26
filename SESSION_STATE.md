@@ -4,6 +4,52 @@
 
 ---
 
+## 2026-09-26 (Cowork session, continued x6) — 7.6 done (ND toggle on BigYes profile)
+
+7.5 committed + pushed by the user, server restarted.
+
+**7.6:** `instances/bigyes/templates/profile.html` — new "ND mode" card in the right-hand
+`<aside>`, right under the Volunteer Shifts link, same card styling. `<button role="switch"
+aria-checked>` rendered from `nd_mode`; `toggleNdMode()` POSTs `/api/me/accessibility-mode` then
+`location.reload()` so `<html data-mode>` flips; inline error line on failure. New strings
+('ND mode', 'Calmer screens, bigger text, one step at a time.', 'Could not save. Please try
+again.') all through `_()` (error via `| tojson` into a JS constant).
+Note: profile.html has only ~11 `_()` calls in 1,126 lines — most of its existing text is
+hardcoded English (pre-existing Law 11 gap → Phase 8 territory, not fixed here).
+
+**Live (Claude in Chrome, admin@bigyes.com):** switch renders off → clicked → reloaded with
+`data-mode="nd"`, switch shows on (yellow); /dashboard, /backstage/shows, /classes all
+`data-mode="nd"`; no console errors. **admin@bigyes.com was LEFT IN ND MODE** on purpose so the
+user can watch the 7.4 visual steps land — flip it off on /profile any time.
+
+**Commit — vessel first, then parent; user runs the translation extract for the new strings.**
+NOTE: `scripts/babel_sync.sh` (named in AI_LAWS.md Law 11 and the kotodama skill) does NOT exist —
+the real script is `scripts/compile_translations.sh <slug> [locale]` (backlog 6.13d). bigyes has
+only `translations/messages.pot`, no locale dirs yet.
+
+```bash
+bash scripts/git-clean.sh
+
+source venv/bin/activate && bash scripts/compile_translations.sh bigyes
+
+cd instances/bigyes
+git status --short        # expect templates/profile.html + translations/ from babel_sync
+git add templates/profile.html translations/
+git commit -m "phase(7.6): add ND mode toggle to BigYes profile"
+git push origin staging
+
+cd ../..
+git add instances/bigyes MASTER_PLAN.md SESSION_STATE.md
+git commit -m "phase(7.6): advance bigyes pointer — ND toggle on profile"
+git push origin staging
+```
+
+**Next up:** 7.4a — link nd-mode.css from the 7 BigYes templates that don't load it (403,
+backstage_layout, backstage_volunteer_shifts, comms, login, profile, volunteer_shifts) + ND
+section in BIGYES_DESIGN.md. Then 7.4b (ask calm level first).
+
+---
+
 ## 2026-09-26 (Cowork session, continued x5) — 7.4 re-planned; 7.5 done (toggle endpoint)
 
 7.3 committed + pushed by the user.
