@@ -2721,12 +2721,44 @@ and origin.
   - Inject into template context.
   - Commit: `phase(7.2): inject nd_mode into renderer context`
 
-- [ ] 7.3 Add `data-mode="{{ 'nd' if nd_mode else 'standard' }}"` to `<html>` in all base templates.
+- [x] 7.3 **DONE 2026-09-26 (BigYes + templates_forge; dojodesk/rayfitness deferred to 7.7).**
+  User decisions (AskUserQuestion): (1) skip dojodesk/rayfitness — both checked out on `main`,
+  dojodesk has an unresolved merge conflict (`AA static/css/tokens.css`); add the attribute
+  with 7.7 once they're back on staging. (2) ALL 11 BigYes templates with their own `<html>`
+  (not just base.html — admin/classes/profile/etc. don't extend it): 403, admin,
+  backstage_layout, backstage_volunteer_shifts, base, classes, comms, ensemble_room, login,
+  profile, volunteer_shifts. (3) all 12 templates_forge files (base/login/forgot/reset × school/
+  gym/dojo). Engine UI (kotodama_admin) deliberately excluded — ND mode is a vessel feature.
+  `instances/testgym` is untracked local scratch — not touched. Tests: +3 (rendered HTML has
+  data-mode nd/standard; login is standard). Live: 16 BigYes routes all return data-mode.
+  Add `data-mode="{{ 'nd' if nd_mode else 'standard' }}"` to `<html>` in all base templates.
   - Files: `instances/bigyes/templates/base.html`, same for dojodesk, rayfitness,
     all `templates_forge/` base templates.
   - Commit: `phase(7.3): add data-mode attribute to all base templates`
 
-- [ ] 7.4 Create `instances/bigyes/static/css/nd-mode.css`.
+**7.4 re-plan — decided by the user 2026-09-26 (AskUserQuestion), executed in THIS order:**
+Findings first: `nd-mode.css` already exists but is EMPTY (0 bytes) and is linked only from
+base.html/admin.html/classes.html/ensemble_room.html — 7 standalone templates (403,
+backstage_layout [all /backstage/* pages], backstage_volunteer_shifts, comms, login, profile,
+volunteer_shifts) load Tailwind CDN + their own config and no CSS chain at all. ~705 hardcoded
+`text-[Npx]` sizes in templates, so a root font-size bump alone reaches almost nothing.
+Decisions: toggle first; readability = real per-size overrides; feedback = celebration burst
+(deliberate exception to reduced motion) + running tally; "one action at a time" = step-by-step
+forms (one question per screen). Calm-visuals level still to ask (soften-keep-brand vs
+near-monochrome) when 7.4b starts.
+- [x] 7.5 **DONE 2026-09-26.** `POST /api/me/accessibility-mode` {"mode": "nd"|"standard"} in NEW
+  `vessel_engine/routes/accessibility.py` (settings.py is 801 lines — Law 2), registered in
+  routes/__init__.py. Writes platform persons.accessibility_mode, audit-logged, 400 on bad mode.
+  No session write needed (renderer reads g.current_person, reloaded per request). +3 tests.
+- [ ] 7.6 profile toggle UI (moved ahead — see below)
+- [ ] 7.4a Link nd-mode.css from the 7 templates missing it; add an ND section to BIGYES_DESIGN.md.
+- [ ] 7.4b nd-mode.css: reduced motion + calmer visuals (ask calm level first).
+- [ ] 7.4c nd-mode.css: per-size font overrides for the common `text-[Npx]` values + line height.
+- [ ] 7.4d Completion feedback: celebration burst + running tally, fired on every successful
+  add/save in ND mode (shared JS helper; decide tally scope — per day vs per session — then).
+- [ ] 7.4e+ Step-by-step forms, ONE form per microstep (inventory the multi-field forms first
+  and write the list here before starting).
+- [ ] 7.4 (original) Create `instances/bigyes/static/css/nd-mode.css`.
   - Scoped under `[data-mode="nd"]`. Layout reductions + visual adjustments per BigYes design.
   - Read `BIGYES_DESIGN.md` for ND palette notes (add a ND section if absent).
   - Commit: `phase(7.4): create BigYes nd-mode.css`

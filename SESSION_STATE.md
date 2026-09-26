@@ -4,6 +4,93 @@
 
 ---
 
+## 2026-09-26 (Cowork session, continued x5) — 7.4 re-planned; 7.5 done (toggle endpoint)
+
+7.3 committed + pushed by the user.
+
+**7.4 re-planned with the user (AskUserQuestion) — full write-up in MASTER_PLAN "7.4 re-plan".**
+Order is now: 7.5 → 7.6 → 7.4a → 7.4b → 7.4c → 7.4d → 7.4e+ → 7.7. Key findings: nd-mode.css is
+empty; 7 standalone BigYes templates don't load the CSS chain (need nd-mode.css linked in 7.4a);
+~705 hardcoded `text-[Npx]` sizes. Decisions: toggle first; real per-size font overrides;
+celebration burst + running tally for completion feedback; step-by-step forms for "one action at
+a time". Still to ask at 7.4b: calm level (soften-keep-brand vs near-monochrome). At 7.4d: tally
+scope (per day vs per session), and whether the burst should still honour the OS-level
+prefers-reduced-motion setting.
+
+**7.5:** `POST /api/me/accessibility-mode` in new `vessel_engine/routes/accessibility.py`
+(settings.py is 801 lines, over Law 2). Validates mode against `ACCESSIBILITY_MODES`, updates
+platform `persons.accessibility_mode` for g.current_person, audit-logs
+`accessibility_mode_changed`. Tests +3 (on/off persists and flips data-mode on /dashboard;
+bad mode → 400 and unchanged; login required). File: 13 pass. Full `tests/`: 122 passed,
+1 failed (known 6.13). **Needs a server restart** to pick up the new route.
+
+**Commit (engine only):**
+
+```bash
+bash scripts/git-clean.sh
+
+git add vessel_engine/routes/accessibility.py vessel_engine/routes/__init__.py \
+        tests/test_accessibility_mode.py MASTER_PLAN.md SESSION_STATE.md
+git commit -m "phase(7.5): add accessibility mode toggle endpoint"
+git push origin staging
+```
+
+**Next up:** 7.6 — ND toggle on BigYes profile.html (profile page only, per user). Read
+profile.html's settings area first; strings through `_()`; call the 7.5 endpoint then reload so
+data-mode flips. Vessel commit then parent pointer.
+
+---
+
+## 2026-09-26 (Cowork session, continued x4) — Phase 7.3 done (data-mode on <html>)
+
+7.2 committed + pushed by the user (`f2d74d8`).
+
+**7.3:** `data-mode="{{ 'nd' if nd_mode else 'standard' }}"` inserted as the first attribute of
+`<html>` in 23 templates (script edit, one `<html` per file, all parse clean):
+- **bigyes vessel (11):** 403, admin, backstage_layout, backstage_volunteer_shifts, base,
+  classes, comms, ensemble_room, login, profile, volunteer_shifts — every BigYes template that
+  writes its own `<html>`; the rest extend base.html or backstage_layout.html.
+- **templates_forge (12, parent repo):** base/login/forgot_password/reset_password for school,
+  gym and dojo.
+- Decisions (AskUserQuestion) in MASTER_PLAN 7.3. **dojodesk and rayfitness deliberately NOT
+  touched:** both are checked out on `main` (not staging), and dojodesk has an unresolved merge
+  conflict — `AA static/css/tokens.css`. Picks up with 7.7 once the user moves them back to
+  staging. Engine UI (kotodama_admin) excluded on purpose.
+
+**Verification:** Jinja parse clean on all 23. Tests +3 → `tests/test_accessibility_mode.py`
+10 pass; full `tests/`: 119 passed, 1 failed (known 6.13). Live (Claude in Chrome, admin@bigyes.com):
+16 BigYes routes (dashboard, performers, classes, profile, ensemble-room, volunteer-shifts,
+settings, privacy, and every /backstage/* page incl. /backstage/comms) all return
+`data-mode="standard"`. Nobody is in ND mode yet, so no visible change.
+
+**Commit — vessel first, then parent (do NOT add instances/dojodesk or instances/rayfitness):**
+
+```bash
+bash scripts/git-clean.sh
+
+cd instances/bigyes
+git add templates/403.html templates/admin.html templates/backstage_layout.html \
+        templates/backstage_volunteer_shifts.html templates/base.html templates/classes.html \
+        templates/comms.html templates/ensemble_room.html templates/login.html \
+        templates/profile.html templates/volunteer_shifts.html
+git commit -m "phase(7.3): add data-mode attribute to every BigYes <html> tag"
+git push origin staging
+
+cd ../..
+git add instances/bigyes templates_forge tests/test_accessibility_mode.py MASTER_PLAN.md SESSION_STATE.md
+git commit -m "phase(7.3): add data-mode attribute to forge templates; advance bigyes pointer"
+git push origin staging
+```
+
+**Next up:** 7.4 — split FIRST (Rule S2), per the ND scope block: 7.4a `nd-mode.css` for the
+pure-CSS parts (reduced motion, calmer visuals, readability, spacing/decluttering) scoped under
+`[data-mode="nd"]`; the "one action at a time" and "completion feedback / dopamine hit" parts need
+template + JS microsteps of their own. Read BIGYES_DESIGN.md + "BigYes Design Language.html"
+first and add an ND section to the design doc. Also check base.html's CSS chain for where
+nd-mode.css slots in (overrides.css comment says between layout.css and overrides.css).
+
+---
+
 ## 2026-09-26 (Cowork session, continued x3) — Phase 7.2 done (nd_mode in render context)
 
 7.1 committed + pushed by the user; server restarted — confirmed live: local kotodama.db has
