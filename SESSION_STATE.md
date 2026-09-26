@@ -4,6 +4,42 @@
 
 ---
 
+## 2026-09-26 (Cowork session, continued x3) — Phase 7.2 done (nd_mode in render context)
+
+7.1 committed + pushed by the user; server restarted — confirmed live: local kotodama.db has
+`persons.accessibility_mode`, all 40 rows 'standard'.
+
+**7.2:** `vessel_engine/renderer.py` — new `ND_ACCESSIBILITY_MODE = 'nd'` and
+`is_nd_mode(person) -> bool` (False for None / rows missing the column); one line in
+`render_vessel_template()`: `context.setdefault('nd_mode', is_nd_mode(person))`, right after
+current_person/current_identity. `person` is `g.current_person`, a full `SELECT *` persons row
+from `require_vessel_auth`, so the 7.1 column is already on it — no extra query.
+No visible change yet — templates start using `nd_mode` in 7.3.
+
+**Tests:** +3 in `tests/test_accessibility_mode.py` (is_nd_mode values; logged-in /dashboard
+render gets nd_mode True for 'nd', False for 'standard'). Gotcha for future render tests:
+render_vessel_template uses its own Jinja Environment, so Flask's `template_rendered` signal
+never fires — monkeypatch `jinja2.Template.render` to capture context. File: 7 pass. Full
+`tests/`: 116 passed, 1 failed (known 6.13 familiar-test isolation issue).
+
+Flag: render_vessel_template() is ~285 lines (Law 1, pre-existing) — not refactored here.
+
+**Commit (engine only):**
+
+```bash
+bash scripts/git-clean.sh
+
+git add vessel_engine/renderer.py tests/test_accessibility_mode.py MASTER_PLAN.md SESSION_STATE.md
+git commit -m "phase(7.2): inject nd_mode into renderer context"
+git push origin staging
+```
+
+**Next up:** 7.3 — `data-mode="{{ 'nd' if nd_mode else 'standard' }}"` on `<html>` in every base
+template (bigyes/dojodesk/rayfitness + templates_forge). That touches vessel submodules → vessel
+commits first, then parent pointer. List the actual base templates with grep before editing.
+
+---
+
 ## 2026-09-26 (Cowork session, continued x2) — Phase 7.1 done (accessibility_mode column)
 
 6.12b-3 close-out committed + pushed by the user (`a748759`).

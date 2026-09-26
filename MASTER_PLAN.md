@@ -2710,7 +2710,13 @@ and origin.
   - Verification: `python -c "from db_init import migrate_persons_reset_columns; print('ok')"`
   - Commit: `phase(7.1): add accessibility_mode column migration to db_init.py`
 
-- [ ] 7.2 Wire `nd_mode` into `vessel_engine/renderer.py` context.
+- [x] 7.2 **DONE 2026-09-26.** New `is_nd_mode(person)` + `ND_ACCESSIBILITY_MODE` in renderer.py;
+  `render_vessel_template()` sets `nd_mode` via setdefault (False for anonymous pages / pre-7.1
+  rows). Tests: 3 more in `tests/test_accessibility_mode.py` (render context captured at
+  jinja2.Template.render — the renderer's own Environment doesn't fire Flask's
+  template_rendered signal). Flag: `render_vessel_template()` is ~285 lines (Law 1, pre-existing)
+  — only a helper + one line added here; splitting it is its own future microstep.
+  Wire `nd_mode` into `vessel_engine/renderer.py` context.
   - On every render: `nd_mode = (person.get('accessibility_mode') == 'nd')`
   - Inject into template context.
   - Commit: `phase(7.2): inject nd_mode into renderer context`

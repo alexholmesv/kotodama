@@ -71,3 +71,49 @@ def test_nd_value_accepted_unknown_value_rejected(legacy_platform_db):
         conn.execute("UPDATE persons SET accessibility_mode = 'nd' WHERE id = 'p1'")
         with pytest.raises(sqlite3.IntegrityError):
             conn.execute("UPDATE persons SET accessibility_mode = 'bogus' WHERE id = 'p1'")
+
+
+# ── 7.2: nd_mode in the render context ───────────────────────────────────────
+
+def test_is_nd_mode_values():
+    from vessel_engine.renderer import is_nd_mode
+    assert is_nd_mode({'accessibility_mode': 'nd'}) is True
+    assert is_nd_mode({'accessibility_mode': 'standard'}) is False
+    assert is_nd_mode({}) is False          # row predating the 7.1 column
+    assert is_nd_mode(None) is False        # anonymous page (e.g. login)
+
+
+def _rendered_nd_mode(client, monkeypatch, vessel_owner, mode: str) -> bool:
+    """Log in as the test owner with `mode` set and return nd_mode from /dashboard's context.
+
+    render_vessel_template() renders through its own Jinja Environment, so Flask's
+    template_rendered signal never fires — capture the context at Template.render instead.
+    """
+    import jinja2
+    from database import open_platform_db
+    person, _, temp_pw = vessel_owner
+    db = open_platform_db()
+    db.execute("UPDATE persons SET accessibility_mode = ? WHERE id = ?", (mode, person['id']))
+    db.commit()
+    db.close()
+    host = {'Host': 'testschool.localhost'}
+    client.post('/login', data={'email': 'owner@testschool.local', 'password': temp_pw}, headers=host)
+    captured = []
+    original_render = jinja2.Template.render
+
+    def _recording_render(self, *args, **kwargs):
+        captured.append(kwargs)
+        return original_render(self, *args, **kwargs)
+
+    monkeypatch.setattr(jinja2.Template, 'render', _recording_render)
+    res = client.get('/dashboard', headers=host)
+    assert res.status_code == 200
+    return next(c['nd_mode'] for c in captured if 'nd_mode' in c)
+
+
+def test_nd_person_renders_with_nd_mode(client, monkeypatch, vessel_owner):
+    assert _rendered_nd_mode(client, monkeypatch, vessel_owner, 'nd') is True
+
+
+def test_standard_person_renders_without_nd_mode(client, monkeypatch, vessel_owner):
+    assert _rendered_nd_mode(client, monkeypatch, vessel_owner, 'standard') is False
