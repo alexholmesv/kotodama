@@ -5,7 +5,8 @@ Covers:
   - /backstage/scene-library   — scene library page
   - /ensemble-room             — teacher ensemble room
   - /api/backstage/shows       — shows listing JSON
-  - /api/show/*                — show CRUD + finances stubs + ticket-tier stubs
+  - /api/show/*                — show CRUD + finances stubs
+                                 (ticket tiers: routes/bigyes_ticket_tiers.py)
 
 Note: Challenge routes moved to vessel_engine/modules/challenges/routes.py
       Trophy routes moved to vessel_engine/modules/trophies/routes.py
@@ -15,11 +16,9 @@ Note: Challenge routes moved to vessel_engine/modules/challenges/routes.py
 
 import json
 import uuid as _uuid_mod
-from datetime import datetime, timezone
 
-from flask import current_app, g, jsonify, request
+from flask import g, jsonify, request
 
-from database import fetch_one
 from vessel_engine.auth import require_vessel_auth
 from vessel_engine.context import DAYS_ORDER, _build_bigyes_context
 from vessel_engine.db import (
@@ -328,7 +327,8 @@ def api_shows_delete_all():
 
 
 # ---------------------------------------------------------------------------
-# API — Show finances + ticket tiers (stubs)
+# API — Show finances (stubs)
+# Ticket tiers live in routes/bigyes_ticket_tiers.py (persisted since 6.12b).
 # ---------------------------------------------------------------------------
 
 @vessel_bp.route('/api/show/<show_id>/finances', methods=['GET'])
@@ -355,48 +355,6 @@ def api_show_finances_fee(show_id):
         "fee_amount": float(data.get('fee_amount') or 0),
     }
     return jsonify({"ok": True, "fee": fee})
-
-
-@vessel_bp.route('/api/show/<show_id>/ticket-tiers', methods=['GET'])
-@require_vessel_auth
-def api_show_ticket_tiers(show_id):
-    """Return ticket tiers for a show (stub)."""
-    return jsonify({"ok": True, "tiers": []})
-
-
-@vessel_bp.route('/api/show/<show_id>/ticket-tiers/add', methods=['POST'])
-@require_vessel_auth
-def api_show_ticket_tiers_add(show_id):
-    """Add a ticket tier to a show (stub — returns synthesised object).
-
-    Expects JSON: {label, price, capacity}.
-
-    Returns:
-        JSON {ok, tier}.
-    """
-    data = request.get_json(silent=True) or {}
-    tier = {
-        "id":       str(_uuid_mod.uuid4()),
-        "label":    (data.get('label') or 'Standard').strip(),
-        "price":    float(data.get('price') or 0),
-        "capacity": int(data.get('capacity') or 0),
-        "sold":     0,
-    }
-    return jsonify({"ok": True, "tier": tier})
-
-
-@vessel_bp.route('/api/show/ticket-tier/<tier_id>/update', methods=['POST'])
-@require_vessel_auth
-def api_show_ticket_tier_update(tier_id):
-    """Update a ticket tier (stub)."""
-    return jsonify({"ok": True})
-
-
-@vessel_bp.route('/api/show/ticket-tier/<tier_id>/delete', methods=['POST'])
-@require_vessel_auth
-def api_show_ticket_tier_delete(tier_id):
-    """Delete a ticket tier (stub)."""
-    return jsonify({"ok": True})
 
 
 @vessel_bp.route('/api/finances/fee/delete/<fee_id>', methods=['POST'])

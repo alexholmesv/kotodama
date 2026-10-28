@@ -26,6 +26,22 @@ CHAR_AVATARS: list[dict] = [
 ]
 
 
+# ── Accessibility (Phase 7) ──────────────────────────────────────────────────
+ND_ACCESSIBILITY_MODE = 'nd'
+
+
+def is_nd_mode(person: dict | None) -> bool:
+    """True when this person has neurodivergent mode switched on.
+
+    Args:
+        person: persons row (g.current_person) or None for anonymous pages.
+    Returns:
+        False for anonymous visitors and for rows that predate the Phase 7.1
+        accessibility_mode column.
+    """
+    return bool(person) and person.get('accessibility_mode') == ND_ACCESSIBILITY_MODE
+
+
 def _get_vessel_supported_locales(slug: str) -> list:
     """Scan vessel translations directory for compiled locale .mo files.
 
@@ -160,6 +176,7 @@ def render_vessel_template(template_name: str, **context) -> str:
     identity = getattr(g, 'current_identity', None)
     context.setdefault('current_person', person)
     context.setdefault('current_identity', identity)
+    context.setdefault('nd_mode', is_nd_mode(person))
 
     # ── User identity defaults ──────────────────────────────────────────────
     full_name = (person['full_name'] if person else '') or ''
@@ -174,6 +191,10 @@ def render_vessel_template(template_name: str, **context) -> str:
     # Resolve char:N keys to their public URL for use in <img src>.
     # The raw key is preserved separately so the template can highlight the
     # active character button without a string-comparison against a full URL.
+    # 'gradient' is a sentinel meaning "no image, show initials on a gradient" —
+    # it must resolve to '' like the client-side resolveAvatarUrl()/6.10 fix does,
+    # otherwise <img src="{{ current_user_avatar or '' }}"> renders src="gradient",
+    # which the browser resolves to a real (404ing) /gradient request.
     if raw_avatar.startswith('char:') and raw_avatar[5:].isdigit():
         char_idx = int(raw_avatar[5:])
         resolved_avatar = (
@@ -181,6 +202,8 @@ def render_vessel_template(template_name: str, **context) -> str:
             if 0 <= char_idx < len(CHAR_AVATARS)
             else ''
         )
+    elif raw_avatar == 'gradient':
+        resolved_avatar = ''
     else:
         resolved_avatar = raw_avatar
 
