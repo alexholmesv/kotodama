@@ -11,7 +11,24 @@ from extensions import limiter, babel
 def create_app() -> Flask:
     app = Flask(__name__, template_folder='templates', static_folder=None)
 
-    app.secret_key = os.environ.get('SECRET_KEY', 'dev_secret_change_me_before_use')
+    # 2026-10-29 (security hardening): SECRET_KEY used to silently fall back to a
+    # hardcoded, publicly-known default if the env var was unset. Since Flask signs
+    # session cookies with this key, that default would let anyone forge a valid
+    # session (including one claiming to be KamiSama, since require_kamisama only
+    # checks session['person_id'] against the persons table — a forged cookie
+    # bypasses that check entirely). Matches the existing KOTODAMA_SECRET_RUNES
+    # fail-fast pattern below: fail loudly in production rather than degrade quietly.
+    # Local/dev keeps a convenience default so `flask run` still works unconfigured.
+    _secret_key = os.environ.get('SECRET_KEY', '')
+    if not _secret_key:
+        if os.environ.get('ENV', 'development') == 'production':
+            raise RuntimeError(
+                "SECRET_KEY is not set. Refusing to start in production with an "
+                "insecure default session-signing key. Set SECRET_KEY in the "
+                "environment (see scripts/generate_keys.py for a generator)."
+            )
+        _secret_key = 'dev_secret_change_me_before_use'
+    app.secret_key = _secret_key
 
     ADMIN_SECRET_PATH = os.environ.get('ADMIN_SECRET_PATH', 'admin')
     app.config['ADMIN_SECRET_PATH'] = ADMIN_SECRET_PATH

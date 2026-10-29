@@ -351,39 +351,45 @@ def api_message_unpaid():
 
     Expects JSON: {message (str, optional body override)}.
 
+    2026-10-29: routed through email_service.send_payment_reminder_email()
+    instead of calling resend.Emails.send() directly — the old code bypassed
+    the per-vessel Runes key (always used the platform env var) and hardcoded
+    "noreply@rayfitness.com" as the sender regardless of which vessel this
+    ran on. It also swallowed every exception (including unrelated ones from
+    get_clients_with_payment_info above) into a fake 'ok: True, sent: 0'
+    response. Per-member send failures are now counted individually instead.
+
     Returns:
         JSON {ok, sent, targets}.
     """
+    from shared_backend.services.email_service import send_payment_reminder_email
+    from shared_backend.services.tenant_service import get_tenant_config
+
     data    = request.get_json(silent=True) or {}
     body    = (data.get('message') or '').strip()
     members = get_clients_with_payment_info(g.tenant, include_inactive=False)
     targets = [m for m in members if m.get('payment_status') in ('overdue', 'pending')]
 
     try:
-        from shared_backend.services.email_service import get_resend
-        resend = get_resend()
-        sent   = 0
-        for m in targets:
-            if m.get('email'):
-                resend.Emails.send({
-                    'from':    f"{g.tenant['name']} <noreply@rayfitness.com>",
-                    'to':      [m['email']],
-                    'subject': f"Payment reminder — {g.tenant['name']}",
-                    'text':    body or (
-                        f"Hi {m['full_name'].split()[0]}, this is a friendly reminder that "
-                        f"your membership payment is due. Please contact us to arrange "
-                        f"payment. Thank you!"
-                    ),
-                })
-                sent += 1
-        return jsonify({'ok': True, 'sent': sent, 'targets': len(targets)})
+        vessel_config = get_tenant_config(g.tenant)
     except Exception:
-        return jsonify({
-            'ok':      True,
-            'sent':    0,
-            'targets': len(targets),
-            'message': f'Message queued for {len(targets)} member(s) (email service not configured).',
-        })
+        vessel_config = None
+
+    tenant_name = g.tenant.get('name', 'Your School')
+    sent = 0
+    for m in targets:
+        if not m.get('email'):
+            continue
+        if send_payment_reminder_email(
+            to_email=m['email'],
+            full_name=m.get('full_name', ''),
+            tenant_name=tenant_name,
+            message_body=body,
+            vessel_config=vessel_config,
+        ):
+            sent += 1
+
+    return jsonify({'ok': True, 'sent': sent, 'targets': len(targets)})
 
 
 # ---------------------------------------------------------------------------

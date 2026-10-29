@@ -4,6 +4,635 @@
 
 ---
 
+## 2026-10-29 (continued, celebration animations + inbox UX + CRITICAL security dead-code fix) — Phase 7.4d done, security scoping now actually live
+
+User: "we're missing the dopamine hits for every successful action. can't see any animations."
+Then mid-task: inbox send button did nothing; no highlight/animation/celebration visible on send;
+"include mark all as read button in inbox"; then: "restarted. now make sure there are no bugs, run
+tests, update docs and let's commit and push to staging and production. make sure all is ready to
+continue the master plan in a new chat."
+
+**7.4d — real celebration animation engine.** `nd-celebrate.js` was dead code: include-tagged on 9
+templates, zero real call sites, so no ND completion-feedback animation had ever actually fired
+(MASTER_PLAN 7.4d was still `[ ]`). Rebuilt it using the Web Animations API (`Element.animate()`)
+exclusively — not CSS `animation`/`transition` — specifically because `nd-mode.css`'s 7.4b blanket
+reduced-motion rule (`[data-mode="nd"] * { animation-duration: 0.01ms !important; ... }`) only
+governs CSS-driven motion, not JS Animation objects. `spawnConfetti()` bursts ~18 small colored
+pieces using live `--by-*` custom-property colors; `window.ndCelebrate(message)` does a bounce-pop
+toast + confetti + sessionStorage tally + auto-dismiss fade; `ndCelebrateOnReload()` covers pages
+that navigate away right after success. User confirmed via follow-up questions that overriding the
+ND motion-kill rule for celebratory feedback specifically was intended.
+
+**Inbox UX fixes surfaced live during testing:**
+- Send button did nothing — `inboxOpen()`'s `if (_open) return` guard silently no-op'd when called
+  from the compose success handler (panel already open mid-compose). Fixed with a new
+  `inboxBackToList()` that restores the thread pane from a saved `_THREAD_SKELETON` string and
+  bypasses the guard, then auto-selects the just-sent thread.
+- No highlight on the new thread, no slide-in animation on new inbox rows, no visible celebration
+  on send. Fixed together: `_renderList()` tracks `_knownIds` across renders, `.animate()`s in only
+  genuinely-new rows, flash-animates the active row, and `ndCelebrate()` is now wired into both
+  `sendCompose()` and `inboxSendReply()` success paths.
+- Added a "mark all as read" button to the inbox header (shows/hides on unread count) → new
+  `POST /api/comms/mark-all-read` route in `vessel_engine/routes/comms.py` +
+  `mark_all_inbox_messages_read()` in `vessel_engine/db/comms.py`.
+
+**CRITICAL — discovered and fixed while wiring the mark-all-read route:**
+`vessel_engine/routes_old.py` defines its own `vessel_bp = Blueprint('vessel', __name__)` but
+`app.py` imports `vessel_bp` from the `vessel_engine/routes/` PACKAGE instead — so **every
+prior-session teacher/student access-scoping fix (attendance, backstage/comms, send-blast, student
+contacts/messaging) was written into a file the app never imports, and never took effect live.**
+Found by accident: two files defined the same route name. Flagged immediately to the user via
+AskUserQuestion before touching anything else; user chose to fix the live files properly rather
+than patch the dead one. Ported all 4 pieces of scoping logic into the real files:
+- `vessel_engine/routes/schedule.py` → `attendance()`: teachers see/act only on their own classes
+  and the students enrolled in them.
+- `vessel_engine/routes/comms.py` → `backstage_comms()` (UI-level scoping), `api_comms_send_blast()`
+  (now **403s** a teacher targeting `all_members`/`all_students`/`all_teachers` or any class/student
+  not theirs — this endpoint previously had zero role checks live), `api_student_contacts()`,
+  `api_student_message_send()`.
+
+**Second instance of the same dead-file trap, this time self-inflicted on the DB layer:** added
+`mark_all_inbox_messages_read` to `vessel_engine/db_helpers.py` (equally dead — never imported)
+instead of the live `vessel_engine/db/comms.py`. Caught by the user's own
+`pytest tests/test_vessel_security.py -v` run (19 `ImportError`s, since `vessel_engine/db/__init__.py`
+re-exports from `db/comms.py`, not `db_helpers.py`) — and this same ImportError crashed the live
+Flask app on the next restart since it sits in a module-level import executed at blueprint
+registration. Fixed by moving the function to `vessel_engine/db/comms.py` and wiring it into
+`vessel_engine/db/__init__.py`'s import + `__all__` lists; reverted the stray `db_helpers.py` copy.
+
+**Verification sweep:** confirmed via `grep` across every `vessel_engine/*.py` root module that
+`routes_old.py` and `db_helpers.py` are the ONLY 2 orphan files — nothing else at that root is a
+silent dead duplicate. Also re-verified `get_students_for_messaging()` (the function
+`api_student_contacts()`'s teacher-scoping is built on) resolves live to
+`vessel_engine/db/bigyes/trophies.py` via `db/__init__.py`'s re-export, confirming that fix sits on
+the real function, not a dead copy. Read its body directly: `classmates_only=False` (the branch
+used for teacher/SM callers) does return the full org list with no teacher restriction of its own
+— confirming the route-level post-filter added in `api_student_contacts()` was in fact necessary.
+
+**Test-suite / repo hygiene:**
+- `python -m pytest tests/test_tenant_isolation.py` → 5/5 passed.
+- Full-suite collection (`python -m pytest -q`) hit 22 `ImportPathMismatchError`s from
+  `_to_delete/_fresh_check_2026-10-28/`, a stale duplicate repo snapshot whose `tests/conftest.py`
+  and `vessel_engine/modules/*/tests/test_*.py` files collide on dotted module path with the real
+  ones. Added `pytest.ini` (repo root, none existed before) with
+  `norecursedirs = _to_delete .git venv __pycache__ node_modules` — non-destructive fix, kept even
+  after the snapshot itself was deleted, in case more land in `_to_delete/` later.
+  With the user's explicit permission, deleted the stale `_to_delete/_fresh_check_2026-10-28/`
+  snapshot itself (6.0 MB). Rest of `_to_delete/`'s other accumulated cruft (old tarballs, stale
+  `.lock` files, batch scripts) left untouched — out of scope of what was asked.
+
+**Branch-state note (pre-existing, not caused this session):** both the parent repo and the
+`instances/bigyes` submodule are currently on `main` with a full day's worth of uncommitted work
+(this session's fixes + earlier 7.4a/7.4b/7.4f/7.4g work + a Resend email-service fix + new
+`SECURITY.md`), which violates the "all work happens on staging" rule. `instances/bigyes` has zero
+divergence from `origin/staging` (safe to switch). Parent's divergence from `origin/staging` is
+confined to `MASTER_PLAN.md` and `SESSION_STATE.md` (both being rewritten by this very update
+anyway) plus the submodule pointer — low conflict risk. Needs `git stash` → `git checkout staging`
+→ `git stash pop` in the user's own terminal before the commit/push handoff (SSH keys and the real
+project venv/conda env live only on the user's Mac, not the sandboxed device-bridge VM used this
+session — confirmed the bridge's `venv/bin/python3` symlink points to
+`/Users/rulo/miniconda3/envs/kotodama/bin/python3`, which doesn't exist inside the bridge sandbox,
+so neither the dev-server restart nor any git push/fetch can be run from here).
+
+**Status:** ND celebration + inbox UX fixes verified live in Chrome. Security scoping fixes written
+to the live files but pending a dev-server restart (in the user's own terminal) to take effect, plus
+a fresh live-verification pass. Docs now updated (this entry + MASTER_PLAN.md 7.4d/7.4d-ux/SECURITY
+entries). Commit/push to staging+production handoff not yet composed — waiting on the branch move
+and a clean post-restart test confirmation first.
+
+## 2026-10-29 (continued, ND navbar relocation + guided action box) — Phase 7.4f/7.4g done
+
+User: "let's continue the master plan, ND mode needs to be ready soon too. Make sure the ND mode
+switcher is on the top navbar for every view and not inside the main window as a card. We are
+using a box to type in the action (Eg, what do you want to do? ... 'add a user', 'view a user',
+'check your messages' as buttons, something else user can type it and we make sense of what they
+want with some more buttons as choices, leading them to the next set of actions." Asked 4
+clarifying questions first — answers: ND mode only (not standard mode too); Dashboard homepage
+only (not every page); simple keyword matching, no AI; build now.
+
+**7.4f — ND toggle moved out of profile.html's card into the top navbar on every view.**
+Investigated BigYes's template structure first (zero `{% extends %}` usage anywhere — all 11
+top-level templates are standalone, sharing only `{% include %}`d partials, with real duplication
+between pages). Found: 7 templates each duplicate their own top-bar markup with a consistent
+`id="user-menu-wrap"` anchor (admin, classes, backstage_layout, backstage_volunteer_shifts,
+profile, ensemble_room, volunteer_shifts); 5 more (activity_log, callboard, finances, reports,
+scene_library) share one partial, `partials/_header_user_pill.html`, which has the same anchor;
+comms.html is the one exception — no `user-menu-wrap`, a simpler direct `<a href="/logout">` link
+instead. login.html and 403.html skipped (no authenticated user to toggle for).
+
+Inserted one shared self-contained toggle+JS snippet (button + inline `<script>` defining
+`toggleNdMode()`, POSTing to the existing `/api/me/accessibility-mode` endpoint from 7.5, same
+save-then-reload pattern as the old card) at each of those anchors — 9 file edits total covering
+all 13 relevant templates. Removed the old "ND mode" card from profile.html's main-content aside
+(lines ~579-591) and its old dedicated `toggleNdMode()`/`ND_MODE_SAVE_ERROR` JS block (~684-705),
+which would otherwise have left two colliding definitions of the same global function name.
+
+**Caught and fixed a self-made bug before it ever reached disk as final:** the first-pass Python
+insertion script used `str.format()` with quadruple braces (`{{{{`/`}}}}`) for *every* curly brace
+in the snippet, including the plain JS ones — correct for the Jinja `{{ expr }}` parts (which
+needed to survive the format pass as literal `{{`), wrong for ordinary JS braces like
+`function toggleNdMode(btn) {` (wanted a single `{`, got a doubled `{{`, which is invalid JS).
+Caught it by reading back the actual inserted content with `sed` before moving on, rather than
+trusting the "OK" print from the insertion script. Fixed with a second pass that locates each
+file's `<script>...</script>` span specifically (via the unique marker comment immediately before
+it) and un-doubles braces only inside that span, leaving the legitimate Jinja `{{ }}` in the
+surrounding button markup untouched. Verified: Jinja `Environment.get_template()` on all 9 edited
+files (incl. the partial) parses clean; `node --check` on the extracted `<script>` content is
+clean.
+
+**7.4g — ND-mode-only guided action box on the Dashboard homepage.** Added to admin.html's
+existing `{% if not show_roster and not show_section %}` block (which is already exactly the
+"/dashboard route, not /performers or any backstage/* section" guard — no new routing needed),
+wrapped in `{% if nd_mode %}` so it's invisible in standard mode and on every other page. Free-text
+input + "Go" button, 5 example quick-action chips using the user's own wording ("Add a user",
+"View a user", "Check your messages") plus two natural dashboard actions ("Add a class", "Add a
+show"). Plain-JS substring keyword matcher (longest keyword match wins, no AI call — per the
+user's explicit choice). On a match: a "Got it — <action>?" confirmation with Yes/No follow-up
+buttons (the "leading them to the next set of actions" the user asked for); on no match: all 5
+options shown as buttons to pick from.
+
+Every wired action is a real, already-existing affordance on this exact page/app, verified before
+use rather than guessed: `document.getElementById('addPerformerBtn').click()` (button already on
+this page), `/performers` (confirmed live route in `vessel_engine/routes/roster.py`, not the old
+superseded `routes_old.py` copy), `/backstage/comms` (confirmed live route in
+`vessel_engine/routes/comms.py`), and `openModal('modal-add-class'|'modal-add-show')` (confirmed
+`function openModal` is defined in this same template). Verified via Jinja parse + `node --check`.
+
+**Full test suite re-run after all of the above** (tar-snapshot workaround, same python3.11 venv
+recipe as earlier this session): 145 passed, same 5 pre-existing unrelated `provisioned_vessel`
+fixture errors in `test_challenges.py` — no regression from any of this session's template edits.
+
+**Updated MASTER_PLAN.md**: added `7.4f` and `7.4g`, both marked `[x]` DONE 2026-10-29, inserted
+right after 7.4b and before 7.4c.
+
+**Not yet committed** — same reason as always (no SSH key reachable from either cloud bridge).
+Commands below supersede every earlier handoff block in this file — this one includes everything
+still unstaged: 7.4a, 7.4b, the finance.py/Resend fix, the two security fixes (13.0), and now
+7.4f/7.4g.
+
+```bash
+bash scripts/git-clean.sh
+
+cd instances/bigyes
+git add templates/403.html templates/admin.html templates/backstage_layout.html templates/backstage_volunteer_shifts.html templates/classes.html templates/comms.html templates/ensemble_room.html templates/login.html templates/profile.html templates/volunteer_shifts.html templates/partials/_header_user_pill.html BIGYES_DESIGN.md static/css/nd-mode.css
+git commit -m "phase(7.4a,7.4b,7.4f,7.4g): link nd-mode.css from remaining templates, add reduced motion + calm visuals, move ND toggle to top navbar on every view, add ND-mode guided action box to Dashboard
+
+7.4a/7.4b (2026-10-29, earlier this session): link nd-mode.css from the 7
+templates missing it; write reduced-motion + soften-keep-brand calm-visuals
+rules into it.
+
+7.4f: relocate the ND mode toggle out of profile.html's main-content card
+into persistent top-navbar chrome on every authenticated view, per explicit
+instruction. Removed the old card + its duplicate toggleNdMode() from
+profile.html. One shared toggle+JS snippet added at the existing
+user-menu-wrap anchor across 13 templates (9 edits: 7 own-markup templates +
+1 shared partial covering 5 more + comms.html's own anchor). login/403
+skipped (no user to toggle for).
+
+7.4g: add a Dashboard-homepage-only (nd_mode-gated) guided action box --
+free-text input + 5 example buttons, plain keyword matching (no AI), confirm
+then execute. All 5 wired actions point at real existing routes/functions on
+this page, verified against the actual code before wiring (not guessed):
+addPerformerBtn, /performers (roster.py), /backstage/comms (comms.py),
+openModal('modal-add-class'|'modal-add-show').
+
+Verified: Jinja Environment.get_template() parses all 9 edited templates
+clean; node --check on every extracted inline <script> is clean; full test
+suite re-run clean (145 passed, same 5 pre-existing unrelated errors)."
+
+git push origin staging
+
+cd ../..
+git add shared_backend/services/email_service.py vessel_engine/routes/finance.py
+git commit -m "fix(email): route payment-reminder emails through shared _send() helper
+
+Payment reminders called resend.Emails.send() directly with a hardcoded
+noreply@rayfitness.com sender and no vessel_config, so they always ignored
+per-vessel Runes keys (including BigYes's) and used the wrong sender
+regardless of vessel. Added send_payment_reminder_email() to email_service.py
+following the existing send_welcome_email/send_password_reset_email pattern.
+Also stopped swallowing every exception into a fake ok:true,sent:0 response."
+
+git add app.py database.py SECURITY.md Claude.md MASTER_PLAN.md
+git commit -m "phase(13.0): add SECURITY.md standard; fix SECRET_KEY insecure default and unvalidated vessel-slug path construction
+
+SECRET_KEY silently fell back to a hardcoded, publicly-known default if unset,
+which would let anyone forge a valid session cookie (including KamiSama) since
+require_kamisama trusts the session's person_id without verifying the cookie's
+authenticity beyond Flask's own signature check. Now fails loudly in production,
+matching the existing KOTODAMA_SECRET_RUNES pattern.
+
+get_tenant_db() built instances/<slug>/<slug>.db with no validation of its own --
+safe today only because every caller passes an already-DB-validated slug, a
+fragile invariant for a function constructing a filesystem path. Added a
+slug-format validator directly in the function.
+
+Full test suite re-run after both: 145 passed, same 5 pre-existing unrelated
+errors, no regression. See SECURITY.md for the full standard and tracked gaps."
+
+git add instances/bigyes MASTER_PLAN.md SESSION_STATE.md
+git commit -m "phase(7.4a,7.4b,7.4f,7.4g,13.0): advance bigyes submodule pointer"
+git push origin staging
+```
+
+**Next up**: 7.4c (per-size font overrides), 7.4d (completion feedback), the Scrying Pool mobile
+bug (needs a nav-pattern decision), or Phase 13.1 (CSRF — the biggest remaining security gap) --
+whichever the user wants.
+
+---
+
+## 2026-10-29 (continued further still) — finance.py Resend bug fixed; mobile bug flagged (not yet investigated)
+
+**Resend "why rayfitness" fix, DONE**: `vessel_engine/routes/finance.py`'s `api_message_unpaid`
+called `resend.Emails.send()` directly with a hardcoded `noreply@rayfitness.com` sender and
+`get_resend()` with no `vessel_config` — meaning it ignored any per-vessel Runes key (including
+the one the user just entered for BigYes) and always fell back to the platform env var, under
+the wrong sender address regardless of vessel. Root cause: this route never went through the
+shared `_send()` helper every other email in the app uses.
+Fix: added `send_payment_reminder_email()` to `shared_backend/services/email_service.py`
+(same pattern as `send_welcome_email`/`send_password_reset_email` — routes through `_send()`,
+so it gets the SMTP→Resend→dev-log transport chain, the per-vessel key lookup, and the single
+platform FROM address like everything else). Rewrote `api_message_unpaid` to call it per
+member instead of reimplementing the Resend call, and to stop swallowing every exception
+(including unrelated ones from `get_clients_with_payment_info`) into a fake `ok:true, sent:0`
+response — per-member failures are now counted individually. Both files parse clean
+(`ast.parse` verified). **Note**: this confirms there is no per-vessel sender-domain concept
+anywhere in this codebase — every vessel has always sent from the single platform address
+(`RESEND_FROM_ADDRESS`/`noreply@kotodamaapp.com`); `rayfitness` in the old code was just a
+leftover/wrong hardcode, not an intentional pattern.
+
+Test suite run (cloud-container snapshot workaround, python3.11 venv — matches the
+venv the user already rebuilt on their Mac): **145 passed**, 5 pre-existing errors in
+`vessel_engine/modules/challenges/tests/test_challenges.py` (`provisioned_vessel`/`flask_app`
+fixtures live in `tests/conftest.py`, a sibling directory pytest's conftest scoping doesn't
+reach — unrelated to this session's changes, nothing touched here overlaps that directory or
+any pytest config). Pre-existing, not a regression. Flagged for a future session, not fixed now.
+Snapshot tarball moved to `_to_delete/` afterward.
+
+**MOBILE BUG — confirmed via AskUserQuestion + code inspection (2026-10-29), NOT YET FIXED**:
+user confirmed scope — Scrying Pool (`kotodama_admin`), every page, unreadable on small screens.
+Root cause found: `kotodama_admin/templates/base_admin.html` lays out a **fixed 236px sidebar**
+(`<aside class="sidebar shrink-0" style="width:236px;...">`) next to `<main>` in a flex row.
+Grepped every file in `kotodama_admin/templates/` and the shared `static/kotodama.css`
+(748 lines) — **zero `@media` queries anywhere**, and `ENGINE_DESIGN.md` never mentions mobile/
+responsive/breakpoint either. On a ~375px phone, the sidebar alone eats ~63% of the viewport.
+Every admin page extends `base_admin.html`, so this hits all of them identically — matches the
+report exactly. **Not fixed yet** — the fix needs a mobile nav pattern decision (collapse to
+hamburger/off-canvas drawer vs. stack sidebar above content vs. something else), which is a
+real design call, not a one-liner. Holding for the user's direction before building anything,
+per the project's "ask before design work" rule.
+
+---
+
+## 2026-10-29 (continued further) — SSH key relocated; 7.4b done
+
+**Security**: `key`/`key.pub` were untracked AND un-ignored at the repo root (a careless
+`git add -A` could have committed the private key). Added both to `.gitignore`, confirmed
+nothing in `.git/config`/`.gitmodules`/`.env` referenced the path, then the user moved them to
+`~/.ssh/github_kotodama`(.pub) from their own Terminal. Confirmed gone from repo root. Closed.
+
+**7.4b DONE**: User picked "soften, keep brand" over near-monochrome for the ND calm-visuals
+level. Wrote `instances/bigyes/static/css/nd-mode.css` (was 0 bytes):
+- Global reduced motion: `[data-mode="nd"] *`/`*::before`/`*::after` collapse
+  transition/animation duration to 0.01ms, zero delay, 1 iteration, `scroll-behavior: auto`;
+  `--by-snap`/`--by-stamp` zeroed too.
+- Calm visuals via custom-property overrides only (no component CSS touched): `--by-yes`,
+  `--by-yes-deep`, `--by-yes-soft`, `--by-tomato`, `--by-tomato-deep` pulled toward neutral
+  (same hue, less saturated); `--by-ink` eased from `#141210` to `#2A2723` (hardcoded, not
+  `var(--by-ink-2)` — login.html and 403.html never define that token, so a var reference
+  would've resolved to nothing on those two pages); `--by-sh-1`/`--by-sh-yes` pop-art hard
+  shadows softened to a blur; `--by-bd`/`--by-bd-thick` eased off pure ink.
+- File header flags that 7.4d's "celebration burst" is a deliberate exception to the reduced-
+  motion rule and must re-enable its own animation explicitly.
+
+**Not yet committed** — same reason as always (no SSH access from the bridge, even post-move,
+since `~/.ssh` isn't a connected folder). Commands below, run from your own Terminal.
+
+```bash
+bash scripts/git-clean.sh
+
+cd instances/bigyes
+git add static/css/nd-mode.css
+git commit -m "phase(7.4b): reduced motion + soften-keep-brand calm visuals for ND mode"
+git push origin staging
+
+cd ../..
+git add instances/bigyes MASTER_PLAN.md SESSION_STATE.md
+git commit -m "phase(7.4b): advance bigyes submodule pointer"
+git push origin staging
+```
+
+(If you also haven't pushed 7.4a yet, that commit is still queued above it in SESSION_STATE.md's
+prior entry — do 7.4a's vessel commit, then this one, then one parent pointer-advance commit
+covering both, to keep the "vessel before parent" rule without an extra round-trip. Or just run
+7.4a's block first, then this one, in order — either way works.)
+
+**Next up**: 7.4c — per-size font/line-height overrides in `nd-mode.css` for the ~705 hardcoded
+`text-[Npx]` Tailwind sizes. No open design decision needed before starting (readability scale
+isn't ambiguous the way calm-level was), but it touches a lot of surface area — inventory the
+actual size values in use before writing overrides.
+
+---
+
+## 2026-10-29 (commit handoff -- SUPERSEDED, see the later handoff below which includes this plus the security fixes)
+
+Three independent changes from this session, not yet committed (bridge has no SSH access —
+same as always). Test suite passed (145 passed, 5 pre-existing unrelated errors, see entry
+above) against the combined working tree before this handoff.
+
+```bash
+bash scripts/git-clean.sh
+
+cd instances/bigyes
+git add templates/403.html templates/backstage_layout.html templates/backstage_volunteer_shifts.html templates/comms.html templates/login.html templates/profile.html templates/volunteer_shifts.html BIGYES_DESIGN.md static/css/nd-mode.css
+git commit -m "phase(7.4a,7.4b): link nd-mode.css from remaining templates, document ND Mode, add reduced motion + soften-keep-brand calm visuals"
+git push origin staging
+
+cd ../..
+git add shared_backend/services/email_service.py vessel_engine/routes/finance.py
+git commit -m "fix(email): route payment-reminder emails through shared _send() helper
+
+Payment reminders called resend.Emails.send() directly with a hardcoded
+noreply@rayfitness.com sender and no vessel_config, so they always ignored
+per-vessel Runes keys (including BigYes's) and used the wrong sender
+regardless of vessel. Added send_payment_reminder_email() to email_service.py
+following the existing send_welcome_email/send_password_reset_email pattern;
+it now goes through the shared SMTP->Resend->dev-log transport and the
+correct per-vessel key lookup like every other email in the app. Also
+stopped swallowing every exception into a fake ok:true,sent:0 response --
+per-member failures are now counted individually."
+
+git add instances/bigyes MASTER_PLAN.md SESSION_STATE.md
+git commit -m "phase(7.4a,7.4b): advance bigyes submodule pointer"
+git push origin staging
+```
+
+**Next up**: (1) 7.4c — font/line-height overrides in nd-mode.css (inventory first, no open
+decision needed). (2) Scrying Pool mobile-responsive bug — needs a design decision on the nav
+pattern before any code (see entry above).
+
+---
+
+## 2026-10-29 (continued further still) — Security standard written, 2 findings fixed, Phase 13 added -- SUPERSEDED, see the newer handoff at the top of this file which includes this plus 7.4f/7.4g
+
+User asked, before backstagezilla (Improvazilla theatre's vessel) goes into real production:
+is the architecture actually secure, and is this being designed in from the start rather than
+bolted on later. Asked 4 clarifying questions first (per standing instruction) — answers: scope
+covers both the engine/BigYes retroactively AND a forward standard for new vessels; runs
+alongside the existing backlog (not blocking); all 4 risk areas matter (tenant isolation,
+secrets at rest, PII, external attack surface) **except payment/card data — user explicitly
+said Kotodama will never handle real payments directly, that routes through Stripe or similar
+later**; deliverable = written standard + audit now.
+
+**Wrote `SECURITY.md`** (repo root) — what's already true (verified by reading the actual code,
+not assumed), known gaps, a pre-launch checklist for new vessels, and a fixed-this-session log.
+Added a pointer to it from `Claude.md`.
+
+**Audited and confirmed solid**: tenant isolation is physical (separate SQLite file per vessel,
+not row-level with a tenant_id — `g.tenant` only ever populated from a parameterized DB lookup
+against the Host header, never raw request input); bcrypt everywhere for passwords; Runes
+(per-vessel secrets) encrypted at rest via Fernet with a fail-fast key check; KamiSama gate
+re-checks role against the DB every request, not just a session flag; baseline security headers
+on every response; login/forgot-password/reset-password/admin-login all rate-limited via
+flask-limiter.
+
+**Found and FIXED (2 issues)**:
+1. `app.py`: `SECRET_KEY` silently fell back to a hardcoded, publicly-known default
+   (`'dev_secret_change_me_before_use'`) if unset — since Flask signs session cookies with it,
+   that default would let anyone forge a session (including a fake KamiSama session, since
+   `require_kamisama` only checks `session['person_id']` against the DB, nothing verifies the
+   cookie's authenticity beyond the signature). Now raises `RuntimeError` at startup if unset
+   AND `ENV=production`, matching the existing `KOTODAMA_SECRET_RUNES` fail-fast pattern. Local
+   dev keeps the convenience default.
+2. `database.py::get_tenant_db(slug)`: built a filesystem path with zero validation of its own
+   — safe today only because every current caller passes an already-DB-validated slug, which is
+   a fragile invariant for a function that constructs a path (a future caller passing unvalidated
+   input could escape `instances/` via `..`). Added a slug-format regex validator directly in the
+   function. Verified against all 4 current vessel slugs — all pass.
+
+**Verified**: full test suite re-run after both fixes (fresh snapshot, same python3.11 venv
+reused) — 145 passed, same 5 pre-existing unrelated errors (test_challenges.py fixture
+scoping), no regression.
+
+**Found, NOT fixed (tracked as MASTER_PLAN Phase 13.1-13.4, needs bigger/separate work or an
+infra decision)**: zero CSRF protection anywhere in current code (biggest remaining gap);
+rate-limiter uses `memory://` storage which is incorrect across gunicorn's 2 worker processes
+(needs Redis — infra/cost decision, didn't provision anything); unused `psycopg2-binary`
+dependency in requirements.txt (dead weight, not itself a vulnerability).
+
+**Added MASTER_PLAN.md Phase 13 — Security Hardening** (13.0 done, 13.1-13.5 pending, 13.5 is
+specifically "walk the pre-launch checklist against backstagezilla before go-live").
+
+**Not yet committed** — same reason as always. Commands below.
+
+```bash
+bash scripts/git-clean.sh
+
+cd instances/bigyes
+git add templates/403.html templates/backstage_layout.html templates/backstage_volunteer_shifts.html templates/comms.html templates/login.html templates/profile.html templates/volunteer_shifts.html BIGYES_DESIGN.md static/css/nd-mode.css
+git commit -m "phase(7.4a,7.4b): link nd-mode.css from remaining templates, document ND Mode, add reduced motion + soften-keep-brand calm visuals"
+git push origin staging
+
+cd ../..
+git add shared_backend/services/email_service.py vessel_engine/routes/finance.py
+git commit -m "fix(email): route payment-reminder emails through shared _send() helper
+
+Payment reminders called resend.Emails.send() directly with a hardcoded
+noreply@rayfitness.com sender and no vessel_config, so they always ignored
+per-vessel Runes keys (including BigYes's) and used the wrong sender
+regardless of vessel. Added send_payment_reminder_email() to email_service.py
+following the existing send_welcome_email/send_password_reset_email pattern.
+Also stopped swallowing every exception into a fake ok:true,sent:0 response."
+
+git add app.py database.py SECURITY.md Claude.md MASTER_PLAN.md
+git commit -m "phase(13.0): add SECURITY.md standard; fix SECRET_KEY insecure default and unvalidated vessel-slug path construction
+
+SECRET_KEY silently fell back to a hardcoded, publicly-known default if unset,
+which would let anyone forge a valid session cookie (including KamiSama) since
+require_kamisama trusts the session's person_id without verifying the cookie's
+authenticity beyond Flask's own signature check. Now fails loudly in production,
+matching the existing KOTODAMA_SECRET_RUNES pattern.
+
+get_tenant_db() built instances/<slug>/<slug>.db with no validation of its own --
+safe today only because every caller passes an already-DB-validated slug, a
+fragile invariant for a function constructing a filesystem path. Added a
+slug-format validator directly in the function.
+
+Full test suite re-run after both: 145 passed, same 5 pre-existing unrelated
+errors, no regression. See SECURITY.md for the full standard and tracked gaps."
+
+git add instances/bigyes MASTER_PLAN.md SESSION_STATE.md
+git commit -m "phase(7.4a,7.4b,13.0): advance bigyes submodule pointer"
+git push origin staging
+```
+
+**Next up**: 7.4c, the Scrying Pool mobile bug (needs a nav-pattern decision), or Phase 13.1
+(CSRF — the biggest remaining security gap) — whichever the user wants.
+
+---
+
+## 2026-10-29 (continued further still) — Verified no shared Postgres in production (Phase 13.4 done)
+
+User asked whether Render actually uses a shared Postgres DB for every tenant, which would
+contradict SECURITY.md's physical-isolation claim. Re-grepped the whole repo for
+DATABASE_URL/postgres/psycopg2.connect/create_engine/sqlalchemy — only hit outside venv/ is a
+comment in gunicorn.conf.py anticipating a *future* Postgres migration, not current state.
+render.yaml/start.sh/gunicorn.conf.py all consistently describe SQLite-on-persistent-disk.
+
+To be sure (code can diverge from what's actually deployed), checked the live Render dashboard
+via Claude in Chrome (user's own logged-in session): account has exactly one resource total —
+the `kotodama` web service — no Databases section, no Postgres anywhere. Confirmed the 1GB
+persistent disk matches render.yaml exactly, with daily automatic snapshots retained 7 days
+(bonus: closes the separate "is this actually persistent" question too). Updated SECURITY.md
+§1a and marked MASTER_PLAN Phase 13.4 done with this finding — no code changes needed, this was
+pure verification.
+
+---
+
+## 2026-10-29 (continued, new chat) — Callboard bug deprioritized by user decision; 7.4a done
+
+**User decision**: Callboard "network error" investigation closed as "seems to be working,
+move on" — root cause stays unconfirmed (leading guess was a transient Render cold-start), not
+verified via Render logs. Not chasing further unless it recurs.
+
+**7.4a DONE**: Linked `nd-mode.css` from the 7 BigYes templates that had zero CSS chain (403,
+backstage_layout, backstage_volunteer_shifts, comms, login, profile, volunteer_shifts) — same
+`<link>` pattern as base/admin/classes/ensemble_room. All 11 templates with their own `<html>`
+now load it. Expanded `BIGYES_DESIGN.md`'s Accessibility section into a full "ND Mode" section
+(mechanism + status). `nd-mode.css` is still 0 bytes — content is 7.4b (reduced motion + calm
+level, needs user decision) / 7.4c (font-size overrides) / 7.4d (completion feedback).
+
+**Not yet committed** — see commands below. User runs these from their own Terminal (no SSH key
+on the bridge).
+
+```bash
+bash scripts/git-clean.sh
+
+cd instances/bigyes
+git add templates/403.html templates/backstage_layout.html templates/backstage_volunteer_shifts.html templates/comms.html templates/login.html templates/profile.html templates/volunteer_shifts.html BIGYES_DESIGN.md
+git commit -m "phase(7.4a): link nd-mode.css from remaining 7 templates; document ND Mode in BIGYES_DESIGN.md"
+git push origin staging
+
+cd ../..
+git add instances/bigyes MASTER_PLAN.md SESSION_STATE.md
+git commit -m "phase(7.4a): advance bigyes submodule pointer"
+git push origin staging
+```
+
+**Next up**: 7.4b — reduced motion + calm-visuals level for `nd-mode.css`. Needs an
+AskUserQuestion on calm level (soften-keep-brand vs. near-monochrome) before writing any CSS,
+per MASTER_PLAN.md's own note on 7.4.
+
+---
+
+## 2026-10-29 (new session, overnight + morning) — Git corruption repaired; phase 7.7 merged to production; Callboard bug investigation ongoing (UNRESOLVED)
+
+**New Mac environment set up (2026-10-27/28):** user moved to a new Mac, same file path
+(`/Users/rulo/Documents/Coding/kotodama`). SSH key generated and added to GitHub, but it lives
+ONLY on the real Mac — the `device_bash` bridge VM has no access to `~/.ssh`/keychain (it only
+sees the mounted `kotodama` folder). **git push/fetch must run from the user's own Terminal.**
+venv rebuilt clean: was on a stray Python 3.14 `.venv`, now a proper conda env pinned to
+Python 3.11.18, `psycopg2-binary-2.9.9` installs cleanly from wheel.
+
+**Real local git corruption found and repaired** (parent repo, bigyes submodule, dojodesk
+submodule) — `git fsck` showed missing blobs/trees in all three, confirmed local-only (fresh
+clones from GitHub were 100% clean, `git cat-file -t` resolved every "missing" object fine on
+the fresh clone). `git fetch` alone does NOT fix this (negotiation is commit-SHA-based, doesn't
+re-verify objects git already thinks it has). **Fix: pack-file transplant** — clone fresh, copy
+the fresh clone's `.pack`/`.idx` files straight into the corrupted repo's own
+`.git/.../objects/pack/`. Purely additive (git objects are content-addressed), can't lose data.
+Also cleared a handful of stale reflog entries (`git reflog expire --expire=now --all` — log-only,
+safe). Parent repo required the user to do the fresh clone themselves (bridge has no credentials
+for the private repo and `/tmp` isn't a grantable folder) — they cloned into
+`kotodama/_fresh_check` instead, which worked.
+
+**User explicitly descoped dojodesk and rayfitness** (2026-10-28): "don't worry about dojodesk
+or rayfitness right now, we're making sure kotodama and bigyes are perfect, dojodesk we're going
+to rebuild from a clone and rayfitness was always a template that never progressed. Rayfitness
+can even be deleted once we start working on the gym template." Neither touched further this
+session.
+
+**Completed the ND-mode data-mode rollout** that had stalled (the templates 7.3 missed):
+10 remaining BigYes templates (403, admin, backstage_layout, backstage_volunteer_shifts, base,
+callboard, classes, comms, ensemble_room, login, volunteer_shifts) + all 12 templates_forge
+scaffolds (dojo/gym/school × base/login/forgot_password/reset_password) got
+`data-mode="{{ 'nd' if nd_mode else 'standard' }}"`. Committed as `41d28f3` (bigyes) and
+`704dd8f` (parent) — both titled "phase(7.7)" informally.
+**⚠️ Naming collision**: this is NOT the same as MASTER_PLAN.md's own checklist item 7.7
+("repeat nd-mode.css for dojodesk and rayfitness" — still pending, see annotation added to
+MASTER_PLAN.md Phase 7). The informal "7.7" commits actually finish 7.3's scope, not 7.7's.
+MASTER_PLAN.md needs a renumbering pass.
+
+**User's priority shifted hard** (2026-10-28/29): "there are broken functionalities in Big Yes...
+the messaging system or the deployment of challenges is also not working. It says network error.
+...we need to work on the master plan in as much as anything regarding functionalities and basic
+structure, and anything that is not completely necessary right now needs to take a second step
+back... so we can build this new MVP for another theater [next week]." **This bug investigation
+now outranks further master-plan phase work until resolved or clearly deprioritized by the user.**
+
+**User explicitly asked to push staging → main → production** (confirmed via AskUserQuestion:
+"Push it to main/production now anyway?" → "Yes, push now", accepting that the Callboard bug
+would ship unfixed). Executed:
+- `instances/bigyes`: `git merge --no-ff staging` on `main` → `88cecd1`
+- parent `kotodama`: `git merge --no-ff staging` on `main` → `c2caa1a`, then a follow-up
+  pointer-bump commit `818b852` (parent's merge carried the submodule pointer at the *old*
+  `41d28f3`, had to bump it to `88cecd1` to match bigyes's actual new `main`)
+- User ran the actual `git push` for both (vessel first, then parent) from their own Terminal,
+  since the bridge has no SSH key.
+- **Verified live**: `https://bigyes.kotodamaapp.com/health` → `{"ok":true,"git_sha":"818b852..."}`
+  — matches exactly. Production is running phase 7.7 as of 2026-10-29.
+- Note on process: the bridge's FUSE mount blocks `unlink`/`rm` by default (blocks git's own
+  internal file-replace during merge/checkout, not just `.lock` files). Had to request delete
+  permission via `device_request_delete_permission` for the `kotodama` folder — user granted it
+  after asking for an exact, scoped list of what would be deleted (git's own temp/lock files +
+  the specific tracked files a merge overwrites with already-committed content). Once granted,
+  normal `rm`/`git reset --hard`/`merge` all worked cleanly.
+
+**Callboard "network error" bug — investigation status: UNRESOLVED, but narrowed.**
+Original report: broadcast-to-everyone and challenge deployment both show "network error" in
+production.
+- `templates/callboard.html`'s blast-form submit handler: catch block only fires on
+  `fetch()` throwing or `res.json()` throwing (e.g. non-JSON response) — exact string
+  `'Total Trainwreck — network error. Check the wings.'`. Read `cbSelectTarget`/`clearTarget`
+  in full — targeting logic is correct, properly sets `#targetGroup`'s value, not the bug.
+- `templates/ensemble_room.html` has TWO separate challenge-deploy code paths:
+  `deployChallenge` (main composer, uses `$('#challengePromptInput')`, querySelector-scoped `$`
+  from line 859) and `cmDeployChallenge` (class-manager modal, uses `$('cmPromptText')` —
+  looked like a missing-`#` bug but is actually fine: that function lives inside a separate
+  `<script>`/IIFE (lines 2253-2547) with its OWN `$` defined at line 2256 as
+  `document.getElementById`, which doesn't need `#`. Not the bug.
+- `vessel_engine/auth.py`'s `require_vessel_auth`: explicitly returns JSON 401 for `/api/*`
+  paths on auth failure, specifically to avoid breaking `fetch()` callers with an HTML redirect.
+  Ruled out.
+- `shared_backend/services/email_service.py`'s `_send()`: three-tier transport
+  (SMTP → Resend → dev-log no-op), every exception caught internally, never propagates. Ruled out.
+- **Confirmed working, contradicting the "always broken" framing**: production's own
+  Transmission Log (Callboard page) shows 2 real `DELIVERED` broadcasts from 2026-10-28's live
+  test — 12 inboxes (all_members) + 1 class cohort. An earlier read this session that said "zero
+  network requests fired" during that same test appears to have been wrong or stale — the log
+  contradicts it.
+- **Still open**: why "network error" was seen at all if the send path works. Leading
+  unconfirmed guess: a transient Render 502/504 (cold start / worker timeout) at the moment of
+  the original report, which would make `res.json()` throw on an HTML error page.
+- **Next step needs the user**: pull Render's runtime logs around the original failure
+  timestamp, grep for 5xx on `/api/comms/send-blast` or `/api/challenge/deploy`. Not actionable
+  from this bridge (no Render API access). No further live production testing was done
+  unsupervised — triggering a real broadcast send requires the user's own click (blocked for me
+  by the auto-mode safety classifier as a real-world transaction).
+
+**Still untracked, flagged, not yet resolved:**
+- `key` / `key.pub` (raw SSH private key files) sitting at the repo root since 2026-10-27 —
+  security concern, needs manual move to `~/.ssh/` by the user (bridge can't reach that path).
+- `_to_delete/` has a lot of accumulated cruft (old lock backups, tarball snapshots, temp
+  scripts) — safe to delete, just needs the user's go-ahead.
+
+**Next up, in priority order:** (1) get Render logs from the user to close out the Callboard
+bug, or confirm with them it's actually resolved and move on; (2) only then resume normal
+master-plan phase work (7.4a onward) or pivot to the new theatre vessel, per the user's stated
+priority.
+
+---
+
 ## 2026-09-26 (Cowork session, continued x6) — 7.6 done (ND toggle on BigYes profile)
 
 7.5 committed + pushed by the user, server restarted.
