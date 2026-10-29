@@ -151,6 +151,25 @@ def mark_inbox_message_read(tenant: dict, message_id: str) -> None:
     )
 
 
+def mark_all_inbox_messages_read(tenant: dict, recipient_email: str) -> None:
+    """Mark every unread message addressed to recipient_email as read.
+
+    execute() always commits and returns None (see database.py) -- it
+    doesn't surface a rowcount -- so this reports success/failure only;
+    the caller re-fetches the unread count afterward if it needs a number.
+
+    Args:
+        tenant:          Vessel tenant dict.
+        recipient_email: Email address of the inbox owner.
+    """
+    _ensure_inbox_schema(tenant)
+    p, db = _p(tenant), _db(tenant)
+    execute(
+        f"UPDATE {p}_inbox SET is_read = 1 WHERE recipient_email = ? AND is_read = 0",
+        (recipient_email,), db=db
+    )
+
+
 def add_inbox_reply(tenant: dict, message_id: str,
                     sender_email: str, sender_name: str, body: str) -> str:
     """Append a reply to an inbox thread.

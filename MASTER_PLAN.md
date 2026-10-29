@@ -2767,10 +2767,16 @@ near-monochrome) when 7.4b starts.
 - [x] 7.6 **DONE 2026-09-26.** BigYes profile.html: "ND mode" card with a role="switch" toggle
   in the right-hand aside (under Volunteer Shifts); POSTs to 7.5's endpoint then reloads so
   data-mode flips. All 3 new strings via `_()`/`| tojson`. Live-verified in Chrome.
-- [ ] 7.4a Link nd-mode.css from the 7 templates missing it; add an ND section to BIGYES_DESIGN.md.
-- [ ] 7.4b nd-mode.css: reduced motion + calmer visuals (ask calm level first).
-- [ ] 7.4c nd-mode.css: per-size font overrides for the common `text-[Npx]` values + line height.
-- [ ] 7.4d Completion feedback: celebration burst + running tally, fired on every successful
+- [x] 7.4a **DONE 2026-10-29.** Linked `nd-mode.css` from the 7 templates that had no CSS chain at all (403, backstage_layout, backstage_volunteer_shifts, comms, login, profile, volunteer_shifts) — same `<link>` pattern already used in base/admin/classes/ensemble_room. All 11 BigYes templates with their own `<html>` now load it. Expanded BIGYES_DESIGN.md's Accessibility section into a full "ND Mode" section documenting the mechanism and current status. `nd-mode.css` itself is still empty (0 bytes) — content is 7.4b onward.
+  Link nd-mode.css from the 7 templates missing it; add an ND section to BIGYES_DESIGN.md.
+- [x] 7.4b **DONE 2026-10-29.** User chose "soften, keep brand" over near-monochrome. Wrote `static/css/nd-mode.css`: a global reduced-motion rule (`*`/`*::before`/`*::after` transition/animation durations collapsed to 0.01ms, `--by-snap`/`--by-stamp` zeroed too), plus calm-visuals overrides scoped to `[data-mode="nd"]` that redefine the `--by-yes`/`--by-tomato`/ink/shadow/border custom properties rather than touching any component CSS — same hue family, pulled toward neutral, ink eased off near-black, pop-art hard shadows softened to a blur. Verified the override values are hardcoded hex (not `var(--by-ink-2)`) since login.html/403.html never define that token. Noted in the file header that 7.4d's completion-feedback animation is a deliberate exception to this blanket rule and must re-enable itself.
+  nd-mode.css: reduced motion + calmer visuals (ask calm level first).
+- [x] 7.4c **DONE 2026-10-29.** Grepped every `text-[Npx]` value actually used across `instances/bigyes/templates/**/*.html` (28 distinct sizes, not guessed) and added direct `[data-mode="nd"] .text-\[Npx\] { font-size: ... !important; }` overrides to `nd-mode.css` for every one under 28px (section titles and hero numbers at 28px+ left alone — already generous). Tailwind compiles arbitrary-value classes straight to fixed px with no custom property behind them, unlike the 7.4b calm-visuals block's `--by-*` tokens, so this had to be direct selector overrides rather than a variable redefinition. Also loosened every `leading-none`/`leading-tight`/`leading-snug` and sub-1.5 arbitrary `leading-[N]` value to a calmer 1.5 (`leading-relaxed`/`leading-normal`/already->=1.5 values left untouched). Verified: brace-balance + per-rule regex check on the appended CSS, plus a second independent check (Node walking every `{...}` block's declarations) — both clean, only pre-existing 7.4b rules' inline comments tripped the crude declaration regex, nothing newly added. Updated BIGYES_DESIGN.md's ND Mode status line (also corrected its stale "toggled on the profile page" line to reflect 7.4f's navbar move). No backend/Python files touched, so the pytest suite wasn't re-run for this one — Jinja template parse-check covered the actual risk surface.
+- [x] 7.4f **DONE 2026-10-29.** Relocated the ND mode toggle out of profile.html's main-content card into persistent top-navbar chrome on every authenticated BigYes view, per user instruction ("not inside the main window as a card"). Removed the old aside card + its dedicated JS from profile.html (was the only duplicate `toggleNdMode` definition). Added one shared toggle+JS snippet at the `id="user-menu-wrap"` anchor in the 7 templates with their own top-bar markup (admin, classes, backstage_layout, backstage_volunteer_shifts, profile, ensemble_room, volunteer_shifts), plus once in `partials/_header_user_pill.html` (covers activity_log, callboard, finances, reports, scene_library — 5 templates via 1 edit), plus once in comms.html at its logout-link anchor (comms doesn't include _header_user_pill.html or use `user-menu-wrap`). login.html and 403.html skipped — no authenticated user to toggle for. All 9 edited templates verified to still parse as valid Jinja (`jinja2.Environment.get_template`) and the embedded JS verified with `node --check`. Full test suite re-run clean (145 passed, same 5 pre-existing unrelated errors in test_challenges.py).
+- [x] 7.4g **DONE 2026-10-29.** Built the ND-mode-only guided "what do you want to do?" action box on the Dashboard homepage (admin.html's `{% if not show_roster and not show_section %}` block, i.e. the `/dashboard` route only — gated by `{% if nd_mode %}` so it's invisible in standard mode and on every other page). Free-text input + Go button, 5 example quick-action chips (Add a user, View a user, Check your messages, Add a class, Add a show). Simple keyword-matching JS (substring match against a per-intent keyword list, longest match wins) — no AI call, per user's explicit choice. On match: shows a "Got it — <action>?" confirmation with Yes/No follow-up buttons ("leading them to the next set of actions" per the user's wording); on no match: shows all 5 options as buttons. All 5 actions wired to real, verified existing affordances on this page/app — not invented: `#addPerformerBtn` click, `/performers` route (roster.py), `/backstage/comms` route (comms.py), and the page's own `openModal('modal-add-class'|'modal-add-show')` (function confirmed defined in this same template). Verified via Jinja parse + `node --check` on the extracted script block. Full test suite re-run clean (145 passed, same 5 pre-existing unrelated errors).
+- [x] 7.4d **DONE 2026-10-29.** Rebuilt `nd-celebrate.js` from scratch (was dead code — include-tagged on 9 templates but zero real call sites, so no ND animation had ever fired). Uses the Web Animations API (`Element.animate()`) exclusively, not CSS `animation`/`transition` properties, specifically to bypass `nd-mode.css`'s 7.4b blanket reduced-motion rule, which only governs CSS-driven motion. `spawnConfetti()` bursts ~18 colored pieces read live from the `--by-*` CSS custom properties; `window.ndCelebrate(message)` does a bounce-pop toast + confetti + auto-dismiss, with a sessionStorage tally and an `ndCelebrateOnReload()` variant for pages that navigate away immediately after success. Wired into the inbox send/reply success paths. User confirmed via follow-up (AskUserQuestion) that overriding the ND motion-kill rule for celebratory feedback specifically was the intended design. Verified live in Chrome.
+- [x] 7.4d-ux **DONE 2026-10-29.** Follow-on inbox UX fixes surfaced by the user while testing 7.4d live: (1) send-message button did nothing — `inboxOpen()`'s `if (_open) return` guard silently no-op'd when called from the compose success handler because the panel was already open; fixed with a new `inboxBackToList()` that restores the thread pane from a saved `_THREAD_SKELETON` and bypasses the guard. (2) No highlight on the newly-sent thread, no slide-in animation on new inbox rows, no visible celebration on send — fixed together: `_renderList()` now tracks `_knownIds` across renders and `.animate()`s only genuinely-new rows in, flashes the active row's background, `inboxBackToList()` auto-selects the just-sent thread, and `ndCelebrate()` is now called from both `sendCompose()` and `inboxSendReply()`'s success branches. (3) Added a "mark all as read" button to the inbox header (shows/hides based on unread count) wired to a new `POST /api/comms/mark-all-read` route + `mark_all_inbox_messages_read()` DB helper.
+- [x] SECURITY **FIXED 2026-10-29 — CRITICAL.** Discovered mid-task that `vessel_engine/routes_old.py` is dead code: it defines its own `vessel_bp = Blueprint('vessel', __name__)` but `app.py` imports `vessel_bp` from the `vessel_engine/routes/` PACKAGE instead, so every prior-session teacher/student access-scoping edit written into `routes_old.py` (attendance, backstage/comms, send-blast, student contacts/messaging) was inert and never ran live. Found by accident while adding the mark-all-read route (two files defined the same route name). Ported all scoping logic into the real live files: `vessel_engine/routes/schedule.py` (`attendance()` — teacher sees/acts only on their own classes/roster) and `vessel_engine/routes/comms.py` (`backstage_comms()` UI scoping, `api_comms_send_blast()` — now 403s a teacher trying to blast all_members/all_students/all_teachers or a class/student not theirs, `api_student_contacts()`, `api_student_message_send()`). A second instance of the same dead-file trap (self-inflicted, DB layer this time: added `mark_all_inbox_messages_read` to the equally-dead `vessel_engine/db_helpers.py` instead of the live `vessel_engine/db/comms.py`) was caught by the user's own `pytest` run (19 ImportErrors) and fixed the same way. Swept the full `vessel_engine/*.py` root afterward — confirmed `routes_old.py` and `db_helpers.py` are the ONLY 2 orphan files; everything else at that root is actually imported. Also re-verified `get_students_for_messaging()` (used by `api_student_contacts()`'s scoping) resolves live to `vessel_engine/db/bigyes/trophies.py` via `db/__init__.py`'s re-export, not the dead `db_helpers.py` copy, so that fix is confirmed built on the real function.
   add/save in ND mode (shared JS helper; decide tally scope — per day vs per session — then).
 - [ ] 7.4e+ Step-by-step forms, ONE form per microstep (inventory the multi-field forms first
   and write the list here before starting).
@@ -2905,6 +2911,61 @@ can produce it and it can be dropped onto a fresh vessel with minimal friction.
 - [ ] 12.5 Commit: `phase(12.5): Phase 12 complete — production verified`
 
 ---
+
+## Phase 13 — Security Hardening
+
+**Goal**: Close the known gaps in `SECURITY.md` so every vessel — backstagezilla
+first — launches against a written, enforced standard instead of tribal knowledge.
+**Added 2026-10-29**, per the user: security needs to be designed in from the start
+for backstagezilla, not bolted on later. Decided (AskUserQuestion): covers both the
+engine/BigYes retroactively and a forward standard for new vessels; runs alongside
+the existing backlog (not blocking 7.4c or the mobile bug); payment/card processing
+is explicitly out of scope (delegated to a future third-party processor).
+**Model**: Highest for anything touching auth/session/crypto; cheapest for docs.
+
+- [x] 13.0 **DONE 2026-10-29.** Wrote `SECURITY.md` (what's already true, known
+  gaps, pre-launch checklist). Fixed two findings immediately: `SECRET_KEY`'s
+  insecure fallback now fails loudly in production (matches the existing
+  `KOTODAMA_SECRET_RUNES` pattern); `database.py::get_tenant_db()` now validates
+  the vessel-slug format itself instead of relying on every caller staying
+  disciplined. Full test suite re-run after both: 145 passed, same 5 pre-existing
+  unrelated errors, no regression. See `SECURITY.md` §3 for details.
+
+- [ ] 13.1 Add `flask_wtf.CSRFProtect` app-wide and wire `csrf_token()` into every
+  state-changing form across BigYes and the Scrying Pool (currently zero CSRF
+  protection anywhere). Likely needs splitting per Appendix A once the actual form
+  count is inventoried — don't attempt as one microstep.
+  - Commit: `phase(13.1): add app-wide CSRF protection`
+
+- [ ] 13.2 Move rate-limit storage off `memory://` to a shared backend (Redis) so
+  limits are correct across gunicorn's 2 worker processes. Infra decision (Render
+  add-on cost) — confirm with the user before provisioning anything.
+  - Commit: `phase(13.2): move rate-limit storage to a shared backend`
+
+- [ ] 13.3 Remove or justify the unused `psycopg2-binary` dependency in
+  `requirements.txt` (grepped: zero references outside `venv/`'s own vendored
+  sqlalchemy).
+  - Commit: `phase(13.3): remove unused psycopg2-binary dependency`
+
+- [x] 13.4 **DONE 2026-10-29.** User raised a concern that production might be
+  using a shared Postgres database for every tenant (which would contradict the
+  physical-isolation claim in SECURITY.md §1). Checked the live Render dashboard
+  directly (Claude in Chrome, user's own logged-in session): the account has
+  exactly one resource total — the `kotodama` web service — no Databases section,
+  no Postgres instance anywhere. Confirmed the 1GB persistent disk matches
+  `render.yaml`'s spec exactly, with daily automatic snapshots retained 7 days
+  (bonus finding — closes the "is vessel data actually persistent" question too).
+  Production genuinely uses the same per-vessel SQLite-file isolation as
+  everywhere else, on that persistent disk. No code or config changes needed —
+  this was a verification step, not a bug.
+  Confirm each vessel's .db file lives on persistent (not ephemeral) storage on
+  Render — data-loss risk as much as a security one.
+
+- [ ] 13.5 Walk `SECURITY.md`'s pre-launch checklist against backstagezilla before
+  it goes live for the troupe. Don't skip even if 13.1-13.4 aren't all done —
+  re-confirm which gaps are acceptable to ship with vs. which are blocking, with
+  the user, at that point.
+  - Commit: `phase(13.5): backstagezilla pre-launch security checklist complete`
 
 ## Appendix A — Microstep Rules (read if splitting a step)
 

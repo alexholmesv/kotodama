@@ -220,6 +220,49 @@ def send_welcome_email(
     return _send(to_email, subject, html, vessel_config)
 
 
+def send_payment_reminder_email(
+    to_email: str,
+    full_name: str,
+    tenant_name: str,
+    message_body: str = "",
+    vessel_config: dict | None = None,
+) -> bool:
+    """Send a payment reminder to a member with an overdue/pending balance.
+
+    Routes through the shared `_send()` transport (SMTP -> Resend -> dev-log)
+    and the per-vessel Runes key lookup, exactly like every other
+    transactional email in this module. Added 2026-10-29 to replace
+    finance.py's own direct `resend.Emails.send()` call, which bypassed both
+    the per-vessel key and the platform FROM address (it had a hardcoded
+    "noreply@rayfitness.com" sender regardless of which vessel sent it).
+
+    Args:
+        to_email:      Recipient address.
+        full_name:     Member's display name.
+        tenant_name:   Human-readable vessel name.
+        message_body:  Optional custom reminder text. Falls back to a
+                       default friendly reminder when blank.
+        vessel_config: Decrypted vessel config for Runes key resolution.
+
+    Returns:
+        True on success or dev-mode no-op, False on transport error.
+    """
+    first_name = full_name.split()[0] if full_name else "there"
+    body = message_body.strip() or (
+        f"Hi {first_name}, this is a friendly reminder that your membership "
+        f"payment is due. Please contact us to arrange payment. Thank you!"
+    )
+    subject = f"Payment reminder — {tenant_name}"
+    html = f"""
+    <div style="font-family: sans-serif; max-width: 520px; margin: 0 auto; padding: 32px;">
+      <p>{body}</p>
+      <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 24px 0;"/>
+      <p style="color: #6b7280; font-size: 12px;">This message was sent by {tenant_name}.</p>
+    </div>
+    """
+    return _send(to_email, subject, html, vessel_config)
+
+
 def send_owner_invite(
     to_email: str,
     full_name: str,

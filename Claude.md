@@ -95,3 +95,12 @@ git push origin staging   # parent pointer → staging (NOT main)
 > `git status` before staging, or you commit `.env`, `.db` and venv files.
 
 Multiple vessels changed: push all vessels first, then one parent commit for all pointer updates.
+
+## Security (added 2026-10-29)
+
+`SECURITY.md` is the security standard — what's already true, known gaps, and the
+pre-launch checklist every new vessel (backstagezilla included) must satisfy before
+going live for real users. Read it before provisioning a new vessel, before touching
+auth/session/encryption code, or whenever security comes up. It also documents what's
+explicitly out of scope (payment/card processing — delegated to a future third party).
+

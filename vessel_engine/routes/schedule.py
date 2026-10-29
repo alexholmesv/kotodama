@@ -318,10 +318,34 @@ def class_edit(class_id):
 @vessel_bp.route('/attendance', methods=['GET', 'POST'])
 @require_vessel_auth
 def attendance():
-    """Render the attendance log and handle check-in submissions."""
+    """Render the attendance log and handle check-in submissions.
+
+    Teachers are scoped to their own classes and the students enrolled in
+    them -- real server-side enforcement (not just UI narrowing), so a
+    teacher can't see or record attendance for another teacher's roster
+    even via a direct POST or ?class_id= on the URL. Stage managers/owners/
+    managers are unrestricted (allowed_member_ids stays None).
+    """
     from flask import flash
     all_members = get_clients(g.tenant, include_inactive=False)
     all_classes = get_classes(g.tenant)
+
+    identity_type = (g.current_identity.get('identity_type') or '').strip().lower()
+    allowed_member_ids = None  # None == no restriction (stage_manager/owner/manager)
+    allowed_class_ids = None
+    if identity_type == 'teacher':
+        teacher_name = (g.current_person.get('full_name') or '').strip().lower()
+        all_classes = [
+            c for c in all_classes
+            if (c.get('instructor') or '').strip().lower() == teacher_name
+        ]
+        allowed_class_ids = {c['id'] for c in all_classes}
+        roster_for_scope = get_clients_as_users(g.tenant, include_inactive=False)
+        allowed_member_ids = {
+            u['id'] for u in roster_for_scope
+            if any(ec.get('id') in allowed_class_ids for ec in (u.get('enrolled_classes') or []))
+        }
+        all_members = [m for m in all_members if m['id'] in allowed_member_ids]
 
     if request.method == 'POST':
         client_id = request.form.get('client_id', '').strip()
@@ -329,12 +353,21 @@ def attendance():
         notes     = request.form.get('notes', '').strip() or None
         bulk_ids  = request.form.get('bulk_client_ids', '').strip()
 
+        if allowed_class_ids is not None and class_id and class_id not in allowed_class_ids:
+            flash("That class isn't yours to record attendance for.", 'error')
+            return redirect(url_for('vessel.attendance'))
+
         if bulk_ids:
             ids = [x.strip() for x in bulk_ids.split(',') if x.strip()]
+            if allowed_member_ids is not None:
+                ids = [i for i in ids if i in allowed_member_ids]
             for cid in ids:
                 record_attendance(g.tenant, cid, class_id=class_id, notes=notes)
             flash(f'{len(ids)} check-in(s) recorded.', 'success')
         elif client_id:
+            if allowed_member_ids is not None and client_id not in allowed_member_ids:
+                flash("That person isn't enrolled in one of your classes.", 'error')
+                return redirect(url_for('vessel.attendance'))
             record_attendance(g.tenant, client_id, class_id=class_id, notes=notes)
             flash('Attendance recorded.', 'success')
         else:
@@ -342,14 +375,25 @@ def attendance():
         return redirect(url_for('vessel.attendance'))
 
     selected_class_id = request.args.get('class_id', '').strip() or None
+    if allowed_class_ids is not None and selected_class_id and selected_class_id not in allowed_class_ids:
+        selected_class_id = None
+
     logs      = get_attendance(g.tenant, limit=200)
     att_stats = get_attendance_stats(g.tenant)
+
+    if allowed_member_ids is not None:
+        logs = [
+            l for l in logs
+            if l.get('client_id') in allowed_member_ids or l.get('class_id') in allowed_class_ids
+        ]
 
     enrolled_for_class = []
     class_logs         = []
     if selected_class_id:
         enrolled_for_class = get_enrolled_members_for_class(g.tenant, selected_class_id)
         class_logs         = get_attendance_for_class(g.tenant, selected_class_id, limit=50)
+        if allowed_member_ids is not None:
+            enrolled_for_class = [m for m in enrolled_for_class if m.get('id') in allowed_member_ids]
 
     return render_vessel_template(
         'attendance.html', members=all_members, classes=all_classes, logs=logs,

@@ -8,6 +8,7 @@ Covers:
   - /api/inbox/unread-count     — badge count for polling
   - /api/inbox/reply            — reply to thread
   - /api/comms/mark-read        — mark message read
+  - /api/comms/mark-all-read    — mark every unread message read
   - /api/comms/log/<id>         — callboard log detail
   - /api/comms/inbox-activity   — SM-level all-inbox view
   - /api/comms/email-log        — Resend/SMTP send history
@@ -40,6 +41,7 @@ from vessel_engine.db import (
     get_sent_messages,
     get_students_for_messaging,
     log_action,
+    mark_all_inbox_messages_read,
     mark_inbox_message_read,
     save_callboard_log,
     send_inbox_message,
@@ -88,12 +90,28 @@ def backstage_callboard():
 @vessel_bp.route('/backstage/comms')
 @require_vessel_auth
 def backstage_comms():
-    """Render the communications blast page."""
+    """Render the communications blast page.
+
+    Teachers only see their own classes/students in the target dropdowns --
+    cosmetic scoping; the real enforcement lives server-side in
+    api_comms_send_blast(), which checks regardless of what this page shows.
+    """
+    caller_type = (g.current_identity or {}).get('identity_type', '')
+    classes = get_classes(g.tenant)
+    members = get_clients_as_users(g.tenant)
+    if caller_type == 'teacher':
+        teacher_name = (g.current_person.get('full_name') or '').strip().lower()
+        classes = [c for c in classes if (c.get('instructor') or '').strip().lower() == teacher_name]
+        teacher_class_ids = {c['id'] for c in classes}
+        members = [
+            m for m in members
+            if any(ec.get('id') in teacher_class_ids for ec in (m.get('enrolled_classes') or []))
+        ]
     return render_vessel_template(
         'comms.html',
         mail_logs=[],
-        members=get_clients_as_users(g.tenant),
-        classes=get_classes(g.tenant),
+        members=members,
+        classes=classes,
         preset_member=None,
         active_page='comms',
     )
@@ -127,6 +145,30 @@ def api_comms_send_blast():
 
     if not subject or not body:
         return jsonify({"ok": False, "error": "subject and message_body required"}), 400
+
+    # Teachers can only blast their own class, or message one of their own
+    # students individually -- never the whole org/all-students/all-teachers,
+    # and never a class or student that isn't theirs. Checked here regardless
+    # of what the compose UI offered, so it holds against a direct API call.
+    caller_type = (g.current_identity or {}).get('identity_type', '')
+    if caller_type == 'teacher':
+        teacher_name = (g.current_person.get('full_name') or '').strip().lower()
+        teacher_class_ids = {
+            c['id'] for c in get_classes(g.tenant)
+            if (c.get('instructor') or '').strip().lower() == teacher_name
+        }
+        if target in ('all_members', 'all_students', 'all_teachers'):
+            return jsonify({"ok": False, "error": "Only stage managers can message every member."}), 403
+        if target.startswith('u'):
+            recipient_id = target[1:]
+            allowed_ids = {
+                u['id'] for u in get_clients_as_users(g.tenant, include_inactive=False)
+                if any(ec.get('id') in teacher_class_ids for ec in (u.get('enrolled_classes') or []))
+            }
+            if recipient_id not in allowed_ids:
+                return jsonify({"ok": False, "error": "That person isn't enrolled in one of your classes."}), 403
+        elif target not in teacher_class_ids:
+            return jsonify({"ok": False, "error": "That class isn't yours to message."}), 403
 
     from vessel_engine.db import _p, _db
     p, db = _p(g.tenant), _db(g.tenant)
@@ -306,6 +348,17 @@ def api_comms_mark_read():
     return jsonify({"ok": True})
 
 
+@vessel_bp.route('/api/comms/mark-all-read', methods=['POST'])
+@require_vessel_auth
+def api_comms_mark_all_read():
+    """Mark every unread inbox message for the current user as read."""
+    person = g.current_person
+    if not person:
+        return jsonify({"ok": True})
+    mark_all_inbox_messages_read(g.tenant, person['email'])
+    return jsonify({"ok": True})
+
+
 @vessel_bp.route('/api/comms/log/<log_id>', methods=['GET'])
 @require_vessel_auth
 def api_comms_log_detail(log_id):
@@ -421,6 +474,20 @@ def api_student_contacts():
         hidden_emails=None if is_superadmin else _SUPERADMIN_EMAILS,
         classmates_only=(caller_type == 'student'),
     )
+    # Teachers only see students enrolled in their own classes (any teacher
+    # is still reachable, per the user's "only stage managers message any
+    # student in any class" rule -- this is the teacher-side mirror of it).
+    if caller_type == 'teacher' and not is_superadmin:
+        teacher_name = (person.get('full_name') or '').strip().lower()
+        teacher_class_ids = {
+            c['id'] for c in get_classes(g.tenant)
+            if (c.get('instructor') or '').strip().lower() == teacher_name
+        }
+        allowed_emails = {
+            u['email'] for u in get_clients_as_users(g.tenant, include_inactive=False)
+            if any(ec.get('id') in teacher_class_ids for ec in (u.get('enrolled_classes') or []))
+        }
+        contacts['students'] = [s for s in contacts['students'] if s['email'] in allowed_emails]
     return jsonify({"ok": True, **contacts})
 
 
@@ -443,6 +510,26 @@ def api_student_message_send():
         return jsonify({"ok": False, "error": "recipient_email, subject, and body required"}), 400
 
     person = g.current_person
+    caller_type = (g.current_identity or {}).get('identity_type', 'student')
+    if caller_type == 'teacher':
+        teacher_name = (person.get('full_name') or '').strip().lower()
+        teacher_class_ids = {
+            c['id'] for c in get_classes(g.tenant)
+            if (c.get('instructor') or '').strip().lower() == teacher_name
+        }
+        recipient = next(
+            (u for u in get_clients_as_users(g.tenant, include_inactive=False)
+             if u.get('email') == recipient_email),
+            None,
+        )
+        if recipient and recipient.get('identity') == 'student':
+            allowed = any(
+                ec.get('id') in teacher_class_ids
+                for ec in (recipient.get('enrolled_classes') or [])
+            )
+            if not allowed:
+                return jsonify({"ok": False, "error": "That student isn't enrolled in one of your classes."}), 403
+
     msg_id = send_student_message(
         g.tenant,
         sender_email=person['email'],

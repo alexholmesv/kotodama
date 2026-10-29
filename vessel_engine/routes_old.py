@@ -767,6 +767,32 @@ def attendance():
     all_members = get_clients(g.tenant, include_inactive=False)
     all_classes = get_classes(g.tenant)
 
+    # Phase 7.4s -- a teacher may only take or view attendance for their OWN
+    # classes and the students enrolled in them; stage managers/owners/
+    # managers keep full tenant-wide access. Scoped here, before anything
+    # below reads these lists, so a teacher can't reach another teacher's
+    # roster by hand-editing ?class_id= or posting a client_id directly --
+    # this is real server-side enforcement, not just hiding options in the
+    # UI. Matching is by instructor name against the logged-in person's own
+    # full_name (classes store "instructor" as free text, same as every
+    # other place in this codebase that associates a class with a teacher --
+    # there's no instructor_id column to join on instead).
+    identity_type = (g.current_identity.get('identity_type') or '').strip().lower()
+    allowed_member_ids = None  # None == no restriction (stage_manager/owner/manager)
+    if identity_type == 'teacher':
+        teacher_name = (g.current_person.get('full_name') or '').strip().lower()
+        all_classes = [
+            c for c in all_classes
+            if (c.get('instructor') or '').strip().lower() == teacher_name
+        ]
+        teacher_class_ids = {c['id'] for c in all_classes}
+        roster_for_scope = get_clients_as_users(g.tenant, include_inactive=False)
+        allowed_member_ids = {
+            u['id'] for u in roster_for_scope
+            if any(ec.get('id') in teacher_class_ids for ec in (u.get('enrolled_classes') or []))
+        }
+        all_members = [m for m in all_members if m['id'] in allowed_member_ids]
+
     if request.method == 'POST':
         client_id = request.form.get('client_id', '').strip()
         class_id = request.form.get('class_id', '').strip() or None
@@ -776,25 +802,44 @@ def attendance():
         bulk_ids = request.form.get('bulk_client_ids', '').strip()
         if bulk_ids:
             ids = [x.strip() for x in bulk_ids.split(',') if x.strip()]
+            if allowed_member_ids is not None:
+                ids = [cid for cid in ids if cid in allowed_member_ids]
             for cid in ids:
                 record_attendance(g.tenant, cid, class_id=class_id, notes=notes)
             flash(f'{len(ids)} check-in(s) recorded.', 'success')
         elif client_id:
+            if allowed_member_ids is not None and client_id not in allowed_member_ids:
+                flash('That member is not in one of your classes.', 'error')
+                return redirect(url_for('vessel.attendance'))
             record_attendance(g.tenant, client_id, class_id=class_id, notes=notes)
             flash('Attendance recorded.', 'success')
         else:
             flash('Member is required.', 'error')
         return redirect(url_for('vessel.attendance'))
 
-    # Class filter for focused per-class view
+    # Class filter for focused per-class view -- ignore a class_id outside
+    # this teacher's own scope rather than leaking that class's roster.
     selected_class_id = request.args.get('class_id', '').strip() or None
+    if selected_class_id and allowed_member_ids is not None:
+        if selected_class_id not in {c['id'] for c in all_classes}:
+            selected_class_id = None
+
     logs = get_attendance(g.tenant, limit=200)
+    if allowed_member_ids is not None:
+        scoped_class_ids = {c['id'] for c in all_classes}
+        logs = [
+            r for r in logs
+            if r.get('client_id') in allowed_member_ids
+            or r.get('class_id') in scoped_class_ids
+        ]
     att_stats = get_attendance_stats(g.tenant)
 
     # Per-class enrolled members (for quick check-in)
     enrolled_for_class = []
     if selected_class_id:
         enrolled_for_class = get_enrolled_members_for_class(g.tenant, selected_class_id)
+        if allowed_member_ids is not None:
+            enrolled_for_class = [m for m in enrolled_for_class if m['id'] in allowed_member_ids]
         class_logs = get_attendance_for_class(g.tenant, selected_class_id, limit=50)
     else:
         class_logs = []
@@ -2237,6 +2282,24 @@ def backstage_comms():
     classes = get_classes(g.tenant)
     # get_clients_as_users provides .name and .identity fields comms.html expects
     members = get_clients_as_users(g.tenant)
+
+    # Phase 7.4s -- a teacher may only message students enrolled in their OWN
+    # classes; only stage managers/owners/managers can blast "any student in
+    # any class" (all_members / all_students / all_teachers / another
+    # teacher's class). Scope the dropdown data here, and the real
+    # enforcement lives server-side in api_comms_send_blast below -- this is
+    # just so a teacher's compose screen doesn't even list classes/students
+    # that request would reject anyway.
+    identity_type = (g.current_identity.get('identity_type') or '').strip().lower()
+    if identity_type == 'teacher':
+        teacher_name = (g.current_person.get('full_name') or '').strip().lower()
+        classes = [c for c in classes if (c.get('instructor') or '').strip().lower() == teacher_name]
+        teacher_class_ids = {c['id'] for c in classes}
+        members = [
+            m for m in members
+            if any(ec.get('id') in teacher_class_ids for ec in (m.get('enrolled_classes') or []))
+        ]
+
     return render_vessel_template(
         'comms.html',
         mail_logs=[],
@@ -3428,6 +3491,35 @@ def api_comms_send_blast():
 
     from vessel_engine.db import _p, _db
     p, db = _p(g.tenant), _db(g.tenant)
+
+    # Phase 7.4s -- real enforcement of "only stage managers/owners/managers
+    # get to message any student in any class". A teacher may only target
+    # (a) one of their own classes, or (b) an individual student ('u<id>')
+    # enrolled in one of their own classes. The broad 'all_members' /
+    # 'all_students' / 'all_teachers' targets, another teacher's class, and
+    # any other client outside their own rosters are all rejected here --
+    # this runs regardless of what the compose UI offered, so it holds even
+    # against a direct API call.
+    identity_type = (g.current_identity.get('identity_type') or '').strip().lower()
+    if identity_type == 'teacher':
+        teacher_name = (g.current_person.get('full_name') or '').strip().lower()
+        teacher_class_ids = {
+            c['id'] for c in get_classes(g.tenant)
+            if (c.get('instructor') or '').strip().lower() == teacher_name
+        }
+        if target in ('all_members', 'all_students', 'all_teachers'):
+            return jsonify({"ok": False, "error": "Only stage managers can message every member."}), 403
+        if target.startswith('u'):
+            recipient_id = target[1:]
+            roster_for_scope = get_clients_as_users(g.tenant, include_inactive=False)
+            allowed_ids = {
+                u['id'] for u in roster_for_scope
+                if any(ec.get('id') in teacher_class_ids for ec in (u.get('enrolled_classes') or []))
+            }
+            if recipient_id not in allowed_ids:
+                return jsonify({"ok": False, "error": "That person isn't enrolled in one of your classes."}), 403
+        elif target not in teacher_class_ids:
+            return jsonify({"ok": False, "error": "That class isn't yours to message."}), 403
 
     # ── Resolve recipient emails from target ──────────────────────────────
     recipient_emails: set[str] = set()

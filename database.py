@@ -5,6 +5,7 @@ pooling inside request handlers and direct factories for scripts. All queries
 must use parameterized ? placeholders (no string interpolation).
 """
 import os
+import re
 import sqlite3
 
 _PLATFORM_DB_PATH = lambda: os.environ.get('PLATFORM_DB_PATH', 'kotodama.db')
@@ -57,6 +58,9 @@ def close_platform_db(error=None):
         db.close()
 
 
+_SLUG_RE = re.compile(r'^[a-z0-9][a-z0-9_-]{0,63}$')
+
+
 def get_tenant_db(slug: str) -> sqlite3.Connection:
     """Get or initialize tenant database connection for current request.
 
@@ -68,7 +72,23 @@ def get_tenant_db(slug: str) -> sqlite3.Connection:
 
     Returns:
         sqlite3.Connection to tenant database
+
+    Raises:
+        ValueError: if slug doesn't match the expected vessel-slug shape.
+
+    Security note (2026-10-29): every current caller passes a slug read back
+    from a `vessels` table row (resolved via resolve_tenant()'s parameterized
+    lookup), so in practice this is never raw request input. But this
+    function had no validation of its own -- its safety depended entirely on
+    callers staying disciplined about that, which is a fragile invariant for
+    a function that builds a filesystem path. A slug containing '..' or an
+    absolute path would otherwise let os.path.join() escape instances/
+    entirely (path traversal / cross-tenant DB access). Validating here
+    makes the guarantee structural instead of conventional.
     """
+    if not _SLUG_RE.match(slug):
+        raise ValueError(f"invalid vessel slug: {slug!r}")
+
     from flask import g
     key = f'tenant_db_{slug}'
     if not hasattr(g, key):

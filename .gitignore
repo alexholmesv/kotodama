@@ -65,3 +65,8 @@ backups/
 
 # Human-facing docs — local reference only, never deployed to production
 HUMAN_GIT_GUIDE.md
+
+# raw SSH keypair accidentally generated at repo root 2026-10-27 — belongs in ~/.ssh, never committed
+key
+key.pub
+_to_delete/
