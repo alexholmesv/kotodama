@@ -94,11 +94,31 @@ session — confirmed the bridge's `venv/bin/python3` symlink points to
 `/Users/rulo/miniconda3/envs/kotodama/bin/python3`, which doesn't exist inside the bridge sandbox,
 so neither the dev-server restart nor any git push/fetch can be run from here).
 
-**Status:** ND celebration + inbox UX fixes verified live in Chrome. Security scoping fixes written
-to the live files but pending a dev-server restart (in the user's own terminal) to take effect, plus
-a fresh live-verification pass. Docs now updated (this entry + MASTER_PLAN.md 7.4d/7.4d-ux/SECURITY
-entries). Commit/push to staging+production handoff not yet composed — waiting on the branch move
-and a clean post-restart test confirmation first.
+**Status: SHIPPED 2026-10-29.** Dev server restarted clean (mark-all-read endpoint returned 200,
+proving the fixed import chain is live, not a stale process). ND celebration + inbox UX fixes and the
+critical security scoping fix all verified live. `pytest tests/test_vessel_security.py -v` and the
+full suite both re-run clean — only the 5 pre-existing, unrelated `test_challenges.py` collection
+errors remain (documented baseline from prior sessions, untouched by this session's work).
+
+Shipped to production as `main@e472086` ("release: ND celebration animations + critical security
+scoping fix"), bigyes vessel released to its own `main@2b5671e` first per the established per-vessel
+pattern. Verified via `curl https://kotodamaapp.com/health` → `{"git_sha":"e47208683f5dca8cb7a90a2db4a77b1a346c6b57","ok":true}`,
+exact match.
+
+**One real hiccup during the release, now fully resolved:** the first attempt at amending the
+`_to_delete/` junk + corrupted-`SESSION_STATE.md` out of the parent's `staging` commit didn't
+actually land before the next steps ran, and a pointer-advance commit landed on `main` instead of
+`staging`, diverging `main` from `origin/main` and producing a second, messier merge conflict.
+Recovered by aborting the bad merge, hard-resetting both `main` and `staging` to their real `origin`
+tips, redoing the `_to_delete/` removal + `SESSION_STATE.md` repair (source: the still-intact
+`git stash@{0}` from the original edit) directly via the device bridge, and handing back a short,
+precise amend+push / merge+push sequence. Confirmed clean on verification: `main` tree has zero
+`_to_delete/` entries, `SESSION_STATE.md` has no leftover conflict markers, `instances/bigyes`
+pointer correctly at `2b5671e`.
+
+**Session fully wrapped.** Master plan can resume in a new chat — read this entry plus the
+MASTER_PLAN.md 7.4d / 7.4d-ux / SECURITY entries above for full context. Next up per MASTER_PLAN.md:
+7.4e+ (step-by-step forms) is the next unstarted ND-mode item.
 
 ## 2026-10-29 (continued, ND navbar relocation + guided action box) — Phase 7.4f/7.4g done
 
