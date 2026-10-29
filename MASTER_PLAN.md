@@ -2683,6 +2683,17 @@ and origin.
 
 ## Phase 7 — Neurodivergent Mode
 
+> **⚠️ Numbering correction (added 2026-10-29):** the git commits titled "phase(7.7)"
+> (`41d28f3` bigyes, `704dd8f`/`818b852` parent, merged to production main as `88cecd1`/`818b852`
+> on 2026-10-29) are a DIFFERENT piece of work than this file's own checklist item 7.7 below
+> ("repeat nd-mode.css for dojodesk and rayfitness" — still `[ ]` pending, not started). Those
+> commits actually finished 7.3's scope (data-mode attribute on the 10 BigYes templates + 12
+> templates_forge scaffolds that 7.3 had missed), informally mislabeled as "7.7" at the time.
+> 7.3 below should be considered fully complete across ALL BigYes templates + templates_forge as
+> of 2026-10-29. The real 7.7 (dojodesk/rayfitness) is deferred along with those two vessels —
+> see SESSION_STATE.md 2026-10-29 entry. Treat 7.4a onward as the actual next pending work in
+> this phase, once the Callboard bug investigation (see SESSION_STATE.md) is closed out.
+
 **Goal**: ND mode baked into every vessel: DB column, session var, template conditionals, CSS file.
 **Model**: Mid-tier for DB migration and renderer wiring, cheapest for CSS and template passes.
 

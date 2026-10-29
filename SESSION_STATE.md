@@ -4,6 +4,114 @@
 
 ---
 
+## 2026-10-29 (new session, overnight + morning) — Git corruption repaired; phase 7.7 merged to production; Callboard bug investigation ongoing (UNRESOLVED)
+
+**New Mac environment set up (2026-10-27/28):** user moved to a new Mac, same file path
+(`/Users/rulo/Documents/Coding/kotodama`). SSH key generated and added to GitHub, but it lives
+ONLY on the real Mac — the `device_bash` bridge VM has no access to `~/.ssh`/keychain (it only
+sees the mounted `kotodama` folder). **git push/fetch must run from the user's own Terminal.**
+venv rebuilt clean: was on a stray Python 3.14 `.venv`, now a proper conda env pinned to
+Python 3.11.18, `psycopg2-binary-2.9.9` installs cleanly from wheel.
+
+**Real local git corruption found and repaired** (parent repo, bigyes submodule, dojodesk
+submodule) — `git fsck` showed missing blobs/trees in all three, confirmed local-only (fresh
+clones from GitHub were 100% clean, `git cat-file -t` resolved every "missing" object fine on
+the fresh clone). `git fetch` alone does NOT fix this (negotiation is commit-SHA-based, doesn't
+re-verify objects git already thinks it has). **Fix: pack-file transplant** — clone fresh, copy
+the fresh clone's `.pack`/`.idx` files straight into the corrupted repo's own
+`.git/.../objects/pack/`. Purely additive (git objects are content-addressed), can't lose data.
+Also cleared a handful of stale reflog entries (`git reflog expire --expire=now --all` — log-only,
+safe). Parent repo required the user to do the fresh clone themselves (bridge has no credentials
+for the private repo and `/tmp` isn't a grantable folder) — they cloned into
+`kotodama/_fresh_check` instead, which worked.
+
+**User explicitly descoped dojodesk and rayfitness** (2026-10-28): "don't worry about dojodesk
+or rayfitness right now, we're making sure kotodama and bigyes are perfect, dojodesk we're going
+to rebuild from a clone and rayfitness was always a template that never progressed. Rayfitness
+can even be deleted once we start working on the gym template." Neither touched further this
+session.
+
+**Completed the ND-mode data-mode rollout** that had stalled (the templates 7.3 missed):
+10 remaining BigYes templates (403, admin, backstage_layout, backstage_volunteer_shifts, base,
+callboard, classes, comms, ensemble_room, login, volunteer_shifts) + all 12 templates_forge
+scaffolds (dojo/gym/school × base/login/forgot_password/reset_password) got
+`data-mode="{{ 'nd' if nd_mode else 'standard' }}"`. Committed as `41d28f3` (bigyes) and
+`704dd8f` (parent) — both titled "phase(7.7)" informally.
+**⚠️ Naming collision**: this is NOT the same as MASTER_PLAN.md's own checklist item 7.7
+("repeat nd-mode.css for dojodesk and rayfitness" — still pending, see annotation added to
+MASTER_PLAN.md Phase 7). The informal "7.7" commits actually finish 7.3's scope, not 7.7's.
+MASTER_PLAN.md needs a renumbering pass.
+
+**User's priority shifted hard** (2026-10-28/29): "there are broken functionalities in Big Yes...
+the messaging system or the deployment of challenges is also not working. It says network error.
+...we need to work on the master plan in as much as anything regarding functionalities and basic
+structure, and anything that is not completely necessary right now needs to take a second step
+back... so we can build this new MVP for another theater [next week]." **This bug investigation
+now outranks further master-plan phase work until resolved or clearly deprioritized by the user.**
+
+**User explicitly asked to push staging → main → production** (confirmed via AskUserQuestion:
+"Push it to main/production now anyway?" → "Yes, push now", accepting that the Callboard bug
+would ship unfixed). Executed:
+- `instances/bigyes`: `git merge --no-ff staging` on `main` → `88cecd1`
+- parent `kotodama`: `git merge --no-ff staging` on `main` → `c2caa1a`, then a follow-up
+  pointer-bump commit `818b852` (parent's merge carried the submodule pointer at the *old*
+  `41d28f3`, had to bump it to `88cecd1` to match bigyes's actual new `main`)
+- User ran the actual `git push` for both (vessel first, then parent) from their own Terminal,
+  since the bridge has no SSH key.
+- **Verified live**: `https://bigyes.kotodamaapp.com/health` → `{"ok":true,"git_sha":"818b852..."}`
+  — matches exactly. Production is running phase 7.7 as of 2026-10-29.
+- Note on process: the bridge's FUSE mount blocks `unlink`/`rm` by default (blocks git's own
+  internal file-replace during merge/checkout, not just `.lock` files). Had to request delete
+  permission via `device_request_delete_permission` for the `kotodama` folder — user granted it
+  after asking for an exact, scoped list of what would be deleted (git's own temp/lock files +
+  the specific tracked files a merge overwrites with already-committed content). Once granted,
+  normal `rm`/`git reset --hard`/`merge` all worked cleanly.
+
+**Callboard "network error" bug — investigation status: UNRESOLVED, but narrowed.**
+Original report: broadcast-to-everyone and challenge deployment both show "network error" in
+production.
+- `templates/callboard.html`'s blast-form submit handler: catch block only fires on
+  `fetch()` throwing or `res.json()` throwing (e.g. non-JSON response) — exact string
+  `'Total Trainwreck — network error. Check the wings.'`. Read `cbSelectTarget`/`clearTarget`
+  in full — targeting logic is correct, properly sets `#targetGroup`'s value, not the bug.
+- `templates/ensemble_room.html` has TWO separate challenge-deploy code paths:
+  `deployChallenge` (main composer, uses `$('#challengePromptInput')`, querySelector-scoped `$`
+  from line 859) and `cmDeployChallenge` (class-manager modal, uses `$('cmPromptText')` —
+  looked like a missing-`#` bug but is actually fine: that function lives inside a separate
+  `<script>`/IIFE (lines 2253-2547) with its OWN `$` defined at line 2256 as
+  `document.getElementById`, which doesn't need `#`. Not the bug.
+- `vessel_engine/auth.py`'s `require_vessel_auth`: explicitly returns JSON 401 for `/api/*`
+  paths on auth failure, specifically to avoid breaking `fetch()` callers with an HTML redirect.
+  Ruled out.
+- `shared_backend/services/email_service.py`'s `_send()`: three-tier transport
+  (SMTP → Resend → dev-log no-op), every exception caught internally, never propagates. Ruled out.
+- **Confirmed working, contradicting the "always broken" framing**: production's own
+  Transmission Log (Callboard page) shows 2 real `DELIVERED` broadcasts from 2026-10-28's live
+  test — 12 inboxes (all_members) + 1 class cohort. An earlier read this session that said "zero
+  network requests fired" during that same test appears to have been wrong or stale — the log
+  contradicts it.
+- **Still open**: why "network error" was seen at all if the send path works. Leading
+  unconfirmed guess: a transient Render 502/504 (cold start / worker timeout) at the moment of
+  the original report, which would make `res.json()` throw on an HTML error page.
+- **Next step needs the user**: pull Render's runtime logs around the original failure
+  timestamp, grep for 5xx on `/api/comms/send-blast` or `/api/challenge/deploy`. Not actionable
+  from this bridge (no Render API access). No further live production testing was done
+  unsupervised — triggering a real broadcast send requires the user's own click (blocked for me
+  by the auto-mode safety classifier as a real-world transaction).
+
+**Still untracked, flagged, not yet resolved:**
+- `key` / `key.pub` (raw SSH private key files) sitting at the repo root since 2026-10-27 —
+  security concern, needs manual move to `~/.ssh/` by the user (bridge can't reach that path).
+- `_to_delete/` has a lot of accumulated cruft (old lock backups, tarball snapshots, temp
+  scripts) — safe to delete, just needs the user's go-ahead.
+
+**Next up, in priority order:** (1) get Render logs from the user to close out the Callboard
+bug, or confirm with them it's actually resolved and move on; (2) only then resume normal
+master-plan phase work (7.4a onward) or pivot to the new theatre vessel, per the user's stated
+priority.
+
+---
+
 ## 2026-09-26 (Cowork session, continued x6) — 7.6 done (ND toggle on BigYes profile)
 
 7.5 committed + pushed by the user, server restarted.
