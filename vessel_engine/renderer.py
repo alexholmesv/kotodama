@@ -140,6 +140,14 @@ def render_vessel_template(template_name: str, **context) -> str:
 
     env.filters['date_long'] = _date_long
 
+    # Expose feature_enabled(tenant, feature_id) to every template so nav
+    # partials can gate links by module registry state (see
+    # vessel_engine/modules/_registry.py). Set directly on the per-request
+    # overlaid env rather than relying on app.jinja_env.globals, since this
+    # overlay does not reliably inherit globals set on the parent env.
+    from vessel_engine.modules import feature_enabled as _feature_enabled
+    env.globals['feature_enabled'] = _feature_enabled
+
     from shared_backend.services.tenant_service import get_tenant_config
     try:
         config = get_tenant_config(g.tenant)
