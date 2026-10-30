@@ -55,3 +55,4 @@ from vessel_engine.routes import (  # noqa: E402, F401
 import vessel_engine.modules.challenges  # noqa: E402, F401
 import vessel_engine.modules.trophies    # noqa: E402, F401
 import vessel_engine.modules.shifts      # noqa: E402, F401
+import vessel_engine.modules.class_tracker  # noqa: E402, F401

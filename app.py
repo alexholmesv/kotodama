@@ -6,6 +6,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from extensions import limiter, babel
+from vessel_engine.modules import feature_enabled
 
 
 def create_app() -> Flask:
@@ -204,6 +205,12 @@ def create_app() -> Flask:
             return f'http://{slug}.lvh.me:{port}'
 
         return {'manifest_vessel_url': manifest_vessel_url}
+
+    # feature_enabled(tenant, feature_id) — exposed to every template so nav
+    # partials can gate links by module registry state (see
+    # vessel_engine/modules/_registry.py and areas/module-architecture.md in
+    # project memory). Usage in templates: {% if feature_enabled(g.tenant, 'shifts') %}
+    app.jinja_env.globals['feature_enabled'] = feature_enabled
 
     # -----------------------------------------------------------------------
     # Teardown: close all SQLite connections for this request

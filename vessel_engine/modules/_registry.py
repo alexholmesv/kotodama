@@ -12,19 +12,89 @@ from shared_backend.services.tenant_service import get_tenant_config
 # Each module defines a MODULE_ID and DEFAULT_CONFIG in its __init__.py.
 # The registry maps features to their metadata.
 
+# "gated" marks whether a module's routes/UI actually check feature_enabled()
+# today. Several long-standing features (wealth_tapestry, client_crud) are
+# toggleable in the admin UI and treated as "core" (always-on, can't be
+# unchecked) but are NOT entries here because nothing in code gates them off
+# wealth_tapestry specifically has zero enforcement on finance.py routes —
+# see areas/module-architecture.md in project memory for the full audit.
+# Modules not yet migrated into vessel_engine/modules/ (shows, finances
+# beyond wealth_tapestry, callboard/messaging, scene library, activity log,
+# reports, classes/roster CRUD) are intentionally left out of this dict for
+# now rather than given a misleading "gated: False" placeholder entry —
+# they're always-on monolithic code with no feature flag of any kind yet,
+# which is a different thing from "gated but defaulted on". They'll get a
+# real entry here when they're actually migrated (see migration path in
+# areas/module-architecture.md).
 MODULES = {
     "challenges": {
         "name": "Challenges",
         "description": "Challenge posting, submission, and rating system",
         "archetypes": ["school"],
         "default_enabled": True,
+        "gated": True,
     },
-    # "trophies": {
-    #     "name": "Trophies",
-    #     "description": "Achievement and trophy system",
-    #     "archetypes": ["school"],
-    #     "default_enabled": True,
-    # },
+    "trophies": {
+        "name": "Trophies",
+        "description": "Achievement and trophy system",
+        "archetypes": ["school"],
+        # Trophies' UI (profile.html trophy grid) and data have been live
+        # for existing vessels regardless of this registry entry (it was
+        # previously commented out here, which only affected this dict's
+        # bookkeeping, not actual behavior — nothing read MODULES at
+        # runtime). default_enabled=True preserves that existing behavior;
+        # it does not newly turn anything on.
+        "default_enabled": True,
+        "gated": True,
+    },
+    "shifts": {
+        "name": "Volunteer Shifts",
+        "description": "Volunteer shift assignment, claiming, and roster management",
+        "archetypes": ["school"],
+        # The /volunteer-shifts and /backstage/volunteer-shifts page views are
+        # NOT feature-gated today (auth-only, by design — see
+        # vessel_engine/modules/shifts/routes.py's own docstring). Only the
+        # API endpoints (claim/drop/respond/admin-assign) are gated via
+        # @require_feature('shifts'). default_enabled=True matches shifts'
+        # actual current always-on behavior for existing vessels.
+        "default_enabled": True,
+        "gated": True,
+    },
+    # Always-on "core" features — not modules with their own routes/tables,
+    # but existing admin-UI toggles (see kotodama_admin/routes.py's
+    # CORE_FEATURES set) that this registry now also tracks for visibility.
+    # wealth_tapestry has no actual code-level enforcement on finance.py —
+    # flagged in areas/module-architecture.md as a future fix, not addressed
+    # in this pass.
+    "wealth_tapestry": {
+        "name": "Finances",
+        "description": "Financial tracking and reporting (core, always enabled)",
+        "archetypes": ["school"],
+        "default_enabled": True,
+        "gated": False,
+        "core": True,
+    },
+    "class_tracker": {
+        "name": "Class Tracker",
+        "description": "Teacher session notes, per-student notes, and student self-evaluations",
+        "archetypes": ["school"],
+        # New module, not yet enabled on any vessel. default_enabled=False
+        # is correct here (unlike challenges/shifts/trophies above, which
+        # default_enabled=True to preserve existing live behavior) — this
+        # genuinely is a brand-new feature nobody has today. Enable it on
+        # bigyes explicitly via `python scripts/enable_module.py bigyes
+        # class_tracker` once ready, rather than flipping the default.
+        "default_enabled": False,
+        "gated": True,
+    },
+    "client_crud": {
+        "name": "Client Management",
+        "description": "Roster / client record management (core, always enabled)",
+        "archetypes": ["school"],
+        "default_enabled": True,
+        "gated": False,
+        "core": True,
+    },
 }
 
 
