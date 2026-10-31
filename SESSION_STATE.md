@@ -4,6 +4,109 @@
 
 ---
 
+## 2026-10-31 — Phase 14.1 done: `performing_arts_school` archetype scaffolded
+
+**Alex: "we are moving on with the master plan."** Per the project's own clarifying-questions
+feedback, asked 4 concrete questions before building (scope of this pass, which modules'
+`"archetypes"` lists to extend, whether to reuse `school`'s templates, whether to surface the
+archetype in the admin dropdown now) — answers below, all built and verified by reading the
+files back.
+
+**Shipped (not yet committed — staged, same as the pre-existing uncommitted MASTER_PLAN.md/
+SESSION_STATE.md Phase-5-checkbox fix already sitting in this tree from the prior session)**:
+- `scripts/provision_new_instance.py`: `performing_arts_school` added to the `ARCHETYPES` tuple
+  and both docstring mentions of the archetype list.
+- `templates_forge/performing_arts_school/config.json` (+ `.gitkeep`) — new seed stub, shape
+  mirrors `school`'s config.json (identity_types, default_config.features, nav_items,
+  color_primary=indigo). **No `templates/` subdirectory yet** — same placeholder state as
+  `base`/`producer`/`retailer` today, intentional (Alex: reuse-school's-templates was declined;
+  real templates are new, scoped for 14.4, not this pass).
+- `vessel_engine/modules/_registry.py`: `performing_arts_school` added to the `"archetypes"`
+  list of all 6 existing entries (challenges, trophies, shifts, class_tracker, wealth_tapestry,
+  client_crud) — Alex's call, same toggleable set as `school`.
+- `kotodama_admin/templates/base_admin.html` + `tenant_detail.html`: added
+  `<option value="performing_arts_school">performing_arts_school (Aether / Craft)</option>` to
+  both "Choose archetype…" dropdowns. Alex's call to surface it now even though 14.3's
+  archetype-aware module picker isn't wired yet.
+- `kotodama_admin/routes.py` docstring comment updated to list the new archetype.
+
+**Verified**: all touched `.py` files parse clean (`ast.parse`); `config.json` is valid JSON;
+`git status --short` reviewed, nothing unexpected staged alongside this (the pre-existing
+Phase-5-checkbox diff in MASTER_PLAN.md/SESSION_STATE.md from before this session is untouched
+except for my own additions layered on top via targeted edits, not an overwrite).
+
+**Deliberately not done this pass**: no third archetype branch in `schedule.py`/`roster.py`/
+`finance.py`'s `if archetype == 'dojo'/'gym'` checks — `performing_arts_school` needs its own
+templates (Alex's explicit answer), not `school`'s `classes.html`/`students.html`, so there's
+nothing yet for a branch to point at; that lands with 14.4's real template build. Provisioning
+a vessel on this archetype today would still hit `renderer.py`'s "No template directory found"
+error on first render (falls through to `templates_forge/base`, which is also template-less) —
+same situation `producer`/`retailer` are already in, not a new gap.
+
+**Not committed — per Rule 0, handed to Alex's own terminal.** Commit commands below, in the
+"Handoff" section at the end of this entry update (same as every other microstep).
+
+**Next up**: Phase 14.2 — migrate `shows` into `vessel_engine/modules/shows/` as the next real
+module-migration dry run, moving its 3 tables out of `db_init.py`'s unconditional block into
+the module's own `run_migrations(tenant)`. `default_enabled: True` for BigYes (invisible there),
+toggle available for `performing_arts_school` vessels now that 14.1's registry entries support it.
+
+---
+
+## 2026-10-30/31 — Phase 5.11-5.14 shipped to production (main); Phase 14 added for Improvazilla
+
+**Status: this session's entire body of work is now live in production**, verified via
+`/health`: `{"git_sha":"d932482344743c3ce0c1eb4568abdd0d8b7623f1","ok":true}` on
+`bigyes.kotodamaapp.com`. Parent `main` = `d932482`, bigyes submodule `main` = `a1a2dff`
+(both `--no-ff` merges from `staging`, confirmed matching `origin/main` exactly).
+
+**Shipped (see MASTER_PLAN.md Phase 5.11-5.14 for the itemized breakdown)**:
+- 5.11: module registry formalized as single source of truth, `feature_enabled()` Jinja
+  global, shifts nav-gating fix.
+- 5.12-5.13: new `class_tracker` module (session notes, student notes, self-eval) —
+  built, registered, wired into Ensemble Room + profile.html, **enabled on BigYes**
+  (Alex ran `enable_module.py` after an unrelated `python-dotenv` install gap was fixed).
+  Caught and fixed two real bugs along the way: an IIFE-scoping bug (`window.openModal`
+  wasn't global-scoped) and a discoverability bug (roster table rows had no click handler
+  at all — `openStudentDrawer()` was search-bar-only).
+- 5.14: new `/backstage/class-reports` review page (attendance + session-notes history +
+  per-student notes, for teacher-own-classes and stage_manager-all-classes). **Private-note
+  visibility corrected mid-build and verified server-side**: a `private` note is visible
+  only to its author + stage_manager/owner, never another teacher — this was a direct,
+  explicit correction from Alex to an in-flight background build; verified by reading the
+  shipped filter logic directly, not taken on the build's self-report.
+- Also shipped this session (not new modules, bugfixes): challenge-board modal truncation +
+  "Recent Challenges" list truncation (both were JS string-slicing, not CSS) + disabled
+  self-vote button (`challenge-board-fixes.md`); Classes admin master/detail UX — unified
+  container, selected-state accent, fade transition on class switch.
+
+**Release process note**: the bigyes submodule's working tree was found checked out on
+`main` (not `staging`) before this release — a real Rule-4 near-miss, caught and fixed by
+switching to `staging` first (safe: `main`/`staging` were content-identical for every
+touched file, and local `staging` already matched `origin/staging`, so nothing was lost).
+Both repos ended the session back on `staging`, as they should.
+
+**Doc hygiene fix, same session**: MASTER_PLAN.md's Phase 5 checkboxes (5.1-5.10) had
+never been ticked despite shipping to production back on 2026-06-19 (full chain in
+`phase5_complete.md`, project memory) — corrected in place so a fresh session doesn't
+re-attempt already-done work.
+
+**Not done, not this session**: Task #8 (audit all by-panel modal widths app-wide,
+especially mobile — backlog, no urgency). The disposable "TEST PROMPT..." test challenge
+is still sitting in the dev DB (its own `confirm()` dialog blocks browser automation from
+deleting it — same note as before, 10-second manual delete from a normal browser).
+
+**Next up — Phase 14 (Vessel Modularity: Archetypes & Improvazilla), just added to
+MASTER_PLAN.md.** Time-sensitive: Improvazilla needs to be finished by the week of
+2026-11-02, which is imminent. Priority order per the new phase: 14.1 scope+build the
+`performing_arts_school` archetype (a third, distinct archetype — not `school`-with-
+shows-off, not the empty `producer` seed; full scoping notes already in
+`module-architecture.md`), then 14.2 migrate `shows` as the next real module-migration
+dry run, then 14.3 the archetype-aware provisioning picker, then 14.4-14.5 the actual
+`templates_forge` seed + provisioning of Improvazilla itself.
+
+---
+
 ## 2026-10-29 (continued, celebration animations + inbox UX + CRITICAL security dead-code fix) — Phase 7.4d done, security scoping now actually live
 
 User: "we're missing the dopamine hits for every successful action. can't see any animations."

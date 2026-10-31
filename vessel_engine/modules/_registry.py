@@ -30,14 +30,14 @@ MODULES = {
     "challenges": {
         "name": "Challenges",
         "description": "Challenge posting, submission, and rating system",
-        "archetypes": ["school"],
+        "archetypes": ["school", "performing_arts_school"],
         "default_enabled": True,
         "gated": True,
     },
     "trophies": {
         "name": "Trophies",
         "description": "Achievement and trophy system",
-        "archetypes": ["school"],
+        "archetypes": ["school", "performing_arts_school"],
         # Trophies' UI (profile.html trophy grid) and data have been live
         # for existing vessels regardless of this registry entry (it was
         # previously commented out here, which only affected this dict's
@@ -50,7 +50,7 @@ MODULES = {
     "shifts": {
         "name": "Volunteer Shifts",
         "description": "Volunteer shift assignment, claiming, and roster management",
-        "archetypes": ["school"],
+        "archetypes": ["school", "performing_arts_school"],
         # The /volunteer-shifts and /backstage/volunteer-shifts page views are
         # NOT feature-gated today (auth-only, by design — see
         # vessel_engine/modules/shifts/routes.py's own docstring). Only the
@@ -69,7 +69,7 @@ MODULES = {
     "wealth_tapestry": {
         "name": "Finances",
         "description": "Financial tracking and reporting (core, always enabled)",
-        "archetypes": ["school"],
+        "archetypes": ["school", "performing_arts_school"],
         "default_enabled": True,
         "gated": False,
         "core": True,
@@ -77,7 +77,7 @@ MODULES = {
     "class_tracker": {
         "name": "Class Tracker",
         "description": "Teacher session notes, per-student notes, and student self-evaluations",
-        "archetypes": ["school"],
+        "archetypes": ["school", "performing_arts_school"],
         # New module, not yet enabled on any vessel. default_enabled=False
         # is correct here (unlike challenges/shifts/trophies above, which
         # default_enabled=True to preserve existing live behavior) — this
@@ -90,7 +90,7 @@ MODULES = {
     "client_crud": {
         "name": "Client Management",
         "description": "Roster / client record management (core, always enabled)",
-        "archetypes": ["school"],
+        "archetypes": ["school", "performing_arts_school"],
         "default_enabled": True,
         "gated": False,
         "core": True,

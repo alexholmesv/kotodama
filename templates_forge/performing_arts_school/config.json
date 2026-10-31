@@ -1,0 +1,26 @@
+{
+  "archetype": "performing_arts_school",
+  "display_name": "Performing Arts School",
+  "description": "Theater/performance school blueprint — class scheduling and student management like 'school', plus Shows as an available, togglable module (unlike plain 'school', where Shows is never offered at all). Seed templates not yet built (Phase 14.4) — provisioning from this archetype today falls back to templates_forge/base, which is also empty; do not provision a real vessel from it until 14.4 lands.",
+  "supports_multirole": true,
+  "identity_types": ["owner", "manager", "teacher", "student"],
+  "default_config": {
+    "use_multirole_views": false,
+    "features": {
+      "financial_ledger": true,
+      "client_crud": true,
+      "class_scheduling": true,
+      "belt_system": false,
+      "email_notifications": true,
+      "google_drive_backup": false
+    }
+  },
+  "nav_items": {
+    "owner":   ["dashboard", "students", "classes", "financials", "settings"],
+    "manager": ["dashboard", "students", "classes", "settings"],
+    "teacher": ["dashboard", "classes"],
+    "student": ["dashboard"]
+  },
+  "color_primary": "indigo",
+  "version": "0.1.0"
+}

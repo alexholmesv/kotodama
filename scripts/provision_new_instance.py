@@ -38,7 +38,7 @@ load_dotenv()
 
 
 VALID_SLUG = re.compile(r'^[a-z0-9][a-z0-9\-]{1,48}[a-z0-9]$')
-ARCHETYPES = ('base', 'school', 'dojo', 'gym', 'retailer', 'producer')
+ARCHETYPES = ('base', 'school', 'dojo', 'gym', 'retailer', 'producer', 'performing_arts_school')
 
 
 def _run(cmd: list[str], cwd: str, check: bool = True) -> subprocess.CompletedProcess:
@@ -55,7 +55,7 @@ def validate_inputs(slug: str, subdomain: str, archetype: str, instances_dir: st
     Args:
         slug: Vessel identifier
         subdomain: Subdomain for vessel
-        archetype: Template archetype (base, school, dojo, gym, retailer, producer)
+        archetype: Template archetype (base, school, dojo, gym, retailer, producer, performing_arts_school)
         instances_dir: Path to instances directory
         forge_dir: Path to templates_forge directory
         force_clean: If True, allow cleaning existing instance folder
@@ -188,7 +188,7 @@ def provision(
         slug: Vessel identifier (lowercase, alphanumeric + hyphens)
         name: Display name for vessel
         subdomain: Subdomain (e.g., 'rayfitness.localhost')
-        archetype: Template archetype (base, school, dojo, gym, retailer, producer)
+        archetype: Template archetype (base, school, dojo, gym, retailer, producer, performing_arts_school)
         custom_domain: Optional custom domain
         enable_git: If True, initialize git repo and register submodule
         force_clean: If True, clean existing instance folder before reprovisioning

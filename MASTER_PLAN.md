@@ -330,33 +330,33 @@
 **Goal**: Build `vessel_engine/modules/` with registry, contract, and `@require_feature` decorator.
 **Model**: Mid-tier for registry architecture, cheapest for individual module scaffolding.
 
-- [ ] 5.1 Create `vessel_engine/modules/` directory.
+- [x] 5.1 **DONE 2026-06-19 (production a847fef).** Create `vessel_engine/modules/` directory.
   - Files: `__init__.py`, `_registry.py`
   - `_registry.py`: `MODULES` dict, `feature_enabled(tenant, feature)`, `@require_feature(feature)` decorator
   - Verification: `python -c "from vessel_engine.modules._registry import require_feature; print('ok')"`
   - Commit: `phase(5.1): create vessel_engine/modules/ with registry and require_feature`
 
-- [ ] 5.2 Create module scaffold script `scripts/scaffold_module.py`.
+- [x] 5.2 **DONE 2026-06-19.** Create module scaffold script `scripts/scaffold_module.py`.
   - Creates the directory structure for a new module from a template:
     `__init__.py`, `db.py`, `routes.py`, `tests/test_db.py`, `tests/test_routes.py`, `MODULE.md`
   - Usage: `python scripts/scaffold_module.py <module_id>`
   - Verification: `python scripts/scaffold_module.py test_module && ls vessel_engine/modules/test_module/`
   - Commit: `phase(5.2): create scaffold_module.py script`
 
-- [ ] 5.3 Create `scripts/enable_module.py`.
+- [x] 5.3 **DONE 2026-06-19.** Create `scripts/enable_module.py`.
   - Reads module's `DEFAULT_CONFIG`, writes keys to vessel Runes, runs `db.run_migrations(tenant)`,
     runs `babel_sync.sh <slug> all`
   - Usage: `python scripts/enable_module.py <vessel_slug> <module_id>`
   - Verification: dry-run against bigyes for messaging module (not yet existing — verify script logic only)
   - Commit: `phase(5.3): create enable_module.py script`
 
-- [ ] 5.4 Migrate existing BigYes features into modules — scaffold only (no logic yet):
+- [x] 5.4 **DONE 2026-06-19.** Migrate existing BigYes features into modules — scaffold only (no logic yet):
   Create empty module directories for: `messaging`, `payments`, `scheduling`,
   `attendance`, `belt_system`, `challenges`, `trophies`, `shows`, `shifts`
   - Command: run `scaffold_module.py` for each
   - Commit: `phase(5.4): scaffold all known modules`
 
-- [ ] 5.5 Migrate `challenges` logic from `db/bigyes/challenges.py` + `routes/bigyes.py` into
+- [x] 5.5 **DONE 2026-06-19 (b09199d).** Migrate `challenges` logic from `db/bigyes/challenges.py` + `routes/bigyes.py` into
   `vessel_engine/modules/challenges/` (db.py + routes.py).
   - This is the first real module migration — use it to prove the pattern.
   - The source functions are already isolated in Phase 1-2, so this is a copy + register.
@@ -364,19 +364,67 @@
   - Verification: feature works with `features.challenges = true` in bigyes Runes
   - Commit: `phase(5.5): migrate challenges into vessel_engine/modules/challenges/`
 
-- [ ] 5.6 Migrate `trophies` into `vessel_engine/modules/trophies/`. Same pattern as 5.5.
+- [x] 5.6 **DONE 2026-06-19 (8a89b5d).** Migrate `trophies` into `vessel_engine/modules/trophies/`. Same pattern as 5.5.
   - Commit: `phase(5.6): migrate trophies into vessel_engine/modules/trophies/`
 
-- [ ] 5.7 Migrate `shifts` (volunteer shifts) into `vessel_engine/modules/shifts/`.
+- [x] 5.7 **DONE 2026-06-19 (f592db8).** Migrate `shifts` (volunteer shifts) into `vessel_engine/modules/shifts/`.
   - Commit: `phase(5.7): migrate shifts into vessel_engine/modules/shifts/`
 
-- [ ] 5.8 Write `MODULE.md` for challenges, trophies, shifts. Model: cheapest.
+- [x] 5.8 **DONE 2026-06-19 (f592db8).** Write `MODULE.md` for challenges, trophies, shifts. Model: cheapest.
   - Commit: `phase(5.8): write MODULE.md for challenges, trophies, shifts`
 
-- [ ] 5.9 Write tests for challenges module (if not already present). Model: cheapest.
+- [x] 5.9 **DONE 2026-06-19 (263f344).** Write tests for challenges module (if not already present). Model: cheapest.
   - Commit: `phase(5.9): add tests for challenges module`
 
-- [ ] 5.10 Run test suite. Commit: `phase(5.10): Phase 5 complete — module system operational`
+- [x] 5.10 **DONE 2026-06-19 (a847fef).** Run test suite. Commit: `phase(5.10): Phase 5 complete — module system operational`
+  - Note (2026-10-30): the checkboxes above were left unticked in this file despite shipping — see `phase5_complete.md` in project memory for the full commit chain. Corrected here so a fresh session doesn't re-attempt 5.1-5.10.
+
+- [x] 5.11 **DONE 2026-10-29.** Formalize `_registry.py`'s `MODULES` dict as the single
+  source of truth (challenges, trophies — un-commented, was never actually enforced at
+  runtime so this changed nothing live — shifts (new, closes a real nav-404 gap), plus
+  `wealth_tapestry`/`client_crud` as `"core": True`). Added `feature_enabled(tenant, feature_id)`
+  as a Jinja global (`vessel_engine/renderer.py` — `app.jinja_env.globals` alone doesn't
+  survive `current_app.jinja_env.overlay()` in this codebase). Wrapped the Volunteer Shifts
+  nav link with a fail-open `{% if (feature_enabled is not defined) or feature_enabled(...) %}`
+  check. Verified live: BigYes's stored Runes already has `shifts`/`challenges` true, sidebar
+  renders clean, no console errors. **One manual step still outstanding for Alex**: restart
+  local Flask + reload the admin dashboard once, to confirm the global renders clean outside
+  the fail-open fallback.
+  - Commit: `phase(5.11): formalize module registry, add feature_enabled() Jinja global + shifts nav gating`
+
+- [x] 5.12 **DONE 2026-10-30, shipped to production (d932482 / a1a2dff).** Scaffold + migrate
+  a genuinely new module, `class_tracker` (`vessel_engine/modules/class_tracker/`) — session
+  notes, per-student notes, self-eval, following the challenges/trophies pattern exactly:
+  `db.py` (4-table schema incl. a real `class_sessions` table), `routes.py` (7
+  `@require_feature('class_tracker')`-gated routes, teacher access scoped to own classes via
+  `_teacher_owns_class()`), `MODULE.md`, tests. Registered `default_enabled: False` (new to
+  every vessel, unlike challenges/shifts/trophies). Full design + every assumption in
+  `class-tracker-feature.md` (project memory).
+  - Commit: `phase(5.12): add class_tracker module (session/student notes, self-eval)`
+
+- [x] 5.13 **DONE 2026-10-30, shipped to production.** Ensemble Room + profile.html UI for
+  `class_tracker`: Session Notes modal, per-student "Add a note" (student drawer), `#self-eval`
+  section in `profile.html`. Caught and fixed a real IIFE-scoping bug along the way
+  (`window.openModal`/`window.closeModal` — inline `onclick` attrs run in global scope, plain
+  `function` declarations inside `ensemble_room.html`'s top-level IIFE are invisible to them).
+  Separately caught and fixed a real discoverability bug, not part of the original build: the
+  roster table's rows had no click handler at all — `openStudentDrawer()` was only reachable via
+  the search bar — so "Add a note" was invisible even with the module enabled.
+  - Commit: `phase(5.13): wire class_tracker into Ensemble Room + profile.html, fix roster-row click handler`
+
+- [x] 5.14 **DONE 2026-10-30, shipped to production.** New dedicated review page,
+  `GET /backstage/class-reports` (`class_reports.html`) — per-class attendance, full session-
+  notes history (not just today), per-student note breakdown. Visible to `teacher` (own classes
+  only) and `stage_manager`/`owner` (all classes). **Private-note visibility is enforced
+  server-side**, not just hidden client-side: `get_session_notes_for_class()` /
+  `get_student_notes_for_class()` in `class_tracker/db.py` return a `private` note only to its
+  authoring teacher or an unrestricted (`stage_manager`/`owner`) viewer — a different teacher on
+  the same class never sees it. This was a live correction mid-build (Alex: "Other teachers
+  should not be able to see private notes left by the teacher about a student marked as
+  private") — verified directly in the shipped code, not just taken on report. Known gap, not
+  introduced here: the attendance "absent" count always reads 0, since the existing attendance
+  endpoint never writes an absent row.
+  - Commit: `phase(5.14): add class-reports review page with server-side private-note filtering`
 
 ---
 
@@ -2955,6 +3003,84 @@ is explicitly out of scope (delegated to a future third-party processor).
   re-confirm which gaps are acceptable to ship with vs. which are blocking, with
   the user, at that point.
   - Commit: `phase(13.5): backstagezilla pre-launch security checklist complete`
+
+## Phase 14 — Vessel Modularity: Archetypes & the Improvazilla Vessel
+
+**Goal**: Finish what Phase 5's module system started — make the module list itself
+depend on vessel archetype, migrate one more real feature (`shows`) as the dry run,
+and get Improvazilla provisioned on it. **Added 2026-10-30. Time-sensitive: Improvazilla
+needs to be finished by the week of 2026-11-02** (per `theatre-cms-template.md`) — that's
+imminent, treat 14.1 as the priority item over 14.2/14.3 if anything has to be sequenced.
+**Model**: Mid-tier for the archetype branch + provisioning picker; cheapest for the
+`templates_forge` seed once 14.2 is further along.
+
+- [x] 14.1 **DONE 2026-10-31.** Scope + build the **`performing_arts_school`** archetype — a third, distinct
+  archetype value, not a reuse of `school` or the empty `producer` seed (Alex's explicit
+  correction to the original two-option framing). Core distinction: unlike plain `school`,
+  where `shows` is never offered at all, `performing_arts_school` makes `shows` an
+  *available*, togglable module (Improvazilla will likely ship with it off, but the
+  archetype class supports it). This means the provisioning picker's module list must
+  branch on archetype, not stay a single flat list — folds into 14.3's provisioning hook.
+  Full scoping notes in `module-architecture.md` (project memory) under "performing arts
+  school archetype scoped" — not yet built, needs its own pass (where in the codebase
+  `archetype` is branched on today, e.g. `schedule.py`'s dojo check, needs a third branch).
+
+  **What actually shipped**: `performing_arts_school` added to `ARCHETYPES` in
+  `scripts/provision_new_instance.py`; `templates_forge/performing_arts_school/config.json`
+  seed stub written (archetype/display_name/description/identity_types/default_config/
+  nav_items/color_primary — mirrors `school`'s shape, no `templates/` dir yet, same
+  placeholder state as `base`/`producer`/`retailer` today); added to the `"archetypes"`
+  list for all 6 existing registry entries in `vessel_engine/modules/_registry.py`
+  (challenges, trophies, shifts, class_tracker, wealth_tapestry, client_crud) — Alex's
+  call, same toggleable module set as `school`/BigYes; added as a selectable option in
+  both admin archetype dropdowns (`base_admin.html`, `tenant_detail.html`), labeled
+  "Aether / Craft" to keep the elemental-affinity convention distinct from the other 4.
+  **Deliberately NOT done**: no third branch added to `schedule.py`/`roster.py`/
+  `finance.py`'s archetype checks — Alex's call was that `performing_arts_school` needs
+  its *own* templates, not a reuse of `school`'s `classes.html`/`students.html`, so that
+  branch work has no target to point at yet and belongs with the real template build in
+  14.4. Until then, provisioning with this archetype falls back to `templates_forge/base`
+  (also template-less) and will hit `renderer.py`'s "No template directory found" error on
+  first page render — same as `producer`/`retailer` would today. Not a regression; just
+  don't provision a real vessel on `performing_arts_school` before 14.4 lands.
+  - Commit: `phase(14.1): add performing_arts_school archetype`
+
+- [ ] 14.2 Migrate `shows` into `vessel_engine/modules/shows/` as the dry run for
+  migrating a real, non-trivial feature out of monolithic `routes/bigyes.py` (same
+  pattern as challenges/trophies/shifts/class_tracker before it). Move its 3 tables out
+  of `db_init.py`'s unconditional block into the module's own `run_migrations(tenant)`.
+  `default_enabled: True` for BigYes (keeps it invisible there), toggle available for
+  `performing_arts_school` vessels once 14.1 lands.
+  - Commit: `phase(14.2): migrate shows into vessel_engine/modules/shows/`
+
+- [ ] 14.3 Wire the provisioning picker: `kotodama_admin/routes.py::conjure_vessel()`
+  already collects a form and calls `provision_new_instance.provision()`, but
+  `config_overrides` is collected and never populated. Add a module-checkbox section
+  (reuse `inscribe_runes.html`'s existing checkbox partial), branching the offered list on
+  the chosen archetype per 14.1, build a `features` dict, pass as `config_overrides`, then
+  loop selected modules calling `run_migrations(tenant)` right after `create_tenant()`
+  succeeds.
+  - Commit: `phase(14.3): wire archetype-aware module picker into vessel provisioning`
+
+- [ ] 14.4 Rebuild `templates_forge/producer` (currently 0 bytes) as
+  `templates_forge/performing_arts_school` — the actual seed Improvazilla provisions
+  from. Only attempt once 14.1-14.3 are far enough along that stripping BigYes down to
+  Improvazilla's feature set is mechanical, not manual surgery.
+  - Commit: `phase(14.4): build templates_forge/performing_arts_school seed`
+
+- [ ] 14.5 Provision Improvazilla itself (`instances/improvazilla/`) from the 14.4 seed,
+  confirm it starts clean, `shows` off by default, and hand off to Alex for his
+  MeetUp-integration work (tracked separately, not part of this phase).
+  - Commit: `phase(14.5): provision Improvazilla vessel`
+
+Open items carried over from the module-architecture design that still apply here, not
+yet resolved (see `module-architecture.md` for full context): nav-vs-route gating as a
+standing convention every future module must follow; confirming `run_migrations` stays
+additive/idempotent so toggling a module off/on never loses data; `wealth_tapestry`'s
+vestigial, unenforced flag; the "messaging" naming collision between the unmigrated real
+Callboard and an empty `modules/messaging` stub.
+
+---
 
 ## Appendix A — Microstep Rules (read if splitting a step)
 

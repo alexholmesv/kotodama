@@ -137,7 +137,7 @@ def conjure_vessel():
     - slug: vessel slug (unique identifier)
     - name: display name
     - subdomain: DNS subdomain
-    - archetype: template type (school/dojo/gym/retailer/producer)
+    - archetype: template type (school/dojo/gym/retailer/producer/performing_arts_school)
     - custom_domain: optional custom domain
     - enable_git: checkbox to initialize git submodule
     - force_clean: checkbox to overwrite existing instance folder
