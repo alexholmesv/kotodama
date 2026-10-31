@@ -3045,12 +3045,79 @@ imminent, treat 14.1 as the priority item over 14.2/14.3 if anything has to be s
   don't provision a real vessel on `performing_arts_school` before 14.4 lands.
   - Commit: `phase(14.1): add performing_arts_school archetype`
 
-- [ ] 14.2 Migrate `shows` into `vessel_engine/modules/shows/` as the dry run for
-  migrating a real, non-trivial feature out of monolithic `routes/bigyes.py` (same
-  pattern as challenges/trophies/shifts/class_tracker before it). Move its 3 tables out
-  of `db_init.py`'s unconditional block into the module's own `run_migrations(tenant)`.
-  `default_enabled: True` for BigYes (keeps it invisible there), toggle available for
-  `performing_arts_school` vessels once 14.1 lands.
+- [x] 14.2 **DONE 2026-10-31.** Migrate `shows` into `vessel_engine/modules/shows/` as
+  the dry run for migrating a real, non-trivial feature out of monolithic
+  `routes/bigyes.py` (same pattern as challenges/trophies/shifts/class_tracker before
+  it). Move its 3 tables out of `db_init.py`'s unconditional block into the module's own
+  `run_migrations(tenant)`. `default_enabled: True` for BigYes (keeps it invisible
+  there), toggle available for `performing_arts_school` vessels once 14.1 lands.
+
+  **What actually shipped** (scope confirmed with Alex via 3 clarifying questions first):
+  ticket tiers (`db/bigyes/ticket_tiers.py` + `routes/bigyes_ticket_tiers.py`, 292 lines)
+  migrated in alongside the 3 core tables — fully shows-coupled, Alex's call to keep them
+  together under one feature gate rather than leave them behind. `/api/show-types`
+  (previously stranded in `routes/roster.py` since the original Phase 2 split) moved in
+  too — same category of oversight.
+
+  New `vessel_engine/modules/shows/` (db.py, routes.py, __init__.py, MODULE.md, tests/):
+  14 routes total (9 show + 4 ticket-tier + show-types), all `@require_feature('shows')`.
+  DB layer kept the original `_table_exists`-guard read pattern (get_shows/get_show/
+  get_show_types return empty rather than create) and added lazy
+  `_ensure_shows_schema()`/`_ensure_ticket_tier_schema()` calls on every write path —
+  same self-healing convention already proven by `challenges`/ticket_tiers' own prior
+  code, not a new pattern. New `"shows"` entry added to `_registry.py`'s `MODULES` dict
+  — the one module whose `"archetypes"` list deliberately does NOT include `"school"`
+  (only `"performing_arts_school"`): this is the actual distinction 14.1's archetype
+  exists for. BigYes keeps shows via `default_enabled: True` regardless, since nothing
+  reads `"archetypes"` at runtime yet (that's 14.3's job).
+
+  **Cross-cutting call sites gated**, per Alex's answer on context.py extended
+  consistently to the other 2 shared dashboard builders that call the same functions:
+  `context.py`'s `_build_bigyes_context()`, `finance.py`'s 2 report builders, and
+  `settings.py`'s dashboard + volunteer-section builder all now check
+  `feature_enabled(tenant, 'shows')` before calling `get_shows()`/`get_show_types()`,
+  rather than relying on the already-safe-but-implicit empty-list fallback.
+
+  **Nav gating**: `partials/_sidebar.html`'s `/backstage/shows` link wrapped in
+  `feature_enabled(g.tenant, 'shows')`, same convention as the `shifts` fix. Other
+  internal links to `/backstage/shows` (admin.html, comms.html, backstage_layout.html,
+  backstage_volunteer_shifts.html, `_shows_bookings_js.html`) deliberately NOT touched —
+  scope was the primary nav only, matching what was actually asked; a disabled vessel's
+  route still 404s regardless of any internal link pointing at it.
+
+  **`volunteer_shifts`' FK to `{prefix}_shows(id)`** stays unconditional in `db_init.py`
+  — SQLite doesn't validate FK targets at `CREATE TABLE` time, and nothing inserts into
+  `volunteer_shifts` without `create_show()` running first, so a shows-disabled vessel's
+  shifts table just stays empty. Not a new risk; confirmed by reading `db_init.py`
+  directly before deciding not to touch it.
+
+  Old files deleted (moved to `_to_delete/` — device bridge can't unlink mounted files
+  directly, same as every other delete this project does; actual `rm` is Alex's, from
+  his own terminal): `vessel_engine/db/bigyes/shows.py`,
+  `vessel_engine/db/bigyes/ticket_tiers.py`, `vessel_engine/routes/bigyes_ticket_tiers.py`.
+  `tests/test_ticket_tiers.py` (21 real pre-existing tests, Phase 6.12b) — import path
+  updated to the new module location, nothing else about it changed.
+
+  **Test suite run** (per "we want to run tests always" — KOTODAMA_CRITICAL_RULES.md):
+  used the documented tar-snapshot workaround (device_bash has no network) to build a
+  venv and run pytest in the cloud container. Found and fixed one real regression from
+  this migration: `tests/test_ticket_tiers.py`'s HTTP-layer tests (`TestTicketTierApi`)
+  broke because the newly-gated routes 404 for a freshly provisioned vessel with no
+  `"shows"` Rune flag set — fixed the `api_show_id` fixture to explicitly enable it
+  before hitting the routes. 209 passed, 1 pre-existing unrelated failure
+  (`test_nd_mode_views.py::test_inline_scripts_are_syntactically_valid[ensemble_room.html]`
+  — a test-harness mock-context gap predating this migration; `ensemble_room.html` and
+  its route were not touched by 14.2).
+
+  **Blocking finding, now resolved**: `default_enabled: True` in `_registry.py` is
+  documentation only — nothing reads it at runtime. `feature_enabled()` only reads the
+  vessel's stored Rune `features` dict, and `shows` was not in
+  `tenant_service.DEFAULT_CONFIG`. Flagged to Alex as release-blocking; **Alex ran
+  `python scripts/enable_module.py bigyes shows` from his terminal and confirmed it's
+  enabled** — BigYes's shows pages are safe to deploy. (The same gap — registry
+  `default_enabled` not being auto-applied at provisioning — still exists for every
+  other optional module and for any future vessel; closing it properly is Phase 14.3's
+  job, not patched here beyond this one vessel.)
   - Commit: `phase(14.2): migrate shows into vessel_engine/modules/shows/`
 
 - [ ] 14.3 Wire the provisioning picker: `kotodama_admin/routes.py::conjure_vessel()`

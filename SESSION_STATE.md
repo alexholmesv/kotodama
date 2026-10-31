@@ -4,6 +4,81 @@
 
 ---
 
+## 2026-10-31 (continued) — Phase 14.2 done: `shows` migrated into `vessel_engine/modules/shows/`
+
+**Alex: "continue."** Per the project's clarifying-questions rule, asked 3 questions
+before touching code (ticket-tiers scope, context.py gating approach, nav-gating now
+vs. later) — answers: migrate ticket tiers in too, gate behind `feature_enabled`, wrap
+the nav link now.
+
+**Shipped** (staged, not yet committed — handoff below, per Rule 0):
+- New `vessel_engine/modules/shows/` fully implemented (the folder already existed as
+  a 54-line never-implemented scaffold stub from `scaffold_module.py` — filled it in
+  rather than creating fresh): `db.py` (363 lines — shows CRUD + show types + ticket
+  tiers, migrated with care after an initial draft of the ticket-tier section was
+  caught being reinvented from memory with wrong field names; re-verified against the
+  real source file and rewritten verbatim before placing), `routes.py` (362 lines — 14
+  routes), `__init__.py` (run_migrations calls both schema-ensure functions),
+  `MODULE.md`, `tests/` (placeholder, same convention as `class_tracker` when new).
+- `vessel_engine/modules/_registry.py`: new `"shows"` entry — the one module whose
+  `archetypes` list is `["performing_arts_school"]` only, not `["school", ...]` like
+  every other entry — this is the actual design point 14.1's archetype exists for.
+  `default_enabled: True`, `gated: True`.
+- `db_init.py`: removed the unconditional `show_types`/`shows`/`show_cast` CREATE TABLE
+  statements (3 tables, as MASTER_PLAN named). `volunteer_shifts`' FK to
+  `{prefix}_shows(id)` left alone — confirmed safe (SQLite doesn't validate FK targets
+  at CREATE TABLE time; nothing inserts into volunteer_shifts without create_show()
+  running first).
+- Deleted (old implementation, fully migrated): `vessel_engine/db/bigyes/shows.py`,
+  `vessel_engine/db/bigyes/ticket_tiers.py`, `vessel_engine/routes/bigyes_ticket_tiers.py`.
+  Also removed `/api/show-types` from `vessel_engine/routes/roster.py` (it had been
+  stranded there since the original Phase 2 route split despite being 100% shows data)
+  and trimmed `vessel_engine/routes/bigyes.py` down to just `backstage_scene_library`
+  and `ensemble_room` (the only 2 routes in that file that weren't shows-specific).
+- `vessel_engine/db/__init__.py`: removed the now-dead shows/ticket-tiers re-exports.
+- Cross-cutting callers updated to import from the new location and gate on
+  `feature_enabled(tenant, 'shows')` before calling: `vessel_engine/context.py`
+  (`_build_bigyes_context()`), `vessel_engine/routes/finance.py` (2 report builders),
+  `vessel_engine/routes/settings.py` (dashboard + volunteer-section builder).
+- `instances/bigyes/templates/partials/_sidebar.html`: `/backstage/shows` nav link
+  wrapped in `feature_enabled(g.tenant, 'shows')`, same convention as the `shifts` fix.
+  Other internal links to `/backstage/shows` (admin.html, comms.html,
+  backstage_layout.html, backstage_volunteer_shifts.html, `_shows_bookings_js.html`)
+  deliberately left alone — out of the asked scope, and harmless (route 404s regardless
+  of disabled-feature internal links).
+- `vessel_engine/routes/__init__.py`: dropped the deleted `bigyes_ticket_tiers` import,
+  added `import vessel_engine.modules.shows`.
+- `tests/test_ticket_tiers.py` (21 real pre-existing tests, Phase 6.12b): import path
+  updated to `vessel_engine.modules.shows.db`, nothing else touched.
+
+**Verified**: all 150 project `.py` files parse clean (`ast.parse`, checked after every
+edit, not just at the end). `git status --short` reviewed; `_to_delete/` now also holds
+the 3 deleted files' `.bak` copies (device bridge can't unlink mounted files — same
+`mv`-workaround as always) alongside the pre-existing cruft Alex already knows about.
+
+**Test suite run** (tar-snapshot workaround to a networked cloud container, python3.11
+venv): 209 passed, 1 pre-existing unrelated failure
+(`test_nd_mode_views.py::test_inline_scripts_are_syntactically_valid[ensemble_room.html]`
+— predates this migration, untouched route/template). Found and fixed one real
+regression: `tests/test_ticket_tiers.py`'s `api_show_id` fixture didn't enable the
+`shows` Rune flag on its freshly-provisioned test vessel, so the newly-gated routes
+404'd — fixed by explicitly enabling it in the fixture before creating the test show.
+
+**Blocking finding, now resolved**: `_registry.py`'s `default_enabled: True` for
+`shows` is documentation only, not auto-applied — `feature_enabled()` only reads the
+vessel's stored Rune `features` dict, and `shows` isn't in
+`tenant_service.DEFAULT_CONFIG`. **Alex ran `python scripts/enable_module.py bigyes
+shows` from his terminal and confirmed it's enabled** on BigYes's live production
+Runes — safe to merge.
+
+**Not committed — per Rule 0, handed to Alex's own terminal.**
+
+**Next up**: Phase 14.3 — wire the archetype-aware module picker into
+`kotodama_admin/routes.py::conjure_vessel()` (currently collects a form but never
+populates `config_overrides`).
+
+---
+
 ## 2026-10-31 — Phase 14.1 done: `performing_arts_school` archetype scaffolded
 
 **Alex: "we are moving on with the master plan."** Per the project's own clarifying-questions

@@ -32,7 +32,6 @@ from vessel_engine.db import (
     get_clients_as_users,
     get_clients_with_payment_info,
     get_member_payments,
-    get_show_types,
     get_trainers,
     log_action,
     restore_bulk,
@@ -465,17 +464,6 @@ def api_bulk_restore():
         return jsonify({"ok": False, "error": "Invalid payload"}), 400
     count = restore_bulk(g.tenant, entity_type, ids)
     return jsonify({"ok": True, "restored": count})
-
-
-# ---------------------------------------------------------------------------
-# API — Show types
-# ---------------------------------------------------------------------------
-
-@vessel_bp.route('/api/show-types', methods=['GET'])
-@require_vessel_auth
-def api_show_types():
-    """Return all show types for the current vessel."""
-    return jsonify(get_show_types(g.tenant))
 
 
 # ---------------------------------------------------------------------------

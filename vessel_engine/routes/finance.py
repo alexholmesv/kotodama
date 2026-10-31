@@ -34,11 +34,12 @@ from vessel_engine.db import (
     get_recurring_expenses_summary,
     get_reporting_kpi,
     get_shifts,
-    get_shows,
     mark_member_payment_status,
     mark_payment_status,
     update_client_extended,
 )
+from vessel_engine.modules import feature_enabled
+from vessel_engine.modules.shows.db import get_shows
 from vessel_engine.renderer import render_vessel_template
 from vessel_engine.routes import vessel_bp
 
@@ -310,7 +311,7 @@ def backstage_finances():
         })
 
     show_balances = []
-    for s in get_shows(g.tenant):
+    for s in (get_shows(g.tenant) if feature_enabled(g.tenant, 'shows') else []):
         tickets    = s.get('tickets_sold') or 0
         gross      = float(s.get('revenue_override') or 0)
         cost_str   = s.get('cost') or ''
@@ -426,7 +427,7 @@ def api_reports_show_efficiency():
                 (s.get("tickets_sold") or 0) / max(s.get("capacity") or 1, 1) * 100, 1
             ),
         }
-        for s in get_shows(g.tenant)
+        for s in (get_shows(g.tenant) if feature_enabled(g.tenant, 'shows') else [])
     ]
     return jsonify({"ok": True, "shows": shows})
 

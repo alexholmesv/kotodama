@@ -34,7 +34,6 @@ from vessel_engine.db import (
     get_dashboard_stats,
     get_payment_summary_kpi,
     get_shifts,
-    get_shows,
     get_student_trophies,
     get_students_for_messaging,
     get_terms,
@@ -42,6 +41,8 @@ from vessel_engine.db import (
     seed_default_terms,
     update_client_extended,
 )
+from vessel_engine.modules import feature_enabled
+from vessel_engine.modules.shows.db import get_shows
 from vessel_engine.renderer import render_vessel_template
 from vessel_engine.routes import vessel_bp
 from vessel_engine.routes._helpers import _actor, _can_switch_view
@@ -207,7 +208,7 @@ def dashboard():
             show_section=None,
             active_page='dashboard',
         )
-        ctx['shows'] = get_shows(g.tenant, upcoming_only=True)
+        ctx['shows'] = get_shows(g.tenant, upcoming_only=True) if feature_enabled(g.tenant, 'shows') else []
         return render_vessel_template('admin.html', **ctx)
 
     belt_dist = get_belt_distribution(g.tenant)
@@ -400,7 +401,7 @@ def profile():
             })
 
     # Build shows + shifts for volunteer section
-    all_shows = get_shows(g.tenant)
+    all_shows = get_shows(g.tenant) if feature_enabled(g.tenant, 'shows') else []
     all_shifts = get_shifts(g.tenant)
 
     def _initials(name: str) -> str:

@@ -95,6 +95,23 @@ MODULES = {
         "gated": False,
         "core": True,
     },
+    "shows": {
+        "name": "Shows",
+        "description": "Show scheduling, cast assignment, and ticket tiers",
+        # Deliberately NOT "school" here, unlike every other entry above —
+        # this is the headline distinction performing_arts_school exists
+        # for (areas/module-architecture.md): plain school/dojo/gym never
+        # offer shows at all, it isn't just toggled off. BigYes is the one
+        # live exception: it's archetype=school but has shipped shows since
+        # before the module system existed (default_enabled=True below
+        # preserves that regardless of this list — nothing reads
+        # "archetypes" at runtime yet; it's metadata for 14.3's picker).
+        # Not retroactively relabeling BigYes as performing_arts_school —
+        # out of scope for this migration, flagged in module-architecture.md.
+        "archetypes": ["performing_arts_school"],
+        "default_enabled": True,
+        "gated": True,
+    },
 }
 
 

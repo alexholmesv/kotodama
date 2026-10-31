@@ -18,9 +18,9 @@ from vessel_engine.db import (
     get_classes,
     get_clients_as_users,
     get_shifts,
-    get_shows,
-    get_show_types,
 )
+from vessel_engine.modules import feature_enabled
+from vessel_engine.modules.shows.db import get_show_types, get_shows
 
 # ── Module Constants ────────────────────────────────────────────────────────
 
@@ -69,9 +69,10 @@ def _build_bigyes_context(tenant: dict, **overrides) -> dict:
 
     all_users = get_clients_as_users(tenant, include_inactive=True)
     all_classes = get_classes(tenant)
-    all_shows = get_shows(tenant)
+    shows_on = feature_enabled(tenant, 'shows')
+    all_shows = get_shows(tenant) if shows_on else []
     all_shifts = get_shifts(tenant)
-    all_show_types = get_show_types(tenant)
+    all_show_types = get_show_types(tenant) if shows_on else []
 
     # Hide ghost owner-client rows from non-superadmin viewers so owners can
     # assign themselves to classes / volunteer pools without leaking their
