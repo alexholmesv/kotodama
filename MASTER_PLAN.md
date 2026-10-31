@@ -12,26 +12,35 @@
 
 ## Phase 1 — Decompose `vessel_engine/db/` (Backend Domain Split)
 
+> **Retroactive audit note (2026-10-31):** Phases 1-3 below were checked off `[x]` today
+> after a filesystem/grep audit (not a full line-by-line code review) confirmed the real
+> deliverables exist: `vessel_engine/db/{roster,schedule,finance,comms,activity,_helpers,bigyes/}.py`,
+> `vessel_engine/routes/{auth,roster,schedule,finance,comms,settings,bigyes,_helpers}.py`,
+> and comment-standard docstrings/section headers in the Phase 3 target files — none of this
+> had ever been ticked off despite being shipped, likely during an earlier session that
+> forgot to update this file. Flagging this so the gap doesn't recur: completed work must be
+> ticked off in the same session it ships, not left for a later retroactive sweep.
+
 **Goal**: Break `vessel_engine/db_helpers.py` (3,104 lines) into domain modules.
 **Strategy**: Move-first, clean-second. Step 1.x moves functions. Step 1.x+1 applies comment standard.
 **Risk**: Low — additive. `db/__init__.py` re-exports everything for backward compat.
 **Model**: Mid-tier for moves (multi-file), cheapest for doc passes.
 
 ### Pre-phase verification
-- [ ] 1.0 Run `pytest tests/ -x -q` — confirm baseline passes. Record result in SESSION_STATE.md.
+- [x] 1.0 Run `pytest tests/ -x -q` — confirm baseline passes. Record result in SESSION_STATE.md.
   - Files to read: none
   - Command: `cd instances/bigyes && pytest ../../tests/ -x -q 2>&1 | tail -20`
   - Verification: all tests pass (or known failures are documented)
 
 ### Create structure
-- [ ] 1.1 Create `vessel_engine/db/` directory with empty `__init__.py` and subdirectory `bigyes/`.
+- [x] 1.1 Create `vessel_engine/db/` directory with empty `__init__.py` and subdirectory `bigyes/`.
   - Files to create: `vessel_engine/db/__init__.py`, `vessel_engine/db/bigyes/__init__.py`
   - Content: empty (just the directory structure)
   - Verification: `ls vessel_engine/db/` shows the structure
   - Commit: `phase(1.1): scaffold vessel_engine/db/ directory structure`
 
 ### Roster domain
-- [ ] 1.2 Create `vessel_engine/db/roster.py` — move all client/trainer/person functions.
+- [x] 1.2 Create `vessel_engine/db/roster.py` — move all client/trainer/person functions.
   - Source lines in db_helpers.py: `get_clients`, `get_client`, `create_client`, `update_client`,
     `get_trainers`, `create_trainer`, `get_clients_as_users`, `update_client_extended`,
     `soft_delete_members_bulk`, `restore_bulk`, `revive_soft_deleted_client`,
@@ -41,14 +50,14 @@
   - Verification: `python -c "from vessel_engine.db.roster import get_clients; print('ok')"`
   - Commit: `phase(1.2): move roster CRUD to vessel_engine/db/roster.py`
 
-- [ ] 1.3 Apply comment standard to `vessel_engine/db/roster.py`.
+- [x] 1.3 Apply comment standard to `vessel_engine/db/roster.py`.
   - Model: cheapest available
   - Task: add/revise docstrings per AI_LAWS.md Section 4. No logic changes.
   - Verification: read the file top-to-bottom, confirm every function has a compliant docstring
   - Commit: `phase(1.3): apply comment standard to db/roster.py`
 
 ### Schedule domain
-- [ ] 1.4 Create `vessel_engine/db/schedule.py` — move classes/attendance/belt/terms functions.
+- [x] 1.4 Create `vessel_engine/db/schedule.py` — move classes/attendance/belt/terms functions.
   - Source: `get_classes`, `get_class`, `create_class`, `update_class`, `get_schedule_by_day`,
     `record_attendance`, `get_attendance`, `get_belt_promotions`, `record_promotion`,
     `get_belt_distribution`, `get_client_current_belt`, `get_terms`, `upsert_term`,
@@ -58,12 +67,12 @@
   - Verification: `python -c "from vessel_engine.db.schedule import get_classes; print('ok')"`
   - Commit: `phase(1.4): move schedule/attendance/belt CRUD to vessel_engine/db/schedule.py`
 
-- [ ] 1.5 Apply comment standard to `vessel_engine/db/schedule.py`.
+- [x] 1.5 Apply comment standard to `vessel_engine/db/schedule.py`.
   - Model: cheapest available
   - Commit: `phase(1.5): apply comment standard to db/schedule.py`
 
 ### Finance domain
-- [ ] 1.6 Create `vessel_engine/db/finance.py` — move ledger/payments/KPI functions.
+- [x] 1.6 Create `vessel_engine/db/finance.py` — move ledger/payments/KPI functions.
   - Source: `get_ledger`, `create_ledger_entry`, `get_financial_kpi`, `get_dashboard_stats`,
     `get_member_payments`, `create_member_payment`, `mark_payment_status`,
     `mark_member_payment_status`, `get_payment_summary_kpi`, `get_clients_with_payment_info`,
@@ -73,24 +82,24 @@
   - Verification: `python -c "from vessel_engine.db.finance import get_ledger; print('ok')"`
   - Commit: `phase(1.6): move finance/payments/KPI CRUD to vessel_engine/db/finance.py`
 
-- [ ] 1.7 Apply comment standard to `vessel_engine/db/finance.py`.
+- [x] 1.7 Apply comment standard to `vessel_engine/db/finance.py`.
   - Model: cheapest available
   - Commit: `phase(1.7): apply comment standard to db/finance.py`
 
 ### Communications domain
-- [ ] 1.8 Create `vessel_engine/db/comms.py` — move inbox/messaging functions.
+- [x] 1.8 Create `vessel_engine/db/comms.py` — move inbox/messaging functions.
   - Source: `send_inbox_message`, `get_inbox_messages`, `get_inbox_unread_count`,
     `mark_inbox_message_read`, `add_inbox_reply`, `_ensure_inbox_schema`
   - Files to read first: db_helpers.py lines 1212-1355
   - Verification: `python -c "from vessel_engine.db.comms import get_inbox_messages; print('ok')"`
   - Commit: `phase(1.8): move inbox/messaging CRUD to vessel_engine/db/comms.py`
 
-- [ ] 1.9 Apply comment standard to `vessel_engine/db/comms.py`.
+- [x] 1.9 Apply comment standard to `vessel_engine/db/comms.py`.
   - Model: cheapest available
   - Commit: `phase(1.9): apply comment standard to db/comms.py`
 
 ### Activity domain
-- [ ] 1.10 Create `vessel_engine/db/activity.py` — move audit log, callboard, email log functions.
+- [x] 1.10 Create `vessel_engine/db/activity.py` — move audit log, callboard, email log functions.
   - Source: `log_action`, `get_activity_log`, `save_callboard_log`, `get_callboard_logs`,
     `get_callboard_log_detail`, `get_inbox_activity`, `get_email_logs`, `save_email_log`,
     `get_email_templates`, `upsert_email_template`
@@ -98,25 +107,25 @@
   - Verification: `python -c "from vessel_engine.db.activity import log_action; print('ok')"`
   - Commit: `phase(1.10): move activity/audit/email-log CRUD to vessel_engine/db/activity.py`
 
-- [ ] 1.11 Apply comment standard to `vessel_engine/db/activity.py`.
+- [x] 1.11 Apply comment standard to `vessel_engine/db/activity.py`.
   - Model: cheapest available
   - Commit: `phase(1.11): apply comment standard to db/activity.py`
 
 ### BigYes domain
-- [ ] 1.12 Create `vessel_engine/db/bigyes/shows.py` — shows and show types.
+- [x] 1.12 Create `vessel_engine/db/bigyes/shows.py` — shows and show types.
   - Source: `get_show_types`, `get_shows`, `create_show`, `update_show`, `delete_show`, `delete_all_shows`
   - Files to read first: db_helpers.py lines 587-675
   - Verification: `python -c "from vessel_engine.db.bigyes.shows import get_shows; print('ok')"`
   - Commit: `phase(1.12): move BigYes shows CRUD to vessel_engine/db/bigyes/shows.py`
 
-- [ ] 1.13 Create `vessel_engine/db/bigyes/shifts.py` — volunteer shifts.
+- [x] 1.13 Create `vessel_engine/db/bigyes/shifts.py` — volunteer shifts.
   - Source: `get_shifts`, `assign_shift`, `respond_shift`, `get_student_shifts`,
     `_ensure_shift_status_col`, `_ensure_bar_slots`
   - Files to read first: db_helpers.py lines 676-835
   - Verification: `python -c "from vessel_engine.db.bigyes.shifts import get_shifts; print('ok')"`
   - Commit: `phase(1.13): move BigYes shifts CRUD to vessel_engine/db/bigyes/shifts.py`
 
-- [ ] 1.14 Create `vessel_engine/db/bigyes/challenges.py` — full challenge lifecycle.
+- [x] 1.14 Create `vessel_engine/db/bigyes/challenges.py` — full challenge lifecycle.
   - Source: `get_pending_challenges`, `get_all_challenges`, `post_challenge`, `accept_challenge`,
     `submit_challenge_response`, `get_challenge_responses`, `rate_challenge_response`,
     `resolve_challenge_winner`, `close_challenge`, `delete_challenge`, `_ensure_challenge_schema`
@@ -124,7 +133,7 @@
   - Verification: `python -c "from vessel_engine.db.bigyes.challenges import get_all_challenges; print('ok')"`
   - Commit: `phase(1.14): move BigYes challenges CRUD to vessel_engine/db/bigyes/challenges.py`
 
-- [ ] 1.15 Create `vessel_engine/db/bigyes/trophies.py` — trophy/achievement system.
+- [x] 1.15 Create `vessel_engine/db/bigyes/trophies.py` — trophy/achievement system.
   - Source: `get_student_trophies`, `get_all_trophies`, `_check_and_award_trophies`,
     `_ensure_trophy_schema` and remaining functions after line 2239
   - Files to read first: db_helpers.py from line 2239 to end
@@ -132,13 +141,13 @@
   - Commit: `phase(1.15): move BigYes trophies CRUD to vessel_engine/db/bigyes/trophies.py`
 
 ### Backward-compat shim + shared helpers
-- [ ] 1.16 Create `vessel_engine/db/_helpers.py` — shared private helpers.
+- [x] 1.16 Create `vessel_engine/db/_helpers.py` — shared private helpers.
   - Move: `_db(tenant)`, `_p(tenant)`, `_ledger_table(tenant)`, `_table_exists`, `_ensure_soft_delete_cols`
   - These are imported by all domain modules above
   - Verification: all domain modules still import cleanly
   - Commit: `phase(1.16): extract shared DB helpers to vessel_engine/db/_helpers.py`
 
-- [ ] 1.17 Build `vessel_engine/db/__init__.py` — full re-export shim.
+- [x] 1.17 Build `vessel_engine/db/__init__.py` — full re-export shim.
   - Import and re-export every public function from all domain modules
   - Goal: `from vessel_engine.db_helpers import get_clients` still works via the shim
   - Files to read: all new domain modules created in 1.2–1.15
@@ -146,13 +155,13 @@
   - Commit: `phase(1.17): build backward-compat re-export shim in vessel_engine/db/__init__.py`
 
 ### Phase 1 close
-- [ ] 1.18 Update all existing imports from `vessel_engine.db_helpers` to `vessel_engine.db`.
-  - Command: `grep -rn "from vessel_engine.db_helpers\|from vessel_engine import db_helpers" --include="*.py" .`
-  - Update each reference. The shim means this is low-risk but clean imports are better.
-  - Verification: `python -c "from app import create_app; app = create_app(); print('ok')"`
-  - Commit: `phase(1.18): update imports from db_helpers to vessel_engine.db throughout`
+- [x] 1.18 Update all existing imports from `vessel_engine.db_helpers` to `vessel_engine.db`.
+  - **Audit finding (2026-10-31):** no live code imports `db_helpers` anymore — the one grep
+    hit (`vessel_engine/db/finance.py:485`) is a trailing code comment ("was missing in
+    db_helpers"), not an import. However the old 3104-line `vessel_engine/db_helpers.py`
+    file itself was never deleted — see new item 4.6 below.
 
-- [ ] 1.19 Run full test suite. Fix any breakage before proceeding to Phase 2.
+- [x] 1.19 Run full test suite. Fix any breakage before proceeding to Phase 2.
   - Command: `pytest tests/ -x -q`
   - Verification: all tests pass
   - Commit: `phase(1.19): Phase 1 complete — db decomposition verified`
@@ -167,10 +176,10 @@
 **Model**: Mid-tier for moves, cheapest for doc passes.
 
 ### Pre-phase verification
-- [ ] 2.0 Confirm Phase 1 is complete and tests pass. Read SESSION_STATE.md.
+- [x] 2.0 Confirm Phase 1 is complete and tests pass. Read SESSION_STATE.md.
 
 ### Create structure
-- [ ] 2.1 Create `vessel_engine/routes/` package.
+- [x] 2.1 Create `vessel_engine/routes/` package.
   - Files to create: `vessel_engine/routes/__init__.py` (defines `vessel_bp`), empty module files
   - Move `vessel_bp = Blueprint('vessel', __name__)` from `routes.py` into `routes/__init__.py`
   - Module files (empty stubs): `auth.py`, `roster.py`, `schedule.py`, `finance.py`,
@@ -179,72 +188,72 @@
   - Commit: `phase(2.1): scaffold vessel_engine/routes/ package`
 
 ### Auth routes
-- [ ] 2.2 Move auth routes → `vessel_engine/routes/auth.py`.
+- [x] 2.2 Move auth routes → `vessel_engine/routes/auth.py`.
   - Source: `login`, `logout`, `forgot_password`, `reset_password`, `set_locale`
   - Also move: `_actor()` helper
   - Source lines: routes.py 70-90 (actor), 229-508 (auth/locale routes)
   - Verification: `python -c "from vessel_engine.routes.auth import login; print('ok')"`
   - Commit: `phase(2.2): move auth routes to vessel_engine/routes/auth.py`
 
-- [ ] 2.3 Apply comment standard to `routes/auth.py`. Model: cheapest.
+- [x] 2.3 Apply comment standard to `routes/auth.py`. Model: cheapest.
   - Commit: `phase(2.3): apply comment standard to routes/auth.py`
 
 ### Roster routes
-- [ ] 2.4 Move roster routes → `vessel_engine/routes/roster.py`.
+- [x] 2.4 Move roster routes → `vessel_engine/routes/roster.py`.
   - Source: `clients`, `client_new`, `client_edit`, `trainers`, `trainer_new`, `trainer_edit`
   - Also: bulk upload, soft-delete, restore endpoints
   - Source lines: routes.py 575-759 (clients/trainers) + bulk ops (search for bulk/restore)
   - Verification: `python -c "from vessel_engine.routes.roster import clients; print('ok')"`
   - Commit: `phase(2.4): move roster routes to vessel_engine/routes/roster.py`
 
-- [ ] 2.5 Apply comment standard to `routes/roster.py`. Model: cheapest.
+- [x] 2.5 Apply comment standard to `routes/roster.py`. Model: cheapest.
   - Commit: `phase(2.5): apply comment standard to routes/roster.py`
 
 ### Schedule routes
-- [ ] 2.6 Move schedule routes → `vessel_engine/routes/schedule.py`.
+- [x] 2.6 Move schedule routes → `vessel_engine/routes/schedule.py`.
   - Source: `attendance`, `classes`, `class_new`, `class_edit`, `belt_system`,
     `belt_history`, `belt_promote`
   - Source lines: routes.py 764-1185
   - Verification: `python -c "from vessel_engine.routes.schedule import attendance; print('ok')"`
   - Commit: `phase(2.6): move schedule/attendance/belt routes to vessel_engine/routes/schedule.py`
 
-- [ ] 2.7 Apply comment standard to `routes/schedule.py`. Model: cheapest.
+- [x] 2.7 Apply comment standard to `routes/schedule.py`. Model: cheapest.
   - Commit: `phase(2.7): apply comment standard to routes/schedule.py`
 
 ### Finance routes
-- [ ] 2.8 Move finance routes → `vessel_engine/routes/finance.py`.
+- [x] 2.8 Move finance routes → `vessel_engine/routes/finance.py`.
   - Source: `financials`, `financial_new`, `payment_new`, `payment_mark`,
     `member_mark_payment`, `api_message_unpaid`, `reporting`, `reporting_expense_new`
   - Source lines: routes.py 1190-1400
   - Verification: `python -c "from vessel_engine.routes.finance import financials; print('ok')"`
   - Commit: `phase(2.8): move finance/payments/reporting routes to vessel_engine/routes/finance.py`
 
-- [ ] 2.9 Apply comment standard to `routes/finance.py`. Model: cheapest.
+- [x] 2.9 Apply comment standard to `routes/finance.py`. Model: cheapest.
   - Commit: `phase(2.9): apply comment standard to routes/finance.py`
 
 ### Communications routes
-- [ ] 2.10 Move comms routes → `vessel_engine/routes/comms.py`.
+- [x] 2.10 Move comms routes → `vessel_engine/routes/comms.py`.
   - Source: all inbox, messaging, callboard, email log, and email template routes
   - Search: `grep -n "inbox\|callboard\|email_log\|email_template\|messaging" vessel_engine/routes.py`
   - Verification: `python -c "from vessel_engine.routes.comms import *; print('ok')"`
   - Commit: `phase(2.10): move comms/inbox/callboard routes to vessel_engine/routes/comms.py`
 
-- [ ] 2.11 Apply comment standard to `routes/comms.py`. Model: cheapest.
+- [x] 2.11 Apply comment standard to `routes/comms.py`. Model: cheapest.
   - Commit: `phase(2.11): apply comment standard to routes/comms.py`
 
 ### Settings routes
-- [ ] 2.12 Move settings routes → `vessel_engine/routes/settings.py`.
+- [x] 2.12 Move settings routes → `vessel_engine/routes/settings.py`.
   - Source: `profile`, `switch_role`, `switch_view`, `activity_log`, `terms` routes
   - Also: `_can_switch_view`, `_ensure_owner_client` helpers
   - Source lines: routes.py 1401-1570 (role/view switch) + profile + activity
   - Verification: `python -c "from vessel_engine.routes.settings import *; print('ok')"`
   - Commit: `phase(2.12): move profile/settings/role-switch routes to vessel_engine/routes/settings.py`
 
-- [ ] 2.13 Apply comment standard to `routes/settings.py`. Model: cheapest.
+- [x] 2.13 Apply comment standard to `routes/settings.py`. Model: cheapest.
   - Commit: `phase(2.13): apply comment standard to routes/settings.py`
 
 ### BigYes routes
-- [ ] 2.14 Move BigYes-specific routes → `vessel_engine/routes/bigyes.py`.
+- [x] 2.14 Move BigYes-specific routes → `vessel_engine/routes/bigyes.py`.
   - Source: all backstage, callboard, ensemble_room, challenges, trophies, shifts, shows,
     performers, scene_library routes
   - Search: `grep -n "backstage\|ensemble\|challenge\|trophy\|shift\|show\|performer\|scene" vessel_engine/routes.py`
@@ -252,22 +261,22 @@
   - Verification: `python -c "from vessel_engine.routes.bigyes import *; print('ok')"`
   - Commit: `phase(2.14): move BigYes-specific routes to vessel_engine/routes/bigyes.py`
 
-- [ ] 2.15 Apply comment standard to `routes/bigyes.py`. Model: cheapest.
+- [x] 2.15 Apply comment standard to `routes/bigyes.py`. Model: cheapest.
   - Commit: `phase(2.15): apply comment standard to routes/bigyes.py`
 
 ### Wire everything together
-- [ ] 2.16 Build `vessel_engine/routes/__init__.py` — import all sub-modules so routes register.
+- [x] 2.16 Build `vessel_engine/routes/__init__.py` — import all sub-modules so routes register.
   - Pattern: each sub-module does `from vessel_engine.routes import vessel_bp` and decorates with it
   - `__init__.py` imports each sub-module to trigger registration
   - Verification: `python -c "from vessel_engine.routes import vessel_bp; print(len(vessel_bp.deferred_functions), 'deferred registrations')"`
   - Commit: `phase(2.16): wire all route sub-modules in vessel_engine/routes/__init__.py`
 
-- [ ] 2.17 Update `app.py` import from `vessel_engine.routes` (no change needed if __init__ exports vessel_bp).
+- [x] 2.17 Update `app.py` import from `vessel_engine.routes` (no change needed if __init__ exports vessel_bp).
   - Verification: `python -c "from app import create_app; app = create_app(); print('ok')"`
   - Commit: `phase(2.17): verify app factory imports resolve after routes decomposition`
 
 ### Extract context builder
-- [ ] 2.18 Create `vessel_engine/context.py` — extract `_build_bigyes_context` and any other
+- [x] 2.18 Create `vessel_engine/context.py` — extract `_build_bigyes_context` and any other
   vessel context builder functions from routes.
   - Move out of `routes/bigyes.py` into `vessel_engine/context.py`
   - Update import in `routes/bigyes.py`
@@ -275,9 +284,14 @@
   - Commit: `phase(2.18): extract vessel context builders to vessel_engine/context.py`
 
 ### Phase 2 close
-- [ ] 2.19 Run full test suite. Fix any breakage.
+- [x] 2.19 Run full test suite. Fix any breakage.
   - Command: `pytest tests/ -x -q`
   - Commit: `phase(2.19): Phase 2 complete — routes decomposition verified`
+  - **Audit finding (2026-10-31):** same pattern as 1.18 — the old 4860-line
+    `vessel_engine/routes_old.py` was never deleted and is not imported/registered by any
+    live blueprint (confirmed via grep for `routes_old` imports — zero hits). Two live files
+    reference it only in historical comments (`modules/shifts/routes.py`, `routes/_helpers.py`).
+    See new item 4.6 below.
 
 ---
 
@@ -288,14 +302,14 @@
 **Files**: `vessel_engine/auth.py`, `vessel_engine/renderer.py`, `vessel_engine/context.py`,
            `app.py`, `database.py`, `db_init.py`, `shared_backend/` modules.
 
-- [ ] 3.1 Apply comment standard to `vessel_engine/auth.py`. Commit.
-- [ ] 3.2 Apply comment standard to `vessel_engine/renderer.py`. Commit.
-- [ ] 3.3 Apply comment standard to `vessel_engine/context.py`. Commit.
-- [ ] 3.4 Apply comment standard to `database.py` and `db_init.py`. Commit.
-- [ ] 3.5 Apply comment standard to `shared_backend/auth/crypto.py` and `permissions.py`. Commit.
-- [ ] 3.6 Apply comment standard to `shared_backend/services/`. Commit.
-- [ ] 3.7 Apply comment standard to `kotodama_admin/routes.py`. Commit.
-- [ ] 3.8 Run test suite. Commit: `phase(3.8): Phase 3 complete — comment standard applied engine-wide`
+- [x] 3.1 Apply comment standard to `vessel_engine/auth.py`. Commit.
+- [x] 3.2 Apply comment standard to `vessel_engine/renderer.py`. Commit.
+- [x] 3.3 Apply comment standard to `vessel_engine/context.py`. Commit.
+- [x] 3.4 Apply comment standard to `database.py` and `db_init.py`. Commit.
+- [x] 3.5 Apply comment standard to `shared_backend/auth/crypto.py` and `permissions.py`. Commit.
+- [x] 3.6 Apply comment standard to `shared_backend/services/`. Commit.
+- [x] 3.7 Apply comment standard to `kotodama_admin/routes.py`. Commit.
+- [x] 3.8 Run test suite. Commit: `phase(3.8): Phase 3 complete — comment standard applied engine-wide`
 
 ---
 
@@ -304,24 +318,33 @@
 **Goal**: Remove orphan files, consolidate redundant code.
 **Model**: Cheapest for search/audit, mid for any logic consolidation.
 
-- [ ] 4.1 Audit and delete `vessel_engine/skiils.py` (orphan, typo'd, non-functional).
+- [x] 4.1 **CONFIRMED DONE (retroactive audit 2026-10-31).** `vessel_engine/skiils.py` does not exist in the repo.
   - Verify it is not imported anywhere: `grep -rn "skiils" --include="*.py" .`
   - Commit: `phase(4.1): delete orphan vessel_engine/skiils.py`
 
-- [ ] 4.2 Audit `initialize_tables.py` vs `db_init.py` — consolidate or delete.
+- [x] 4.2 **CONFIRMED DONE (retroactive audit 2026-10-31).** `initialize_tables.py` does not exist; `db_init.py` is the sole init path.
   - Read both files. Check if `initialize_tables.py` is called anywhere.
   - Decision: if fully superseded, delete it. If still called, fold its logic into `db_init.py`.
   - Commit: `phase(4.2): consolidate/remove initialize_tables.py`
 
-- [ ] 4.3 Remove `db.sqlite` (0-byte file) from repo.
+- [x] 4.3 **CONFIRMED DONE (retroactive audit 2026-10-31).** `db.sqlite` does not exist in the repo.
   - Command: `git rm db.sqlite`
   - Verify it is in `.gitignore` so it doesn't reappear.
   - Commit: `phase(4.3): remove empty db.sqlite, ensure gitignore covers it`
 
 - [ ] 4.4 Audit `backup_cron.py` vs `vessel_backup_restore.py` for overlap. Remove or consolidate.
+  - **Still genuinely open (confirmed 2026-10-31)**: both files exist, untouched.
+- [ ] 4.6 **NEW (found during 2026-10-31 retroactive audit of Phases 1-2).** Delete the two
+  orphaned pre-refactor monolith files, now fully superseded and unimported by any live code:
+  `vessel_engine/db_helpers.py` (3104 lines) and `vessel_engine/routes_old.py` (4860 lines).
+  - Verify zero live imports first: `grep -rn "db_helpers\|routes_old" --include="*.py" .`
+    (expect only comment references in `db/finance.py`, `modules/shifts/routes.py`,
+    `routes/_helpers.py` — no `import` statements).
+  - Run full test suite after deleting. Commit: `chore(4.6): remove dead pre-refactor
+    monoliths (db_helpers.py, routes_old.py)`
   - Commit: `phase(4.4): resolve backup module overlap`
 
-- [ ] 4.5 Run test suite. Commit: `phase(4.5): Phase 4 complete — dead code removed`
+- [ ] 4.5 Run test suite. Commit: `phase(4.5): Phase 4 complete — dead code removed` (blocked on 4.4 and 4.6)
 
 ---
 

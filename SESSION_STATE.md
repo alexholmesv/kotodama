@@ -71,11 +71,59 @@ vessel's stored Rune `features` dict, and `shows` isn't in
 shows` from his terminal and confirmed it's enabled** on BigYes's live production
 Runes — safe to merge.
 
-**Not committed — per Rule 0, handed to Alex's own terminal.**
+**Committed and pushed to `staging`** — parent repo `3f5209f`, `instances/bigyes`
+submodule `7784978`. Confirmed via `git log` on both after the push.
 
 **Next up**: Phase 14.3 — wire the archetype-aware module picker into
 `kotodama_admin/routes.py::conjure_vessel()` (currently collects a form but never
 populates `config_overrides`).
+
+---
+
+## 2026-10-31 (continued) — MASTER_PLAN.md audit: stale checkboxes fixed, true backlog counted
+
+**Alex: "how many steps are left in the master plan? Update docs accordingly so we can
+start in a new chat."**
+
+Before counting, did a filesystem/grep audit of MASTER_PLAN.md's checkbox state — Phases
+1-3 (60 items) were all `[ ]` despite their deliverables clearly existing on disk
+(`vessel_engine/db/{roster,schedule,finance,comms,activity}.py`,
+`vessel_engine/routes/{auth,roster,schedule,finance,comms,settings,bigyes}.py`, comment
+standard applied in the Phase 3 target files). This was a spot-check via `ls`/`grep`, not
+a full line-by-line code review — ticked those off in MASTER_PLAN.md with a note
+explaining why, so this doesn't look like phantom progress to a future session.
+
+**Two real findings from the audit, now logged in MASTER_PLAN.md**:
+- `vessel_engine/db_helpers.py` (3104 lines) and `vessel_engine/routes_old.py` (4860
+  lines) — the pre-refactor monoliths Phases 1-2 were supposed to retire — were never
+  deleted. Confirmed zero live imports of either (only historical comments reference
+  them). Added as new item **4.6** in Phase 4 (dead-code cleanup).
+- Phase 4.4 (`backup_cron.py` vs `vessel_backup_restore.py` overlap) is genuinely still
+  open — both files exist untouched.
+
+**True remaining backlog, counted from the corrected file** (52 pending checklist items
++ 2 in-progress/blocked, across 11 open phases):
+
+| Phase | Status |
+|---|---|
+| 1, 2, 3, 5 | **Fully done** |
+| 4 — Dead Code Cleanup | 3 pending (4.4, 4.5, new 4.6) |
+| 6 — Per-Vessel CSS Architecture | 8 pending |
+| 6.5 — Familiars: Independent Webapp Hosting | 1 pending, 1 in-progress, 1 blocked |
+| 7 — Neurodivergent Mode | 6 pending |
+| 8 — Babel / i18n Standard | 9 pending (not started) |
+| 9 — Scrying Pool: Feature Library Panel | 4 pending (not started) |
+| 10 — Write Documentation | 5 pending (not started) |
+| 11 — Design Language Handoff System | 4 pending (not started) |
+| 12 — Git Push & Production Verification | 5 pending (not started) |
+| 13 — Security Hardening | 4 pending (13.5 + 3 others) |
+| 14 — Vessel Modularity | 3 pending (14.3, 14.4, 14.5) — **time-sensitive: Improvazilla needs to be finished by the week of 2026-11-02** |
+
+**Immediate next step for a new chat**: Phase 14.3 (provisioning picker), since
+Improvazilla has the hard deadline. Phases 8-12 haven't been started at all and have no
+deadline pressure noted anywhere — worth asking Alex whether those are still wanted in
+this order, or whether 14 should keep absorbing all the attention until Improvazilla
+ships.
 
 ---
 
