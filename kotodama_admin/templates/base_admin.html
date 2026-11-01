@@ -382,7 +382,7 @@
                 </div>
                 <div class="field">
                   <label>Elemental Affinity *</label>
-                  <select name="archetype" required>
+                  <select name="archetype" id="conjure-archetype" required onchange="filterConjureModules(this.value)">
                     <option value="" disabled selected>Choose archetype…</option>
                     <option value="base">base</option>
                     <option value="school">school (Air / Mind)</option>
@@ -393,6 +393,19 @@
                     <option value="performing_arts_school">performing_arts_school (Aether / Craft)</option>
                   </select>
                 </div>
+              </div>
+              <div class="field" id="conjure-modules-section" style="margin-top:12px; display:none;">
+                <label>Modules</label>
+                {% for module_id, m in modules.items() %}
+                <label class="flex items-center gap-3 conjure-module-row"
+                       data-archetypes="{{ m.archetypes | join(',') }}"
+                       style="margin-top:6px; {% if m.core %}opacity:.45;{% endif %}">
+                  <input type="checkbox" name="feature_{{ module_id }}" value="1"
+                         {% if m.core %}checked disabled{% endif %}
+                         style="width:15px; height:15px; accent-color:var(--accent);">
+                  <span class="caption">{{ m.name }}{% if m.core %} <em>(core — always on)</em>{% endif %}</span>
+                </label>
+                {% endfor %}
               </div>
               <div class="field">
                 <label>Custom Domain</label>
@@ -545,6 +558,18 @@
   function syncSubdomain(slug) {
     var sub = document.getElementById('conjure-subdomain');
     if (sub && !sub._manual) sub.value = slug ? slug + '.localhost' : '';
+  }
+  function filterConjureModules(archetype) {
+    var section = document.getElementById('conjure-modules-section');
+    if (!section) return;
+    var anyVisible = false;
+    section.querySelectorAll('.conjure-module-row').forEach(function (row) {
+      var archetypes = (row.dataset.archetypes || '').split(',');
+      var visible = !!archetype && archetypes.indexOf(archetype) !== -1;
+      row.style.display = visible ? '' : 'none';
+      if (visible) anyVisible = true;
+    });
+    section.style.display = anyVisible ? '' : 'none';
   }
   document.addEventListener('DOMContentLoaded', function () {
     var sub = document.getElementById('conjure-subdomain');

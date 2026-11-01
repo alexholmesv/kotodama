@@ -21,6 +21,7 @@ from shared_backend.services.superuser_service import (
     summon_vessel_owner, get_vessel_owners, dismiss_vessel_owner,
 )
 from shared_backend.services.tenant_service import get_tenant_config, update_tenant_config
+from vessel_engine.modules._registry import MODULES
 from shared_backend.services.familiar_service import (
     get_all_familiars, create_familiar, refresh_familiar_health, delete_familiar,
 )
@@ -123,7 +124,7 @@ def scrying_pool():
             config = {}
         tenants.append({**t, '_config': config})
     audit = get_audit_log(limit=20)
-    return render_template('base_admin.html', tenants=tenants, audit=audit, section='scrying_pool')
+    return render_template('base_admin.html', tenants=tenants, audit=audit, section='scrying_pool', modules=MODULES)
 
 
 # ── Vessel Provisioning (Conjure) ──────────────────────────────────────────
@@ -141,6 +142,10 @@ def conjure_vessel():
     - custom_domain: optional custom domain
     - enable_git: checkbox to initialize git submodule
     - force_clean: checkbox to overwrite existing instance folder
+    - feature_<module_id>: optional checkboxes for each MODULES entry whose
+      "archetypes" list includes the chosen archetype (e.g. feature_shows for
+      performing_arts_school); core features are always on regardless of
+      what's submitted
 
     Optional file upload 'seed_backup' (.7z archive) seeds the new vessel
     with data from an existing backup, overwriting archetype template files.
@@ -160,6 +165,30 @@ def conjure_vessel():
         flash('Slug, name, subdomain, and archetype are all required.', 'error')
         return redirect(url_for('admin.scrying_pool'))
 
+    # Build the optional-modules feature dict from the submitted checkboxes,
+    # scoped to whatever MODULES entries this archetype actually offers (the
+    # form's own JS hides rows for other archetypes, but a resubmit with a
+    # different archetype than what was shown must not silently enable a
+    # module that archetype was never offered — so re-check archetypes here
+    # rather than trusting which boxes came through checked).
+    # Core features (wealth_tapestry, client_crud) are rendered disabled+checked
+    # and never arrive in request.form — force them on explicitly, same
+    # convention as inscribe_runes()'s CORE_FEATURES handling.
+    CORE_FEATURES = {'wealth_tapestry', 'client_crud'}
+    features = {}
+    modules_to_migrate = []
+    for module_id, meta in MODULES.items():
+        if archetype not in meta.get('archetypes', []):
+            continue
+        if module_id in CORE_FEATURES:
+            features[module_id] = True
+            continue
+        enabled = f'feature_{module_id}' in request.form
+        features[module_id] = enabled
+        if enabled:
+            modules_to_migrate.append(module_id)
+    config_overrides = {'features': features} if features else None
+
     # Validate optional seed backup before doing any heavy work
     seed_file = request.files.get('seed_backup')
     has_seed = bool(seed_file and seed_file.filename)
@@ -177,6 +206,8 @@ def conjure_vessel():
             custom_domain=custom_domain,
             enable_git=enable_git,
             force_clean=force_clean,
+            config_overrides=config_overrides,
+            modules_to_migrate=modules_to_migrate,
         )
 
         mode = "redeployed" if force_clean else "conjured"
@@ -203,7 +234,8 @@ def conjure_vessel():
             tenant_slug=slug,
             details=(
                 f'name={name} archetype={archetype} subdomain={subdomain} '
-                f'force_clean={force_clean} seeded={bool(seed_note)}'
+                f'force_clean={force_clean} seeded={bool(seed_note)} '
+                f"modules={','.join(modules_to_migrate) or 'none'}"
             ),
             ip_address=request.remote_addr,
         )
@@ -248,7 +280,7 @@ def vessels():
         except Exception:
             config = {}
         enriched.append({**t, '_config': config})
-    return render_template('tenant_detail.html', tenants=enriched, section='vessels')
+    return render_template('tenant_detail.html', tenants=enriched, section='vessels', modules=MODULES)
 
 
 @admin_bp.route('/vessels/<slug>')

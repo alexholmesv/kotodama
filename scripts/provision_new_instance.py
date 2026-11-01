@@ -170,6 +170,34 @@ def register_submodule(project_root: str, instance_path: str, slug: str):
         print(f"  [submod] WARNING: Could not register submodule ({exc}).")
 
 
+def _run_module_migrations(slug: str, schema_prefix: str, tenant_id: str, module_ids: list[str]) -> None:
+    """Run run_migrations(tenant) for each selected optional module.
+
+    run_migrations() calls get_tenant_db(), which caches connections on
+    Flask's request-scoped `g` object (database.py). provision() can run
+    either standalone (CLI) or inside an active web request (conjure_vessel),
+    so push the app's own context for the duration of this call regardless —
+    same convention scripts/enable_module.py uses, and app contexts nest
+    safely when one is already active.
+
+    Args:
+        slug: vessel slug
+        schema_prefix: table prefix for this vessel
+        tenant_id: platform vessels.id for the newly created tenant
+        module_ids: module identifiers to initialize (e.g. ['shows'])
+    """
+    tenant = {'id': tenant_id, 'vessel_slug': slug, 'schema_prefix': schema_prefix}
+    from app import app as _flask_app
+    with _flask_app.app_context():
+        for module_id in module_ids:
+            module = __import__(f'vessel_engine.modules.{module_id}', fromlist=[module_id])
+            if not hasattr(module, 'run_migrations'):
+                print(f"  [module] WARNING: '{module_id}' has no run_migrations — skipped")
+                continue
+            module.run_migrations(tenant)
+            print(f"  [module] Migrations run for '{module_id}'")
+
+
 def provision(
     slug: str,
     name: str,
@@ -178,6 +206,8 @@ def provision(
     custom_domain: str = None,
     enable_git: bool = True,
     force_clean: bool = False,
+    config_overrides: dict = None,
+    modules_to_migrate: list[str] = None,
 ) -> dict:
     """Provision a new Kotodama vessel instance.
 
@@ -192,6 +222,16 @@ def provision(
         custom_domain: Optional custom domain
         enable_git: If True, initialize git repo and register submodule
         force_clean: If True, clean existing instance folder before reprovisioning
+        config_overrides: optional dict merged into the vessel's default Runes
+            at creation (e.g. {'features': {'shows': True}}) — passed straight
+            through to create_tenant().
+        modules_to_migrate: optional list of vessel_engine.modules.<id> module
+            ids whose run_migrations(tenant) should run immediately after the
+            tenant record is created, so an optional module selected at
+            provisioning time has its schema ready before first page load.
+            Each id is expected to already be reflected as enabled in
+            config_overrides['features'] — this list only controls which
+            modules get their tables created, not what's stored in Runes.
 
     Returns:
         Dict with tenant_id, slug, instance_path
@@ -235,7 +275,13 @@ def provision(
         schema_prefix=schema_prefix,
         instance_path=instance_path,
         custom_domain=custom_domain,
+        config_overrides=config_overrides,
     )
+
+    # 6. Run schema migrations for any optional modules selected at provisioning
+    #    time, so their tables exist before the vessel's first page load.
+    if modules_to_migrate:
+        _run_module_migrations(slug, schema_prefix, tenant_id, modules_to_migrate)
 
     print(f"\n{'='*60}")
     print(f"  Vessel provisioned successfully!")

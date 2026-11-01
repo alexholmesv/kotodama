@@ -27,7 +27,6 @@ import uuid as _uuid_mod
 from flask import g, jsonify, request
 
 from vessel_engine.auth import require_vessel_auth
-from vessel_engine.context import _build_bigyes_context
 from vessel_engine.db import log_action
 from vessel_engine.modules import require_feature
 from vessel_engine.modules.shows.db import (
@@ -67,6 +66,14 @@ def backstage_shows():
     """
     from database import fetch_all as _fetch_all
     from vessel_engine.db import _db, _p, _table_exists
+    # Local import: vessel_engine.context imports vessel_engine.modules.shows.db
+    # at module level, so importing _build_bigyes_context at the top of this
+    # file (which the shows package's __init__ imports eagerly) creates a
+    # circular import — context.py is still mid-initialization when this
+    # module's own import runs. Deferring to call time breaks the cycle,
+    # same convention this function already uses for the other two imports
+    # above it.
+    from vessel_engine.context import _build_bigyes_context
 
     ctx = _build_bigyes_context(
         g.tenant,

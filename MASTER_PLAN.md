@@ -3143,13 +3143,78 @@ imminent, treat 14.1 as the priority item over 14.2/14.3 if anything has to be s
   job, not patched here beyond this one vessel.)
   - Commit: `phase(14.2): migrate shows into vessel_engine/modules/shows/`
 
-- [ ] 14.3 Wire the provisioning picker: `kotodama_admin/routes.py::conjure_vessel()`
-  already collects a form and calls `provision_new_instance.provision()`, but
-  `config_overrides` is collected and never populated. Add a module-checkbox section
-  (reuse `inscribe_runes.html`'s existing checkbox partial), branching the offered list on
-  the chosen archetype per 14.1, build a `features` dict, pass as `config_overrides`, then
-  loop selected modules calling `run_migrations(tenant)` right after `create_tenant()`
-  succeeds.
+- [x] 14.3 **DONE 2026-11-01.** Wired the provisioning picker.
+
+  **What actually shipped**: `kotodama_admin/routes.py::conjure_vessel()` now builds a
+  `features` dict from submitted `feature_<module_id>` checkboxes, scoped to whichever
+  `_registry.py` `MODULES` entries list the submitted archetype in their `"archetypes"`
+  — re-checked server-side (not trusted from which boxes the client's JS happened to
+  show), so a module not offered for the chosen archetype can never be force-enabled via
+  a crafted form post. Core features (`wealth_tapestry`, `client_crud`) are forced `True`
+  regardless of form content, same convention as `inscribe_runes()`'s `CORE_FEATURES`
+  handling. Built dict passed as `config_overrides={'features': features}`; selected
+  non-core module ids collected separately as `modules_to_migrate`.
+
+  `scripts/provision_new_instance.py`: `provision()` gained `config_overrides` and
+  `modules_to_migrate` params. `config_overrides` threads straight into
+  `create_tenant()` (which already accepted it — unused until now). New
+  `_run_module_migrations()` helper runs each selected module's `run_migrations(tenant)`
+  right after `create_tenant()` returns, wrapped in `app.app_context()` — same
+  convention `scripts/enable_module.py` already uses, since `run_migrations()` calls
+  `get_tenant_db()` which caches on Flask's request-scoped `g`. Safe whether `provision()`
+  runs standalone (CLI, no ambient context) or inside the live `conjure_vessel()` request
+  (ambient context already pushed — Flask app contexts nest).
+
+  Clarifying questions asked first (per project convention), answers: core features shown
+  disabled+checked for visual parity with `inscribe_runes.html`, rather than omitted;
+  archetypes with zero registry entries (`base`/`dojo`/`gym`/`retailer`/`producer`) show no
+  modules section at all, no placeholder note; nothing pre-checked by default for a *new*
+  vessel regardless of each module's registry `default_enabled` — that flag only ever
+  meant "existing vessel's grandfathered behavior" (BigYes/shows), never a recommendation
+  for provisioning, so a new performing_arts_school vessel does NOT get `shows` checked
+  automatically; module rows filter live via JS keyed off the archetype `<select>`'s
+  `onchange`, matching the existing `syncSubdomain()` convention, rather than showing
+  every module always and relying on a silent server-side drop.
+
+  Templates: `base_admin.html` and `tenant_detail.html` (duplicated conjure-modal forms,
+  same pattern as every other modal duplicated across these two files) both gained a
+  `#conjure-modules-section` block looping `modules.items()` (now passed from
+  `scrying_pool()`/`vessels()` as `modules=MODULES`), each row carrying
+  `data-archetypes="..."` for the new shared `filterConjureModules()` JS function
+  (added once, to `base_admin.html`'s script block — inherited by `tenant_detail.html`
+  via `{% extends %}`). The archetype `<select>` in both files gained
+  `id="conjure-archetype"` and `onchange="filterConjureModules(this.value)"`.
+
+  **Real bug found and fixed while running tests (drive-by, not part of 14.3's own
+  scope, but release-blocking)**: `vessel_engine/context.py` imports
+  `vessel_engine.modules.shows.db` at module level (Phase 14.2), and
+  `vessel_engine/modules/shows/routes.py` imported `_build_bigyes_context` from
+  `vessel_engine.context` at module level too — a genuine circular import. Reproduced
+  with a direct `import app` on a cold interpreter: **`app.py` crashes on startup, 100%
+  of the time, on current `staging`** (confirmed by running `from vessel_engine.routes
+  import vessel_bp` standalone and via `import app` — both fail with `ImportError:
+  cannot import name '_build_bigyes_context' from partially initialized module
+  'vessel_engine.context'`). 14.2's own "verified live" dev-server check must have run
+  against a process whose `sys.modules` cache already had `context` fully loaded from
+  an earlier import ordering (e.g. a hot-reloaded process from before 14.2 landed),
+  which masks this kind of ordering-dependent circular import without actually fixing
+  it. **Fixed** by moving `shows/routes.py`'s `_build_bigyes_context` import from module
+  level into `backstage_shows()` (its one call site) — the same local-import convention
+  that function's other two imports (`database.fetch_all`, `vessel_engine.db` helpers)
+  already use for exactly this reason. Re-verified: `import app` now succeeds cleanly.
+
+  **Test suite run** (tar-snapshot workaround, python3.13 venv — note: prior sessions'
+  venv used 3.11; 3.13 worked fine here, `psycopg2-binary` needed `libpq-dev` installed
+  first, otherwise clean): 229 passed, 1 pre-existing unrelated failure
+  (`test_nd_mode_views.py::test_inline_scripts_are_syntactically_valid[ensemble_room.html]`),
+  5 pre-existing unrelated errors in `vessel_engine/modules/challenges/tests/` (confirmed
+  by running one in isolation: `fixture 'provisioned_vessel' not found` — a conftest.py
+  discovery-path issue when that test file is targeted directly rather than collected as
+  part of the full suite; matches the "5 pre-existing fixture-scoping errors" already
+  logged in project memory from a 2026-10-29 session, not new). No other errors, no
+  regressions from either the picker or the circular-import fix.
+
+  **Not committed yet** — per Rule 0/1, handoff is Alex's own terminal.
   - Commit: `phase(14.3): wire archetype-aware module picker into vessel provisioning`
 
 - [ ] 14.4 Rebuild `templates_forge/producer` (currently 0 bytes) as

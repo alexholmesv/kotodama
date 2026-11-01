@@ -4,6 +4,94 @@
 
 ---
 
+## 2026-11-01 — Phase 14.3 done: provisioning picker wired, plus a release-blocking circular-import fix
+
+**Alex: "continue the master plan."** Picked up from the 2026-10-31 audit's own
+recommendation (14.3 next, Improvazilla deadline is this week). Asked 4 clarifying
+questions before building (core-feature display, empty-archetype behavior, default
+checkbox state, live vs. server-only archetype filtering) — answers: show core features
+disabled+checked (parity with `inscribe_runes.html`); show nothing for archetypes with
+no registry entries; nothing pre-checked by default for a new vessel (registry
+`default_enabled` only ever meant "existing vessel's grandfathered behavior," never a
+provisioning recommendation — matters directly for Improvazilla, which must NOT get
+`shows` checked automatically); filter module rows live via JS keyed off the archetype
+`<select>`.
+
+**Shipped** (staged, not yet committed — handoff below, per Rule 0):
+- `kotodama_admin/routes.py::conjure_vessel()`: builds a `features` dict from submitted
+  `feature_<module_id>` checkboxes, re-validated server-side against each module's
+  `"archetypes"` list in `_registry.py` (never trusts which boxes the client's JS left
+  visible). Core features (`wealth_tapestry`, `client_crud`) forced on regardless of
+  form content. Passes `config_overrides={'features': features}` and the selected
+  non-core module ids as `modules_to_migrate` into `provision()`. Audit-log detail line
+  now also records which modules were enabled.
+- `scripts/provision_new_instance.py`: `provision()` gained `config_overrides` (threads
+  into the already-accepting-but-unused `create_tenant()` param) and
+  `modules_to_migrate`. New `_run_module_migrations()` helper runs each selected
+  module's `run_migrations(tenant)` right after tenant creation, inside
+  `app.app_context()` — mirrors `scripts/enable_module.py`'s existing convention for
+  the same reason (`get_tenant_db()` caches on Flask's request-scoped `g`).
+- `kotodama_admin/templates/base_admin.html` + `tenant_detail.html` (duplicated
+  conjure-modal forms, same pattern as every other modal duplicated across these two
+  files): both gained a `#conjure-modules-section` looping the now-passed-in
+  `modules=MODULES`, each row tagged `data-archetypes="..."`; archetype `<select>`
+  gained `id="conjure-archetype"` + `onchange="filterConjureModules(this.value)"`; the
+  new JS function lives once in `base_admin.html`'s shared script block (inherited by
+  `tenant_detail.html` via `{% extends %}`).
+
+**Real bug found and fixed while running tests (drive-by, release-blocking, not part of
+14.3's own scope)**: `vessel_engine/context.py` (module-level) imports
+`vessel_engine.modules.shows.db`, and `vessel_engine/modules/shows/routes.py` imported
+`_build_bigyes_context` from `vessel_engine.context` at module level too — a genuine
+circular import left over from 14.2. Reproduced directly: a cold `import app` crashes
+100% of the time on current `staging` with `ImportError: cannot import name
+'_build_bigyes_context' from partially initialized module 'vessel_engine.context'`.
+14.2's own "verified live" dev-server check must have run against a process whose
+`sys.modules` already had `context` loaded from an earlier ordering (e.g. hot-reloaded
+from before 14.2 landed) — which hides this exact class of bug without fixing it.
+**Fixed**: moved the `_build_bigyes_context` import from module level into
+`backstage_shows()` (shows/routes.py's one call site), matching that same function's
+existing local-import convention for its other two imports. Re-verified clean with a
+fresh `import app`.
+
+**Test suite run** (tar-snapshot workaround — device_bash has no network — python3.13
+venv this time, not 3.11; worked fine, `psycopg2-binary` needed `libpq-dev` installed
+first via apt, otherwise clean install): 229 passed, 1 pre-existing unrelated failure
+(`test_nd_mode_views.py::test_inline_scripts_are_syntactically_valid[ensemble_room.html]`),
+5 pre-existing unrelated errors in `vessel_engine/modules/challenges/tests/`
+(`fixture 'provisioned_vessel' not found` when that file is targeted in isolation — a
+conftest.py discovery-path quirk, confirmed by reproducing it directly; matches the "5
+pre-existing fixture-scoping errors" already logged in project memory from 2026-10-29,
+not new). No regressions from either the picker or the circular-import fix.
+
+**Not committed yet** — per Rule 0/1, handoff is Alex's own terminal:
+
+```bash
+bash scripts/git-clean.sh
+
+git add kotodama_admin/routes.py scripts/provision_new_instance.py \
+        kotodama_admin/templates/base_admin.html kotodama_admin/templates/tenant_detail.html \
+        vessel_engine/modules/shows/routes.py MASTER_PLAN.md SESSION_STATE.md
+git commit -m "phase(14.3): wire archetype-aware module picker into vessel provisioning
+
+Also fixes a release-blocking circular import (context.py <-> modules/shows/routes.py,
+left over from 14.2) that crashed app.py on every cold start."
+git push origin staging
+```
+
+(No vessel submodule changes this session — both edited files are in the parent repo
+and `vessel_engine/`, which lives in the parent too, not a submodule. `instances/bigyes`
+and `instances/dojodesk` show as dirty in `git status` from pre-existing untracked/
+modified submodule content unrelated to this session — left untouched, not part of this
+commit.)
+
+**Next up**: Phase 14.4 — rebuild `templates_forge/producer` (0 bytes) as
+`templates_forge/performing_arts_school`, the actual seed Improvazilla will provision
+from. Then 14.5 — provision Improvazilla itself. Both still time-sensitive (week of
+2026-11-02).
+
+---
+
 ## 2026-10-31 (continued) — Phase 14.2 done: `shows` migrated into `vessel_engine/modules/shows/`
 
 **Alex: "continue."** Per the project's clarifying-questions rule, asked 3 questions
