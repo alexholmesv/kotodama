@@ -281,8 +281,15 @@ def backstage_finances():
     filter_date_from = request.args.get('date_from', '')
     filter_date_to   = request.args.get('date_to', '')
 
-    total_gross    = sum(e['amount'] for e in ledger if e['entry_type'] == 'revenue')
-    total_expenses = sum(e['amount'] for e in ledger if e['entry_type'] == 'expense')
+    # The ledger table only holds manual entries made via the separate
+    # /financials/new form — it is not where BigYes's real class/show
+    # revenue lives, so it alone cannot drive the summary cards. Those
+    # come from the same enrollment/fee- and ticket-derived numbers used
+    # for the class_balances/show_balances detail tables below, plus
+    # whatever manual ledger entries exist, so the two reconcile instead
+    # of showing independent (and inconsistent) totals.
+    ledger_revenue  = sum(e['amount'] for e in ledger if e['entry_type'] == 'revenue')
+    total_expenses  = sum(e['amount'] for e in ledger if e['entry_type'] == 'expense')
 
     # Build enrollment count per class for revenue estimation
     all_users_fin  = get_clients_as_users(g.tenant)
@@ -329,6 +336,10 @@ def backstage_finances():
             'fees':         0.0,
             'net':          gross if gross else ticket_price * tickets,
         })
+
+    classes_gross = sum(c['gross'] for c in class_balances)
+    shows_gross   = sum(s['gross'] for s in show_balances)
+    total_gross   = ledger_revenue + classes_gross + shows_gross
 
     return render_vessel_template(
         'finances.html',
@@ -467,9 +478,24 @@ def api_reports_volunteer_metrics():
     claimed     = sum(1 for s in all_shifts if s.get('student_id'))
     open_shifts = len(all_shifts) - claimed
     role_shortage = [{"role": "Open Shifts", "shortage": open_shifts}] if open_shifts > 0 else []
+
+    # Per-volunteer claimed-shift counts. Previously hardcoded to 0 for every
+    # volunteer regardless of real data, even though all_shifts (fetched just
+    # above) already carries this — the reports.html "Volunteer Metrics" card
+    # showed every volunteer as having claimed nothing no matter how many
+    # shifts they'd actually signed up for.
+    shifts_by_volunteer: dict = {}
+    for s in all_shifts:
+        sid = s.get('student_id')
+        if sid:
+            shifts_by_volunteer[sid] = shifts_by_volunteer.get(sid, 0) + 1
+
     return jsonify({
         "ok":                     True,
-        "volunteers":             [{"id": u["id"], "name": u["name"], "shifts_claimed": 0} for u in vols],
+        "volunteers":             [
+            {"id": u["id"], "name": u["name"], "shifts_claimed": shifts_by_volunteer.get(u["id"], 0)}
+            for u in vols
+        ],
         "role_shortage_analysis": role_shortage,
         "total_volunteers":       len(vols),
     })

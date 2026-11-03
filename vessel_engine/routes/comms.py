@@ -29,6 +29,7 @@ from vessel_engine.auth import require_vessel_auth
 from vessel_engine.context import _SUPERADMIN_EMAILS
 from vessel_engine.db import (
     add_inbox_reply,
+    delete_inbox_messages,
     get_callboard_log_detail,
     get_callboard_logs,
     get_classes,
@@ -389,6 +390,41 @@ def api_comms_inbox_activity():
     if not (_id.get('is_owner') or _real == 'stage_manager' or _id.get('can_view_finances')):
         return jsonify({"ok": False, "error": "Forbidden"}), 403
     return jsonify({"ok": True, "messages": get_inbox_activity(g.tenant, limit=300)})
+
+
+@vessel_bp.route('/api/comms/inbox/bulk-delete', methods=['POST'])
+@require_vessel_auth
+def api_comms_inbox_bulk_delete():
+    """Permanently delete a set of inbox messages (admin cleanup tool).
+
+    Restricted to stage managers, owners, and finance-access users -- the
+    same gate as the Inbox Activity view itself, since this operates on
+    every user's messages, not just the caller's own.
+
+    Expects JSON: {message_ids: [str]}.
+
+    Returns:
+        JSON {ok, deleted}.
+    """
+    _id   = g.current_identity or {}
+    _real = getattr(g, 'original_identity_type', _id.get('identity_type', ''))
+    if not (_id.get('is_owner') or _real == 'stage_manager' or _id.get('can_view_finances')):
+        return jsonify({"ok": False, "error": "Forbidden"}), 403
+
+    data        = request.get_json(silent=True) or {}
+    message_ids = data.get('message_ids') or []
+    if not isinstance(message_ids, list) or not message_ids:
+        return jsonify({"ok": False, "error": "message_ids required"}), 400
+
+    deleted = delete_inbox_messages(g.tenant, message_ids)
+
+    ae, an, ar = _actor()
+    log_action(
+        g.tenant, ae, an, ar, 'inbox_bulk_delete',
+        f'Bulk-deleted {deleted} inbox message(s) via Callboard cleanup',
+        request.remote_addr,
+    )
+    return jsonify({"ok": True, "deleted": deleted})
 
 
 @vessel_bp.route('/api/comms/email-log', methods=['GET'])

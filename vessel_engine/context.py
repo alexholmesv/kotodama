@@ -102,6 +102,19 @@ def _build_bigyes_context(tenant: dict, **overrides) -> dict:
         for i in range(7)
     ]
 
+    # Enrollment count per class, derived from each user's enrolled_classes
+    # (same approach already used for the Finances and Ensemble Room pages).
+    # This used to be hardcoded to 0 below, so the Dashboard's "This Week"
+    # calendar showed "0 enrolled" on every class regardless of real roster
+    # size, while Classes & Cohorts — built from the same all_classes/
+    # all_users data — showed the correct counts.
+    _enrolled_count_by_class: dict = {}
+    for u in all_users:
+        for ec in (u.get('enrolled_classes') or []):
+            cid = ec.get('id')
+            if cid:
+                _enrolled_count_by_class[cid] = _enrolled_count_by_class.get(cid, 0) + 1
+
     week_sessions = []
     for cls in all_classes:
         day = cls.get('schedule_day') or ''
@@ -114,7 +127,7 @@ def _build_bigyes_context(tenant: dict, **overrides) -> dict:
             "date":     cls_day.strftime("%-d %b"),
             "time":     cls.get('schedule_time') or '—',
             "title":    cls.get('name') or '',
-            "count":    0,
+            "count":    _enrolled_count_by_class.get(cls.get('id'), 0),
             "is_today": cls_day == today,
         })
 

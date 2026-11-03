@@ -84,6 +84,7 @@ from vessel_engine.db.comms import (
     mark_inbox_message_read,
     mark_all_inbox_messages_read,
     add_inbox_reply,
+    delete_inbox_messages,
 )
 
 # ── Activity ──────────────────────────────────────────────────────────────────
@@ -167,6 +168,7 @@ __all__ = [
     # comms
     '_ensure_inbox_schema', 'send_inbox_message', 'get_inbox_messages',
     'get_inbox_unread_count', 'mark_inbox_message_read', 'mark_all_inbox_messages_read', 'add_inbox_reply',
+    'delete_inbox_messages',
     # activity
     'log_action', 'get_activity_log', '_ensure_callboard_log_schema',
     'save_callboard_log', 'get_callboard_logs', 'get_callboard_log_detail',
