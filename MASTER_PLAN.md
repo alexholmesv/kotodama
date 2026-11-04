@@ -3217,11 +3217,101 @@ imminent, treat 14.1 as the priority item over 14.2/14.3 if anything has to be s
   **Not committed yet** — per Rule 0/1, handoff is Alex's own terminal.
   - Commit: `phase(14.3): wire archetype-aware module picker into vessel provisioning`
 
-- [ ] 14.4 Rebuild `templates_forge/producer` (currently 0 bytes) as
-  `templates_forge/performing_arts_school` — the actual seed Improvazilla provisions
-  from. Only attempt once 14.1-14.3 are far enough along that stripping BigYes down to
-  Improvazilla's feature set is mechanical, not manual surgery.
-  - Commit: `phase(14.4): build templates_forge/performing_arts_school seed`
+- [ ] 14.4 **IN PROGRESS, started 2026-11-03.** Build
+  `templates_forge/performing_arts_school` as a full, restyled copy of BigYes's
+  current template set — scope corrected from this item's original wording (below):
+  Alex's standing decision in `improvazilla-vessel.md` (project memory) is a **1:1
+  restyle of BigYes's full feature set**, confirmed again in the "Improvazilla Design
+  Standards" Claude Doc — not a stripped-down scaffold. Function stays identical
+  page-for-page; only the visual skin and the nav/role model change (see below).
+
+  **Shell foundation shipped this session** (first build pass; one piece at a time,
+  per Alex's stated preference, each checked before moving on):
+  - `static/css/tokens.css` — full `--im-*` token set ported from the Design
+    Standards doc's Day/Night color table, type scale, spacing, radius and shadow
+    values, plus a shell-chrome addendum (`--im-bd-soft`, `--im-night`/`--im-night-on`
+    fixed-dark accent tokens, `--im-sh-1`/`--im-snap` aliases) needed to port
+    BigYes's base.html/sidebar mechanically. Day is `:root`; Night lives under
+    `[data-theme="night"]`, same convention as the existing `[data-mode="nd"]`
+    override pattern in BigYes's nd-mode.css.
+    **Real bug caught during verification**: the file's own header-comment text
+    ("surface-*/ink-* naming") contained a literal `*/`, which silently closed the
+    CSS comment early and broke every custom property after it (confirmed via a
+    Playwright `getComputedStyle` check returning an empty string for
+    `--im-surface-100`) — fixed by adding a space; re-verified the token resolves
+    correctly. Logged here as a reminder that CSS comments containing token names
+    like `foo-*/bar-*` need a space before `/`.
+  - `static/tailwind.config.js` — canonical config mapping every `--im-*` token to a
+    Tailwind color/radius/shadow/spacing utility, same one-file convention Phase 15
+    established for BigYes (never hand-drifted inline configs per template).
+  - `static/css/components.css`, `layout.css`, `overrides.css` — mechanically ported
+    from BigYes's equivalents via a scripted `--by-* → --im-*` / class-name
+    substitution (`by-display→im-display`, `by-eyebrow→im-eyebrow`,
+    `by-menu-item→im-menu-item`, etc.), verified zero `by-` residue afterward.
+  - `templates/base.html` — ported the same way, plus the real structural changes
+    the Design Standards doc calls for: wordmark restyled to "IMPROVAZILLA" with a
+    gold-block accent, Google Fonts swapped to Anton/Mulish/JetBrains Mono, the
+    general-purpose Scene Switcher removed entirely (Improvazilla has no self-serve
+    switcher), the Role Switcher wrapped in `{% if is_superadmin %}` (doc: "must not
+    render in the chrome for Stage Manager, Teacher, or Student accounts"), footer
+    changed to Tokyo Comedy Store / IMPROVAZILLA v0.1.0, `data-theme` attribute added
+    to `<html>` alongside the existing `data-mode` (ND) attribute for the Day/Night
+    toggle.
+  - `templates/partials/_sidebar.html` — hand-rewritten (not mechanical) per the
+    doc's "Merged Stage Manager + Teacher home" design: BigYes's single Stage group
+    split into **Stage** / **Teaching** (new — the Ensemble-Room-only items: This
+    Week, Activity Box, Message Students) / **Backstage**, gated by new
+    `show_stage`/`show_backstage` context flags (default `true` until 14.5's routing
+    work sets them per role) so a Teacher-only account's context can later render
+    Teaching alone. Sub-page names/links kept 1:1 per the doc ("carry their Big Yes
+    names and function 1:1 for this pass; only their visual skin changes").
+  - `templates/partials/_byselect.html`, `_inbox_btn.html`, `_inbox_modal.html`,
+    `_forced_pw_modal.html` — mechanically ported (same substitution script as the
+    CSS files).
+
+  **Verified**: all ported/written templates render with zero Jinja errors
+  (`jinja2.Environment` + stub context, checked individually); a static preview
+  (base.html + sidebar + placeholder content, real compiled Tailwind build, real
+  tokens.css) was screenshotted via Playwright in the cloud container — Day theme
+  reads correctly (cream/gold ground, hard unblurred shadows, gold/red CTA buttons,
+  bold condensed wordmark with gold-block accent). Sent to Alex for a look.
+  **Not yet wired to a real route** — this is template-only; nothing is provisioned
+  (that's 14.5), so this was a static/offline check, not a live-server one.
+
+  **Known gaps, carried to the next session**:
+  1. `nd-mode.css` (525 lines in BigYes) deliberately **not ported yet** — ND mode is
+     "carried over as-is, restyled to the Improvazilla voice" per the doc, which is
+     real, separate work (the doc also specs a new ND task-picker modal copy voice);
+     `base.html`'s link to it currently 404s harmlessly (one failed stylesheet request
+     doesn't block the others loading).
+  2. **FIXED 2026-11-04**, revising the note below (kept for the record — Alex
+     correctly called the first screenshot "completely broken"): `.ico` / `.nav-item`
+     / `.hairline` are **not centralized** in BigYes — confirmed via grep that every
+     full-page template (admin.html, classes.html, etc.) carries its own byte-identical
+     inline `<style>` block defining these (same class of drift Phase 15 fixed for
+     `tailwind.config.js`, just not yet fixed for this). That's why the first shell
+     screenshot looked broken: no flex layout, no padding, no icon sizing, no active/
+     hover state on any nav link — genuinely missing, not a rendering artifact.
+     **Fix**: rather than replicate BigYes's per-page drift into every Improvazilla
+     template going forward, centralized `.hairline`/`.nav-item`/`.nav-item .ico` into
+     `components.css` once. Re-verified via the same offline Playwright screenshot
+     method — sidebar now has correct icon sizing, padding, hover/active states
+     (Dashboard shown active, Finances shows its gold ✦ badge). A future page that
+     needs a page-specific nav override layers a scoped rule on top of this, it does
+     not redefine the whole block.
+  3. **Open decision, not blocking**: display typeface is Anton (the doc's primary
+     pick) vs. Marcellus (the alternative, not yet confirmed by Alex) — implemented as
+     Anton for now since it's a single CSS variable to swap later if Alex prefers
+     Marcellus; flagging so it isn't forgotten.
+  4. Remaining ~17 screens (BigYes's full template list minus base/sidebar/partials
+     done here) still need the same treatment, one at a time per Alex's preference:
+     login, dashboard, performers (students.html's Improvazilla name), classes,
+     shows & bookings, volunteer shifts, scene library, class reports, activity log,
+     callboard, finances, reports, profile, settings, 403, privacy, forgot/reset
+     password — plus the ND-mode variants of the three role landings the doc calls
+     for in its route map.
+  - Commit (this session's shell pass): `phase(14.4a): build Improvazilla seed shell —
+    tokens, base.html, sidebar, shared partials`
 
 - [ ] 14.5 Provision Improvazilla itself (`instances/improvazilla/`) from the 14.4 seed,
   confirm it starts clean, `shows` off by default, and hand off to Alex for his
@@ -3234,6 +3324,95 @@ standing convention every future module must follow; confirming `run_migrations`
 additive/idempotent so toggling a module off/on never loses data; `wealth_tapestry`'s
 vestigial, unenforced flag; the "messaging" naming collision between the unmigrated real
 Callboard and an empty `modules/messaging` stub.
+
+---
+
+## Phase 15 — BigYes Production-Readiness Audit (backfilled 2026-11-03)
+
+**Goal**: Alex's directive (2026-11-02, overriding Phase 14 for its duration): "make sure
+bigyes is perfectly functional before we provision anything." Full functional/visual
+audit across Admin + Teacher roles, desktop + mobile, messaging + mailing. This phase
+was executed and shipped to `staging` in the 2026-11-02/03 session but never written up
+here at the time — this entry backfills it from the commit history and session notes so
+the plan file matches what's actually live. All items below are DONE and already in
+`staging` (parent `0e04c1c`, bigyes submodule `7723f0e`); nothing here is still pending.
+
+- [x] 15.1 **Messaging audience-leak bug.** `ensemble_room.html`'s `_msgSelected` Map
+  (staged recipients for the teacher Message modal) was never cleared on modal close,
+  and `openMsgModal()` silently fell back to preselecting `STATE.selectedId` (whatever
+  class was highlighted in the sidebar) when no explicit target was passed — could send
+  a message to the wrong audience. Backend (`comms.py`) was already correct; pure
+  frontend state bug. Fixed both; verified live end-to-end (empty-modal check, single-
+  class send, Callboard Inbox Activity cross-check — exactly 1 recipient reached).
+
+- [x] 15.2 **Three hardcoded-zero display bugs** (same defect class as the earlier
+  Finances `total_gross` bug): Dashboard "This Week" enrollment counts
+  (`vessel_engine/context.py`'s `week_sessions` builder), Reports volunteer
+  `shifts_claimed` (`vessel_engine/routes/finance.py`), and enrollment-cap "/0" display
+  in `ensemble_room.html` (now matches `classes.html`'s existing "No cap" convention).
+  Two similar-looking cases inspected and correctly left alone:
+  `api_reports_show_efficiency`'s zero revenue is a seeded-data issue, not a code bug;
+  `api_reports_seasonal_trends` is a genuine unbuilt stub (real feature work, out of
+  scope here).
+
+- [x] 15.3 **Mobile-responsive pass — code-reviewed, not pixel-verified.** Browser-resize
+  tooling was non-functional this session (`resize_window` had no effect; the built-in
+  browser pane can't reach `bigyes.lvh.me:5004`, same network-isolation limit as
+  `device_bash`). Reviewed instead: hamburger+drawer nav pattern on both admin/teacher
+  layouts, `.by-table-wrap` horizontal-scroll wrapper on every wide table — both present
+  and gated by real `@media` rules on every page checked. Flagged as not fully verified;
+  a real pixel-level mobile check is still owed whenever resize tooling works again.
+
+- [x] 15.4 **Scene Library — spec written, not built.** Full design in
+  `scene-library-feature.md` (project memory). Frontend (`scene_library.html`) is
+  already fully built and calls a complete CRUD contract
+  (`/api/spontaneity/pool/*`); only the backend is a stub (two dead stub routes, no DB
+  table). Alex resolved the open questions: Who/What/Where categories
+  (characters/relationships/locations), seeded starter content, ownership-based edit
+  permissions (teachers edit their own entries, stage_manager edits anything), and
+  Challenge-library linking included in scope. **Ready to build, not started** — carried
+  forward as its own backlog item, not part of this phase's completion.
+
+- [x] 15.5 **Inbox Bulk Delete — built from scratch** (an earlier assumption that a
+  Bulk Delete feature already existed and was just buggy was wrong — verified via
+  DOM/DB inspection, zero delete route existed anywhere). Added
+  `delete_inbox_messages()` + `POST /api/comms/inbox/bulk-delete`
+  (stage_manager/owner/finance-access gated) + checkbox/select-count/Bulk-Delete UI on
+  Callboard's Inbox Activity tab, reusing the existing `byConfirm()` dialog. Verified
+  live — all 56 stale test rows deleted from the live Inbox, confirmed clean on reload.
+
+- [x] 15.6 **Tailwind CDN → compiled build-step migration.** Found 12 independently-
+  drifted inline `tailwind.config` blocks (one per template, two already carrying patch-
+  comment history of the same class-dropping bug) instead of one canonical config.
+  Generated one `tailwind.config.js` from `tokens.css`'s 54 `--by-*` tokens, built via
+  the cloud-container npm workaround (`device_bash` has no network), coverage-verified
+  against every real `by-*` class used app-wide, then swapped the CDN `<script>` +
+  inline config for the compiled `tailwind-build.css` link across all 12 templates.
+  **Mid-swap mistake caught and recovered**: a first-pass regex over-matched and deleted
+  200–700+ lines from 9 files before anything loaded in a browser; caught via
+  `git diff --stat`, Alex approved a `git checkout --` restore of just those 9 files,
+  redone safely with exact-text matching per file. All 12 templates live-verified
+  afterward (Dashboard, Classes, Ensemble Room, Finances, Reports, Class Reports,
+  Callboard) — no console errors, correct computed colors
+  (`getComputedStyle` on a `by-yes` element → exact `#FFC629` match), zero remaining
+  `cdn.tailwindcss.com` references in `document.scripts`. Login page not live-verified
+  (would have required logging Alex's session out) — low-risk, confirmed structurally
+  (no `by-`-prefixed utility classes used there).
+  **Two small loose ends, flagged, not fixed**: `bg-by-tomato-soft` references an
+  undefined token (pre-existing, never worked, predates this migration);
+  `class_reports.html`'s `by-success-green` shifted slightly to match the now-canonical
+  token value (old inline config hardcoded a different hex).
+
+- [x] 15.7 **Commit handoff closed out (2026-11-03).** bigyes submodule `7723f0e` and
+  parent repo (`e33c675` + `0e04c1c` submodule-pointer bump) both pushed clean to
+  `origin/staging` (confirmed 0 ahead/0 behind). Parent's recorded bigyes pointer now
+  correctly matches bigyes's actual HEAD. **Still on `staging` only, not merged to
+  `main`** — production `/health` still reports the pre-audit SHA `d932482`; no action
+  needed until Alex decides to cut a `staging`→`main` release.
+
+**Not part of this phase, resumed after it**: Phase 14.4/14.5 (performing_arts_school
+seed, Improvazilla provisioning) — paused for this phase's duration per Alex's priority
+call, resumed immediately after.
 
 ---
 

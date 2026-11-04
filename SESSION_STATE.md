@@ -4,6 +4,128 @@
 
 ---
 
+## 2026-11-04 — Phase 14.4 continued: mockup-grounded corrections after visual review
+
+Alex reviewed the first offline screenshot and flagged real problems, in order:
+1. "that screenshot is terrible, the CSS looks completely broken" — BigYes defines
+   `.nav-item`/`.ico`/`.hairline` per-page inline, not centrally; the ported
+   base.html/_sidebar.html had no styling for them at all. Fixed by centralizing
+   these into Improvazilla's own components.css.
+2. "improvazilla has a completely different design to BigYes, you seem to have
+   rehashed even the bigyes logo" — first wordmark pass kept BigYes's skewed
+   color-block logo mechanic with a text swap. Removed; replaced with a plain
+   wordmark (per the real mockup, see below) and a separate `.im-wordmark-hero`
+   class reserved for the login screen's large registration-shift treatment.
+3. "Improvazilla needs to be provisioned from Kotodama, why are you provisioning
+   it outisde?" — clarified: nothing was ever provisioned (no instances/
+   improvazilla/, nothing in kotodama.db, Sanctum/Scrying Pool untouched). The
+   only "outside" activity is an ephemeral /tmp scratch copy in the cloud session,
+   used purely for Tailwind build + Playwright screenshot, gone when the session ends.
+
+Pivoted to reading the real Design canvas mockups (StageManagerHome.dc.html,
+Main.dc.html — 19 real screens exist, built after the text-only Design Standards
+doc) instead of continuing from the text doc alone. That surfaced two more
+corrections once shown to Alex:
+4. Wordmark was duplicated (top-bar header + sidebar both showed it) — the
+   mockup only has it in the sidebar. Removed from base.html's header.
+5. "I'm missing all the pop art references and black and white images" — the
+   screenshot's body content was placeholder text I'd written for the CSS
+   sanity-check, never replaced with real page content. Built the real
+   StageManagerHome dashboard body (stat grid, week strip, Activity Box / Live
+   Challenge panels — new .im-statcard/.im-weekstrip/.im-daycell/.im-classchip/
+   .im-panel classes in components.css, new templates/admin.html). Alex also
+   confirmed he wants the halftone/sunburst pop-art texture applied more
+   broadly than just the Hero/login screen (the Design Standards doc scopes it
+   to Hero + PosterPhoto components, but Alex wants it on admin screens too) —
+   added a subtle sitewide halftone dot-grid wash to layout.css's body rule
+   (day + night variants), reusing the doc's own "dot-grid overlay at multiply
+   blend" implementation note at low opacity.
+
+Verified via re-render + Playwright screenshot after each fix, offline only —
+no live vessel exists yet to test against live.
+
+Files touched this pass: static/css/components.css, static/css/layout.css,
+templates/base.html, templates/partials/_sidebar.html, templates/admin.html (new).
+
+Next: build the login/sign-in screen (Main.dc.html) — this is the one with the
+real sunburst/halftone/B&W-photo Hero treatment — then continue through the
+remaining ~16 screens one at a time.
+
+## 2026-11-03 (same session, continued) — Phase 14.4 first build pass: seed shell built, verified offline
+
+Built the `templates_forge/performing_arts_school` shell: `static/css/tokens.css`
+(full `--im-*` Day/Night token set from the Design Standards doc, plus shell-chrome
+additions), `static/tailwind.config.js`, `components.css`/`layout.css`/`overrides.css`
+(mechanically ported from BigYes via a `--by-*→--im-*` substitution script),
+`templates/base.html` (restyled wordmark/fonts/footer, Scene Switcher removed, Role
+Switcher gated behind `is_superadmin`, per the doc's role-model decision),
+`templates/partials/_sidebar.html` (hand-rewritten: Stage/Teaching/Backstage merged-
+home groups), and 4 supporting partials (`_byselect`, `_inbox_btn`, `_inbox_modal`,
+`_forced_pw_modal`, mechanically ported).
+
+**Real bug caught and fixed during verification**: `tokens.css`'s own comment text
+contained a literal `*/` inside "surface-*/ink-*", silently truncating the file's
+header comment and breaking every custom property after it. Caught via a Playwright
+`getComputedStyle` check on `--im-surface-100` returning empty; fixed with one space,
+re-verified the token resolves (`#F4DFA0`). Good case for why the static-preview
+verification step is worth doing even before a real vessel exists to test against.
+
+**Verification method** (no vessel provisioned yet, so no live dev server exists for
+this archetype — that's 14.5): rendered `base.html` + `_sidebar.html` with a stub
+Jinja context (fake `request`/`g`/`url_for`/`feature_enabled`), built the real
+Tailwind CSS via the cloud-container npm workaround, and screenshotted the result
+with Playwright. Sent the screenshot to Alex. Confirmed: Day theme colors/shadows/
+fonts render correctly; oversized nav icons and the ND-mode stylesheet 404 are both
+expected at this stage, not bugs (see MASTER_PLAN.md 14.4 for why).
+
+**MASTER_PLAN.md 14.4 updated in place** with the full list of what shipped, what's
+deliberately deferred (nd-mode.css port, per-page `.ico`/`.nav-item` style blocks),
+and one open decision for Alex (Anton vs. Marcellus display typeface — not blocking,
+single CSS variable to change later).
+
+**Not committed yet** — handoff below, per Rule 0/1.
+
+**Next up**: one more real screen at a time. Login is the simplest next pick (no
+role-gated nav). Then dashboard/Studio home (needs the merged-home layout from the
+doc, the biggest single structural change left). Each needs its own `.ico`/`.nav-item`
+`<style>` block ported alongside it, matching BigYes's per-page convention (not
+centralized — confirmed via grep this session, see MASTER_PLAN.md 14.4 point 2).
+
+---
+
+## 2026-11-03 — Docs backfill: Phase 15 (production-readiness audit) written up; resuming Phase 14.4
+
+**Alex: "continue with the master plan."** Found on session start that the 2026-11-02/03
+production-readiness audit (messaging audience-leak fix, 3 hardcoded-zero bugs, Scene
+Library spec, Inbox Bulk Delete build, Tailwind CDN->build-step migration) was fully
+committed and pushed to `staging` (parent `0e04c1c`, bigyes submodule `7723f0e` — both
+confirmed 0 ahead/0 behind `origin/staging` via `git log`/`git status`) but was never
+written up in this file or MASTER_PLAN.md — a real Rule 5 gap from that session. Asked
+Alex 4 clarifying questions before proceeding: backfill the docs now (yes), 14.4's real
+scope (full 1:1 restyle of BigYes's template set per the `improvazilla-vessel.md`
+decision and the existing "Improvazilla Design Standards" + "Full Screen Inventory"
+canvas, not a light generic scaffold), build approach (one template at a time, verified
+live each), and priority vs. the other mid-flight threads (Tailwind sign-off first, then
+Improvazilla — though it turned out the Tailwind swap was already done+verified in the
+audit session itself, just mis-described as pending in my own question; corrected to
+Alex directly).
+
+**Backfilled**: added `## Phase 15 — BigYes Production-Readiness Audit` to
+MASTER_PLAN.md (after Phase 14's closing paragraph, before Appendix A) documenting all 7
+sub-items (15.1-15.7) of the audit session as `[x]` done, with commit references. This
+entry in SESSION_STATE.md. Neither backfill changes any code — pure documentation
+catch-up to match what's actually on `staging`.
+
+**Next up**: Phase 14.4 — build `templates_forge/performing_arts_school` as a full,
+restyled copy of BigYes's current template set (confirmed empty on disk except
+`config.json` — no `templates/` or `static/` dir yet), matching the "Improvazilla Design
+Standards" / "Full Screen Inventory" Claude artifacts Alex already made. One
+template/screen at a time, each verified live via Claude in Chrome against the local
+dev server before moving to the next, per Alex's stated preference. Then 14.5 —
+provision Improvazilla itself from that seed.
+
+---
+
 ## 2026-11-01 — Phase 14.3 done: provisioning picker wired, plus a release-blocking circular-import fix
 
 **Alex: "continue the master plan."** Picked up from the 2026-10-31 audit's own

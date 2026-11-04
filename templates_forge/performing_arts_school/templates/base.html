@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html data-mode="{{ 'nd' if nd_mode else 'standard' }}" data-theme="{{ im_theme | default('day') }}" lang="{{ vessel_current_locale | default('en') }}" class="h-full">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}Improvazilla{% endblock %}</title>
+
+  <!-- Google Fonts: Anton · Mulish · JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Mulish:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS via CDN (Play CDN — supports JIT + custom keyframes) -->
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/tailwind-build.css') }}">
+
+  <!-- CSS file chain (load order matters) -->
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/tokens.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/components.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/layout.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/nd-mode.css') }}">
+  {% if nd_mode %}
+  <script src="{{ url_for('static', filename='js/nd-celebrate.js') }}"></script>
+  {% endif %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/overrides.css') }}">
+
+  <!-- Design tokens, component classes, and page-shell rules that used to live
+       inline here have been moved to static/css/tokens.css, components.css, and
+       layout.css respectively (2026-07-16, phase 6.9) — loaded via the CSS chain
+       above. This is a same-behavior relocation, not a redesign.
+       One intentional change: the old inline ::-webkit-scrollbar rule (6px,
+       --im-ink-300/--im-ink-500) was dropped rather than moved, since overrides.css
+       already had its own documented scrollbar rule (8px, --ink-3/--ink) that was
+       being silently overridden by this inline block's cascade position. Now
+       overrides.css's version is the single source of truth for scrollbar styling. -->
+
+  {% block extra_head %}{% endblock %}
+  {% include 'partials/_byselect.html' %}
+</head>
+
+<body class="h-full antialiased">
+
+
+  <!-- ═══════════════════════════ TOP NAV ═══════════════════════════ -->
+  <header class="fixed inset-x-0 top-0 z-50 border-b"
+          style="background: var(--im-surface-100); border-color: var(--im-ink-900);">
+    <div class="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+
+      <!-- Wordmark lives in the sidebar only (StageManagerHome.dc.html has no
+           top-bar wordmark - repeating it here duplicated the logo, per Alex's
+           2026-11-04 feedback). This bar now carries page-nav/utility controls
+           only; child templates can fill nav_links for a page title if needed. -->
+      {% block nav_links %}{% endblock %}
+
+      <!-- ── Right: Role · Profile ── -->
+      <div class="flex items-center gap-6 ml-auto">
+
+        {# ── Locale Switcher — hidden unless allow_multilang rune is active ── #}
+        {% if vessel_allow_multilang %}
+        <form action="/set-locale" method="get" style="display:inline-flex; align-items:center;">
+          <input type="hidden" name="next" value="{{ request.path }}">
+          <div style="position:relative; display:inline-flex; align-items:center;">
+            <svg style="position:absolute;left:8px;pointer-events:none;opacity:.55;width:13px;height:13px;"
+                 viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
+              <circle cx="8" cy="8" r="6.5"/>
+              <path d="M8 1.5C6.2 3.5 5.2 5.6 5.2 8s1 4.5 2.8 6.5M8 1.5C9.8 3.5 10.8 5.6 10.8 8s-1 4.5-2.8 6.5M1.5 8h13" fill="none"/>
+            </svg>
+            <select name="locale" onchange="this.form.submit()" title="Switch language"
+                    style="padding:5px 28px 5px 26px; border:var(--im-bd-thick);
+                           background:var(--im-surface-100); color:var(--im-ink-900);
+                           font-family:var(--im-f-mono); font-size:10px;
+                           letter-spacing:.1em; text-transform:uppercase;
+                           cursor:pointer; appearance:none; -webkit-appearance:none;">
+              {% for code in vessel_supported_locales %}
+              <option value="{{ code }}" {% if vessel_current_locale == code %}selected{% endif %}>{{ code | upper }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </form>
+        {% endif %}
+
+        <!-- Inbox Icon -->
+        {% include 'partials/_inbox_btn.html' %}
+
+        <!-- Role Switcher — superadmin/dev only; Stage Manager, Teacher
+             and Student accounts never see this (Design Standards doc,
+             "Role model and navigation"): their landing + sidebar is
+             fixed by their permission set, not a self-serve switch. -->
+        {% if is_superadmin %}
+        <div class="relative">
+          <button id="role-btn"
+                  onclick="toggleMenu('role-menu', 'role-btn')"
+                  class="flex items-center gap-2 px-3 py-1.5 focus:outline-none"
+                  style="border: var(--im-bd-thick); background: var(--im-surface-100);
+                         font-family: var(--im-f-mono); font-size: 11px;
+                         letter-spacing: 0.12em; text-transform: uppercase; color: var(--im-ink-900);">
+            <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8"
+                 viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round"
+                 d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5
+                    7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676
+                    0-5.216-.584-7.499-1.632Z"/></svg>
+            <span id="role-label">{{ current_role | default('Demo') }}</span>
+            <svg class="h-3 w-3" fill="none" stroke="currentColor" stroke-width="2.5"
+                 viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round"
+                 d="m19.5 8.25-7.5 7.5-7.5-7.5"/></svg>
+          </button>
+
+          <!-- Role dropdown -->
+          <div id="role-menu"
+               class="hidden absolute right-0 mt-1 w-44"
+               style="background: var(--im-surface-100); border: var(--im-bd-thick);
+                      box-shadow: var(--im-sh-1);">
+            <p class="im-eyebrow px-3 pt-2.5 pb-1.5">Switch Role</p>
+            {% for role, label, href in [
+                ('stage_manager', 'Stage Manager', '/switch-role/stage_manager'),
+                ('teacher',       'Teacher',       '/switch-role/teacher'),
+                ('student',       'Student',       '/switch-role/student')
+            ] %}
+            <a href="{{ href }}" class="im-menu-item">
+              <span class="h-1.5 w-1.5 shrink-0" style="background: var(--im-gold-500);"></span>
+              {{ label }}
+            </a>
+            {% endfor %}
+          </div>
+        </div>
+        {% endif %}
+
+        <!-- Profile Avatar Dropdown -->
+        <div class="relative">
+          <button id="profile-btn"
+                  onclick="toggleMenu('profile-menu', 'profile-btn')"
+                  class="flex items-center gap-2 px-2 py-1 focus:outline-none"
+                  style="background: transparent; transition: background var(--im-snap);"
+                  onmouseover="this.style.background='var(--im-surface-200)'"
+                  onmouseout="this.style.background='transparent'">
+            <span class="flex h-8 w-8 shrink-0 items-center justify-center select-none"
+                  style="background: var(--im-gold-500); border: var(--im-bd-thick);
+                         font-family: var(--im-f-mono); font-size: 11px;
+                         font-weight: 700; color: var(--im-ink-900); letter-spacing: 0.08em;">
+              {{ current_user_initials | default('?') }}
+            </span>
+            <span class="hidden sm:block text-sm"
+                  style="font-family: var(--im-f-sans); color: var(--im-ink-900);">
+              {{ current_user_name | default('Guest') }}
+            </span>
+            <svg class="h-3 w-3" fill="none" stroke="currentColor" stroke-width="2.5"
+                 style="color: var(--im-ink-300);"
+                 viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round"
+                 d="m19.5 8.25-7.5 7.5-7.5-7.5"/></svg>
+          </button>
+
+          <!-- Profile dropdown -->
+          <div id="profile-menu"
+               class="hidden absolute right-0 mt-1 w-52"
+               style="background: var(--im-surface-100); border: var(--im-bd-thick);
+                      box-shadow: var(--im-sh-1);">
+            <div class="px-4 pt-3 pb-2.5" style="border-bottom: var(--im-bd-soft);">
+              <p style="font-family: var(--im-f-sans); font-weight: 700; font-size: 14px; color: var(--im-ink-900);">
+                {{ current_user_name | default('Guest') }}
+              </p>
+              <p style="font-family: var(--im-f-mono); font-size: 11px; color: var(--im-ink-300);">
+                {{ current_user_email | default('') }}
+              </p>
+            </div>
+            <a href="/profile" class="im-menu-item">
+              <svg class="h-4 w-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8"
+                   style="color: var(--im-ink-500);"
+                   viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round"
+                   d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5
+                      7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676
+                      0-5.216-.584-7.499-1.632Z"/></svg>
+              My Profile
+            </a>
+            <a href="/settings" class="im-menu-item">
+              <svg class="h-4 w-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8"
+                   style="color: var(--im-ink-500);"
+                   viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round"
+                   d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.325.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 0 1 1.37.49l1.296 2.247a1.125 1.125 0 0 1-.26 1.431l-1.003.827c-.293.241-.438.613-.43.992a7.723 7.723 0 0 1 0 .255c-.008.378.137.75.43.991l1.004.827c.424.35.534.955.26 1.43l-1.298 2.247a1.125 1.125 0 0 1-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.47 6.47 0 0 1-.22.128c-.331.183-.581.495-.644.869l-.213 1.281c-.09.543-.56.94-1.11.94h-2.594c-.55 0-1.019-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 0 1-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 0 1-1.369-.49l-1.297-2.247a1.125 1.125 0 0 1 .26-1.431l1.004-.827c.292-.24.437-.613.43-.991a6.932 6.932 0 0 1 0-.255c.007-.38-.138-.751-.43-.992l-1.004-.827a1.125 1.125 0 0 1-.26-1.43l1.297-2.247a1.125 1.125 0 0 1 1.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.086.22-.128.332-.183.582-.495.644-.869l.214-1.28Z"/><path
+                   stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/></svg>
+              Settings
+            </a>
+            <div style="border-top: var(--im-bd-soft); margin: 4px 0;"></div>
+            <a href="/logout" class="im-menu-item danger">
+              <svg class="h-4 w-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8"
+                   viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round"
+                   d="M15.75 9V5.25A2.25 2.25 0 0 0 13.5 3h-6a2.25 2.25 0 0 0-2.25
+                      2.25v13.5A2.25 2.25 0 0 0 7.5 21h6a2.25 2.25 0 0 0 2.25-2.25V15M12
+                      9l-3 3m0 0 3 3m-3-3h12.75"/></svg>
+              Sign Out
+            </a>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </header>
+
+  <!-- ══════════════════════════ FLASH MESSAGES ══════════════════════════ -->
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      <div class="fixed top-20 inset-x-0 z-40 flex flex-col items-center gap-2 px-4">
+        {% for category, message in messages %}
+          <div class="flex items-center gap-3 px-4 py-3 text-sm max-w-xl w-full"
+               style="border: var(--im-bd-thick); box-shadow: var(--im-sh-1);
+                      {% if category == 'error' %}
+                        background: #FFF0EE; color: var(--im-red-600);
+                      {% elif category == 'success' %}
+                        background: var(--im-gold-300); color: var(--im-ink-900);
+                      {% else %}
+                        background: var(--im-surface-100); color: var(--im-ink-700);
+                      {% endif %}">
+            {% if category == 'error' %}
+              <svg class="h-4 w-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2"
+                   style="color: var(--im-red-600);"
+                   viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round"
+                   d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73
+                      0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898
+                      0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z"/></svg>
+            {% elif category == 'success' %}
+              <svg class="h-4 w-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2"
+                   style="color: var(--im-ink-900);"
+                   viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round"
+                   d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/></svg>
+            {% else %}
+              <svg class="h-4 w-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2"
+                   style="color: var(--im-ink-500);"
+                   viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round"
+                   d="m11.25 11.25.041-.02a.75.75 0 0 1 1.063.852l-.708 2.836a.75.75
+                      0 0 0 1.063.853l.041-.021M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9-3.75h.008v.008H12V8.25Z"/></svg>
+            {% endif %}
+            <span>{{ message }}</span>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  {% endwith %}
+
+  <!-- ═══════════════════════════ MAIN CONTENT ═══════════════════════════ -->
+  <main class="relative z-10 min-h-screen pt-16">
+    <div class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+      {% block content %}{% endblock %}
+    </div>
+  </main>
+
+  <!-- ══════════════════════════════ FOOTER ══════════════════════════════ -->
+  <footer class="relative z-10 py-5 px-6"
+          style="border-top: var(--im-bd); background: var(--im-surface-100);">
+    <div class="mx-auto max-w-7xl flex items-center justify-between flex-wrap gap-4"
+         style="font-family: var(--im-f-mono); font-size: 11px; letter-spacing: 0.1em;
+                text-transform: uppercase; color: var(--im-ink-500);">
+      <span>&copy; 2026 Tokyo Comedy Store &middot; IMPROVAZILLA
+        <span style="color: var(--im-ink-300);">v0.1.0 "Mainstage"</span>
+      </span>
+      <div class="flex items-center gap-4">
+        <a href="/privacy" style="color: var(--im-ink-700); text-decoration: none;"
+           onmouseover="this.style.textDecoration='underline'"
+           onmouseout="this.style.textDecoration='none'">Privacy Center</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ════════════════════════ DROPDOWN SCRIPT ════════════════════════ -->
+  <script>
+    const menus = ['profile-menu', 'role-menu'];
+
+    function toggleMenu(menuId, btnId) {
+      const target = document.getElementById(menuId);
+      const isHidden = target.classList.contains('hidden');
+      menus.forEach(id => document.getElementById(id).classList.add('hidden'));
+      if (isHidden) target.classList.remove('hidden');
+    }
+
+    document.addEventListener('click', function (e) {
+      const triggers = ['profile-btn', 'role-btn'];
+      const inside = [...menus, ...triggers].some(id => {
+        const el = document.getElementById(id);
+        return el && el.contains(e.target);
+      });
+      if (!inside) menus.forEach(id => document.getElementById(id).classList.add('hidden'));
+    });
+  </script>
+
+  <!-- ════════════════════════ PARALLAX SCRIPT ════════════════════════ -->
+  <script>
+    (function () {
+      const DAMPENER = 0.18; /* lower = subtler depth effect */
+
+      function updateParallax() {
+        const scrollY = window.scrollY;
+        document.querySelectorAll('.parallax-layer[data-parallax-speed]').forEach(function (el) {
+          const speed = parseFloat(el.dataset.parallaxSpeed) || 1.0;
+          /* speed 1.0 → 0 offset; 1.2 → gentle float; 1.4 → pops forward */
+          const offset = -(scrollY * (speed - 1.0) * DAMPENER);
+          el.style.setProperty('--parallax-offset', offset + 'px');
+        });
+      }
+
+      window.addEventListener('scroll', updateParallax, { passive: true });
+      updateParallax(); /* set initial state on load */
+    })();
+  </script>
+
+  {% block extra_scripts %}{% endblock %}
+
+  <!-- ════════════════════ BIGYES CONFIRM MODAL ════════════════════ -->
+  <div id="im-confirm-modal" aria-modal="true" role="dialog"
+       class="hidden fixed inset-0 z-[500] flex items-center justify-center"
+       style="background:rgba(20,18,16,.72);">
+    <div style="background:var(--im-surface-100);border:2px solid var(--im-ink-900);
+                box-shadow:6px 6px 0 0 var(--im-ink-900);width:100%;max-width:420px;margin:0 16px;">
+      <div style="background:var(--im-ink-900);padding:16px 20px;">
+        <p style="font-family:var(--im-f-mono);font-size:10px;letter-spacing:.14em;
+                  text-transform:uppercase;color:var(--im-night-on);margin-bottom:4px;">IMPROVAZILLA · Confirm</p>
+        <h3 id="im-confirm-title"
+            style="font-family:var(--im-f-display);font-size:20px;color:#fff;line-height:1.1;"></h3>
+      </div>
+      <div style="padding:20px 20px 8px;">
+        <p id="im-confirm-body"
+           style="font-family:var(--im-f-sans);font-size:14px;color:var(--im-ink-700);line-height:1.6;"></p>
+      </div>
+      <div style="display:flex;gap:12px;padding:16px 20px 20px;">
+        <button onclick="imConfirmClose()"
+                style="flex:1;border:1.5px solid var(--im-ink-900);background:var(--im-surface-100);
+                       color:var(--im-ink-700);font-family:var(--im-f-sans);font-weight:600;
+                       font-size:13px;padding:10px 16px;cursor:pointer;transition:background 100ms;"
+                onmouseover="this.style.background='var(--im-surface-200)'"
+                onmouseout="this.style.background='var(--im-surface-100)'">
+          Cancel
+        </button>
+        <button id="im-confirm-ok" onclick="imConfirmDo()"
+                style="flex:1;font-family:var(--im-f-display);font-size:13px;
+                       letter-spacing:.06em;text-transform:uppercase;padding:10px 16px;
+                       cursor:pointer;transition:box-shadow 100ms,transform 100ms;">
+          Confirm
+        </button>
+      </div>
+    </div>
+  </div>
+  <script>
+    let _imConfirmCb = null;
+    function imConfirm({ title, body, label = 'Confirm', danger = false, onConfirm }) {
+      document.getElementById('im-confirm-title').textContent = title;
+      document.getElementById('im-confirm-body').textContent  = body;
+      const ok = document.getElementById('im-confirm-ok');
+      ok.textContent        = label;
+      ok.style.background   = danger ? 'var(--im-red-600)'       : 'var(--im-gold-500)';
+      ok.style.color        = danger ? '#fff'                    : 'var(--im-ink-900)';
+      ok.style.border       = danger ? '1.5px solid var(--im-red-700)' : '1.5px solid var(--im-ink-900)';
+      ok.style.boxShadow    = danger ? '3px 3px 0 0 var(--im-red-700)' : '3px 3px 0 0 var(--im-ink-900)';
+      const shadow = danger ? '3px 3px 0 0 var(--im-red-700)' : '3px 3px 0 0 var(--im-ink-900)';
+      ok.onmouseover = () => { ok.style.boxShadow = '1px 1px 0 0 ' + (danger ? 'var(--im-red-700)' : 'var(--im-ink-900)'); ok.style.transform = 'translate(2px,2px)'; };
+      ok.onmouseout  = () => { ok.style.boxShadow = shadow; ok.style.transform = 'translate(0,0)'; };
+      _imConfirmCb = onConfirm;
+      document.getElementById('im-confirm-modal').classList.remove('hidden');
+    }
+    function imConfirmClose() {
+      document.getElementById('im-confirm-modal').classList.add('hidden');
+      _imConfirmCb = null;
+    }
+    function imConfirmDo() {
+      const cb = _imConfirmCb;
+      imConfirmClose();
+      if (cb) cb();
+    }
+    document.getElementById('im-confirm-modal').addEventListener('click', function(e) {
+      if (e.target === this) imConfirmClose();
+    });
+  </script>
+
+  {% include 'partials/_inbox_modal.html' %}
+
+
+  {% include 'partials/_forced_pw_modal.html' %}
+
+</body>
+</html>

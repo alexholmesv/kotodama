@@ -1,0 +1,51 @@
+/* ═════════════════════════════════════════════════════════════
+   IMPROVAZILLA LAYOUT
+   ═════════════════════════════════════════════════════════════
+   Page shell and structural rules — not reusable components, just
+   the base page chrome (body reset, top-nav dropdown behavior).
+   Loaded after components.css, before nd-mode.css, in base.html's
+   CSS chain.
+
+   Moved from templates/base.html's inline <style> block (2026-07-16, phase 6.9).
+   Same rules, same values — this is a relocation, not a redesign.
+   ═════════════════════════════════════════════════════════════ */
+
+/* ─────────────────────────────────────────────────────────────
+   Page shell — body reset
+   ───────────────────────────────────────────────────────────── */
+
+html, body { background: var(--im-surface-100); }
+body {
+  font-family: var(--im-f-sans);
+  color: var(--im-ink-900);
+  font-size: var(--im-t-body);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+
+  /* Sitewide halftone-grunge wash, 2026-11-04 - Alex asked for the poster's
+     texture to read on admin/dashboard screens too, not just the Hero/
+     login moment. The Design Standards doc's own implementation note
+     ("a dot-grid overlay at multiply blend") is reused here at low
+     opacity so working screens stay legible - the Hero component on the
+     login screen gets the full-strength sunburst + halftone treatment;
+     this is the same device, turned way down, as a paper-grain backdrop
+     everywhere else. */
+  background-image: radial-gradient(circle, rgba(27, 21, 17, .09) 1px, transparent 1.3px);
+  background-size: 7px 7px;
+  background-blend-mode: multiply;
+}
+[data-theme="night"] body {
+  background-image: radial-gradient(circle, rgba(243, 230, 200, .07) 1px, transparent 1.3px);
+  background-size: 7px 7px;
+  background-blend-mode: screen;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   Top-nav dropdowns (profile menu, role menu) — open/close transition
+   ───────────────────────────────────────────────────────────── */
+
+#profile-menu,
+#role-menu { transition: opacity var(--im-snap), transform var(--im-snap); }
+#profile-menu.hidden,
+#role-menu.hidden { opacity: 0; pointer-events: none; transform: translateY(-4px); }
