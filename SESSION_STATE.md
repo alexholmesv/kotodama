@@ -4,6 +4,45 @@
 
 ---
 
+## 2026-11-06 — Phase 14.4 continued: login screen built (second real screen)
+
+Session resumed cold (cache cleared 2026-11-04) via CLAUDE.md -> AI_LAWS.md order,
+then this file. Confirmed previous pass's commits (`bea0f2c`, `d207a36`) landed on
+`staging` and match `origin/staging`.
+
+Built `templates/login.html` from the real Design canvas mockup (`Main.dc.html`) —
+this is the one screen in the 19-screen set with the doc's actual Hero (sunburst
+`repeating-conic-gradient` + halftone dot overlay) and PosterPhoto (B&W photo
+placeholder) components. New CSS: `.im-stage` (the Hero background) and
+`.im-posterphoto-placeholder` in components.css, both added to the doc's
+component inventory rather than inlined into the template (same centralization
+convention as 11-04's pass). Uses `.im-wordmark-hero` for the first time — the
+96px gold registration-shift wordmark reserved during the 11-04 wordmark fix,
+finally has a real use.
+
+Form kept 1:1 with BigYes's `login.html`: `method="POST" action="/login"`, same
+field names (`email`/`password`), `{% if error %}` strip, no CSRF field (BigYes's
+doesn't have one either — checked before assuming). Standalone page, doesn't
+extend `base.html`, matching BigYes's logged-out-page convention.
+
+One real bug caught in verification: Chromium's native blue `:focus` ring on the
+autofocused email field doubled up with the existing gold `:focus-visible` rule
+in overrides.css. Fixed with a scoped `outline: none` on plain `:focus` for
+inputs/textareas/selects, added right after the existing rule.
+
+Verified via the same offline method as 11-04 (Jinja render with stub context,
+real compiled Tailwind, Playwright screenshot) — not live, no vessel provisioned.
+Screenshot sent to Alex; matches Main.dc.html closely (sunburst, hatch-pattern
+photo placeholder, hard shadows, gold CTA).
+
+**Not committed yet** — handoff given, pending Alex's sign-off and his own
+terminal per Rule 0/1.
+
+Files touched this pass: static/css/components.css (Hero/PosterPhoto classes),
+static/css/overrides.css (focus-ring fix), templates/login.html (new).
+
+Next: performers screen, or whichever of the remaining ~16 Alex wants next.
+
 ## 2026-11-04 — Phase 14.4 continued: mockup-grounded corrections after visual review
 
 Alex reviewed the first offline screenshot and flagged real problems, in order:
@@ -46,6 +85,10 @@ no live vessel exists yet to test against live.
 
 Files touched this pass: static/css/components.css, static/css/layout.css,
 templates/base.html, templates/partials/_sidebar.html, templates/admin.html (new).
+Committed in bea0f2c on staging. Also in this pass: _sidebar.html nav items rebuilt
+to the mockup (plain text, no icons; active state is an ink-900 pill with gold-300
+text). Known gaps (nd-mode.css not ported, Anton vs. Marcellus, Finances badge, screen
+list) are in MASTER_PLAN.md 14.4.
 
 Next: build the login/sign-in screen (Main.dc.html) — this is the one with the
 real sunburst/halftone/B&W-photo Hero treatment — then continue through the

@@ -285,3 +285,60 @@ input[type="checkbox"]:not(.sr-only):hover:not(:checked) {
   box-sizing: border-box;
 }
 .im-panel.im-panel-alert { border-color: var(--im-red-700); }
+
+/* ─────────────────────────────────────────────────────────────
+   Hero + PosterPhoto — the two components from the Design Standards
+   doc's "Components (first pass)" inventory that carry the actual
+   sunburst/halftone/B&W pop-art treatment. Ported from the real
+   Design canvas mockup (Main.dc.html, the sign-in screen) 2026-11-06.
+   Everywhere else (admin/dashboard screens) only gets the toned-down
+   sitewide wash in layout.css's body rule - this is the full-strength
+   version, reserved for marquee/hero moments and real photography.
+   ───────────────────────────────────────────────────────────── */
+
+.im-stage {
+  min-height: 900px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 64px 24px;
+  box-sizing: border-box;
+  background-image:
+    repeating-conic-gradient(from 0deg at 50% 38%, var(--im-red-600) 0deg 9deg, var(--im-gold-500) 9deg 18deg),
+    radial-gradient(circle, rgba(27, 21, 17, .35) 1px, transparent 1.3px);
+  background-size: auto, 6px 6px;
+  background-blend-mode: normal, multiply;
+  overflow: hidden;
+}
+
+/* PosterPhoto placeholder: the doc specs a real four-layer grayscale ->
+   duotone -> halftone -> vignette treatment for actual photography once
+   supplied ("instructors, classes, shows, hero figures") - no real photo
+   exists yet for any screen, so this is the mockup's own placeholder
+   (diagonal hatch + a labeled tag), not the final treatment. Swap this
+   rule's background for the real photo + filter chain once photography
+   lands; keep the class name so call sites don't need to change. */
+.im-posterphoto-placeholder {
+  border: var(--im-bd-thick);
+  box-shadow: var(--im-shadow-md);
+  background:
+    repeating-linear-gradient(135deg, var(--im-ink-900) 0 2px, transparent 2px 10px),
+    var(--im-surface-300);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 12px;
+  box-sizing: border-box;
+}
+.im-posterphoto-placeholder span {
+  font-family: var(--im-f-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .1em;
+  color: var(--im-ink-900);
+  background: var(--im-surface-200);
+  padding: 4px 8px;
+  border: 1px solid var(--im-ink-900);
+}

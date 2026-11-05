@@ -61,6 +61,16 @@ select:focus-visible {
   outline-offset: 2px;
 }
 
+/* WHY: Chromium gives text inputs their own default blue :focus ring in
+   addition to the gold :focus-visible one above, producing a double ring
+   (caught 2026-11-06 on login.html's autofocused email field). Suppress
+   the native default and rely on the rule above for the visible ring. */
+input:focus,
+textarea:focus,
+select:focus {
+  outline: none;
+}
+
 /* ─────────────────────────────────────────────────────────────
    Scrollbar & UI Customization (Webkit browsers)
    ───────────────────────────────────────────────────────────── */
