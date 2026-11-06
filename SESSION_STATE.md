@@ -4,6 +4,67 @@
 
 ---
 
+## 2026-11-06 (same session, continued) — Both login figures removed; PosterPhoto open again
+
+Alex, immediately after seeing the illustration: "please remove the black figures,
+they're embarrassing." Removed both from `login.html` — the original mascot
+silhouette (ported from the mockup verbatim back on 2026-11-03/04) and the comic-ink/
+halftone performer illustration from the entry above. Login screen's left column is
+now just the "TOKYO COMEDY STORE PRESENTS" tag, the wordmark, and the subtitle — no
+feature-image element.
+
+Also cleaned up rather than leaving dead weight: deleted the now-unreferenced
+`static/img/posterphoto-performer.svg` and its empty parent dir, and replaced
+`components.css`'s `.im-posterphoto` rule (which that SVG was built for) with a
+plain note that the PosterPhoto component is unresolved — **do not** reintroduce an
+illustrated figure, a stock photo, or any other "feature image" element on login (or
+elsewhere) without checking with Alex first. Two different approaches were tried and
+rejected in the same evening; a third guess isn't warranted without new direction.
+
+Not committed yet — handoff given, pending Alex's sign-off.
+
+Files touched: templates/login.html, static/css/components.css (removed the
+.im-posterphoto rule and the now-deleted SVG).
+
+## 2026-11-06 (same session, continued) — PosterPhoto corrected: illustration, not photography
+
+Alex reviewed the login screen and corrected the feature-photo slot twice:
+1. First tried sourcing a real stock photo (Pexels, free-license, comedian with a
+   mic) to replace the hatch-pattern placeholder — got as far as downloading it, but
+   couldn't bring it into the container (the device bridge's folder-access request to
+   ~/Downloads was denied by the auto-mode classifier). Before resolving that, Alex
+   said plainly: "that picture is a random man. I don't want pics of random people, I
+   want comic book pop art drawings and sketches in black and white."
+2. This is actually a better reading of the doc's own reference anyway — its source
+   image is "a screaming B-movie starlet cut out in high-contrast black-and-white",
+   i.e. an illustrated comic cutout, not a photograph; "real photography... duotone
+   -> halftone" was my own misreading of that line. Dropped the photo approach
+   entirely. Drew an original SVG illustration instead: a laughing performer
+   silhouette (raised jazz-hand, open stance) in bold ink with a Ben-Day halftone-dot
+   shading pattern on one half, built with a luminance `<mask>` so the dots and the
+   mouth/eyes are true alpha transparency, not a color fill.
+3. Alex then added: "those pics should be cropped and with alpha layered invisible
+   backgrounds so they blend seamlessly with the UI elements" — tightened the SVG's
+   viewBox to the figure's own bounding box (no padding/frame/background rect) and
+   confirmed via a 3-swatch test (sunburst / cream card / dark) that the halftone
+   dots let whatever's behind the SVG show straight through.
+
+New file: `static/img/posterphoto-performer.svg` (fill="currentColor", so it
+re-colors with the Day/Night ink token automatically when inlined). Inlined directly
+into `login.html` (not `<img src>`, since an external SVG reference wouldn't inherit
+`currentColor` from page CSS). `components.css`'s `.im-posterphoto-placeholder` was
+retired and replaced with `.im-posterphoto` — now just a layout hook, no
+background/border/shadow of its own, since the illustration supplies its own look.
+
+Standing decision for the rest of the 19-screen set: any "feature photography" slot
+in a mockup gets this same treatment — an original B&W comic/pop-art SVG illustration
+with alpha-transparent halftone shading — never a real or stock photo of a person.
+
+Not committed yet — handoff given, pending Alex's sign-off.
+
+Files touched: static/css/components.css, templates/login.html,
+static/img/posterphoto-performer.svg (new).
+
 ## 2026-11-06 — Phase 14.4 continued: login screen built (second real screen)
 
 Session resumed cold (cache cleared 2026-11-04) via CLAUDE.md -> AI_LAWS.md order,

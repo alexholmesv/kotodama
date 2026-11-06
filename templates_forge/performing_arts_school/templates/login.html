@@ -40,7 +40,9 @@
 <div class="im-stage">
   <div class="flex items-center" style="gap:64px;max-width:1240px;width:100%;position:relative;z-index:1;flex-wrap:wrap;">
 
-    {# ── Left: wordmark, tagline, mascot + PosterPhoto placeholder ── #}
+    {# ── Left: wordmark + tagline only. Mascot silhouette and the
+       PosterPhoto illustration were both removed 2026-11-06 - Alex:
+       'please remove the black figures, they're embarrassing'. ── #}
     <div class="flex flex-col" style="flex:1 1 480px;gap:20px;min-width:280px;">
       <div style="font-family:var(--im-f-mono);font-size:11px;font-weight:600;letter-spacing:.28em;color:var(--im-ink-900);background:var(--im-surface-200);border:var(--im-bd-thick);display:inline-block;padding:6px 12px;box-shadow:var(--im-shadow-sm);width:fit-content;">
         TOKYO COMEDY STORE PRESENTS
@@ -52,24 +54,6 @@
         MAINSTAGE SIGN-IN
       </p>
 
-      <div class="flex items-end" style="gap:24px;margin-top:16px;">
-        {# Original mascot silhouette from the mockup - a plain geometric
-           vector shape, not a licensed character. #}
-        <svg width="96" height="180" viewBox="0 0 96 180" aria-hidden="true" style="flex-shrink:0;">
-          <polygon points="48,0 54,30 44,30" fill="var(--im-ink-900)"/>
-          <polygon points="30,30 66,30 60,70 36,70" fill="var(--im-ink-900)"/>
-          <rect x="44" y="70" width="8" height="18" fill="var(--im-ink-900)"/>
-          <polygon points="20,88 76,88 66,150 30,150" fill="var(--im-ink-900)"/>
-          <rect x="10" y="150" width="76" height="30" fill="var(--im-ink-900)"/>
-          <rect x="0" y="176" width="96" height="4" fill="var(--im-ink-900)"/>
-        </svg>
-        <div role="img"
-             aria-label="Placeholder for feature photography — a high-contrast black and white performer portrait, duotone/halftone treated, goes here once real photography is supplied"
-             class="im-posterphoto-placeholder flex-1"
-             style="height:180px;min-width:160px;">
-          <span>[FEATURE PHOTO &mdash; real photography TBD]</span>
-        </div>
-      </div>
     </div>
 
     {# ── Right: sign-in form ── #}

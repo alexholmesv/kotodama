@@ -287,13 +287,11 @@ input[type="checkbox"]:not(.sr-only):hover:not(:checked) {
 .im-panel.im-panel-alert { border-color: var(--im-red-700); }
 
 /* ─────────────────────────────────────────────────────────────
-   Hero + PosterPhoto — the two components from the Design Standards
-   doc's "Components (first pass)" inventory that carry the actual
-   sunburst/halftone/B&W pop-art treatment. Ported from the real
-   Design canvas mockup (Main.dc.html, the sign-in screen) 2026-11-06.
-   Everywhere else (admin/dashboard screens) only gets the toned-down
-   sitewide wash in layout.css's body rule - this is the full-strength
-   version, reserved for marquee/hero moments and real photography.
+   Hero — the Design Standards doc's sunburst/halftone background,
+   used on the login screen only. Ported from the real Design canvas
+   mockup (Main.dc.html) 2026-11-06. Everywhere else (admin/dashboard
+   screens) only gets the toned-down sitewide wash in layout.css's
+   body rule - this is the full-strength version.
    ───────────────────────────────────────────────────────────── */
 
 .im-stage {
@@ -312,33 +310,13 @@ input[type="checkbox"]:not(.sr-only):hover:not(:checked) {
   overflow: hidden;
 }
 
-/* PosterPhoto placeholder: the doc specs a real four-layer grayscale ->
-   duotone -> halftone -> vignette treatment for actual photography once
-   supplied ("instructors, classes, shows, hero figures") - no real photo
-   exists yet for any screen, so this is the mockup's own placeholder
-   (diagonal hatch + a labeled tag), not the final treatment. Swap this
-   rule's background for the real photo + filter chain once photography
-   lands; keep the class name so call sites don't need to change. */
-.im-posterphoto-placeholder {
-  border: var(--im-bd-thick);
-  box-shadow: var(--im-shadow-md);
-  background:
-    repeating-linear-gradient(135deg, var(--im-ink-900) 0 2px, transparent 2px 10px),
-    var(--im-surface-300);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  padding: 12px;
-  box-sizing: border-box;
-}
-.im-posterphoto-placeholder span {
-  font-family: var(--im-f-mono);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: .1em;
-  color: var(--im-ink-900);
-  background: var(--im-surface-200);
-  padding: 4px 8px;
-  border: 1px solid var(--im-ink-900);
-}
+/* PosterPhoto — still an open question as of 2026-11-06. Two attempts
+   on the login screen's feature-image slot were both rejected: a real
+   stock photo ("I don't want pics of random people"), then an original
+   comic-ink + halftone-dot illustration of a performer ("remove the
+   black figures, they're embarrassing"). The login screen currently
+   has no feature-image element at all - removed outright rather than
+   guessing a third time. No component/class for this exists right now;
+   resolve what (if anything) goes here with Alex before reintroducing
+   one. */
+
