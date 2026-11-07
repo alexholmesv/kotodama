@@ -8,3 +8,6 @@
 [submodule "instances/rayfitness"]
 	path = instances/rayfitness
 	url = https://github.com/alexholmesv/vessel-rayfitness.git
+[submodule "instances/improvazilla"]
+	path = instances/improvazilla
+	url = git@github.com:alexholmesv/vessel-improvazilla.git
