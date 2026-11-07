@@ -1,0 +1,85 @@
+{#
+  class_reports.html — Improvazilla Class Reports
+  Ported from the real "ClassReports" Design canvas mockup (2026-11-06).
+  Route: vessel_engine/modules/class_tracker/routes.py::class_reports()
+  Context: report_classes (list of {title, instructor, schedule, is_active,
+  attendance:{present,late,absent}, session_notes, student_notes_by_student}),
+  is_unrestricted_viewer, active_page.
+  The mockup's own note ("this route 404s on live BigYes today") refers to a
+  stale state before the class_tracker module was built — this route is real
+  and live on BigYes now; Improvazilla gets the same real page.
+#}
+{% extends "base.html" %}
+{% block title %}Improvazilla — Class Reports{% endblock %}
+{% block content %}
+<h1 class="im-display" style="font-size:28px;margin:0 0 4px;">CLASS REPORTS</h1>
+<p style="margin:0 0 20px;font-size:14px;color:var(--im-ink-500);">Attendance, session notes, and per-student notes &mdash; in one place.</p>
+
+{% if not report_classes %}
+<div class="im-empty">
+  <div class="im-display" style="font-size:20px;">NO CLASSES TO REPORT ON YET</div>
+  <p style="margin:0;max-width:420px;color:var(--im-ink-500);font-size:14px;">
+    {{ 'Classes you teach will show up here once you have some.' if not is_unrestricted_viewer else 'Once there is attendance or notes on a class, it will show up here.' }}
+  </p>
+</div>
+{% endif %}
+
+{% for c in report_classes %}
+<section class="im-panel" style="margin-bottom:16px;">
+  <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;margin-bottom:12px;">
+    <div>
+      <div class="im-display" style="font-size:19px;">{{ c.title }}</div>
+      <div style="font-family:var(--im-f-mono);font-size:10px;font-weight:700;letter-spacing:.12em;color:var(--im-ink-500);margin-top:4px;">
+        {{ c.schedule }}{% if c.instructor %} &middot; {{ c.instructor }}{% endif %}{% if not c.is_active %} &middot; Inactive{% endif %}
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <span class="im-badge im-badge-teal">{{ c.attendance.present }} present</span>
+      <span class="im-badge im-badge-gold">{{ c.attendance.late }} late</span>
+      <span class="im-badge im-badge-red">{{ c.attendance.absent }} absent</span>
+    </div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
+    <div>
+      <div style="font-family:var(--im-f-mono);font-size:10px;font-weight:700;letter-spacing:.12em;color:var(--im-ink-500);margin-bottom:8px;">SESSION NOTES ({{ c.session_notes | length }})</div>
+      {% if not c.session_notes %}
+      <div style="font-size:13px;color:var(--im-ink-300);">No session notes yet.</div>
+      {% endif %}
+      {% for n in c.session_notes %}
+      <div style="border-top:1px solid var(--im-line);padding:10px 0;">
+        <div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:4px;">
+          <span style="font-size:13px;font-weight:700;">{{ n.session_date }}</span>
+          <span class="im-badge {{ 'im-badge-gold' if n.visibility == 'shared' else 'im-badge-surface' }}">{{ n.visibility }}</span>
+        </div>
+        <div style="font-family:var(--im-f-mono);font-size:10px;color:var(--im-ink-500);">{{ n.teacher_name }}</div>
+        {% if n.went_well %}<div style="font-size:13px;margin-top:6px;"><strong>Went well:</strong> {{ n.went_well }}</div>{% endif %}
+        {% if n.went_wrong %}<div style="font-size:13px;margin-top:4px;"><strong>Went wrong:</strong> {{ n.went_wrong }}</div>{% endif %}
+        {% if n.activities %}<div style="font-size:13px;margin-top:4px;"><strong>Activities:</strong> {{ n.activities }}</div>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    <div>
+      <div style="font-family:var(--im-f-mono);font-size:10px;font-weight:700;letter-spacing:.12em;color:var(--im-ink-500);margin-bottom:8px;">STUDENT NOTES ({{ c.student_notes_by_student | length }})</div>
+      {% if not c.student_notes_by_student %}
+      <div style="font-size:13px;color:var(--im-ink-300);">No student notes yet.</div>
+      {% endif %}
+      {% for s in c.student_notes_by_student %}
+      <div style="border-top:1px solid var(--im-line);padding:10px 0;">
+        <div style="font-size:14px;font-weight:700;margin-bottom:6px;">{{ s.student_name }}</div>
+        {% for n in s.notes %}
+        <div style="{{ 'margin-top:8px;' if not loop.first else '' }}">
+          <div style="display:flex;justify-content:space-between;gap:8px;">
+            <span style="font-family:var(--im-f-mono);font-size:10px;color:var(--im-ink-500);">{{ n.session_date }} &middot; {{ n.teacher_name }}</span>
+            <span class="im-badge {{ 'im-badge-gold' if n.visibility == 'shared' else 'im-badge-surface' }}">{{ n.visibility }}</span>
+          </div>
+          <div style="font-size:13px;margin-top:2px;">{{ n.note_text }}</div>
+        </div>
+        {% endfor %}
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endfor %}
+{% endblock %}

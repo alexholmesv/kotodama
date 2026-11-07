@@ -3292,7 +3292,62 @@ imminent, treat 14.1 as the priority item over 14.2/14.3 if anything has to be s
   fix in this pass was re-rendered and re-screenshotted before being shown
   to Alex, each screenshot sent via SendUserFile.
 
-  **Committed** in `bea0f2c` on `staging`.
+  **Committed** in `bea0f2c` on `staging` (2026-11-04 pass), `d207a36` (docs
+  follow-up), `7205db6` and `f4bc23a` (2026-11-06 pass, below).
+
+  **2026-11-06 — second real screen built (login), then a two-round saga
+  over the login screen's "feature photo" slot.** Session resumed cold
+  (cache cleared) via the normal CLAUDE.md → SESSION_STATE.md order;
+  confirmed the 2026-11-04 commits had already landed on `origin/staging`
+  before continuing.
+
+  Built `templates/login.html` from the real mockup (`Main.dc.html`) — the
+  one screen with the doc's actual Hero (sunburst `repeating-conic-gradient`
+  + halftone dot overlay) and what was then still thought to be a
+  "PosterPhoto" component. New `.im-stage` class in `components.css` for the
+  Hero background. First real use of `.im-wordmark-hero` (reserved since
+  2026-11-04). Form kept 1:1 with BigYes's `login.html` — same
+  `POST /login`, field names, no CSRF field (BigYes's doesn't have one
+  either). One real bug caught: Chromium's native blue `:focus` ring on the
+  autofocused email field doubled up with the existing gold
+  `:focus-visible` rule — fixed with a scoped `outline: none` on plain
+  `:focus` for inputs/textareas/selects in `overrides.css`.
+
+  The screen's feature-image slot then went through two rejected attempts
+  in one evening:
+  1. Tried sourcing a real photo — used Claude in Chrome to find a
+     free-license stand-up-comedy photo on Pexels, downloaded it, but
+     couldn't bring it into the container (the device bridge's folder-access
+     request to `~/Downloads` was denied by the auto-mode classifier).
+     Before that was resolved, Alex said plainly: "that picture is a random
+     man. I don't want pics of random people, I want comic book pop art
+     drawings and sketches in black and white." This is actually a better
+     reading of the doc's own reference image anyway — "a screaming B-movie
+     starlet cut out in high-contrast black-and-white" describes an
+     illustrated comic cutout, not a photograph; the doc's "real
+     photography... duotone → halftone" line had been misread as calling
+     for photo treatment.
+  2. Dropped photos entirely; drew an original SVG illustration instead — a
+     laughing performer silhouette in bold ink with Ben-Day halftone-dot
+     shading, built with a luminance `<mask>` so the dots were true alpha
+     transparency (not a color fill), cropped tight to the figure per
+     Alex's follow-up ("cropped and with alpha layered invisible
+     backgrounds so they blend seamlessly with the UI elements"). Verified
+     it blended correctly against the sunburst, a card, and a dark
+     background. Alex's verdict: "please remove the black figures, they're
+     embarrassing" — referring to both this new illustration *and* the
+     original mockup's mascot silhouette (ported back on 2026-11-03/04),
+     which had been sitting there unquestioned the whole time.
+
+  **Result**: both figures removed from `login.html`. The screen's left
+  column is now just the "TOKYO COMEDY STORE PRESENTS" tag, the wordmark,
+  and the subtitle — no feature-image element. Deleted the
+  now-unreferenced `static/img/posterphoto-performer.svg` and its empty
+  parent dir, and replaced `components.css`'s short-lived `.im-posterphoto`
+  rule with a plain note (below) rather than another guess.
+
+  **Committed** in `7205db6` (login build) and `f4bc23a` (figure removal),
+  both on `staging`, both pushed.
 
   **Known gaps, carried forward**:
   1. `nd-mode.css` (525 lines in BigYes) still **not ported** — ND mode is
@@ -3306,17 +3361,85 @@ imminent, treat 14.1 as the priority item over 14.2/14.3 if anything has to be s
      an earlier pass since it matches the doc's narrative description;
      worth confirming against the real screen rather than assuming it's
      right just because it wasn't flagged yet.
-  4. Remaining ~17 screens still need the same treatment, one at a time:
-     login (`Main.dc.html` — next up, this is the one with the real
-     sunburst/halftone/B&W-photo Hero treatment), performers, classes &
-     cohorts, shows & bookings, volunteer shifts, scene library, class
-     reports, activity log, callboard, finances, reports, student profile,
-     account config, plus ND-mode variants of all three role landings — all
-     19 real mockups are listed in the "Improvazilla — Full Screen
-     Inventory" Design canvas (`https://claude.ai/artifact/SrWDaynDCFB9NNKZgkFwXS`).
-  - Files touched this pass: `static/css/components.css`,
+  4. **PosterPhoto / "feature image" slot is unresolved, not just deferred.**
+     Two different approaches (a real stock photo, then an original
+     ink+halftone illustration) were both tried and explicitly rejected on
+     the login screen in the same session. The slot is currently empty —
+     correct as of now, but **do not reintroduce an illustrated figure, a
+     stock photo, or any other feature-image element on login or any other
+     screen without checking with Alex first.** A third unprompted guess
+     isn't warranted.
+  5. ~~Remaining ~16 screens~~ **SUPERSEDED, see 2026-11-06 background-push
+     entry below** — most of these are now built.
+  - Files touched 2026-11-04 pass: `static/css/components.css`,
     `static/css/layout.css`, `templates/base.html`,
     `templates/partials/_sidebar.html`, `templates/admin.html` (new).
+  - Files touched 2026-11-06 pass: `templates/login.html` (new),
+    `static/css/components.css`, `static/css/overrides.css`.
+
+  **2026-11-06 — background MVP push (Alex: "keep going for as much as you
+  can without my intervention... MVP by tomorrow at the latest").** Worked
+  without further check-ins per that instruction; communicated back via
+  chat (not here) that full production fidelity on all 19 screens plus an
+  actual staging→main deploy in this window isn't realistic to the
+  project's normal bar, while committing to maximum real progress with
+  every gap honestly flagged rather than papered over.
+
+  Built, all reading their real route's source context first (grep/read,
+  never guessed): `profile.html` (StudentProfile — `settings.py::profile()`,
+  resolved the two candidate `get_student_trophies` implementations to the
+  live one in `db/bigyes/trophies.py:362`), `ensemble_room.html` (TeacherHome
+  — `bigyes.py::ensemble_room()`, Activity Box ports BigYes's real 50-game
+  static library verbatim since it was always hardcoded JS there, Deploy
+  Challenge wired to the real `POST /api/challenge/deploy` contract),
+  `classes.html` (ClassesCohorts — `schedule.py::classes()`, week view only,
+  month view + edit/enroll modals scoped out), `volunteer_shifts.html` +
+  `backstage_volunteer_shifts.html` (both real routes in
+  `modules/shifts/routes.py`; both genuinely render their empty states on a
+  shows-less Improvazilla).
+
+  **Also fixed a real bug in the existing `admin.html`**: it had been built
+  against invented context names (`stat_active_classes`, `week_strip`,
+  `activity_box`, `live_challenge`) that `_build_bigyes_context()` never
+  actually returns — would have silently shown all zeros/placeholders in
+  production. Rewrote against the verified real keys, and added the missing
+  `show_roster` branch so this one file correctly serves both
+  `dashboard()` (StageManagerHome) and `performers()` (Performers table,
+  using real `identity`/`is_volunteer`/`is_active`/`enrolled_classes`).
+  Confirmed `AccountConfig.dc.html` isn't a separate route at all — it's the
+  header avatar dropdown (already live in `base.html`) opening onto
+  `settings.html`'s existing fields; no new file needed.
+
+  **Gaps found and written down, not hidden**:
+  - ~~`ShowsBookings.dc.html` has no backend route~~ **CORRECTED, same
+    background push, later pass**: the route exists at `/backstage/shows`
+    (`modules/shows/routes.py::backstage_shows()`, behind
+    `@require_feature('shows')`) — missed it on the first grep pass (only
+    searched literal `/shows`/`/bookings` paths). Built it: a third
+    `show_section == 'shows_bookings'` branch in `admin.html`, real `shows`
+    fields (`title/day/time/date/capacity/tickets_sold`), on-sale/sold-out
+    badges derived from those (no stored status column exists), "+ ADD
+    SHOW" wired to the real `/api/show/create` contract, "EDIT" left
+    disabled (no per-show edit screen built). All 19 real screens now have
+    a route + template; only ND-mode variants remain deferred.
+  - `classes.html`'s week/month calendar views are both done (month view
+    added later in this same push, with a working "+ ADD CLASS" form too);
+    only the per-class edit/enroll modals remain out of scope.
+  - The three ND-mode variants remain out of scope (gap #1 above, unchanged).
+  - **Improvazilla is still not provisioned.** `provision_new_instance.py`
+    does `git init` + commit + submodule registration + a tenant-DB write —
+    exactly the class of action AI_LAWS.md/the kotodama skill reserve for
+    Alex's own terminal, so it was not run. Proposed command for Alex:
+    `python scripts/provision_new_instance.py --slug improvazilla --name
+    "Tokyo Comedy Store" --subdomain improvazilla.localhost --archetype
+    performing_arts_school`. Until that runs, **nothing above has been
+    checked live** in Chrome/localhost:5004 — verification this pass was
+    reading the real route source and matching context var-for-var, not
+    rendering.
+  - Nothing committed or pushed this pass (Rule 0/1 — Alex's terminal,
+    `bash scripts/git-clean.sh` first).
+  - Files touched: `templates/{profile,ensemble_room,classes,
+    volunteer_shifts,backstage_volunteer_shifts,admin}.html` (new/rewritten).
 
 - [ ] 14.5 Provision Improvazilla itself (`instances/improvazilla/`) from the 14.4 seed,
   confirm it starts clean, `shows` off by default, and hand off to Alex for his

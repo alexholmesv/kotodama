@@ -1,0 +1,52 @@
+{#
+  finances.html — Improvazilla Finances
+  Route: vessel_engine/routes/finance.py::backstage_finances()
+  Context: ledger, kpi, total_gross, total_expenses, net_balance,
+  class_balances (list of {title,enrolled,per_student,gross,fees,net}),
+  show_balances (empty for Improvazilla — shows module off by default),
+  filter_date_from, filter_date_to.
+#}
+{% extends "base.html" %}
+{% block title %}Improvazilla — Finances{% endblock %}
+{% block content %}
+<h1 class="im-display" style="font-size:28px;margin:0 0 4px;">MONEY MAKES THE WORLD <span style="color:var(--im-red-600);">GO ROUND</span></h1>
+<p style="margin:0 0 20px;font-size:13px;color:var(--im-ink-500);">Yen in, yen out. Treat these numbers like the party's balance sheet.</p>
+
+<div class="im-statgrid" style="grid-template-columns:repeat(3,1fr);margin-bottom:20px;">
+  <div class="im-statcard"><p class="im-stat-label">GROSS INCOME</p><p class="im-stat-value" style="color:var(--im-teal-600);">&yen;{{ '%.0f' | format(total_gross) }}</p></div>
+  <div class="im-statcard"><p class="im-stat-label">EXPENSES</p><p class="im-stat-value" style="color:var(--im-red-700);">&yen;{{ '%.0f' | format(total_expenses) }}</p></div>
+  <div class="im-statcard" style="background:var(--im-gold-300);"><p class="im-stat-label">NET BALANCE</p><p class="im-stat-value">&yen;{{ '%.0f' | format(net_balance) }}</p></div>
+</div>
+
+<table class="im-table">
+  <thead><tr><th>Class</th><th>Enrolled</th><th>Gross</th><th>Fees</th><th>Net</th></tr></thead>
+  <tbody>
+    {% for c in class_balances %}
+    <tr>
+      <td>{{ c.title }}</td>
+      <td>{{ c.enrolled }}</td>
+      <td>&yen;{{ '%.0f' | format(c.gross) }}</td>
+      <td>&yen;{{ '%.0f' | format(c.fees) }}</td>
+      <td>&yen;{{ '%.0f' | format(c.net) }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="5" style="text-align:center;color:var(--im-ink-300);">No classes yet.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+{% if show_balances %}
+<h2 class="im-display" style="font-size:18px;margin:24px 0 10px;">SHOWS</h2>
+<table class="im-table">
+  <thead><tr><th>Show</th><th>Date</th><th>Tickets</th><th>Gross</th><th>Net</th></tr></thead>
+  <tbody>
+    {% for s in show_balances %}
+    <tr>
+      <td>{{ s.title }}</td><td>{{ s.date }}</td><td>{{ s.tickets }}</td>
+      <td>&yen;{{ '%.0f' | format(s.gross) }}</td><td>&yen;{{ '%.0f' | format(s.net) }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}

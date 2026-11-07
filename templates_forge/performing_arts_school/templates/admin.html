@@ -1,117 +1,239 @@
 {#
-  admin.html — Improvazilla merged Stage-Manager/Teacher home ("Dashboard")
+  admin.html — Improvazilla Stage Manager Home + Performers + Shows & Bookings
   ============================================================
-  Ported from the real Design canvas mockup (StageManagerHome.dc.html,
-  2026-11-04) — stat grid, week strip, and the two teaching-tools panels
-  (Activity Box warm-up / Live Challenge). Styling moved from the mockup's
-  inline <style> block into components.css (.im-statcard / .im-weekstrip /
-  .im-daycell / .im-classchip / .im-panel), consistent with how the
-  sidebar's nav-item/hairline rules were centralized.
+  Serves THREE real routes, exactly like BigYes's admin.html does:
+    - vessel_engine/routes/settings.py::dashboard() → show_roster=False,
+      show_section=None (StageManagerHome mockup)
+    - vessel_engine/routes/roster.py::performers()  → show_roster=True
+      (Performers mockup)
+    - vessel_engine/modules/shows/routes.py::backstage_shows() →
+      show_roster=False, show_section='shows_bookings', behind
+      @require_feature('shows') (ShowsBookings mockup). CORRECTION
+      (2026-11-06, later in the same background push): earlier this session
+      this was reported as "no backend route exists" — that was wrong, found
+      by grepping for literal `/shows`/`/bookings` paths and missing the
+      real route at `/backstage/shows`. Fixing it now that it's found.
+  All three call _build_bigyes_context(); the dict it returns (verified in
+  vessel_engine/context.py) is the ONLY real context, so this file
+  branches on `show_roster` the same way admin.html does for BigYes.
 
-  Context variables expected (all optional, safe defaults below so this
-  renders before the real backend wiring lands):
-    stat_active_classes, stat_performers, stat_shows_booked,
-    stat_sessions_this_week   — the four header stats
-    week_strip                — list of 7 dicts:
-                                 {label, date, is_today, classes: [{title, time}]}
-    activity_box               — {tag, title, body} or None
-    live_challenge              — {title, body} or None
+  CORRECTION (2026-11-06, background MVP push): the previous version of
+  this file was built against invented context names (stat_active_classes,
+  week_strip, activity_box, live_challenge) that _build_bigyes_context()
+  never actually returns — it would have silently rendered all zeros and
+  "NO WARM-UP SELECTED" placeholders in production. Rewritten against the
+  real keys: classes, users/performers/students, shows, this_week_shows,
+  week_days ({full,short,date,iso,is_today} — no nested classes),
+  week_sessions ({id,day,date,time,title,count,is_today} — this IS the
+  per-day class list), student_count, teacher_count.
+
+  The mockup's Activity Box / Live Challenge panels need teacher-session
+  data (recent_challenges, the Activity Box game library) that dashboard()
+  never fetches — that's real, live content and already lives on the
+  Ensemble Room page (ensemble_room.html), which does fetch it. Rather
+  than fake it here, the Stage Manager Dashboard instead shows two panels
+  grounded in data this route actually has: this week's shows, and a
+  roster snapshot — with a direct link to Ensemble Room for the teaching
+  tools.
 #}
 {% extends "base.html" %}
-{% block title %}Dashboard · Improvazilla{% endblock %}
+{% block title %}{{ 'Performers' if show_roster else 'Dashboard' }} · Improvazilla{% endblock %}
 
 {% block content %}
 <div class="flex flex-col" style="gap: 32px;">
 
-  {# ── Page topbar: title + ND toggle + avatar (StageManagerHome's
-       .topbar — NOT a repeat of the sidebar wordmark) ── #}
   <div class="flex items-center justify-between flex-wrap" style="gap: 12px;">
     <div>
+      {% if show_roster %}
+      <h1 style="margin:0;font-family:var(--im-f-display);font-size:28px;color:var(--im-ink-900);">PERFORMERS</h1>
+      {% else %}
       <h1 style="margin:0;font-family:var(--im-f-display);font-size:32px;color:var(--im-ink-900);">
         YES, AND&hellip; <span style="color:var(--im-red-600);">IMPROVAZILLA</span>
       </h1>
       <p class="im-eyebrow" style="margin:4px 0 0;">
-        {{ org_name | default('Tokyo Comedy Store') }} &middot; Stage Manager &middot;
-        {{ today_label | default('') }}{% if term_label | default(none) %} &middot; Term: {{ term_label }}{% endif %}
+        Tokyo Comedy Store &middot; Stage Manager &middot; {{ today_label | default('') }}
       </p>
+      {% endif %}
     </div>
-    <div class="flex items-center" style="gap:12px;">
-      <button type="button" style="background:var(--im-surface-200);border:var(--im-bd-thick);border-radius:2px;padding:8px 14px;font-family:var(--im-f-mono);font-size:12px;font-weight:700;letter-spacing:.08em;color:var(--im-ink-900);">
-        ND MODE: {{ 'ON' if nd_mode else 'OFF' }}
-      </button>
-      <div style="width:36px;height:36px;border-radius:999px;background:var(--im-red-600);border:2px solid var(--im-ink-900);display:flex;align-items:center;justify-content:center;color:var(--im-on-red);font-weight:700;font-family:var(--im-f-display);">
-        {{ current_user_initials | default('?') }}
-      </div>
+    {% if show_roster %}
+    <div style="display:flex;gap:10px;">
+      <button class="im-btn-outline" disabled title="CSV export isn't wired up yet.">EXPORT</button>
+      <a class="im-btn-primary" href="/students/new" style="text-decoration:none;display:inline-block;">+ ADD PERFORMER</a>
     </div>
+    {% endif %}
   </div>
 
-  {# ── Stat grid ── #}
-  <section aria-label="Overview stats" class="im-statgrid">
+  {% if show_roster %}
+  {# ── Performers roster table — real users/performers rows ── #}
+  <table class="im-table">
+    <thead><tr><th>Name</th><th>Role</th><th>Classes</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+      {% for u in performers %}
+      <tr>
+        <td>{{ u.name }}</td>
+        <td>
+          {% if u.identity == 'teacher' %}<span class="im-badge im-badge-gold">TEACHER</span>
+          {% elif u.is_volunteer %}<span class="im-badge im-badge-surface">VOLUNTEER</span>
+          {% else %}<span class="im-badge im-badge-teal">PERFORMER</span>{% endif %}
+        </td>
+        <td>{{ u.enrolled_classes | length }}</td>
+        <td><span class="im-status-dot" style="background:{{ 'var(--im-teal-600,#2E7D6B)' if u.is_active else 'var(--im-ink-300)' }};"></span>{{ 'Active' if u.is_active else 'Inactive' }}</td>
+        <td>{% if u.email %}<a href="mailto:{{ u.email }}">Message</a>{% endif %}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="5"><div class="im-empty"><p style="margin:0;color:var(--im-ink-500);">No performers yet.</p></div></td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  {% elif show_section == 'shows_bookings' %}
+  {# ── Shows & Bookings — real `shows` rows (id,title,day,time,date,cost,
+       capacity,tickets_sold). No stored on-sale/sold-out/dark status column
+       exists, so those badges are derived here from real fields
+       (tickets_sold vs capacity, date vs today) rather than fabricated. ── #}
+  <div class="flex items-center justify-between flex-wrap" style="gap:12px;margin-bottom:4px;">
+    <div></div>
+    <button class="im-btn-primary" onclick="imShowFormToggle()">+ ADD SHOW</button>
+  </div>
+  <div id="im-show-form" class="im-panel" style="display:none;max-width:480px;margin-bottom:16px;">
+    <label class="im-form-label" for="sh-title">TITLE</label>
+    <input id="sh-title" class="im-input" style="margin-bottom:10px;">
+    <label class="im-form-label" for="sh-date">DATE</label>
+    <input id="sh-date" type="date" class="im-input" style="margin-bottom:10px;">
+    <label class="im-form-label" for="sh-time">TIME</label>
+    <input id="sh-time" type="time" class="im-input" style="margin-bottom:10px;">
+    <label class="im-form-label" for="sh-cap">CAPACITY</label>
+    <input id="sh-cap" type="number" min="0" class="im-input" style="margin-bottom:14px;">
+    <button class="im-btn-primary" onclick="imShowCreate()">SAVE SHOW</button>
+    <p id="im-show-status" style="margin:8px 0 0;font-size:12px;"></p>
+  </div>
+
+  {% set _total_shows = shows | length %}
+  <section class="im-statgrid" style="margin-bottom:20px;">
     <div class="im-statcard">
-      <p class="im-stat-label">ACTIVE CLASSES</p>
-      <p class="im-stat-value im-accent">{{ stat_active_classes | default(0) }}</p>
+      <p class="im-stat-label">TOTAL SHOWS</p>
+      <p class="im-stat-value">{{ _total_shows }}</p>
     </div>
     <div class="im-statcard">
-      <p class="im-stat-label">PERFORMERS</p>
-      <p class="im-stat-value">{{ stat_performers | default(0) }}</p>
+      <p class="im-stat-label">SEATS SOLD</p>
+      <p class="im-stat-value" style="color:var(--im-red-600);">{{ shows | sum(attribute='tickets_sold') | default(0) }}</p>
     </div>
     <div class="im-statcard">
-      <p class="im-stat-label">SHOWS BOOKED</p>
-      <p class="im-stat-value">{{ stat_shows_booked | default(0) }}</p>
-    </div>
-    <div class="im-statcard">
-      <p class="im-stat-label">SESSIONS THIS WEEK</p>
-      <p class="im-stat-value im-accent">{{ stat_sessions_this_week | default(0) }}</p>
+      <p class="im-stat-label">TOTAL CAPACITY</p>
+      <p class="im-stat-value">{{ shows | sum(attribute='capacity') | default(0) }}</p>
     </div>
   </section>
 
-  {# ── Week strip ── #}
+  {% if not shows %}
+  <div class="im-empty"><p style="margin:0;color:var(--im-ink-500);">No shows booked yet.</p></div>
+  {% else %}
+  <div style="display:flex;flex-direction:column;gap:12px;">
+    {% for show in shows %}
+    <div class="im-shiftcard" style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;">
+      <div>
+        <div style="font-weight:700;">{{ show.title }}</div>
+        <div style="font-size:13px;color:var(--im-ink-500);">{{ show.day }}{% if show.date %} &middot; {{ show.date }}{% endif %}{% if show.time %} &middot; {{ show.time }}{% endif %}</div>
+      </div>
+      {% if show.capacity and show.tickets_sold >= show.capacity %}
+      <span class="im-badge" style="background:var(--im-red-600);color:var(--im-on-red);">SOLD OUT</span>
+      {% else %}
+      <span class="im-badge im-badge-teal">{{ show.tickets_sold | default(0) }}{% if show.capacity %}/{{ show.capacity }}{% endif %} SOLD</span>
+      {% endif %}
+      <button class="im-btn-outline" disabled title="Full show-edit screen isn't built yet — this just lists real shows.">EDIT</button>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <script>
+  function imShowFormToggle() {
+    const f = document.getElementById('im-show-form');
+    f.style.display = f.style.display === 'none' ? 'block' : 'none';
+  }
+  async function imShowCreate() {
+    const status = document.getElementById('im-show-status');
+    const title = document.getElementById('sh-title').value.trim();
+    if (!title) { status.textContent = 'Title is required.'; status.style.color = 'var(--im-red-600)'; return; }
+    status.textContent = 'Saving…'; status.style.color = 'var(--im-ink-500)';
+    try {
+      const res = await fetch('/api/show/create', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          title,
+          date: document.getElementById('sh-date').value || null,
+          time: document.getElementById('sh-time').value || null,
+          capacity: document.getElementById('sh-cap').value || 0,
+        }),
+      });
+      const data = await res.json();
+      if (data.ok) { location.reload(); }
+      else { status.textContent = data.error || 'Could not save show.'; status.style.color = 'var(--im-red-600)'; }
+    } catch (e) {
+      status.textContent = 'Network error — try again.'; status.style.color = 'var(--im-red-600)';
+    }
+  }
+  </script>
+
+  {% else %}
+  {# ── Stage Manager Dashboard ── #}
+  <section aria-label="Overview stats" class="im-statgrid">
+    <div class="im-statcard">
+      <p class="im-stat-label">ACTIVE CLASSES</p>
+      <p class="im-stat-value im-accent">{{ classes | selectattr('is_active') | list | length }}</p>
+    </div>
+    <div class="im-statcard">
+      <p class="im-stat-label">PERFORMERS</p>
+      <p class="im-stat-value">{{ (student_count | default(0)) + (teacher_count | default(0)) }}</p>
+    </div>
+    <div class="im-statcard">
+      <p class="im-stat-label">SHOWS BOOKED</p>
+      <p class="im-stat-value">{{ this_week_shows | default([]) | length }}</p>
+    </div>
+    <div class="im-statcard">
+      <p class="im-stat-label">SESSIONS THIS WEEK</p>
+      <p class="im-stat-value im-accent">{{ week_sessions | default([]) | length }}</p>
+    </div>
+  </section>
+
   <section aria-label="This week">
     <h2 style="margin:0 0 12px;font-family:var(--im-f-display);font-size:20px;color:var(--im-ink-900);">
       THIS WEEK ON STAGE &amp; IN STUDIO
     </h2>
     <div class="im-weekstrip">
-      {% for day in week_strip | default([]) %}
+      {% for day in week_days | default([]) %}
       <div class="im-daycell {{ 'im-today' if day.is_today else '' }}">
-        <div class="im-day-label">{{ day.label }} {{ day.date }}</div>
-        {% for cls in day.classes | default([]) %}
-        <div class="im-classchip">{{ cls.title }} &middot; {{ cls.time }}</div>
+        <div class="im-day-label">{{ day.short | upper }} {{ day.date }}</div>
+        {% for s in week_sessions | default([]) if s.day == day.short %}
+        <div class="im-classchip">{{ s.title }} &middot; {{ s.time }}</div>
         {% endfor %}
       </div>
-      {% else %}
-      {% for i in range(7) %}
-      <div class="im-daycell"><div class="im-day-label">&mdash;</div></div>
-      {% endfor %}
       {% endfor %}
     </div>
   </section>
 
-  {# ── Teaching tools: Activity Box + Live Challenge ── #}
-  <section aria-label="Teaching tools" class="grid" style="grid-template-columns:1fr 1fr;gap:16px;">
+  <section aria-label="Overview panels" class="grid" style="grid-template-columns:1fr 1fr;gap:16px;">
     <div class="im-panel">
-      <p class="im-eyebrow" style="margin:0;">
-        ACTIVITY BOX{% if activity_box %} &middot; {{ activity_box.tag | default('WARM-UP') }}{% endif %}
-      </p>
-      <h3 style="margin:8px 0;font-family:var(--im-f-display);font-size:22px;color:var(--im-ink-900);">
-        {{ activity_box.title if activity_box else 'NO WARM-UP SELECTED' }}
-      </h3>
-      <p style="margin:0;font-size:14px;color:var(--im-ink-700);">
-        {{ activity_box.body if activity_box else 'Pick a warm-up from the Activity Box to feature it here for your class.' }}
-      </p>
+      <p class="im-eyebrow" style="margin:0;">SHOWS THIS WEEK</p>
+      {% if this_week_shows %}
+      {% for s in this_week_shows %}
+      <h3 style="margin:8px 0 2px;font-family:var(--im-f-display);font-size:18px;color:var(--im-ink-900);">{{ s.title | default(s.name) }}</h3>
+      <p style="margin:0 0 8px;font-size:13px;color:var(--im-ink-500);">{{ s.date }}</p>
+      {% endfor %}
+      {% else %}
+      <h3 style="margin:8px 0;font-family:var(--im-f-display);font-size:22px;color:var(--im-ink-900);">NONE BOOKED</h3>
+      <p style="margin:0;font-size:14px;color:var(--im-ink-700);">No shows booked for this week yet.</p>
+      {% endif %}
     </div>
-    <div class="im-panel im-panel-alert">
-      <p class="im-eyebrow" style="margin:0;color:var(--im-red-700);">LIVE CHALLENGE</p>
-      <h3 style="margin:8px 0;font-family:var(--im-f-display);font-size:22px;color:var(--im-ink-900);">
-        {{ live_challenge.title if live_challenge else 'NO CHALLENGE DEPLOYED' }}
-      </h3>
+    <div class="im-panel">
+      <p class="im-eyebrow" style="margin:0;">TEACHING TOOLS</p>
+      <h3 style="margin:8px 0;font-family:var(--im-f-display);font-size:22px;color:var(--im-ink-900);">ACTIVITY BOX &amp; LIVE CHALLENGE</h3>
       <p style="margin:0 0 12px;font-size:14px;color:var(--im-ink-700);">
-        {{ live_challenge.body if live_challenge else 'Pick or write a prompt. Challenges stay open 48 hours; students respond within 30 seconds.' }}
+        Warm-ups and challenge deployment live on the Ensemble Room page.
       </p>
-      <button type="button" style="background:var(--im-red-600);color:var(--im-on-red);border:var(--im-bd-thick);border-radius:2px;padding:12px 18px;font-family:var(--im-f-mono);font-size:13px;font-weight:700;letter-spacing:.1em;box-shadow:var(--im-shadow-sm);">
-        DEPLOY TO CLASS
-      </button>
+      <a class="im-btn-primary" href="/ensemble-room" style="text-decoration:none;display:inline-block;">GO TO ENSEMBLE ROOM</a>
     </div>
   </section>
+  {% endif %}
 
 </div>
 {% endblock %}

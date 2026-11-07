@@ -60,6 +60,29 @@ MODULES = {
         "default_enabled": True,
         "gated": True,
     },
+    "messaging": {
+        "name": "Messaging & Callboard",
+        "description": (
+            "Student/teacher P2P inbox, teacher bulk-message-to-class, and "
+            "stage-manager/admin callboard blasts (vessel_engine/routes/comms.py)"
+        ),
+        "archetypes": ["school", "performing_arts_school"],
+        # Fully built, functioning routes (comms.py) with ZERO @require_feature
+        # gating anywhere in that file today — this entry only makes it a real
+        # checkbox in the Conjure New Vessel modal and gets recorded into a
+        # NEW vessel's Runes features config via provision(); it does NOT yet
+        # enforce anything. default_enabled=True preserves existing live
+        # behavior (BigYes etc. all have working messaging today, with no
+        # features.messaging key in their Runes at all -- feature_enabled()
+        # defaults missing keys to False, so gating comms.py's routes BEFORE
+        # backfilling every existing vessel via `python scripts/enable_module.py
+        # <slug> messaging` would silently 404 messaging for all of them.
+        # Wiring real @require_feature('messaging') enforcement is a separate,
+        # deliberate follow-up -- not done here. See SESSION_STATE.md
+        # 2026-11-07 entry.
+        "default_enabled": True,
+        "gated": False,
+    },
     # Always-on "core" features — not modules with their own routes/tables,
     # but existing admin-UI toggles (see kotodama_admin/routes.py's
     # CORE_FEATURES set) that this registry now also tracks for visibility.

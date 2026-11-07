@@ -1,0 +1,98 @@
+{#
+  settings.html — Improvazilla Account + Config
+  Route: vessel_engine/routes/settings.py::settings() — minimal context
+  (active_page='settings' only); current_user_name/bio come from the shared
+  base-template context processor. POSTs to the real
+  /api/profile/update-self (accepts full_name OR first_name+last_name, bio,
+  avatar — checked against api_profile_update_self, not guessed) and
+  /api/profile/change-password (checked against api_profile_change_password
+  below).
+#}
+{% extends "base.html" %}
+{% block title %}Improvazilla — Account + Config{% endblock %}
+{% block content %}
+<div style="max-width:480px;margin:0 auto;">
+  <h1 class="im-display" style="font-size:26px;margin:0 0 4px;">ACCOUNT + CONFIG</h1>
+  <p style="margin:0 0 20px;font-size:12px;color:var(--im-ink-500);">Pick your look for the Callboard and Challenge feed.</p>
+
+  <div class="im-panel">
+    <label class="im-form-label">AVATAR</label>
+    <div style="display:flex;gap:8px;margin-bottom:14px;" id="avatar-picker">
+      {% for key, glyph, color in [('oni','鬼','#F2C869'), ('ryu','龍','#D9594A'), ('tou','塔','#3E5871')] %}
+      <button type="button" class="avatar-swatch" data-avatar="{{ key }}"
+              style="width:52px;height:52px;border-radius:999px;background:{{ color }};border:var(--im-bd-thick);display:flex;align-items:center;justify-content:center;font-family:var(--im-f-display);font-size:20px;cursor:pointer;">{{ glyph }}</button>
+      {% endfor %}
+    </div>
+
+    <label class="im-form-label" for="s-first">FIRST NAME</label>
+    <input class="im-input" id="s-first" type="text" value="{{ current_user_name.split(' ')[0] if current_user_name else '' }}">
+    <label class="im-form-label" for="s-last">LAST NAME</label>
+    <input class="im-input" id="s-last" type="text" value="{{ current_user_name.split(' ')[1:] | join(' ') if current_user_name else '' }}">
+    <label class="im-form-label" for="s-bio">BIO</label>
+    <textarea class="im-textarea" id="s-bio" rows="3" placeholder="Enter your bio&hellip;">{{ current_user_bio | default('') }}</textarea>
+
+    <div id="s-profile-status" style="margin-bottom:10px;font-size:13px;"></div>
+    <button class="im-btn-primary" onclick="imSaveProfile()">SAVE</button>
+  </div>
+
+  <div class="im-panel" style="margin-top:16px;">
+    <h2 class="im-display" style="font-size:18px;margin:0 0 14px;">CHANGE PASSWORD</h2>
+    <label class="im-form-label" for="s-pw-current">CURRENT PASSWORD</label>
+    <input class="im-input" id="s-pw-current" type="password" autocomplete="current-password">
+    <label class="im-form-label" for="s-pw-new">NEW PASSWORD</label>
+    <input class="im-input" id="s-pw-new" type="password" autocomplete="new-password">
+    <label class="im-form-label" for="s-pw-confirm">CONFIRM NEW PASSWORD</label>
+    <input class="im-input" id="s-pw-confirm" type="password" autocomplete="new-password">
+    <div id="s-pw-status" style="margin-bottom:10px;font-size:13px;"></div>
+    <button class="im-btn-primary" onclick="imSavePassword()">UPDATE PASSWORD</button>
+  </div>
+</div>
+
+<script>
+let _imSelectedAvatar = null;
+document.querySelectorAll('.avatar-swatch').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    _imSelectedAvatar = btn.dataset.avatar;
+    document.querySelectorAll('.avatar-swatch').forEach(b => b.style.boxShadow = 'none');
+    btn.style.boxShadow = '0 0 0 3px var(--im-gold-500)';
+  });
+});
+
+async function imSaveProfile() {
+  const first_name = document.getElementById('s-first').value.trim();
+  const last_name = document.getElementById('s-last').value.trim();
+  const bio = document.getElementById('s-bio').value.trim();
+  const st = document.getElementById('s-profile-status');
+  const payload = { first_name, last_name, bio };
+  if (_imSelectedAvatar) payload.avatar = _imSelectedAvatar;
+  try {
+    const res = await fetch('/api/profile/update-self', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    st.textContent = data.ok ? 'Saved.' : (data.error || 'Error saving.');
+    st.style.color = data.ok ? 'var(--im-teal-600)' : 'var(--im-red-600)';
+  } catch (e) { st.textContent = 'Network error.'; st.style.color = 'var(--im-red-600)'; }
+}
+
+async function imSavePassword() {
+  const cur = document.getElementById('s-pw-current').value;
+  const nw = document.getElementById('s-pw-new').value;
+  const conf = document.getElementById('s-pw-confirm').value;
+  const st = document.getElementById('s-pw-status');
+  if (nw !== conf) { st.textContent = 'New passwords do not match.'; st.style.color = 'var(--im-red-600)'; return; }
+  if (nw.length < 8) { st.textContent = 'Password must be at least 8 characters.'; st.style.color = 'var(--im-red-600)'; return; }
+  try {
+    const res = await fetch('/api/profile/change-password', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ current_password: cur, new_password: nw }),
+    });
+    const data = await res.json();
+    st.textContent = data.ok ? 'Password updated.' : (data.error || 'Could not update password.');
+    st.style.color = data.ok ? 'var(--im-teal-600)' : 'var(--im-red-600)';
+    if (data.ok) { ['s-pw-current','s-pw-new','s-pw-confirm'].forEach(id => document.getElementById(id).value = ''); }
+  } catch (e) { st.textContent = 'Network error.'; st.style.color = 'var(--im-red-600)'; }
+}
+</script>
+{% endblock %}

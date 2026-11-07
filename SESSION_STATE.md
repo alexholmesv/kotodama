@@ -4,6 +4,389 @@
 
 ---
 
+## 2026-11-07 — CORRECTION: archetype/vessel CSS separation fixed; messaging/LINE/theming audit
+
+**Trigger**: Alex flagged (reacting to the Conjure-modal fix session) that the 6 Improvazilla
+templates built this week had hardcoded/inline styling baked directly into
+`templates_forge/performing_arts_school/` — the SHARED archetype directory, not a vessel-specific
+one. Correct per his pushback: archetype directories are supposed to be structure-only; all vessel
+visual identity belongs under `instances/<slug>/static/`.
+
+**Confirmed architecturally, not just asserted**: `templates_forge/school/static/` (BigYes's own
+archetype) carries ZERO CSS files — only a `tailwind.config.js`. All of BigYes's real theming
+lives in `instances/bigyes/static/css/`. `scripts/provision_new_instance.py`'s `copy_archetype()`
+does a literal `shutil.copytree(templates_forge/{archetype}, instances/{slug})` at provision time
+— so anything left in the archetype's `static/css/` becomes the seed for EVERY future
+performing_arts_school vessel, not just Improvazilla. I had put a file literally named
+"IMPROVAZILLA DESIGN TOKENS" at that shared level — a real mistake, not a style nitpick.
+
+Also confirmed via `app.py` (tenant-aware static handler, ~line 296-327): live CSS serving
+resolves `instances/<slug>/static/` only, with fallback to app-root `static/` — there is NO
+runtime fallback to `templates_forge/<archetype>/static/`, unlike template rendering's 3-tier
+search order. Archetype-level CSS was only ever reachable via the one-time provisioning copy, not
+live — confirms the leak-to-future-vessels risk was real and the fix (move it out) is sufficient
+on its own; no code/runtime change needed.
+
+**Fix applied**:
+- Moved `tokens.css`, `components.css`, `layout.css`, `overrides.css` OUT of
+  `templates_forge/performing_arts_school/static/css/` (now empty, matching the `school` archetype
+  precedent exactly) to a new staging path: `pending_vessel_assets/improvazilla/static/css/`.
+  `instances/improvazilla/` doesn't exist yet (it's a git submodule the provisioning script
+  creates — not something to fabricate by hand), so these 4 files sit outside both
+  `templates_forge/` and `instances/` until provisioning happens, then need to be moved into
+  `instances/improvazilla/static/css/` as an immediate follow-up step (NOT automatic —
+  `copy_archetype()` will seed `instances/improvazilla/static/` with only `tailwind.config.js`
+  until this move happens, so the vessel will render completely unstyled in between).
+- Confirmed with Alex: multi-file split (tokens/components/layout/overrides) is the right
+  structure, matching BigYes's real 7-file precedent — no vessel anywhere uses a literal single
+  consolidated stylesheet, despite "single page stylesheet" phrasing used in conversation. No doc
+  previously existed defining this; flagged rather than guessed.
+- Fixed 4 bare hardcoded color/border literals (bypassing `var(--im-*)` entirely) that were found
+  during the audit, in `ensemble_room.html`, `classes.html` (x2), `admin.html`. Re-verified Jinja
+  parse clean on all three.
+
+**Explicitly deferred, by Alex's own choice (not my judgment call)**: converting the ~284
+remaining inline `style=""` attributes across all 15 Improvazilla templates (154 in the 6 I built
+this session: ensemble_room/admin/classes/profile/volunteer_shifts/backstage_volunteer_shifts;
+~130 more in the 9 pre-existing ones: base/login/callboard/finances/class_reports/reports/
+scene_library/settings/activity_log) into proper CSS classes. Many are Jinja-conditional (e.g.
+`{% if d.is_today %}background:...{% endif %}`) so this needs real conditional-class design per
+occurrence, not a blind find/replace — sized as a multi-hour pass. Alex chose to ship with current
+inline styles and track this as post-provision cleanup debt rather than block tomorrow's
+provisioning on it.
+
+**Unrelated findings from the same audit pass (Alex asked directly)**:
+- Messaging: `vessel_engine/routes/comms.py` is a FULLY BUILT messaging system already — P2P
+  student/teacher inbox, teacher bulk-message-to-class, admin/SM blast, read receipts, unread
+  badge. It was simply never given a `MODULES` registry entry (same bucket as `wealth_tapestry`/
+  `client_crud` — always-on core, not gated), which is why it never appeared as a checkbox in the
+  Conjure New Vessel modal (that checklist is generated straight from the `MODULES` dict). It will
+  be on by default for Improvazilla with zero extra work, same as BigYes today.
+- LINE integration: confirmed via full-repo search — nothing exists. No channel token, no webhook,
+  no LINE Messaging API usage anywhere. Would be new work (LINE OA + channel access token + a
+  webhook to link a LINE user ID to a Kotodama client record, since LINE exposes no email + then
+  routing sends through LINE's push/multicast API). Flagged as needing a real scoping
+  conversation before building (per Alex's standing clarifying-questions preference) — NOT started.
+- ND/accessibility mode: confirmed absent from all 19 Improvazilla templates (the
+  `data-nd-declutter`/`#nd-main-col`/step-wizard convention). This is "mandatory on every view" per
+  standing project rule, not optional — currently entirely missing for this vessel. Flagged to
+  Alex, not yet actioned either way.
+
+**Follow-up same day**: Alex pointed out the Conjure modal still didn't show a callboard/messaging
+choice after the above audit explained why. Added a real `"messaging"` entry to
+`vessel_engine/modules/_registry.py`'s `MODULES` dict (`archetypes: ["school",
+"performing_arts_school"]`, `default_enabled: True`, `gated: False` with an explicit comment —
+comms.py has ZERO `@require_feature` decorators today, so this entry only makes the checkbox real
+and gets recorded into a NEW vessel's Runes `features` config; it does not yet enforce anything).
+Confirmed via `enable_module.py` and `inscribe_runes()`/`provision()` that `"gated": False` + no
+`"core": True` means the checkbox renders unchecked-by-default and genuinely optional — but since
+nothing in comms.py reads that flag yet, its state (checked or not) has ZERO effect on whether
+Improvazilla's messaging actually works at provision time; it'll work regardless, same as for
+every vessel today. Deliberately did NOT add `@require_feature('messaging')` enforcement to
+comms.py's routes in this same pass — doing so before backfilling `features.messaging=True` onto
+every existing vessel (bigyes, dojodesk, rayfitness, testgym — none have that Runes key today)
+would silently 404 live, working messaging for all of them. That backfill + real enforcement is
+tracked as separate, deliberate follow-up work, not done here.
+
+Also treated "callboard" and "messaging" as ONE registry entry (both live in the same
+`comms.py` file/feature), not two separate toggles — flagged to Alex in case he actually wants
+them split.
+
+**Next step, concrete**: once Alex runs `scripts/provision_new_instance.py` for Improvazilla,
+immediately move `pending_vessel_assets/improvazilla/static/css/*.css` into the new
+`instances/improvazilla/static/css/` (that directory will exist post-provision) — the vessel is
+unstyled until this happens.
+
+
+## 2026-11-07 — Attendance UI built; role-merge confirmed as already-working, no code needed
+
+Alex said "ok continue" this morning. Checked first: Improvazilla still not
+provisioned (`instances/improvazilla/` doesn't exist), nothing committed —
+exactly where yesterday left off. Proceeded with what doesn't require his
+terminal.
+
+**Resolved item 1 from yesterday's direction ("merge admin and teacher
+roles") without writing any code — it's already the real behavior:**
+grepped the whole engine for where `show_stage`/`show_backstage` (the
+sidebar's Stage/Teaching/Backstage group gates) are ever set to anything
+other than their `| default(true)` fallback — no route sets them at all,
+so every logged-in user already sees all three nav groups regardless of
+role. Separately, `can_view_finances` (gates Activity Log/Callboard/
+Finances/Reports) is computed in `renderer.py` as `is_owner or
+identity.can_view_finances` — an owner account gets it unconditionally.
+So: once Alex's own login is provisioned as the vessel owner, he will
+already see the fully merged nav with zero template/route changes. The
+only actual dependency is that his account needs `is_owner=1` (or the
+`can_view_finances` flag) — provisioning itself doesn't create a person/
+login at all (checked `provision_new_instance.py`, no `is_owner` reference),
+so that's a separate, existing account-creation step, not new work.
+
+**Built the real gap flagged yesterday — attendance marking in
+`ensemble_room.html` (TeacherHome).** Added an ATTENDANCE section: a class
+picker (`active_classes`) and a per-student roster (sourced from the real
+`classes_json` blob — `classes_json` is now also parsed into a `IM_CLASSES`
+JS constant, which the file wasn't exposing to JS before) with PRESENT/
+LATE/ABSENT buttons per student, posting to the real
+`POST /api/attendance {student_id, class_id, status}` contract (verified
+`schedule.py::api_attendance_mark()`, lines 674-706; returns
+`{ok, new_balance}`). Kept deliberately simpler than BigYes's version (no
+drawer, no toast system, no optimistic-rollback-on-error beyond a status
+line) — this is the MVP priority, not a 1:1 port of BigYes's attendance UI.
+Verified via the same Jinja stub-render check used throughout: parses
+clean, renders with a real-shaped `classes_json` sample, `ATTENDANCE`/
+`im-att-roster`/`IM_CLASSES` all present in output.
+
+**Not started yet, per yesterday's direction**: the class structure/
+syllabus feature (still needs a real design conversation with Alex — no
+shape agreed on yet) and trimming/removing the Volunteer Shifts nav entry
+(left as-is, deprioritized, not actively harmful to leave).
+
+Files touched: `templates/ensemble_room.html`.
+
+## ALEX'S DIRECTION FOR TOMORROW (2026-11-06, end of day) — READ THIS FIRST
+
+Alex, at the end of today's background push, gave a real scope correction for
+Improvazilla before provisioning tomorrow. This supersedes the "1:1 restyle of
+BigYes's full feature set" scope stated at the top of Phase 14.4 below — **for
+Improvazilla specifically**, not for BigYes or the archetype in general.
+
+1. **Merge admin and teacher roles.** It's a small theater — one person is
+   both Stage Manager and teacher. The sidebar's Stage/Teaching split
+   (`_sidebar.html`'s `show_stage`/role-based grouping) should NOT gate by
+   role for this vessel; whoever can see one should see both groups. Not yet
+   implemented — needs checking how `show_stage`/`show_backstage` are
+   actually set (role-derived vs. always-true) before touching this.
+2. **No volunteers.** Drop the Volunteer Shifts feature/nav entirely for
+   this vessel (don't just leave it feature-flagged off — deprioritize it,
+   it's not coming back). `volunteer_shifts.html` / `backstage_volunteer_shifts.html`
+   already built this session can stay as dead code for now; not a priority
+   to remove.
+3. **Trim the Shows admin.** The `admin.html` `show_section == 'shows_bookings'`
+   branch built tonight (stat grid, show list, derived SOLD OUT badges,
+   working "+ ADD SHOW") is already a trimmed-down version (no tabs/filters,
+   no ticket tiers, EDIT disabled) — probably close to what Alex means, but
+   confirm with him rather than assuming it's already sufficient.
+4. **Simplify Reports, defer to step 2.** `reports.html` already only shows
+   unwired stat placeholders (never claimed to be live) — correctly already
+   deprioritized. Leave as-is, don't invest further here yet.
+5. **MVP priority, in this order**: (a) attendance tracking, (b) sharing
+   student and class notes, (c) a class structure/syllabus feature, (d)
+   "making tracking easier" generally.
+
+**Real gap found while reviewing against priority (a):** BigYes's real
+`ensemble_room.html` has a full per-student attendance-marking UI (roster
+table, present/late/absent buttons per class, posting to the real
+`POST /api/attendance` — body `{student_id, class_id, status}`, returns
+`{ok, new_balance}`, verified in `schedule.py::api_attendance_mark()`,
+lines 674-706). Improvazilla's `ensemble_room.html` (built earlier tonight)
+does NOT have this — it only has the week strip, Activity Box, and Deploy
+Challenge panels. This is the single biggest hole against Alex's stated #1
+priority and should be the first thing built tomorrow, once the vessel is
+provisioned.
+
+**Real gap found against priority (c):** no "class structure/syllabus"
+feature appears to exist anywhere in the BigYes engine — not in `classes.py`/
+`schedule.py`, not in the `class_tracker` module, not in any of the 19
+mockups. This isn't a porting job, it's new design: what a syllabus actually
+needs to hold (per-session plan? per-term structure? free text? linked to
+Activity Box games?) hasn't been scoped with Alex at all yet. Needs a
+proper design conversation before building, not a guess.
+
+Priority (b), student/class notes, is already real and working — that's
+what `class_tracker` module + `class_reports.html` already does
+(session notes + per-student notes, verified in Phase 14.4's build this
+session).
+
+**Tomorrow's actual first step, per Alex: provision Improvazilla.** Command
+is below in the Phase 14.4 log (2026-11-06 background-push entry) —
+`python scripts/provision_new_instance.py --slug improvazilla --name
+"Tokyo Comedy Store" --subdomain improvazilla.localhost --archetype
+performing_arts_school`, run from Alex's own terminal per Rule 0. After
+that, come back to this note before touching Phase 14 code further.
+
+---
+
+## 2026-11-06 (same session, continued) — Background MVP push: 11 more screens wired to real routes
+
+## 2026-11-06 (same session, continued) — classes.html month view added; one bad link caught and removed
+
+## 2026-11-06 (same session, continued) — correction: Shows & Bookings DOES have a real route; built it
+
+Alex said "continue." Re-checked the "no backend route" claim from the
+earlier punch list by searching more carefully and found I'd grepped only
+for literal `/shows`/`/bookings` paths — missed the real route, which lives
+at `/backstage/shows` (`vessel_engine/modules/shows/routes.py::
+backstage_shows()`, gated by `@require_feature('shows')`). It renders
+`admin.html` with `show_section='shows_bookings'` (plus `show_roster=False`
+and a `shows_with_cast_json` blob) — the same file already serving
+Dashboard/Performers. Correcting that mistake rather than leaving the wrong
+claim standing.
+
+Added a third branch to `admin.html` (now `show_roster` → Performers,
+`show_section == 'shows_bookings'` → Shows & Bookings, else → Dashboard).
+Real fields used: `shows` rows have `id,title,day,time,date,cost,capacity,
+tickets_sold` (verified against the `{p}_shows` CREATE TABLE in
+`modules/shows/db.py`) — there is no stored on-sale/sold-out/dark status
+column, so those badges are derived here from real fields (tickets_sold vs
+capacity) rather than invented. "+ ADD SHOW" is a real working inline form
+posting to the actual `/api/show/create` contract (`{title, date, time,
+capacity}`, verified against the route). "EDIT" is left disabled with a
+tooltip — no per-show edit screen exists yet, same honesty pattern as
+earlier stubs in this session, not a dead link pretending to work.
+
+Caught my own bug while writing this: an unused `selectattr('tickets_sold',
+'lt', 'capacity')` line (comparing to the literal string "capacity", not the
+real attribute — would've been wrong if I'd kept it) and a leftover,
+unreferenced `today_label_iso` variable. Removed both before they shipped.
+Also caught and fixed a duplicate `{% endif %}` left over from an earlier
+edit that broke the file's Jinja parse entirely — would have 500'd the
+Dashboard, Performers, AND this new page. All three branches now verified
+via the same Jinja render-with-stub-context check used all session,
+including derived SOLD OUT / "12/40 SOLD" badge logic.
+
+**Updated punch list: all 19 real screens now have a route + template.**
+Only the three ND-mode variants remain deferred. Improvazilla still isn't
+provisioned, so none of this has been seen live — same caveat as the rest
+of this session's work.
+
+Files touched: `templates/admin.html`.
+
+## 2026-11-06 (same session, continued) — second dead-button bug caught: "+ ADD CLASS" now a real form
+
+Same class of bug as the `/classes/<id>` link caught moments earlier, this
+time on the button itself: `/classes/new` (`schedule.py::class_new()`) GET
+also renders `classes.html` with `form_mode='new'` and a raw, unshaped
+`classes` list — my template was ignoring `form_mode` entirely, so clicking
+"+ ADD CLASS" would have just re-shown the (mostly blank, since unshaped)
+class list instead of a way to add a class.
+
+Fixed properly rather than removing the button: added a real `form_mode ==
+'new'` branch — a form posting to the actual `/classes/new` contract
+(`name`, `instructor`, `schedule_day`, `schedule_time`, `capacity`, all
+verified via `request.form.get(...)` in the route). Verified both branches
+render via the same Jinja stub-context check used throughout this session.
+
+Files touched: `templates/classes.html`.
+
+Added the real month-calendar view to `classes.html` (`?view=month`, real
+`month_weeks`/`month_label`/`prev_month_start`/`next_month_start` from
+`schedule.py::classes()`) alongside the existing week view, with a WEEK/MONTH
+toggle. Verified both modes render via a Jinja stub-context check.
+
+Caught and fixed a real bug in the same file before it shipped: the class-name
+cell in the "ALL CLASSES" table linked to `/classes/<id>`, but that route
+(`class_edit()`) renders this same `classes.html` with a completely different,
+unshaped context (raw `classes` rows, `form_mode='edit'`, `editing=<raw row>`)
+that this template never handles — following that link would have shown a
+near-empty, broken-looking page. Changed the cell back to plain text and
+documented the mismatch in the template's header comment rather than silently
+leave a half-working link in.
+
+Separately checked whether "+ ADD PERFORMER" (added to `admin.html`'s
+Performers view, linking to the real `/students/new`) is actually safe: that
+route renders `students.html`, which doesn't exist yet in
+`templates_forge/performing_arts_school/templates/`. Confirmed via
+`vessel_engine/renderer.py::render_vessel_template()`'s documented fallback
+chain (instance → archetype → `templates_forge/base`) that this isn't a
+dead link — it genuinely falls back to the generic base-archetype form and
+renders, just in the unstyled generic skin rather than Improvazilla's. Left
+the link in; noting the visual mismatch as a cosmetic follow-up, not a bug.
+
+Files touched: `templates/classes.html`.
+
+Alex's instruction: keep going autonomously, no further check-ins, aim for a
+working Improvazilla MVP link on production by tomorrow. Communicated back (via
+chat, not here) that full production-fidelity on all 19 screens plus an actual
+staging→main deploy in that window is not realistic to this project's normal bar,
+but committed to maximum real progress with everything honestly flagged. That
+honesty commitment governed every decision below: every new/changed template is
+wired to its route's **actual** context (grep'd/read from source, never guessed),
+and every gap is written down rather than papered over with fake data.
+
+**New templates (all extend base.html, all read their route source first):**
+- `profile.html` (StudentProfile) — `settings.py::profile()`. Real `points_breakdown`,
+  `classes`, `trophies` (resolved the two candidate `get_student_trophies` — the live
+  one is `db/bigyes/trophies.py:362`, returns stored `name`/`icon`/`description` per
+  row). Mockup's "Live Challenge" banner omitted — the route passes no active-challenge
+  data, so showing one would be fabricated.
+- `ensemble_room.html` (TeacherHome) — `bigyes.py::ensemble_room()`. Week strip from
+  real `week_days`, class cards from real `classes`. Activity Box ports BigYes's real
+  50-game static library **verbatim** (it was always hardcoded JS in BigYes, not DB
+  data, so this is a legitimate verbatim port, not invented content) with working
+  prev/next/shuffle. "Deploy to class" wired to the real `POST /api/challenge/deploy`
+  contract (`{prompt, class_id, points}`, verified against
+  `modules/challenges/routes.py:276`) — gated by the real `challenges` feature flag,
+  so it'll surface the server's actual error if that module is off for a vessel.
+- `classes.html` (ClassesCohorts) — `schedule.py::classes()`. Week view only (the
+  route's month-view + per-class edit/enroll modals are a 2800-line undertaking in
+  BigYes — scoped out, flagged below). Real `calendar_days`/`week_label`/
+  `total_enrolled`; "+ ADD CLASS" links to the real `/classes/new`.
+- `volunteer_shifts.html` (MyVolunteerShifts) + `backstage_volunteer_shifts.html`
+  (VolunteerShiftsAdmin) — both real routes in `modules/shifts/routes.py`. Both will
+  genuinely render their empty states on a fresh Improvazilla (no shows seeded yet) —
+  that's the real route behavior, not a stub.
+- **`admin.html` rewritten** (StageManagerHome + Performers, both routes render this
+  one file via `show_roster` True/False, exactly like BigYes) — **this was a real bug
+  fix, not just new work**: the version built earlier this session used invented
+  context names (`stat_active_classes`, `week_strip`, `activity_box`, `live_challenge`)
+  that `_build_bigyes_context()` never returns; it would have silently shown all
+  zeros/placeholders in production. Rewrote against the verified real keys (`classes`,
+  `performers`/`users`, `this_week_shows`, `week_sessions`, `student_count`,
+  `teacher_count`), and added the missing `show_roster=True` branch (the Performers
+  table) that the file never had, using real `identity`/`is_volunteer`/`is_active`/
+  `enrolled_classes` fields. The mockup's Activity Box/Live Challenge panels on the
+  Dashboard were replaced with a real "shows this week" panel + a link to Ensemble
+  Room, since `dashboard()` never fetches challenge/game data — faking it there would
+  have repeated the same mistake this rewrite was fixing.
+- `login.html` (Main), `settings.html`, `callboard.html`, `finances.html`,
+  `reports.html`, `class_reports.html`, `scene_library.html`, `activity_log.html` —
+  already built in earlier passes this session, re-confirmed against their mockups
+  while re-reading the Design canvas this pass (no changes needed).
+- `AccountConfig.dc.html` — confirmed this is **not** a separate route: it documents
+  the header avatar dropdown (already live in `base.html`, linking to the real
+  `/profile`, `/settings`, `/logout`) opening onto the same Personal Info fields
+  `settings.html` already wires up. No new file needed.
+
+**Known gaps, written down rather than hidden:**
+- `ShowsBookings.dc.html` has **no backend route at all** — grepped the whole engine;
+  `show_section` is accepted as a context override but never read anywhere, and there
+  is no `/shows` or `/bookings` page route. This isn't an empty-state page, there's
+  nothing to render it from. Needs an actual route before it can be built.
+- `classes.html` ships week view only — month view and the edit/enroll modals are not
+  built.
+- `admin.html`'s Performers roster table is read-mostly — Add Performer links to the
+  real `/students/new` form (so it's not a stub), but bulk Excel import and inline
+  edit are not wired.
+- The three ND-mode variants (DashboardND, ProfileND, TeacherHomeND) remain out of
+  scope, consistent with the existing "nd-mode.css not ported" gap already tracked
+  below.
+- **Improvazilla is still not provisioned** (`instances/improvazilla/` does not
+  exist) — `scripts/provision_new_instance.py` does a `git init` + commit + submodule
+  registration + tenant DB write, which is exactly the class of git/execute action
+  this project's rules (AI_LAWS.md / the kotodama skill) say the AI proposes but the
+  user runs from their own terminal. Proposed command, for Alex to run:
+  ```bash
+  python scripts/provision_new_instance.py \
+      --slug improvazilla --name "Tokyo Comedy Store" \
+      --subdomain improvazilla.localhost --archetype performing_arts_school
+  ```
+  Until that's run, **none** of the templates above have been checked live in
+  Chrome/localhost:5004 — everything above was verified by reading the real route
+  source and matching context var-for-var, not by rendering it.
+- Nothing in this pass has been committed or pushed — per Rule 0/1, that's Alex's
+  terminal, starting with `bash scripts/git-clean.sh`.
+
+Files touched: `templates_forge/performing_arts_school/templates/{profile,
+ensemble_room,classes,volunteer_shifts,backstage_volunteer_shifts,admin}.html`
+(new/rewritten this pass), `static/css/components.css` (additions from earlier this
+session, unchanged this pass).
+
+# SESSION_STATE.md — Kotodama Active Session Tracker
+# Update this file at every microstep commit. It is the handoff document.
+# Any AI resuming work reads this first, then MASTER_PLAN.md.
+
+---
+
 ## 2026-11-06 (same session, continued) — Both login figures removed; PosterPhoto open again
 
 Alex, immediately after seeing the illustration: "please remove the black figures,

@@ -1,0 +1,363 @@
+{#
+  ensemble_room.html — Improvazilla Ensemble Room (teacher home)
+  Route: vessel_engine/routes/bigyes.py::ensemble_room() (/ensemble-room)
+  Context (verified against the route): classes, active_classes,
+  future_classes, past_classes, week_days (list of {day,short,date,date_num,
+  iso,is_today,classes}), classes_json, all_students_json, students,
+  recent_challenges, recent_challenges_json, active_page.
+  Activity Box content below is the real static GAMES library already
+  shipped in BigYes's ensemble_room.html (ported verbatim, not invented).
+  "Deploy to class" posts to the real POST /api/challenge/deploy contract
+  ({prompt, class_id, points}) — gated behind the `challenges` module
+  (@require_feature('challenges')); if that module isn't enabled for a
+  vessel the button will surface the server's real error rather than fake
+  a success.
+#}
+{% extends "base.html" %}
+{% block title %}Improvazilla — Ensemble Room{% endblock %}
+{% block content %}
+<div style="max-width:1200px;margin:0 auto;">
+  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:20px;">
+    <h1 class="im-display" style="font-size:30px;margin:0;">ENSEMBLE <span style="color:var(--im-red-600);">ROOM</span></h1>
+  </div>
+
+  <section style="margin-bottom:28px;">
+    <h2 class="im-display" style="font-size:20px;margin:0 0 12px;">THIS WEEK</h2>
+    <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:8px;">
+      {% for d in week_days %}
+      <div style="background:var(--im-paper-100,#FBF0D2);border:1.5px solid var(--im-line-strong);border-radius:4px;padding:8px;min-height:90px;box-sizing:border-box;{% if d.is_today %}background:var(--im-gold-500);{% endif %}">
+        <div style="font-family:var(--im-f-mono);font-size:10px;font-weight:700;color:{% if d.is_today %}var(--im-red-600);{% else %}var(--im-ink-300);{% endif %}">{{ d.short|upper }} {{ d.date_num }}</div>
+        {% for c in d.classes %}
+        <div style="background:var(--im-gold-300,#F2C869);border:1px solid var(--im-ink-900);border-radius:2px;padding:4px 6px;font-size:11px;margin-top:4px;">{{ c.title }} &middot; {{ c.time }}</div>
+        {% endfor %}
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section style="margin-bottom:28px;">
+    <h2 class="im-display" style="font-size:20px;margin:0 0 12px;">MY CLASSES</h2>
+    {% if not classes %}
+    <div class="im-empty"><p style="margin:0;color:var(--im-ink-500);">No classes assigned yet.</p></div>
+    {% else %}
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+      {% for c in classes %}
+      <div class="im-panel">
+        <span class="im-badge {% if c.is_active %}im-badge-teal{% else %}im-badge-surface{% endif %}">{{ 'ACTIVE' if c.is_active else 'PAST' }}</span>
+        <h3 style="margin:8px 0 4px;font-size:16px;">{{ c.title }}</h3>
+        <p style="margin:0;font-size:13px;color:var(--im-ink-500);">{{ c.schedule }} &middot; {{ c.students|length }}/{{ c.capacity }} enrolled</p>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </section>
+
+  {# ── Attendance — real POST /api/attendance contract, verified against
+       schedule.py::api_attendance_mark() (lines 674-706): body
+       {student_id, class_id, status: 'present'|'late'|'absent'}, returns
+       {ok, new_balance}. Student list per class comes from the real
+       classes_json blob already built by the route (ensemble_room()'s
+       enrollment_map), not invented. Added 2026-11-07 per Alex's stated
+       #1 MVP priority — this was missing from the 2026-11-06 build, which
+       only ported the mockup's visible panels and the mockup never showed
+       an attendance UI at all. ── #}
+  <section style="margin-bottom:28px;">
+    <h2 class="im-display" style="font-size:20px;margin:0 0 12px;">ATTENDANCE</h2>
+    {% if not active_classes %}
+    <div class="im-empty"><p style="margin:0;color:var(--im-ink-500);">No active classes to take attendance for.</p></div>
+    {% else %}
+    <div class="im-panel">
+      <label class="im-form-label" for="im-att-class">CLASS</label>
+      <select id="im-att-class" class="im-select" style="margin-bottom:14px;max-width:360px;" onchange="imAttRenderRoster()">
+        {% for c in active_classes %}
+        <option value="{{ c.id }}">{{ c.title }} &middot; {{ c.schedule }}</option>
+        {% endfor %}
+      </select>
+      <div id="im-att-roster"></div>
+      <p id="im-att-status" style="margin:10px 0 0;font-size:12px;"></p>
+    </div>
+    {% endif %}
+  </section>
+
+  <section style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:28px;">
+    <div class="im-panel" id="im-activity-box">
+      <p style="margin:0;font-family:var(--im-f-mono);font-size:10px;font-weight:700;letter-spacing:.15em;color:var(--im-ink-300);">ACTIVITY BOX &middot; <span id="actCategory"></span> &middot; <span id="actCounter"></span></p>
+      <h3 id="actTitle" class="im-display" style="margin:8px 0;font-size:22px;"></h3>
+      <p id="actMeta" style="margin:0 0 8px;font-size:12px;color:var(--im-ink-500);"></p>
+      <p id="actDesc" style="margin:0 0 10px;font-size:14px;"></p>
+      <p id="actTip" style="margin:0 0 14px;font-size:13px;color:var(--im-ink-500);"></p>
+      <div style="display:flex;gap:8px;">
+        <button class="im-btn-outline" onclick="imActPrev()">&larr; PREV</button>
+        <button class="im-btn-outline" onclick="imActShuffle()">SHUFFLE</button>
+        <button class="im-btn-outline" onclick="imActNext()">NEXT &rarr;</button>
+      </div>
+    </div>
+    <div class="im-panel" style="border-color:var(--im-red-600);">
+      <p style="margin:0;font-family:var(--im-f-mono);font-size:10px;font-weight:700;letter-spacing:.15em;color:var(--im-red-600);">LIVE CHALLENGE</p>
+      <h3 class="im-display" style="margin:8px 0;font-size:22px;">DEPLOY A PROMPT</h3>
+      <p style="margin:0 0 12px;font-size:14px;">Pick or write a prompt. Challenge stays open 48 hours; students respond within 30 seconds.</p>
+      <label class="im-form-label" for="im-ch-class">CLASS</label>
+      <select id="im-ch-class" class="im-select" style="margin-bottom:10px;">
+        {% for c in active_classes %}
+        <option value="{{ c.id }}">{{ c.title }}</option>
+        {% endfor %}
+      </select>
+      <textarea id="im-ch-prompt" class="im-textarea" rows="2" placeholder="e.g. Two strangers stuck in an elevator discover they're long-lost siblings" style="margin-bottom:10px;"></textarea>
+      <button class="im-btn-danger" onclick="imDeployChallenge()">DEPLOY TO CLASS</button>
+      <p id="im-ch-status" style="margin:8px 0 0;font-size:12px;"></p>
+    </div>
+  </section>
+</div>
+
+<script>
+const IM_CLASSES = {{ classes_json | safe }};
+const IM_GAMES = [
+    // ── Warm-Up ────────────────────────────────────────────────────────
+    { cat:"Warm-Up", title:"Yes-And Circle", dur:"5 – 10 min", players:"Whole group",
+      desc:"Players stand in a circle. One person makes a statement about an imaginary shared reality. The next person starts with \"Yes, and…\" and adds to it, building the world one offer at a time.",
+      tip:"Watch for \"yes, but\" sneaking in. Pause and ask the group to notice the difference in energy." },
+    { cat:"Warm-Up", title:"Zip Zap Zop", dur:"5 min", players:"8 – 20",
+      desc:"Players pass a vocal ping around the circle using the words Zip → Zap → Zop in sequence, pointing at the receiver. Speed up gradually and introduce mistakes as energy.",
+      tip:"Eliminate players on wrong words to raise stakes. Use it as a focus calibration tool." },
+    { cat:"Warm-Up", title:"Sound Ball", dur:"5 – 8 min", players:"Whole group",
+      desc:"Players throw an imaginary ball across the circle, accompanying each throw and catch with a sound. The catcher must mirror the energy of the throw before sending a new sound.",
+      tip:"Introduce multiple balls simultaneously to challenge focus and presence." },
+    { cat:"Warm-Up", title:"Machine", dur:"8 – 12 min", players:"Whole group",
+      desc:"One player begins a repetitive movement with sound. Others join one at a time, connecting to the machine physically and sonically until everyone is part of it.",
+      tip:"Ask the machine to speed up, slow down, or break. Watch for ensemble listening." },
+    { cat:"Warm-Up", title:"Pass the Face", dur:"5 – 8 min", players:"8 – 16",
+      desc:"One player makes an expression and sends it around the circle. Each player receives and transforms the expression slightly before passing it on. No words.",
+      tip:"Debrief on how quickly the expression morphed — great conversation starter on assumptions." },
+    { cat:"Warm-Up", title:"Emotional Quadrants", dur:"8 – 10 min", players:"Whole group",
+      desc:"Divide the room into four corners, each labeled with an emotion. Players walk through space, matching their physicality to the quadrant they enter, transitioning fluidly.",
+      tip:"Call out emotion labels or let players discover them through movement. Works well silently." },
+    { cat:"Warm-Up", title:"String of Pearls", dur:"5 min", players:"Whole group",
+      desc:"One player says a word. The next player says a word that is meaningfully connected to it. Each addition is a new pearl — the chain reveals the group's associative mind.",
+      tip:"Call a freeze and ask the group to trace the chain back. Often delightfully strange." },
+    { cat:"Warm-Up", title:"Columbian Hypnosis", dur:"8 – 12 min", players:"Pairs",
+      desc:"One player holds their palm 6 inches from a partner's face. The partner must keep that distance at all times as the hand moves through space. Switch leader on a signal.",
+      tip:"Escalate to groups of three, then full ensemble leading each other around the room." },
+    { cat:"Warm-Up", title:"Kitty Wants a Corner", dur:"8 min", players:"10 – 20",
+      desc:"Players each stand in a spot. One player is 'it' and asks others for their corner. While negotiations happen, players secretly swap corners. The 'it' player tries to steal a spot.",
+      tip:"Use to shake off self-consciousness quickly — it's immediately chaotic and playful." },
+    { cat:"Warm-Up", title:"Energy Ball", dur:"5 min", players:"Whole group",
+      desc:"Players visualise an energy ball in their hands and pass it across the circle. The ball can change size, weight, and temperature. Receivers must respond to what they actually get.",
+      tip:"Ask players to name what they felt they received. Often reveals unspoken assumptions." },
+    // ── Status ─────────────────────────────────────────────────────────
+    { cat:"Status", title:"Status Walk", dur:"10 min", players:"Whole group",
+      desc:"Players move through space assigned a status from 1 (lowest) to 10 (highest). Without speaking, they negotiate status through posture, gaze, pace, and proxemics.",
+      tip:"Try 5-and-5: half the group at 2, half at 9. Then flip them suddenly." },
+    { cat:"Status", title:"Dinner Party", dur:"15 – 20 min", players:"4 – 8",
+      desc:"A dinner party scene where each player holds a secret status number. Characters interact, trying to rise in status or protect their position through social manoeuvre.",
+      tip:"Debrief on how status shifted. Often different from what players assumed." },
+    { cat:"Status", title:"Job Interview", dur:"10 min", players:"2",
+      desc:"A classic interview scene where both player play status from opposite ends — then switch mid-scene. The interviewer becomes desperate; the candidate becomes imperious.",
+      tip:"Watch for the exact moment status flips. The group can call 'flip' to trigger the swap." },
+    { cat:"Status", title:"King's Court", dur:"15 min", players:"5 – 10",
+      desc:"One player is the King or Queen. All others are courtiers whose every status is dictated by a glance, gesture, or word from the monarch. Favours rise and fall in real time.",
+      tip:"Let a low-status player inherit the throne mid-scene and watch the whole court recalibrate." },
+    { cat:"Status", title:"Dog and Owner", dur:"8 – 12 min", players:"Pairs",
+      desc:"One player is a dog, one is the owner. Play the relationship truthfully. Then switch — the dog has high status, the owner has low status. Explore what changes.",
+      tip:"This scene cracks the myth that role determines status. The real world rarely works that way." },
+    { cat:"Status", title:"Gibberish Status", dur:"10 min", players:"2 – 4",
+      desc:"A scene played entirely in made-up language. Status must be conveyed through physicality, tone, rhythm, and prosody alone. No recognisable words allowed.",
+      tip:"Have observers guess each character's status before the debrief. Results are often unanimous." },
+    { cat:"Status", title:"Power Object", dur:"10 min", players:"3 – 5",
+      desc:"A mundane object sits in the centre of the scene. Whoever holds it has absolute status. Players find organic reasons to take or surrender it in the course of the scene.",
+      tip:"Try it with an object that has no natural authority — a dirty sock works well." },
+    { cat:"Status", title:"Status Cards", dur:"15 min", players:"4 – 8",
+      desc:"Each player draws a secret card: ace is lowest, king is highest. Players play a scene without revealing their card. Audience guesses the status order at the end.",
+      tip:"Compare actual card order with perceived order. Discrepancies are your best teaching moments." },
+    // ── Scene Work ─────────────────────────────────────────────────────
+    { cat:"Scene Work", title:"CROW", dur:"15 – 20 min", players:"2",
+      desc:"Establish Character, Relationship, Objective, and Where in the first 60 seconds. Players practise making their CROW visible through specifics — not labels.",
+      tip:"Ring a bell each time something specific (not generic) is established. Track density." },
+    { cat:"Scene Work", title:"First Line / Last Line", dur:"15 min", players:"2 – 3",
+      desc:"The facilitator provides the exact first line and last line of a scene. Players must build a coherent journey between the two given anchors.",
+      tip:"Use absurdly mismatched lines. The creative constraint reveals a lot about narrative instinct." },
+    { cat:"Scene Work", title:"Half-Life", dur:"15 min", players:"2 – 3",
+      desc:"Play a 2-minute scene. Then replay it in 1 minute, keeping all essential beats. Then 30 seconds. Then 15. Then 8. Find what truly matters by what survives.",
+      tip:"The final 8-second version usually produces the funniest and most truthful distillation." },
+    { cat:"Scene Work", title:"Replay", dur:"20 min", players:"2 – 4",
+      desc:"A short scene is played once. Then replayed in a completely different genre: horror, soap opera, Shakespearean tragedy, nature documentary, silent film.",
+      tip:"Let the audience call the genre. Helps players understand how framing shapes meaning." },
+    { cat:"Scene Work", title:"One Word at a Time", dur:"10 – 15 min", players:"2 – 4",
+      desc:"Two players have a conversation or tell a story with each player contributing exactly one word at a time. The mind must surrender control of where the sentence goes.",
+      tip:"Start with a short story before attempting dialogue. Story is easier to sustain jointly." },
+    { cat:"Scene Work", title:"Typewriter", dur:"15 min", players:"3 – 6",
+      desc:"One player narrates as if typing a story; others physically enact exactly what is described, no more and no less. The narrator can edit on the fly.",
+      tip:"Swap the narrator mid-story for a wild tonal shift. Hilarious and reveals editorial voice." },
+    { cat:"Scene Work", title:"Gibberish Scene", dur:"10 – 15 min", players:"2 – 3",
+      desc:"A full emotionally truthful scene played in made-up language. Meaning is communicated through body language, tone, and relationship — nothing else.",
+      tip:"Follow with the same scene in English. Players are often surprised how much richer it becomes." },
+    { cat:"Scene Work", title:"Swedish Dubbing", dur:"15 min", players:"4",
+      desc:"Two players mime a scene in silence while two others voice them from the side in ridiculous accents and non-matching dialogue. Physical and vocal performers must stay in sync.",
+      tip:"Let the voicers take the scene somewhere the movers don't expect. Watch them commit anyway." },
+    { cat:"Scene Work", title:"Conducted Story", dur:"10 – 15 min", players:"5 – 10",
+      desc:"A conductor points at players who must continue a group story mid-sentence. Points can happen at any moment, including mid-word. The story must remain coherent.",
+      tip:"Reward players who use unusual bridging words — 'Furthermore,' 'Meanwhile, in an unrelated cave…'" },
+    { cat:"Scene Work", title:"Organic Scene", dur:"15 min", players:"2 – 4",
+      desc:"A scene with no explicit setup, no characters defined in advance. Players enter one at a time and allow who they are and what they want to emerge from the moment.",
+      tip:"Forbid any scene-setting lines. No 'Ah Doctor, I've come for my appointment.' Just exist." },
+    { cat:"Scene Work", title:"Object Work", dur:"12 min", players:"2",
+      desc:"A scene in which at least one specific, carefully handled imaginary object must be present throughout. The object is the anchor for all blocking and relationship.",
+      tip:"Grade quality of object work separately from scene work. Many players neglect it once talking starts." },
+    { cat:"Scene Work", title:"Emotional Orchestra", dur:"15 min", players:"5 +",
+      desc:"A scene is played while a conductor raises and lowers the emotional volume of different players or the ensemble as a whole — like an orchestra of feeling.",
+      tip:"Contrast a scene at emotional level 1 with level 10. The jump is viscerally effective." },
+    // ── Character ──────────────────────────────────────────────────────
+    { cat:"Character", title:"Character Walk", dur:"12 min", players:"Whole group",
+      desc:"Players walk through the space and gradually develop a character from the ground up — feet, knees, hips, spine, shoulders, neck, face — adding one layer at a time.",
+      tip:"Prompt character history through the body: 'What has this spine been through? What does this walk want?'" },
+    { cat:"Character", title:"Archetype Carousel", dur:"15 min", players:"Whole group",
+      desc:"Players cycle through eight classic archetypes (hero, trickster, caregiver, sage…) in the space, embodying each for 90 seconds before snapping to the next on a signal.",
+      tip:"Ask players to find the archetype they resist most. That resistance is usually the gold." },
+    { cat:"Character", title:"Give Your Partner a Gift", dur:"10 min", players:"Pairs",
+      desc:"One player mimes giving an imaginary gift. The receiver accepts it in full character, letting it reveal something true about who they are in the scene.",
+      tip:"The gift doesn't need to be an object — it can be information, an action, a moment." },
+    { cat:"Character", title:"The Expert", dur:"10 min", players:"1 + interviewer",
+      desc:"A player becomes a world authority on a subject they know nothing about. An interviewer asks increasingly specific questions. The expert must remain completely credible.",
+      tip:"Pair with status: experts who are low-status in life but high-status in their domain." },
+    { cat:"Character", title:"Character Obituary", dur:"10 min", players:"Pairs",
+      desc:"Players write or improvise an obituary for a character they've been playing. Define them through how they died, who loved them, and what they left unfinished.",
+      tip:"Reveals emotional truth players often skip in scenes. Strong backstory shapes present behaviour." },
+    { cat:"Character", title:"Walk Like", dur:"8 min", players:"Whole group",
+      desc:"Players move through the space receiving constant prompts: 'Walk like someone who has just received bad news.' 'Like someone who owns the building.' Snap between types.",
+      tip:"Move from stereotypes into specifics: 'Walk like someone who got bad news but can't show it.'" },
+    { cat:"Character", title:"Emotional Recall", dur:"15 min", players:"2",
+      desc:"Before a scene, each player takes 60 seconds to privately recall a real memory that resonates with the scene's emotional world. They then bring that charge into the work.",
+      tip:"Keep the memory private — this is not a sharing exercise. The charge is what matters, not the story." },
+    { cat:"Character", title:"Persona Swap", dur:"15 min", players:"2",
+      desc:"Midway through a scene, a signal is given and both players instantly swap each other's full physicality and personality — then continue the same scene.",
+      tip:"Watch for the moment players stop performing the character and start inhabiting them." },
+    { cat:"Character", title:"Superhero Intro", dur:"10 min", players:"4 – 8",
+      desc:"Players take turns introducing each other to the group as superheroes. The introduced player must immediately fully commit to the superhero they've been given.",
+      tip:"Superheroes with mundane powers — 'The Reasonable One' — often produce the richest scenes." },
+    { cat:"Character", title:"Two Truths One Lie", dur:"10 min", players:"Whole group",
+      desc:"Each player shares three things about their character. Two are true; one is a lie. The group debates which is the lie. Then the character plays a short scene.",
+      tip:"Use as a scene starter — the 'lie' often becomes the most interesting dramaturgical hook." },
+    // ── Group ──────────────────────────────────────────────────────────
+    { cat:"Group", title:"Advance and Retreat", dur:"10 min", players:"Whole group",
+      desc:"The ensemble moves through space as a single organism — without a leader. When the group advances, it advances together. When it retreats, all retreat. No one conducts.",
+      tip:"Debrief: who felt they were leading? Who felt led? Often nobody, and everyone, simultaneously." },
+    { cat:"Group", title:"Group Agreement", dur:"10 – 15 min", players:"Whole group",
+      desc:"The group must make a collective decision — what to eat, where to go — without speaking. Agreement is reached through gesture, breath, and spatial positioning alone.",
+      tip:"Time how long it takes. Do it again. The improvement curve is fast and satisfying to witness." },
+    { cat:"Group", title:"Blob Tag", dur:"8 min", players:"10 – 20",
+      desc:"One player is 'it'. When they tag someone, that person joins hands to form the blob. The blob chases others together. Only the free ends can tag.",
+      tip:"A joyful state-changer. Use between heavy scene work to reset the room's energy." },
+    { cat:"Group", title:"Cross the Line", dur:"10 min", players:"Whole group",
+      desc:"A line divides the room. The facilitator makes statements. Players step across the line if the statement is true for them, make eye contact, then step back in silence.",
+      tip:"Start with easy truths (I have a sibling) and move toward the work (I have blocked an offer today)." },
+    { cat:"Group", title:"Viewpoints", dur:"20 – 30 min", players:"Whole group",
+      desc:"Players move through space exploring Tempo, Duration, Repetition, Spatial Relationship, and Architecture independently. The facilitator layers one element at a time.",
+      tip:"Begin with just Tempo. Add one element per session. Full Viewpoints work takes months." },
+    { cat:"Group", title:"The Understudy", dur:"15 min", players:"4 – 6",
+      desc:"A scene is running. One player leaves. An 'understudy' enters cold and must seamlessly take over the departed character, reading context from what they observe.",
+      tip:"The understudy can ask the audience 'What am I like?' for one sentence of character briefing." },
+    { cat:"Group", title:"Last Person Standing", dur:"15 min", players:"8 – 16",
+      desc:"A scene begins with all players. Anyone the audience finds uninteresting (or who drops an offer) is pointed off stage by the group. Last one standing wins.",
+      tip:"Teaches players to always be doing something that matters — ambiguity gets you eliminated fast." },
+    { cat:"Group", title:"Group Soundscape", dur:"10 min", players:"Whole group",
+      desc:"Eyes closed, players build a collective soundscape for a given location — forest, airport, medieval market. No words. One sound at a time then layered.",
+      tip:"Follow immediately with a scene set in that location. Players arrive in a fully inhabited world." },
+    { cat:"Group", title:"Group Scene", dur:"20 min", players:"Whole group",
+      desc:"The entire ensemble is in one scene simultaneously. No one is watching from the wings. Every player must find a reason to be there and serve the collective story.",
+      tip:"Post-debrief: what was your scene function? Protagonist, environment, chorus, or obstacle?" },
+    { cat:"Group", title:"Freeze Tag", dur:"10 – 15 min", players:"Whole group",
+      desc:"Two players perform. Any observer can call 'freeze', tap out one player, take their exact physical position, and start an entirely new scene justified by that shape.",
+      tip:"Encourage unusual physical initiations — they force more creative scene-starting." },
+];
+let _imActIdx = 0;
+function imRenderActivity() {
+  const g = IM_GAMES[_imActIdx];
+  document.getElementById('actCategory').textContent = g.cat;
+  document.getElementById('actTitle').textContent = g.title;
+  document.getElementById('actMeta').textContent = g.dur + ' · ' + g.players;
+  document.getElementById('actDesc').textContent = g.desc;
+  document.getElementById('actTip').textContent = 'Teaching note · ' + g.tip;
+  document.getElementById('actCounter').textContent = (_imActIdx + 1) + ' / ' + IM_GAMES.length;
+}
+function imActNext() { _imActIdx = (_imActIdx + 1) % IM_GAMES.length; imRenderActivity(); }
+function imActPrev() { _imActIdx = (_imActIdx - 1 + IM_GAMES.length) % IM_GAMES.length; imRenderActivity(); }
+function imActShuffle() { _imActIdx = Math.floor(Math.random() * IM_GAMES.length); imRenderActivity(); }
+imRenderActivity();
+
+async function imDeployChallenge() {
+  const status = document.getElementById('im-ch-status');
+  const class_id = document.getElementById('im-ch-class').value;
+  const prompt = document.getElementById('im-ch-prompt').value.trim();
+  if (!class_id) { status.textContent = 'Pick a class first.'; status.style.color = 'var(--im-red-600)'; return; }
+  if (!prompt) { status.textContent = 'Write a prompt first.'; status.style.color = 'var(--im-red-600)'; return; }
+  status.textContent = 'Deploying…'; status.style.color = 'var(--im-ink-500)';
+  try {
+    const res = await fetch('/api/challenge/deploy', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ prompt, class_id, points: 20 }),
+    });
+    const data = await res.json();
+    if (data.ok) {
+      status.textContent = 'Deployed — open for 48 hours.'; status.style.color = 'var(--im-teal-600,#2E7D6B)';
+      document.getElementById('im-ch-prompt').value = '';
+    } else {
+      status.textContent = data.error || 'Could not deploy (is the challenges module on for this vessel?).';
+      status.style.color = 'var(--im-red-600)';
+    }
+  } catch (e) {
+    status.textContent = 'Network error — try again.'; status.style.color = 'var(--im-red-600)';
+  }
+}
+
+function imAttRenderRoster() {
+  const sel = document.getElementById('im-att-class');
+  if (!sel) return;
+  const classId = sel.value;
+  const cls = IM_CLASSES.find(c => c.id === classId);
+  const roster = document.getElementById('im-att-roster');
+  roster.innerHTML = '';
+  if (!cls || !cls.students || !cls.students.length) {
+    roster.innerHTML = '<p style="margin:0;color:var(--im-ink-500);font-size:13px;">No students enrolled in this class.</p>';
+    return;
+  }
+  cls.students.forEach(st => {
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid rgba(27,21,17,.15);';
+    row.innerHTML =
+      '<span style="font-size:14px;">' + st.name + '</span>' +
+      '<span class="im-att-buttons" data-student="' + st.id + '" style="display:flex;gap:6px;">' +
+      '<button type="button" class="im-btn-outline" data-status="present" onclick="imMarkAttendance(this,\'' + st.id + '\',\'' + classId + '\',\'present\')">PRESENT</button>' +
+      '<button type="button" class="im-btn-outline" data-status="late" onclick="imMarkAttendance(this,\'' + st.id + '\',\'' + classId + '\',\'late\')">LATE</button>' +
+      '<button type="button" class="im-btn-outline" data-status="absent" onclick="imMarkAttendance(this,\'' + st.id + '\',\'' + classId + '\',\'absent\')">ABSENT</button>' +
+      '</span>';
+    roster.appendChild(row);
+  });
+}
+
+async function imMarkAttendance(btn, studentId, classId, status) {
+  const statusEl = document.getElementById('im-att-status');
+  const group = btn.closest('.im-att-buttons');
+  group.querySelectorAll('button').forEach(b => {
+    b.style.background = '';
+    b.style.color = '';
+  });
+  try {
+    const res = await fetch('/api/attendance', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ student_id: studentId, class_id: classId, status: status }),
+    });
+    const data = await res.json();
+    if (data.ok) {
+      btn.style.background = 'var(--im-ink-900)';
+      btn.style.color = 'var(--im-gold-300,#F2C869)';
+      statusEl.textContent = 'Saved.'; statusEl.style.color = 'var(--im-teal-600,#2E7D6B)';
+    } else {
+      statusEl.textContent = data.error || 'Could not save attendance.'; statusEl.style.color = 'var(--im-red-600)';
+    }
+  } catch (e) {
+    statusEl.textContent = 'Network error — attendance not saved.'; statusEl.style.color = 'var(--im-red-600)';
+  }
+}
+
+if (document.getElementById('im-att-class')) { imAttRenderRoster(); }
+</script>
+{% endblock %}
