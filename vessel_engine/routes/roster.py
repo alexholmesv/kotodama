@@ -22,7 +22,7 @@ from flask import abort, g, jsonify, redirect, request, url_for
 from database import fetch_one, get_platform_db, revive_soft_deleted_person
 from shared_backend.services.tenant_service import get_tenant_config
 from shared_backend.utils.parsers import parse_bulk_upload_file
-from vessel_engine.auth import require_vessel_auth, require_owner_access
+from vessel_engine.auth import require_vessel_auth, require_owner_access, require_sm_access
 from vessel_engine.context import _SUPERADMIN_EMAILS, _build_bigyes_context
 from vessel_engine.db import (
     create_client,
@@ -358,7 +358,7 @@ def trainer_edit(trainer_id):
 # ---------------------------------------------------------------------------
 
 @vessel_bp.route('/performers')
-@require_vessel_auth
+@require_sm_access
 def performers():
     """Render the BigYes performers roster on admin.html."""
     ctx = _build_bigyes_context(
@@ -375,7 +375,7 @@ def performers():
 # ---------------------------------------------------------------------------
 
 @vessel_bp.route('/api/members/bulk-delete', methods=['POST'])
-@require_vessel_auth
+@require_sm_access
 def api_members_bulk_delete():
     """Soft-delete a list of member IDs (restorable within 24 hours).
 
@@ -412,7 +412,7 @@ def api_members_bulk_delete():
 
 
 @vessel_bp.route('/api/person/delete', methods=['POST'])
-@require_vessel_auth
+@require_sm_access
 def api_person_delete():
     """Soft-delete a single member (owners, finance users, stage managers only).
 
@@ -448,7 +448,7 @@ def api_person_delete():
 
 
 @vessel_bp.route('/api/bulk-restore', methods=['POST'])
-@require_vessel_auth
+@require_sm_access
 def api_bulk_restore():
     """Restore soft-deleted members within the 24-hour window.
 
@@ -471,7 +471,7 @@ def api_bulk_restore():
 # ---------------------------------------------------------------------------
 
 @vessel_bp.route('/api/volunteer/designate', methods=['POST'])
-@require_vessel_auth
+@require_sm_access
 def api_volunteer_designate():
     """Add a member to the volunteer pool.  Stage manager / owner only."""
     if not _can_switch_view(g.current_identity):
@@ -485,7 +485,7 @@ def api_volunteer_designate():
 
 
 @vessel_bp.route('/api/volunteer/remove', methods=['POST'])
-@require_vessel_auth
+@require_sm_access
 def api_volunteer_remove():
     """Remove a member from the volunteer pool.  Stage manager / owner only."""
     if not _can_switch_view(g.current_identity):
@@ -503,7 +503,7 @@ def api_volunteer_remove():
 # ---------------------------------------------------------------------------
 
 @vessel_bp.route('/api/person/create', methods=['POST'])
-@require_vessel_auth
+@require_sm_access
 def api_person_create():
     """Create a new vessel member and provision platform auth credentials.
 
@@ -555,7 +555,7 @@ def api_person_create():
 
 
 @vessel_bp.route('/api/person/update-details', methods=['POST'])
-@require_vessel_auth
+@require_sm_access
 def api_person_update_details():
     """Update name, bio, and (superadmin-only) email for a vessel member.
 
@@ -628,7 +628,7 @@ def api_person_update_details():
 
 
 @vessel_bp.route('/api/person/set-role', methods=['POST'])
-@require_vessel_auth
+@require_sm_access
 def api_person_set_role():
     """Update a member's identity and/or role_type.
 
@@ -683,7 +683,7 @@ def api_person_set_role():
 
 
 @vessel_bp.route('/api/person/set-active', methods=['POST'])
-@require_vessel_auth
+@require_sm_access
 def api_person_set_active():
     """Toggle is_active for a vessel member.
 
@@ -722,7 +722,7 @@ def api_person_set_financial_access():
 
 
 @vessel_bp.route('/api/person/request-password-change', methods=['POST'])
-@require_vessel_auth
+@require_sm_access
 def api_person_request_password_change():
     """Flag a member's account for a password change on next login.
 
@@ -738,7 +738,7 @@ def api_person_request_password_change():
 
 
 @vessel_bp.route('/api/person/bulk-upload', methods=['POST'])
-@require_vessel_auth
+@require_sm_access
 def api_person_bulk_upload():
     """Process a CSV/XLSX file upload or JSON array of people.
 
@@ -859,7 +859,7 @@ def api_person_bulk_upload():
 # ---------------------------------------------------------------------------
 
 @vessel_bp.route('/api/class/enroll', methods=['POST'])
-@require_vessel_auth
+@require_sm_access
 def api_class_enroll():
     """Enroll a student in a class.
 
@@ -894,7 +894,7 @@ def api_class_enroll():
 
 
 @vessel_bp.route('/api/classes/unenroll', methods=['POST'])
-@require_vessel_auth
+@require_sm_access
 def api_classes_unenroll():
     """Remove a student from a class enrollment.
 

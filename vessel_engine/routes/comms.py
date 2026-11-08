@@ -26,7 +26,7 @@ from flask import current_app, g, jsonify, request
 
 from database import fetch_all, fetch_one
 from vessel_engine.auth import require_vessel_auth
-from vessel_engine.context import _SUPERADMIN_EMAILS
+from vessel_engine.context import get_superadmin_emails, is_superadmin_email
 from vessel_engine.db import (
     add_inbox_reply,
     delete_inbox_messages,
@@ -503,11 +503,11 @@ def api_student_contacts():
     if not person:
         return jsonify({"ok": True, "teachers": [], "students": []})
     caller_email  = person.get('email', '')
-    is_superadmin = caller_email in _SUPERADMIN_EMAILS
+    is_superadmin = is_superadmin_email(g.tenant, caller_email)
     caller_type   = (g.current_identity or {}).get('identity_type', 'student')
     contacts = get_students_for_messaging(
         g.tenant, caller_email,
-        hidden_emails=None if is_superadmin else _SUPERADMIN_EMAILS,
+        hidden_emails=None if is_superadmin else get_superadmin_emails(g.tenant),
         classmates_only=(caller_type == 'student'),
     )
     # Teachers only see students enrolled in their own classes (any teacher

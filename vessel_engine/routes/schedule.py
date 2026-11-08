@@ -29,8 +29,8 @@ import json
 from flask import abort, current_app, g, jsonify, redirect, request, url_for
 
 from database import fetch_one, fetch_all
-from vessel_engine.auth import require_vessel_auth
-from vessel_engine.context import _SUPERADMIN_EMAILS
+from vessel_engine.auth import require_vessel_auth, require_sm_access
+from vessel_engine.context import get_superadmin_emails, is_superadmin_email
 from vessel_engine.db import (
     create_class,
     get_attendance,
@@ -217,6 +217,20 @@ def classes():
             for u in all_students
         ]),
         'all_teachers_json': json.dumps([{'id': u['id'], 'name': u['name']} for u in all_teachers]),
+        # classes_json: minimal per-class field set for the Improvazilla
+        # Edit Class slide-over to populate its form client-side without a
+        # second round-trip (added 2026-11-08, alongside that feature).
+        'classes_json': json.dumps([
+            {
+                'id':            c['id'],
+                'name':          c.get('name') or c.get('title') or '',
+                'instructor':    c.get('instructor') or '',
+                'schedule_day':  c.get('schedule_day') or '',
+                'schedule_time': c.get('schedule_time') or '',
+                'capacity':      c.get('capacity') or '',
+            }
+            for c in shaped
+        ]),
         'total_enrolled':    total_enrolled,
         'terms':             terms,
         'terms_json':        json.dumps([dict(t) for t in terms]),
@@ -514,7 +528,7 @@ def api_classes_list():
 
 
 @vessel_bp.route('/api/class/create', methods=['POST'])
-@require_vessel_auth
+@require_sm_access
 def api_class_create():
     """Create a new class and optionally assign it to a term.
 
@@ -553,9 +567,16 @@ def api_class_delete(class_id):
 
 
 @vessel_bp.route('/api/class/<class_id>/update', methods=['POST'])
-@require_vessel_auth
+@require_sm_access
 def api_class_update(class_id):
-    """Update editable class fields (currently: capacity) from the SM class panel."""
+    """Update editable class fields from either caller.
+
+    Originally capacity-only (BigYes's SM class panel, still the only field
+    it sends). Extended 2026-11-08 for Improvazilla's Edit Class slide-over,
+    which also needs name/instructor/day/time — all optional, only fields
+    actually present in the JSON body are touched, so BigYes's existing
+    capacity-only calls are unaffected.
+    """
     data   = request.get_json(silent=True) or {}
     fields = {}
 
@@ -567,6 +588,21 @@ def api_class_update(class_id):
         if capacity < 0:
             return jsonify({"ok": False, "error": "Capacity cannot be negative."}), 400
         fields['capacity'] = capacity
+
+    if 'title' in data or 'name' in data:
+        name = (data.get('title') or data.get('name') or '').strip()
+        if not name:
+            return jsonify({"ok": False, "error": "Class name cannot be blank."}), 400
+        fields['name'] = name
+
+    if 'instructor' in data:
+        fields['instructor'] = (data.get('instructor') or '').strip() or None
+
+    if 'schedule_day' in data or 'day' in data:
+        fields['schedule_day'] = (data.get('schedule_day') or data.get('day') or '').strip() or None
+
+    if 'schedule_time' in data or 'time' in data:
+        fields['schedule_time'] = (data.get('schedule_time') or data.get('time') or '').strip() or None
 
     if not fields:
         return jsonify({"ok": False, "error": "No editable fields supplied."}), 400
@@ -612,9 +648,10 @@ def api_class_students(class_id):
     all_clients  = get_clients_as_users(g.tenant)
     person       = getattr(g, 'current_person', None)
     person_email = (person['email'] if person else '') or ''
-    is_superadmin = person_email in _SUPERADMIN_EMAILS
+    is_superadmin = is_superadmin_email(g.tenant, person_email)
     if not is_superadmin:
-        all_clients = [c for c in all_clients if c.get('email') not in _SUPERADMIN_EMAILS]
+        _vessel_superadmins = get_superadmin_emails(g.tenant)
+        all_clients = [c for c in all_clients if c.get('email') not in _vessel_superadmins]
 
     students = []
     for client in all_clients:

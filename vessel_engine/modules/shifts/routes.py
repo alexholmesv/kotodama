@@ -1,9 +1,11 @@
 """Routes for Shifts feature.
 
-All HTTP endpoints for this module are registered here.
-API routes are gated by @require_feature('shifts') decorator. The two page
-views below are not feature-gated, matching their original behavior prior to
-this migration (auth-only) — see the note on each route.
+All HTTP endpoints for this module are registered here, all gated by
+@require_feature('shifts') (added 2026-11-08 — the two page views were
+previously auth-only by design, matching their pre-migration behavior, but
+that left them reachable by direct URL on any vessel regardless of whether
+shifts is enabled in that vessel's Runes. Improvazilla explicitly drops this
+feature; this closes the gap for every vessel, not just that one.)
 
 Covers:
   - GET  /volunteer-shifts        — student-facing page: this student's shifts
@@ -21,7 +23,7 @@ from flask import g, jsonify, request
 from database import fetch_one
 from shared_backend.services.tenant_service import get_tenant_config
 from shared_backend.services.email_service import send_shift_assignment_email
-from vessel_engine.auth import require_vessel_auth
+from vessel_engine.auth import require_vessel_auth, require_sm_access
 from vessel_engine.context import _build_bigyes_context
 from vessel_engine.db import _db, _p, execute, get_client, update_client_extended, log_action
 from vessel_engine.modules import require_feature
@@ -43,6 +45,7 @@ from vessel_engine.routes._helpers import _actor, _can_switch_view
 
 @vessel_bp.route('/volunteer-shifts')
 @require_vessel_auth
+@require_feature('shifts')
 def volunteer_shifts():
     """Render the volunteer shifts page for students.
 
@@ -102,6 +105,7 @@ def volunteer_shifts():
 
 @vessel_bp.route('/backstage/volunteer-shifts')
 @require_vessel_auth
+@require_feature('shifts')
 def backstage_volunteer_shifts():
     """Stage manager view: full volunteer shift roster across all shows.
 
@@ -133,7 +137,7 @@ def backstage_volunteer_shifts():
 # ── Shift Management API Endpoints ────────────────────────────────────────────
 
 @vessel_bp.route('/api/shift/admin-assign', methods=['POST'])
-@require_vessel_auth
+@require_sm_access
 @require_feature('shifts')
 def api_shift_admin_assign():
     """Assign (or clear) a student on a volunteer shift.

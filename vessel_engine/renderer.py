@@ -266,8 +266,17 @@ def render_vessel_template(template_name: str, **context) -> str:
     context.setdefault('inbox_unread_count', inbox_unread_init)
 
     # ── Permissions ─────────────────────────────────────────────────────────
-    context.setdefault('is_superadmin', False)
-    context.setdefault('superadmin_email', '')
+    # Tenant-aware default so every template gets the real value, not just
+    # the 2-3 that call _build_bigyes_context() directly (see
+    # vessel_engine/context.py: get_superadmin_emails/is_superadmin_email).
+    from vessel_engine.context import is_superadmin_email as _is_superadmin_email
+    _current_email = (person['email'] if person else '') or ''
+    _tenant_for_perms = getattr(g, 'tenant', None)
+    context.setdefault(
+        'is_superadmin',
+        _is_superadmin_email(_tenant_for_perms, _current_email) if _tenant_for_perms else False,
+    )
+    context.setdefault('superadmin_email', _current_email if context.get('is_superadmin') else '')
     context.setdefault('user', person)
 
     # ── Vessel-wide data defaults (routes override with real data) ───────────

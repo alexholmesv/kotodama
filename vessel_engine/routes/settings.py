@@ -22,7 +22,7 @@ from flask import Response, abort, g, jsonify, redirect, request, url_for
 from database import fetch_one, fetch_all, get_platform_db
 from shared_backend.services.tenant_service import get_tenant_config
 from vessel_engine.auth import require_vessel_auth
-from vessel_engine.context import _SUPERADMIN_EMAILS, _build_bigyes_context
+from vessel_engine.context import get_superadmin_emails, is_superadmin_email, _build_bigyes_context
 from vessel_engine.db import (
     get_activity_log,
     get_attendance_stats,
@@ -437,11 +437,11 @@ def profile():
     # Fetch trophies and contacts for the current student
     _check_and_award_trophies(g.tenant, person['email'])
     trophies = get_student_trophies(g.tenant, person['email'])
-    _caller_is_superadmin = person.get('email', '') in _SUPERADMIN_EMAILS
+    _caller_is_superadmin = is_superadmin_email(g.tenant, person.get('email', ''))
     _caller_identity = (g.current_identity or {}).get('identity_type', 'student')
     contacts = get_students_for_messaging(
         g.tenant, person['email'],
-        hidden_emails=None if _caller_is_superadmin else _SUPERADMIN_EMAILS,
+        hidden_emails=None if _caller_is_superadmin else get_superadmin_emails(g.tenant),
         classmates_only=(_caller_identity == 'student'),
     )
 

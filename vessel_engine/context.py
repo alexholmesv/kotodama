@@ -26,6 +26,37 @@ from vessel_engine.modules.shows.db import get_show_types, get_shows
 
 _SUPERADMIN_EMAILS: set[str] = {'admin@bigyes.com', 'ella@bigyes.com', 'kiva@bigyes.com'}
 
+
+def get_superadmin_emails(tenant: dict) -> set[str]:
+    """Return every superadmin email for this vessel.
+
+    Unions the legacy hardcoded _SUPERADMIN_EMAILS (BigYes's existing 3
+    accounts -- kept so nothing already live silently loses access) with
+    this vessel's own configured list, read from Runes
+    (config['superadmin_emails'], see DEFAULT_CONFIG in
+    shared_backend/services/tenant_service.py). New vessels (e.g.
+    Improvazilla) should add their admin accounts via
+    update_tenant_config(slug, {"superadmin_emails": [...]}) rather than
+    editing this hardcoded set.
+
+    Args:
+        tenant: vessel tenant dict (g.tenant)
+
+    Returns:
+        set[str]: every email with superadmin privileges on this vessel
+    """
+    from shared_backend.services.tenant_service import get_tenant_config
+    configured = set(get_tenant_config(tenant).get('superadmin_emails') or [])
+    return _SUPERADMIN_EMAILS | configured
+
+
+def is_superadmin_email(tenant: dict, email: str) -> bool:
+    """Check whether `email` has superadmin privileges on this vessel.
+
+    See get_superadmin_emails() for where that set comes from.
+    """
+    return bool(email) and email in get_superadmin_emails(tenant)
+
 _STUDIO_SCHEDULE: list[dict] = [
     {"id": "ss001", "days": "Mon & Wed", "time": "7–9 PM", "level": "L1",
      "title": "Foundations of Yes", "room": "Annex Studio", "room_tag": "annex",
@@ -79,9 +110,10 @@ def _build_bigyes_context(tenant: dict, **overrides) -> dict:
     # admin address into every roster.
     person = getattr(g, 'current_person', None)
     person_email = (person['email'] if person else '') or ''
-    is_superadmin = person_email in _SUPERADMIN_EMAILS
+    is_superadmin = is_superadmin_email(tenant, person_email)
     if not is_superadmin:
-        all_users = [u for u in all_users if u['email'] not in _SUPERADMIN_EMAILS]
+        _vessel_superadmins = get_superadmin_emails(tenant)
+        all_users = [u for u in all_users if u['email'] not in _vessel_superadmins]
 
     today = _date.today()
     week_start = today - _td(days=today.weekday())
@@ -179,7 +211,7 @@ def _build_bigyes_context(tenant: dict, **overrides) -> dict:
             if u.get("role_type") in {"Company_Player", "Mocatriz"}
         ]),
         "is_superadmin":           is_superadmin,
-        "superadmin_email":        next(iter(_SUPERADMIN_EMAILS)),
+        "superadmin_email":        person_email if is_superadmin else '',
         "box_office_json":         json.dumps(_BOX_OFFICE),
         "scene_library_json":      json.dumps([]),
         "studio_schedule_json":    json.dumps(_STUDIO_SCHEDULE),

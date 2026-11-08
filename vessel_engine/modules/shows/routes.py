@@ -26,7 +26,7 @@ import uuid as _uuid_mod
 
 from flask import g, jsonify, request
 
-from vessel_engine.auth import require_vessel_auth
+from vessel_engine.auth import require_vessel_auth, require_sm_access, require_finance_access
 from vessel_engine.db import log_action
 from vessel_engine.modules import require_feature
 from vessel_engine.modules.shows.db import (
@@ -126,7 +126,7 @@ def api_show_types():
 # ---------------------------------------------------------------------------
 
 @vessel_bp.route('/api/show/create', methods=['POST'])
-@require_vessel_auth
+@require_sm_access
 @require_feature('shows')
 def api_show_create():
     """Create a new show.
@@ -159,7 +159,7 @@ def api_show_create():
 
 
 @vessel_bp.route('/api/show/update/<show_id>', methods=['POST'])
-@require_vessel_auth
+@require_sm_access
 @require_feature('shows')
 def api_show_update(show_id):
     """Update mutable fields on a show.
@@ -183,7 +183,7 @@ def api_show_update(show_id):
 
 
 @vessel_bp.route('/api/show/delete/<show_id>', methods=['POST'])
-@require_vessel_auth
+@require_sm_access
 @require_feature('shows')
 def api_show_delete(show_id):
     """Delete a single show and log the action.
@@ -198,7 +198,7 @@ def api_show_delete(show_id):
 
 
 @vessel_bp.route('/api/shows/delete-all', methods=['POST'])
-@require_vessel_auth
+@require_sm_access
 @require_feature('shows')
 def api_shows_delete_all():
     """Delete every show for the current tenant.
@@ -223,7 +223,7 @@ def api_show_finances(show_id):
 
 
 @vessel_bp.route('/api/show/<show_id>/finances/fee', methods=['POST'])
-@require_vessel_auth
+@require_finance_access
 @require_feature('shows')
 def api_show_finances_fee(show_id):
     """Add an ad-hoc fee line to a show (stub — returns synthesised object).
@@ -243,7 +243,7 @@ def api_show_finances_fee(show_id):
 
 
 @vessel_bp.route('/api/finances/fee/delete/<fee_id>', methods=['POST'])
-@require_vessel_auth
+@require_finance_access
 @require_feature('shows')
 def api_finances_fee_delete(fee_id):
     """Delete a finances fee entry (stub)."""
@@ -314,7 +314,7 @@ def api_show_ticket_tiers(show_id):
 
 
 @vessel_bp.route('/api/show/<show_id>/ticket-tiers/add', methods=['POST'])
-@require_vessel_auth
+@require_sm_access
 @require_feature('shows')
 def api_show_ticket_tiers_add(show_id):
     """Add a ticket tier to a show.
@@ -336,7 +336,7 @@ def api_show_ticket_tiers_add(show_id):
 
 
 @vessel_bp.route('/api/show/ticket-tier/<tier_id>/update', methods=['POST'])
-@require_vessel_auth
+@require_sm_access
 @require_feature('shows')
 def api_show_ticket_tier_update(tier_id):
     """Update any subset of {label, tier_type, quantity, unit_price} on a tier.
@@ -355,7 +355,7 @@ def api_show_ticket_tier_update(tier_id):
 
 
 @vessel_bp.route('/api/show/ticket-tier/<tier_id>/delete', methods=['POST'])
-@require_vessel_auth
+@require_sm_access
 @require_feature('shows')
 def api_show_ticket_tier_delete(tier_id):
     """Delete a ticket tier.

@@ -51,12 +51,13 @@ MODULES = {
         "name": "Volunteer Shifts",
         "description": "Volunteer shift assignment, claiming, and roster management",
         "archetypes": ["school", "performing_arts_school"],
-        # The /volunteer-shifts and /backstage/volunteer-shifts page views are
-        # NOT feature-gated today (auth-only, by design — see
-        # vessel_engine/modules/shifts/routes.py's own docstring). Only the
-        # API endpoints (claim/drop/respond/admin-assign) are gated via
-        # @require_feature('shifts'). default_enabled=True matches shifts'
-        # actual current always-on behavior for existing vessels.
+        # UPDATED 2026-11-08: the /volunteer-shifts and /backstage/volunteer-shifts
+        # page views are now ALSO gated via @require_feature('shifts'), same as the
+        # API endpoints — previously they were auth-only by design, which left them
+        # reachable by direct URL on any vessel regardless of the Runes flag (found
+        # via a real leak on Improvazilla, which explicitly drops this feature).
+        # default_enabled=True preserves existing behavior for vessels that already
+        # have it on (e.g. BigYes) — this does not newly turn anything off for them.
         "default_enabled": True,
         "gated": True,
     },

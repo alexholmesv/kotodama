@@ -125,3 +125,34 @@ def require_finance_access(f):
             abort(403)
         return f(*args, **kwargs)
     return decorated
+
+
+def require_sm_access(f):
+    """Restrict route access to vessel owners and stage managers.
+
+    Stacks on require_vessel_auth. Added 2026-11-08 after a role-access audit
+    found several mutating CRUD endpoints (/api/person/create, /api/class/create,
+    /api/class/<id>/update, /api/show/create) gated only by require_vessel_auth —
+    meaning any logged-in identity, including a student, could call them directly
+    (curl/devtools) even though the matching UI buttons are hidden from non-SM
+    roles in the templates. UI visibility was never a security boundary; this is.
+
+    Teachers are deliberately NOT included here: per the Design Standards doc's
+    role model, roster/show/class management is a Stage Manager (+ owner)
+    responsibility, not a Teacher one.
+
+    Returns:
+        Decorated function. Returns 403 if person is neither an owner nor a
+        stage manager (checked against original_identity_type so a SM
+        previewing the student/teacher view via /switch-view doesn't lock
+        themselves out of the very endpoints the preview is meant to test).
+    """
+    @wraps(f)
+    @require_vessel_auth
+    def decorated(*args, **kwargs):
+        identity = g.current_identity
+        original_type = getattr(g, 'original_identity_type', identity.get('identity_type'))
+        if not (identity.get('is_owner') or original_type == 'stage_manager'):
+            abort(403)
+        return f(*args, **kwargs)
+    return decorated

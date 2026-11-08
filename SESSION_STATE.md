@@ -4,6 +4,120 @@
 
 ---
 
+## 2026-11-08 (continued) — Alex pushback: "same colors as BigYes, profile opens as
+a page not a modal, ND mode nowhere to be seen, this misses the point entirely"
+
+Took this seriously and checked each claim against the live app (built-in browser pane
+reached `improvazilla.localhost:5004` and `bigyes.localhost:5004` directly this time —
+previously documented as unreachable from this environment; that limitation no longer
+holds, worth remembering for future sessions), not just source code.
+
+**ND mode toggle — CONFIRMED missing, real bug.** `data-mode="{{ 'nd' if nd_mode else
+'standard' }}"` is correctly wired on `<html>` in `base.html`, and `nd-mode.css` is
+linked — but there is NO control anywhere in Improvazilla to actually turn it on.
+BigYes's real toggle is a pill button on `profile.html` itself (`onclick` sets
+`nd_mode` via its own route) — Improvazilla's `profile.html` has no equivalent markup
+at all. Confirmed via grep, not yet fixed.
+
+**"Profile config opens as a different page, not a modal" — CONFIRMED missing.**
+BigYes has a global "My Config" `by-panel` slide-in (quick access to your own name/
+password/avatar from anywhere, defined in `admin.html`/`classes.html`, opened via
+`openModal('modal-my-config')`). No equivalent exists anywhere in Improvazilla —
+`base.html`'s header dropdown only links to the full `/settings` and `/profile` pages.
+Confirmed via grep (zero hits for `modal-my-config` or any equivalent), not yet fixed.
+
+**"Same colour palette as BigYes" — checked, NOT confirmed on the one page verified so
+far.** `instances/improvazilla/static/css/tokens.css` has its own distinct `--im-*`
+token set (warm red/gold sunburst, not BigYes's cream/yellow), correctly linked in
+`base.html`, zero leftover `--by-*` references anywhere in the Improvazilla tree.
+Screenshotted both login pages side by side via the browser pane
+(`improvazilla.localhost:5004/login` vs `bigyes.localhost:5004/login`) — genuinely
+different: Improvazilla is a red/gold sunburst poster with a cream card and Anton
+display type; BigYes is a flat cream page with a black/yellow logo mark. Could not yet
+check post-login screens (classes/admin/profile) — no test credentials available this
+session, and guessing a password wasn't attempted. Asked Alex either for test
+credentials or which specific screen looks like BigYes, since login clearly isn't it.
+
+None of this is from today's own changes (Add/Edit Class modals, the shifts-leak
+profile.html fix, shifts route gating) — those were separately verified via Jinja
+parsing and are unrelated to color tokens, the ND toggle, or My Config. Flagging that
+distinction to Alex rather than assuming the whole build is the same kind of broken.
+
+---
+
+## 2026-11-08 — Full test suite run + 2 real Improvazilla bugs found & fixed
+
+**Trigger**: Alex asked for a full test suite run on Improvazilla. Paused mid-run when
+he flagged two live bugs. Both root-caused and fixed before resuming tests.
+
+**Bug 1 — "add class/add performer, all add/edit CRUDs opening on a separate page."**
+Audited every Improvazilla template for full-page CRUD entry points (grep for
+`href=".../new"` / `action=".../new"`) — only ONE real offender: `classes.html`'s
+"+ ADD CLASS", a full-page `/classes/new` form. Root cause: that was a quick fix from
+the 2026-11-06 dead-button cleanup pass, written a full day BEFORE the `im-slideover`
+convention existed (built 2026-11-07 for Add Performer/Add Show). Everything else
+already correctly used the slide-in pattern. Per-class Edit had never been built at all
+(explicitly scoped out of the original build as "a large, modal-heavy port").
+**Fixed**: converted Add Class to a real `im-slideover` + AJAX modal (reuses the
+existing `/api/class/create` endpoint, already supported the right fields). Built Edit
+Class as a new slide-over too (Alex's call: both now, not just Add) — extended
+`/api/class/<id>/update` (`vessel_engine/routes/schedule.py`) to accept name/instructor/
+day/time in addition to its original capacity-only contract; backward compatible,
+verified BigYes's existing capacity-only caller is unaffected (only fields present in
+the JSON body are touched). Added a `classes_json` context var (id/name/instructor/
+schedule_day/schedule_time/capacity) so the Edit modal populates client-side with no
+extra round-trip, following the `all_students_json`/`terms_json` convention already in
+the same route. Deliberately minimal scope — no term assignment, fee, or roster/
+enrollment search, matching BigYes's richer modal; that stays out until asked for.
+Files: `instances/improvazilla/templates/classes.html` (rewritten),
+`vessel_engine/routes/schedule.py`.
+
+**Bug 2 — "why do I see references to volunteer shifts if this is not a feature in
+this deployment?"** Two separate real findings, both fixed:
+1. `instances/improvazilla/templates/profile.html` had an unconditional 5-column points
+   ribbon ported verbatim from BigYes — "VOLUNTEER SHIFTS" (shifts_claimed count) was
+   the 3rd column, shown to every performer regardless of any feature flag. This is
+   almost certainly what Alex was seeing. Removed the column, reflowed to 4.
+2. Deeper architectural gap, not Improvazilla-specific: `/volunteer-shifts` and
+   `/backstage/volunteer-shifts` page routes were NEVER behind `@require_feature`
+   for ANY vessel — only the API actions were gated, by original design (auth-only
+   page views). So even with the Rune flag off, those pages were reachable by direct
+   URL. Added `@require_feature('shifts')` to both page views in
+   `vessel_engine/modules/shifts/routes.py`, matching every other module's convention.
+   Updated the stale comment in `vessel_engine/modules/_registry.py` that documented
+   the old (now-closed) gap.
+
+**🔴 Blocking finding before Bug 2's fix #2 merges**: same risk class as the `shows`
+production gap from Phase 14.2. Since the shifts page views were never gated before,
+there is no record of anyone ever running `enable_module.py bigyes shifts` — if
+BigYes's live Runes don't already have `features.shifts = true` explicitly set, this
+change will 404 BigYes's real shifts pages in production the moment it merges. Could
+NOT verify this myself this session (no safe way to read the decrypted Runes from here,
+and the local venv's python points outside the connected folder so the app's own code
+can't be run from device_bash either). **Alex: please verify BigYes's shifts flag
+(Scrying Pool or `enable_module.py bigyes shifts`) before merging this specific change
+— do not skip.**
+
+**Full test suite run** (tar-snapshot → cloud container → python3.11 venv, same
+workaround as always): **229 passed, 1 failed, 5 errors** — all three pre-existing,
+none caused by today's changes:
+- `test_nd_mode_views.py::test_inline_scripts_are_syntactically_valid[ensemble_room.html]`
+  — same pre-existing mock-context gap flagged repeatedly since Phase 14.2 (test harness
+  doesn't supply `recent_challenges_json`; `ensemble_room.html`'s real route is untouched).
+- 5 errors in `vessel_engine/modules/challenges/tests/test_challenges.py` — needs
+  `provisioned_vessel`/`flask_app` fixtures that only live in `tests/conftest.py`;
+  no `conftest.py` exists anywhere under `vessel_engine/modules/`, so those fixtures
+  never reach that test file when it's collected on its own. Same "5 pre-existing
+  unrelated fixture-scoping errors" first logged 2026-10-29 — never fixed, not caused
+  by anything this session. Real, fixable (needs a `vessel_engine/modules/conftest.py`
+  or moving the fixtures somewhere both trees can reach), but out of scope unless Alex
+  asks for it.
+
+**Not committed yet** — per Rule 0, handed to Alex's own terminal. Commit handoff to
+follow once Alex confirms the BigYes shifts-flag check above.
+
+---
+
 ## 2026-11-07 — CORRECTION: archetype/vessel CSS separation fixed; messaging/LINE/theming audit
 
 **Trigger**: Alex flagged (reacting to the Conjure-modal fix session) that the 6 Improvazilla
