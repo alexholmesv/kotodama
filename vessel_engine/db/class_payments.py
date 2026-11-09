@@ -130,6 +130,14 @@ def set_session_finance(db, p: str, class_id: str, session_date: str, manual_rev
     db.commit()
 
 
+def delete_session_finance(db, p: str, class_id: str, session_date: str) -> bool:
+    """Remove the manual takings/expenses entry for one session. True if a row existed."""
+    ensure_schema(db, p)
+    cur = db.execute(f"DELETE FROM {p}_session_finance WHERE class_id = ? AND session_date = ?", (class_id, session_date))
+    db.commit()
+    return cur.rowcount > 0
+
+
 def session_finance(db, p: str, class_id: str, session_date: str) -> dict:
     """{manual_revenue|None, expenses, expense_note, payments_total, revenue}. revenue = manual if set, else payments."""
     ensure_schema(db, p)
@@ -188,11 +196,15 @@ def balances(tenant: dict) -> dict:
         e = out.setdefault(r["client_id"], {"paid": 0.0, "owed": 0.0})
         if (r["client_id"], r["class_id"], r["day"]) not in comped:
             e["owed"] += parse_fee(r["fee"])
+    for r in db.execute(f"SELECT client_id, COUNT(DISTINCT class_id || session_date) AS n FROM {p}_class_payments "
+                        f"WHERE is_comp = 1 GROUP BY client_id"):
+        out.setdefault(r["client_id"], {"paid": 0.0, "owed": 0.0})["free"] = r["n"] or 0
     for r in db.execute(f"SELECT client_id, SUM(amount) AS s FROM {p}_class_payments WHERE is_comp = 0 "
                         f"GROUP BY client_id"):
         out.setdefault(r["client_id"], {"paid": 0.0, "owed": 0.0})["paid"] = r["s"] or 0.0
     for e in out.values():
         e["balance"] = e["owed"] - e["paid"]
+        e.setdefault("free", 0)
     return out
 
 

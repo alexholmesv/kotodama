@@ -121,6 +121,23 @@ def api_class_session_finance():
     return jsonify({"ok": True, "session": cp.session_finance(db, p, class_id, day)})
 
 
+@vessel_bp.route('/api/class-payments/session/delete', methods=['POST'])
+@require_vessel_auth
+@require_finance_access
+def api_class_session_finance_delete():
+    """Clear the manual takings + expenses entry for one session (payments are untouched)."""
+    d = request.get_json(silent=True) or {}
+    class_id, day = (d.get('class_id') or '').strip(), (d.get('session_date') or '').strip()
+    if not class_id or not _DATE.match(day):
+        return _err("class_id and session_date (YYYY-MM-DD) required")
+    p, db = _p(g.tenant), _db(g.tenant)
+    if not cp.delete_session_finance(db, p, class_id, day):
+        return _err("Nothing to clear for that session.", 404)
+    ae, an, ar = _actor()
+    log_action(g.tenant, ae, an, ar, 'session_finance_cleared', f"{class_id} {day}", request.remote_addr)
+    return jsonify({"ok": True, "session": cp.session_finance(db, p, class_id, day)})
+
+
 @vessel_bp.route('/api/backstage/balances', methods=['GET'])
 @require_vessel_auth
 @require_finance_access

@@ -37,7 +37,11 @@ def backstage_scene_library():
     from vessel_engine.db import _db, _p
     from vessel_engine.db import scene_prompts as _sp
     try:
-        prompts = _sp.list_prompts(_db(g.tenant), _p(g.tenant))
+        prompts = _sp.list_prompts(_db(g.tenant), _p(g.tenant), with_owner=True)
+        _pid = (g.current_person or {}).get('id')
+        for _x in prompts:
+            _x['can_change'] = _sp.can_change(g.current_identity, _pid, _x.get('created_by'))
+            _x.pop('created_by', None)
     except Exception:
         prompts = []
     return render_vessel_template(

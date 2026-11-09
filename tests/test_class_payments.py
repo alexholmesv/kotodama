@@ -154,3 +154,30 @@ def test_churn_two_absences_in_a_row(world, flask_app):
         r = cp.churn_risk(t, date(2026, 11, 9))
     flags = next(s for s in r['students'] if s['name'] == 'Aya Sato')['flags']
     assert 'Missed their last 2 sessions' in flags
+
+
+def test_session_finance_can_be_cleared(provisioned_vessel, flask_app):
+    from vessel_engine.db import _db, _p
+    from vessel_engine.db import class_payments as cp
+    t = provisioned_vessel[0]
+    with flask_app.app_context():
+        db, p = _db(t), _p(t)
+        cp.set_session_finance(db, p, 'c1', '2026-11-14', 5000, 1200, 'room')
+        assert cp.session_finance(db, p, 'c1', '2026-11-14')['expenses'] == 1200
+        assert cp.delete_session_finance(db, p, 'c1', '2026-11-14') is True
+        sf = cp.session_finance(db, p, 'c1', '2026-11-14')
+        assert sf['expenses'] == 0 and sf['manual_revenue'] is None
+        assert cp.delete_session_finance(db, p, 'c1', '2026-11-14') is False
+
+
+def test_balances_count_free_sessions(provisioned_vessel, flask_app):
+    from vessel_engine.db import _db, _p
+    from vessel_engine.db import class_payments as cp
+    t = provisioned_vessel[0]
+    with flask_app.app_context():
+        db, p = _db(t), _p(t)
+        cp.add_payment(db, p, 'c1', '2026-11-04', 'stu1', 0, None, '', True)
+        cp.add_payment(db, p, 'c1', '2026-11-11', 'stu1', 0, None, '', True)
+        cp.add_payment(db, p, 'c1', '2026-11-11', 'stu2', 3000)
+        b = cp.balances(t)
+    assert b['stu1']['free'] == 2 and b['stu2']['free'] == 0 and b['stu2']['paid'] == 3000

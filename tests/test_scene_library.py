@@ -53,3 +53,13 @@ def test_routes_crud(owner_client):
 
 def test_routes_require_login(client):
     assert client.post('/api/scenes/add', headers=HOST, json={'text': 'x'}).status_code in (401, 302, 403, 404)
+
+
+def test_teacher_changes_only_own_prompts():
+    from vessel_engine.db.scene_prompts import can_change as c
+    teacher, sm, owner = {'identity_type': 'teacher'}, {'identity_type': 'stage_manager'}, {'identity_type': 'owner', 'is_owner': 1}
+    assert c(teacher, 'p1', 'p1') and not c(teacher, 'p1', 'p2') and not c(teacher, None, None)
+    assert c(sm, 'x', 'anyone') and c(owner, 'x', 'anyone')
+    assert not c({'identity_type': 'student'}, 'p1', 'p1')
+    # an owner previewing Teacher gets teacher rights, not owner rights
+    assert not c({'identity_type': 'teacher', 'is_owner': 1}, 'p1', 'p2')
