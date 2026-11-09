@@ -235,11 +235,21 @@
   {% endwith %}
 
   <!-- ═══════════════════════════ MAIN CONTENT ═══════════════════════════ -->
-  <main class="relative z-10 min-h-screen pt-16">
-    <div class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-      {% block content %}{% endblock %}
-    </div>
-  </main>
+  <!-- Sidebar lives here in base.html (not per-template like BigYes) so
+       every Improvazilla page gets it automatically. The fixed top header
+       above stays as the single global header (profile/inbox/role-switcher);
+       the sidebar sits in its own left column below it, not replacing it
+       (2026-11-07 decision). lg:grid matches _sidebar.html's own
+       lg:flex-only-at-lg-breakpoint pattern -- below lg, no sidebar column
+       renders (mobile nav is a separate, later concern). -->
+  <div class="relative z-10 min-h-screen pt-16 flex flex-col lg:grid lg:grid-cols-[248px_1fr]">
+    {% include 'partials/_sidebar.html' %}
+    <main class="flex flex-col min-w-0">
+      <div class="mx-auto max-w-7xl w-full px-4 py-8 sm:px-6 lg:px-8">
+        {% block content %}{% endblock %}
+      </div>
+    </main>
+  </div>
 
   <!-- ══════════════════════════════ FOOTER ══════════════════════════════ -->
   <footer class="relative z-10 py-5 px-6"
@@ -265,7 +275,7 @@
     function toggleMenu(menuId, btnId) {
       const target = document.getElementById(menuId);
       const isHidden = target.classList.contains('hidden');
-      menus.forEach(id => document.getElementById(id).classList.add('hidden'));
+      menus.forEach(id => document.getElementById(id)?.classList.add('hidden'));
       if (isHidden) target.classList.remove('hidden');
     }
 
@@ -275,7 +285,7 @@
         const el = document.getElementById(id);
         return el && el.contains(e.target);
       });
-      if (!inside) menus.forEach(id => document.getElementById(id).classList.add('hidden'));
+      if (!inside) menus.forEach(id => document.getElementById(id)?.classList.add('hidden'));
     });
   </script>
 

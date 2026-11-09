@@ -69,6 +69,10 @@ def _normalise_row(raw: dict[str, str]) -> dict[str, str]:
         if key not in mapped or not mapped[key]:
             mapped[key] = _DEFAULTS.get(key, "")
 
+    # Known synonyms only — unknown values are left for the route to reject.
+    ident = mapped["identity"].strip().lower().replace(" ", "_").replace("-", "_")
+    mapped["identity"] = {"performer": "student", "sm": "stage_manager"}.get(ident, ident)
+
     return mapped
 
 

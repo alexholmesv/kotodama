@@ -204,6 +204,7 @@ def get_clients_as_users(tenant: dict, include_inactive: bool = False) -> list[d
             'points':                    row.get('points') or 0,
             'yes_and_points':            row.get('points') or 0,
             'bio':                       row.get('bio') or '',
+            'meetup_name':               row.get('meetup_name') or '',
             'can_view_finances':         bool(row.get('can_view_finances', 0)),
             'must_change_password':      bool(row.get('must_change_password', 0)),
             'password_change_requested': bool(row.get('password_change_requested', 0)),

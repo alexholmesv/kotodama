@@ -48,6 +48,23 @@ from vessel_engine.routes import vessel_bp
 # Financials (owner + finance-access gated)
 # ---------------------------------------------------------------------------
 
+def _parse_fee(raw) -> float:
+    """Parse a free-text class fee ("¥12,000", "€40", "$25.50") into a float.
+
+    Currency-agnostic: drops everything except digits and the decimal point, so a
+    yen fee no longer reads as 0 (the old parser only stripped the euro sign).
+    Comma is treated as a thousands separator; a European decimal comma ("12,50")
+    would be misread — fees are entered by the vessel, so keep that convention.
+    Returns 0.0 for blank/unparseable input.
+    """
+    import re
+    cleaned = re.sub(r'[^0-9.]', '', str(raw or ''))
+    try:
+        return float(cleaned) if cleaned else 0.0
+    except ValueError:
+        return 0.0
+
+
 @vessel_bp.route('/financials')
 @require_finance_access
 def financials():
@@ -301,11 +318,7 @@ def backstage_finances():
     class_balances = []
     for c in get_classes(g.tenant):
         enrolled = enroll_map_fin.get(c['id'], 0)
-        fee_str  = c.get('fee') or ''
-        try:
-            fee_val = float(fee_str.replace('€', '').replace(',', '').strip())
-        except (ValueError, AttributeError):
-            fee_val = 0.0
+        fee_val  = _parse_fee(c.get('fee'))
         gross = fee_val * enrolled
         class_balances.append({
             'id':          c['id'],

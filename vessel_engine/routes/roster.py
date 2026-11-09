@@ -807,17 +807,32 @@ def api_person_bulk_upload():
     if not (filename.endswith('.csv') or filename.endswith('.xlsx')):
         return jsonify({"ok": False, "error": "Unsupported file type. Upload a .csv or .xlsx file."}), 400
 
-    created, skipped = [], []
+    created, skipped, warnings = [], [], []
     try:
         rows = list(parse_bulk_upload_file(f))
     except Exception as exc:
         return jsonify({"ok": False, "error": f"Could not parse file: {exc}"}), 400
+
+    # {prefix}_clients has no UNIQUE(email) in practice, so the IntegrityError rescue
+    # below never fires: re-importing a sheet duplicated everyone. Check explicitly
+    # (active + inactive, case-insensitive), and track emails added during this run.
+    seen_emails = {(u.get('email') or '').lower()
+                   for u in get_clients_as_users(g.tenant, include_inactive=True)}
 
     for row in rows:
         name  = row['name']
         email = row['email'] or None
         if not name:
             skipped.append({"row": row, "reason": "Missing name"}); continue
+        if not email:
+            skipped.append({"row": row, "reason": "Missing email (needed for login)"}); continue
+        if row['identity'] not in {'student', 'teacher', 'stage_manager'}:
+            skipped.append({"row": row, "reason": f"Unknown identity '{row['identity']}' "
+                                                  "(use student, teacher or stage_manager)"}); continue
+
+        if email.lower() in seen_emails:
+            skipped.append({"row": row, "reason": f"Email already exists: {email}"}); continue
+        seen_emails.add(email.lower())
 
         client_id = None
         if email:
@@ -843,6 +858,13 @@ def api_person_bulk_upload():
                                full_name=name, role_type=row['role_type'],
                                identity=row['identity'], is_active=1, must_change_password=1)
         raw_pw, _ = _bulk_resolve_password(row)
+        # 2026-11-09: file imports never created platform logins, so imported
+        # people could not sign in. Provision persons+identities first
+        # (INSERT OR IGNORE), then apply the password hash.
+        try:
+            _provision_platform_person(g.tenant, name, email, row['identity'], raw_pw)
+        except Exception as exc:
+            warnings.append({"row": row, "reason": f"Login provisioning failed: {exc}"})
         _bulk_apply_password(email, raw_pw)
         user = next(
             (u for u in get_clients_as_users(g.tenant, include_inactive=True)
@@ -851,7 +873,10 @@ def api_person_bulk_upload():
         )
         created.append(user)
 
-    return jsonify({"ok": True, "created": created, "skipped": skipped})
+    ae, an, ar = _actor()
+    log_action(g.tenant, ae, an, ar, 'roster_imported',
+               f'Imported {len(created)} members, skipped {len(skipped)}', request.remote_addr)
+    return jsonify({"ok": True, "created": created, "skipped": skipped, "warnings": warnings})
 
 
 # ---------------------------------------------------------------------------

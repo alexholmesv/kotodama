@@ -51,6 +51,7 @@ from vessel_engine.db import (
     seed_default_terms,
     update_class,
 )
+from vessel_engine.db.session_rsvps import confirmation, get_last_sync, get_next_sessions, get_session_rsvps
 from vessel_engine.renderer import render_vessel_template
 from vessel_engine.routes import vessel_bp
 from vessel_engine.routes._helpers import _actor
@@ -122,11 +123,33 @@ def classes():
     day_names  = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
     short_names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
+    # Externally synced sessions (Meetup): RSVP counts per class+date, next session per class.
+    rsvp_map = get_session_rsvps(g.tenant, (today - _td(days=366)).isoformat(),
+                                 (today + _td(days=366)).isoformat())
+    next_map = get_next_sessions(g.tenant, today.isoformat())
+    for c in shaped:
+        ns = next_map.get(c['id'])
+        c['next_session'] = ({**ns, 'confirm': confirmation(ns['rsvp'], c.get('min_attendees'))}
+                             if ns else None)
+
+    def _decorate(sessions: list, iso: str) -> list:
+        """Copy the weekly pattern for one date, adding that date's synced RSVP/cancel state."""
+        out = []
+        for s in sessions:
+            info = rsvp_map.get((s.get('class_id'), iso))
+            conf = confirmation(info['rsvp'], s.get('min')) if info else None
+            out.append({**s, 'rsvp': info['rsvp'] if info else None,
+                        'cancelled': bool(info and info['status'] == 'cancelled'),
+                        'confirmed': bool(conf and conf['confirmed'])})
+        return out
+
     sessions_by_day: dict = {d: [] for d in day_names}
     for cls in active_classes:
         day = cls.get('schedule_day') or ''
         if day in sessions_by_day:
             sessions_by_day[day].append({
+                'class_id': cls.get('id'),
+                'min':   cls.get('min_attendees'),
                 'title': cls.get('title', cls.get('name', '')),
                 'time':  cls.get('schedule_time') or '—',
                 'count': cls.get('enrolled_count', 0),
@@ -161,7 +184,7 @@ def classes():
                     'is_today': current_date == today,
                     'in_month': in_month,
                     'iso':      current_date.isoformat(),
-                    'sessions': sessions_by_day.get(day_names[current_date.weekday()], []) if in_month else [],
+                    'sessions': _decorate(sessions_by_day.get(day_names[current_date.weekday()], []), current_date.isoformat()) if in_month else [],
                 })
                 current_date += _td(days=1)
             month_weeks.append(week)
@@ -192,7 +215,7 @@ def classes():
                 'label':    (week_start + _td(days=i)).strftime('%-d %b'),
                 'iso':      (week_start + _td(days=i)).isoformat(),
                 'is_today': (week_start + _td(days=i)) == today,
-                'sessions': sessions_by_day.get(full, []),
+                'sessions': _decorate(sessions_by_day.get(full, []), (week_start + _td(days=i)).isoformat()),
             }
             for i, (full, short) in enumerate(zip(day_names, short_names))
         ]
@@ -207,6 +230,9 @@ def classes():
         }
 
     cal_ctx.update({
+        'last_synced':       get_last_sync(g.tenant),
+        # Capacity may be NULL (e.g. Meetup classes without a ticket limit): only count classes that have one.
+        'open_spots':        sum(max((c.get('capacity') or 0) - c['enrolled_count'], 0) for c in active_classes),
         'classes':           shaped,
         'active_classes':    active_classes,
         'future_classes':    [],
@@ -228,6 +254,8 @@ def classes():
                 'schedule_day':  c.get('schedule_day') or '',
                 'schedule_time': c.get('schedule_time') or '',
                 'capacity':      c.get('capacity') or '',
+                'min_attendees': c.get('min_attendees') or 6,
+                'is_active':     1 if c.get('is_active', 1) else 0,
             }
             for c in shaped
         ]),
@@ -557,7 +585,7 @@ def api_class_create():
 
 
 @vessel_bp.route('/api/class/delete/<class_id>', methods=['POST'])
-@require_vessel_auth
+@require_sm_access
 def api_class_delete(class_id):
     """Soft-delete (deactivate) a class."""
     ae, an, ar = _actor()
@@ -604,11 +632,43 @@ def api_class_update(class_id):
     if 'schedule_time' in data or 'time' in data:
         fields['schedule_time'] = (data.get('schedule_time') or data.get('time') or '').strip() or None
 
+    if 'min_attendees' in data:
+        try:
+            minimum = int(data.get('min_attendees') or 0)
+        except (TypeError, ValueError):
+            return jsonify({"ok": False, "error": "Minimum sign-ups must be a whole number."}), 400
+        if minimum < 1:
+            return jsonify({"ok": False, "error": "Minimum sign-ups must be at least 1."}), 400
+        fields['min_attendees'] = minimum
+
     if not fields:
         return jsonify({"ok": False, "error": "No editable fields supplied."}), 400
 
     update_class(g.tenant, class_id, **fields)
     return jsonify({"ok": True, **fields})
+
+
+@vessel_bp.route('/api/class/<class_id>/set-active', methods=['POST'])
+@require_sm_access
+def api_class_set_active(class_id):
+    """Deactivate (hide from students/schedule, keep data) or reactivate a class."""
+    active = 1 if (request.get_json(silent=True) or {}).get('active') else 0
+    update_class(g.tenant, class_id, is_active=active)
+    ae, an, ar = _actor()
+    log_action(g.tenant, ae, an, ar, 'class_reactivated' if active else 'class_deactivated',
+               f'Class {class_id} {"reactivated" if active else "deactivated"}', request.remote_addr)
+    return jsonify({"ok": True, "is_active": active})
+
+
+@vessel_bp.route('/api/class/<class_id>/remove', methods=['POST'])
+@require_sm_access
+def api_class_remove(class_id):
+    """Delete a class (soft: hidden everywhere, rows kept so history is not lost)."""
+    from vessel_engine.db.schedule import remove_class
+    remove_class(g.tenant, class_id)
+    ae, an, ar = _actor()
+    log_action(g.tenant, ae, an, ar, 'class_removed', f'Class {class_id} deleted', request.remote_addr)
+    return jsonify({"ok": True})
 
 
 @vessel_bp.route('/api/class/assign-teacher', methods=['POST'])
@@ -708,28 +768,48 @@ def api_class_challenge_responses(class_id):
 # API — Attendance (JSON endpoint for ensemble_room.html)
 # ---------------------------------------------------------------------------
 
+def _roll_call_day(raw) -> str | None:
+    """Validate a YYYY-MM-DD roll-call day; blank means today. None when malformed."""
+    from datetime import date as _d
+    if not raw:
+        return _d.today().isoformat()
+    try:
+        return _d.fromisoformat(str(raw).strip()).isoformat()
+    except ValueError:
+        return None
+
+
 @vessel_bp.route('/api/attendance', methods=['POST'])
 @require_vessel_auth
 def api_attendance_mark():
-    """Mark attendance for a student in a class; awards points on present/late.
+    """Mark (or change) a student's attendance for a class on a day; idempotent.
 
     Args (JSON body):
         student_id (str).
         class_id   (str, optional).
         status     (str): 'present' | 'late' | 'absent'. Default: 'present'.
+        date       (str, optional): YYYY-MM-DD roll-call day; default today.
+
+    One record per student/class/day: re-marking updates it (absent is stored too, so it
+    survives a refresh) and points are awarded once, not per click.
     """
     from vessel_engine.db import _p, _db
+    from vessel_engine.db.attendance_state import STATUSES, set_attendance
 
     data       = request.get_json(silent=True) or {}
     student_id = (data.get('student_id') or '').strip()
     class_id   = (data.get('class_id') or '').strip() or None
     status     = (data.get('status') or 'present').strip()
+    day        = _roll_call_day(data.get('date'))
 
     if not student_id:
         return jsonify({"ok": False, "error": "student_id required"}), 400
+    if status not in STATUSES:
+        return jsonify({"ok": False, "error": "status must be present, late or absent"}), 400
+    if day is None:
+        return jsonify({"ok": False, "error": "date must be YYYY-MM-DD"}), 400
 
-    if status in ('present', 'late'):
-        record_attendance(g.tenant, student_id, class_id=class_id, notes=status)
+    result = set_attendance(g.tenant, student_id, class_id, status, day)
 
     p, db = _p(g.tenant), _db(g.tenant)
     row   = fetch_one(f"SELECT points, full_name FROM {p}_clients WHERE id = ?", (student_id,), db=db)
@@ -738,10 +818,30 @@ def api_attendance_mark():
     log_action(
         g.tenant, ae, an, ar, 'attendance_marked',
         f'{row["full_name"] if row else student_id} marked {status}'
-        + (f' in class {class_id}' if class_id else ''),
+        + (f' in class {class_id}' if class_id else '') + f' ({day})',
         request.remote_addr,
     )
-    return jsonify({"ok": True, "new_balance": new_balance})
+    return jsonify({"ok": True, "status": status, "date": day,
+                    "points_delta": result["points_delta"], "new_balance": new_balance})
+
+
+@vessel_bp.route('/api/attendance/day', methods=['GET'])
+@require_vessel_auth
+def api_attendance_day():
+    """Saved roll-call statuses for a class on a day: {"statuses": {student_id: status}}.
+
+    Query: class_id (required), date (YYYY-MM-DD, default today).
+    """
+    from vessel_engine.db.attendance_state import get_attendance_for_day
+
+    class_id = (request.args.get('class_id') or '').strip()
+    day      = _roll_call_day(request.args.get('date'))
+    if not class_id:
+        return jsonify({"ok": False, "error": "class_id required"}), 400
+    if day is None:
+        return jsonify({"ok": False, "error": "date must be YYYY-MM-DD"}), 400
+    return jsonify({"ok": True, "date": day,
+                    "statuses": get_attendance_for_day(g.tenant, class_id, day)})
 
 
 # ---------------------------------------------------------------------------
@@ -774,8 +874,12 @@ def api_class_finances_fee(class_id):
 # API — Scraper syncs (BigYes backstage)
 # ---------------------------------------------------------------------------
 
-def _scraper():
-    """Lazy import of the BigYes scraper module from scripts/.
+def _scraper(tenant=None):
+    """Lazy import of a scraper module from scripts/.
+
+    With a tenant, uses scripts/scrape_<vessel_slug>.py when that file exists
+    (Improvazilla syncs from Meetup via scrape_improvazilla.py); otherwise, and
+    for callers that pass no tenant, the BigYes scraper.
 
     Dynamically adds the project-root scripts/ directory to sys.path so the
     standalone scrape_bigyes module can be imported without installing it as
@@ -787,16 +891,20 @@ def _scraper():
     scripts_dir = os.path.join(os.path.dirname(__file__), '..', '..', 'scripts')
     if scripts_dir not in sys.path:
         sys.path.insert(0, scripts_dir)
+    slug = ((tenant or {}).get('vessel_slug') or '').replace('-', '_')
+    if slug and slug != 'bigyes' and os.path.exists(os.path.join(scripts_dir, f'scrape_{slug}.py')):
+        import importlib  # noqa: PLC0415
+        return importlib.import_module(f'scrape_{slug}')
     import scrape_bigyes  # noqa: PLC0415
     return scrape_bigyes
 
 
 @vessel_bp.route('/api/backstage/sync-classes', methods=['POST'])
-@require_vessel_auth
+@require_sm_access
 def api_sync_classes():
     """Scrape class listings from the live site into the vessel DB."""
     try:
-        result = _scraper().scrape_classes_into(g.tenant)
+        result = _scraper(g.tenant).scrape_classes_into(g.tenant)
         return jsonify(result)
     except Exception as exc:
         return jsonify({"ok": False, "error": str(exc)}), 500

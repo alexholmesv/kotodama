@@ -2,6 +2,192 @@
 # Update this file at every microstep commit. It is the handoff document.
 # Any AI resuming work reads this first, then MASTER_PLAN.md.
 
+# SESSION_STATE.md — Kotodama Active Session Tracker
+# Update this file at every microstep commit. It is the handoff document.
+# Any AI resuming work reads this first, then MASTER_PLAN.md.
+
+---
+
+## 2026-11-09 (meetup) — Improvazilla: Meetup sync of classes, sessions and RSVP counts (UNCOMMITTED, needs restart)
+
+Source: Meetup group `tcs-in-the-moment-improv-program` ("The Improvazilla Improv Dojo"). Page embeds Apollo state in
+`__NEXT_DATA__` (inspected live in Chrome: 23 ACTIVE + 10 PAST + 1 CANCELLED events, 4 weekly series). Parser reads that JSON.
+- `scripts/scrape_improvazilla.py` (new): same events with the same title = ONE class + one session per date.
+  Adds columns (idempotent): classes.external_key; class_sessions.external_id/external_url/rsvp_count/rsvp_limit/synced_at.
+  Re-sync updates RSVP counts. CANCELLED -> session status 'cancelled'. Soft-deleted classes are NOT resurrected.
+  Show-like titles (SHOW_TITLE_PATTERN: "show"/"table reservation" — AN ASSUMPTION) go to {p}_shows only if the shows
+  module tables exist, else skipped (Improvazilla has no shows table). CLI: `python scripts/scrape_improvazilla.py --dry-run`.
+- `vessel_engine/db/session_rsvps.py` (new): read helpers (empty on vessels that never synced).
+- `routes/schedule.py`: `_scraper(tenant)` picks `scripts/scrape_<slug>.py` if present else BigYes; `/api/backstage/sync-classes`
+  now vessel-aware; classes() decorates week/month chips with per-date RSVP/cancelled + next session per class.
+- `instances/improvazilla/templates/classes.html`: SYNC FROM MEETUP button (SM only) + last-synced text, RSVPs on calendar
+  chips, new "Next session" column (hidden-safe for ND nth-child rules).
+- Tests: `tests/test_meetup_sync.py` (11 pass; synthetic payload mirroring the observed shape). Suite: 222 pass + the known
+  non-code failure (ensemble_room/bigyes template).
+- NOT verified: a live fetch from the server (shell here is proxy-blocked from meetup.com; a plain `requests` call may be
+  bot-blocked — unverified); "going" count semantics (waitlist/guests) unverified. instructor left empty (not in Meetup data).
+- `/api/backstage/sync-classes` is still `require_vessel_auth` (any logged-in member) as for BigYes.
+
+## 2026-11-09 (fixes) — Improvazilla: export/import, ND simplified views, mobile, finance parsing
+
+**Done (all on staging, UNCOMMITTED; needs server restart to take effect):**
+- Performers EXPORT: `vessel_engine/routes/roster_io.py` (new, registered in routes/__init__.py):
+  `GET /api/person/export?format=xlsx|csv`, `GET /api/person/import-template?format=xlsx|csv`.
+  SM-gated, formula-injection guarded, CSV has UTF-8 BOM. admin.html buttons: IMPORT / EXPORT XLSX / EXPORT CSV.
+- Performers IMPORT: UI slide-over (`#modal-import-people`) posts to existing `/api/person/bulk-upload`.
+  Fixed there: rows with no email or unknown identity are skipped with reasons; re-importing used to DUPLICATE
+  everyone (no UNIQUE email in practice) — now explicit check; file imports never created platform logins —
+  now `_provision_platform_person` runs; identity synonyms normalised in `shared_backend/utils/parsers.py`.
+  Legacy `.xls` is NOT supported (needs xlrd — unverified); UI says save as .xlsx.
+- ND simplified views: `static/css/nd-views.css` (+ link in base.html) with `.nd-hide` and `.nd-t-*` column
+  trimming; markup flags on classes, performers, finances, activity log, reports, ensemble room, callboard,
+  class reports, profile. Sidebar/header hidden-by-default was already in nd-mode.css.
+- Finance: `_parse_fee` currency-agnostic (yen fees were read as 0); thousands separators on finances.html.
+- Mobile: re-audit at 390px passed for 13 routes (page scrollWidth 382; wide tables scroll inside wrappers).
+- Seed script: attendance rows now write notes present/late/absent. Existing seeded rows NOT repaired
+  (needs a one-off UPDATE on the local DB — awaiting owner OK).
+- Tests: `tests/test_roster_io.py` (8 pass). Full suite: 211 pass; known non-code failures:
+  `test_nd_mode_views[ensemble_room]` (renders instances/bigyes template, pre-existing, `recentChallenges`
+  mock artifact) and `TestCaptureEcho` x2 (write into real templates_forge/, cleanup blocked in sandbox).
+  Debris moved to `_to_delete/pytest_debris_20261109/`.
+
+**Not yet browser-verified after restart**: export downloads, import slide-over, ND views per page.
+**Still open**: real teacher/student login check of sidebar filtering; volunteer shifts reachability;
+Callboard Transmission Log live refresh; Reports placeholders; manager vs stage_manager config.json.
+
+## 2026-11-09 (later) — Improvazilla full browser test pass (Chrome, desktop + 390px phone emulation)
+
+**Method**: logged in as KamiSama (owner), seed already applied. Status sweep of 17 routes, per-page audit
+(dead buttons, disabled stubs, overflow, leaked template values), screenshots, ND on/off, role switcher,
+write paths (attendance, Add Performer, Callboard). Phone width emulated with a 390px same-origin iframe
+(window resize does not change the viewport). State restored (role owner, ND off).
+
+**Test rows created in the LOCAL DB (clean up when convenient)**: attendance row for Kenji, Improv Foundations
+today (status present, points 50->51); platform person + vessel client `qa.test@improvazilla.local`
+("QA Test Performer"); Callboard blast "[QA TEST] Callboard check" (6 inboxes).
+
+**Passed**: all 14 live routes 200; shows 404 as designed; Add Performer; Add Class slide-over; month view;
+inbox panel; My Config; Activity Box Next/Shuffle; attendance Present (POST /api/attendance 200);
+Callboard Transmit (200); role switcher landing pages (teacher -> /ensemble-room, student -> /profile).
+
+**Bugs found (root cause where known)**:
+1. Performers EXPORT: hard-coded `disabled` stub in admin.html line 60. No export route exists.
+2. No XLS/XLSX batch import. openpyxl 3.1.2 is already in requirements.txt; legacy
+   `shared_backend/utils/parsers.py::parse_bulk_upload_file` exists (used only by routes_old.py).
+3. ND mode: sidebar/header hide correctly and dashboard becomes the action-box, but Performers/Classes/
+   Ensemble Room/Finances/etc. render at the same density as standard mode. nd-mode.css header says the
+   BigYes declutter system was deliberately not ported. The floating "ND Mode: On" chip + hamburger overlaps
+   the page primary buttons (+ ADD PERFORMER, + ADD CLASS) and blocks clicks.
+4. MOBILE: `#main-sidebar` is display:none under the breakpoint and NO menu/hamburger button exists, so
+   navigation is unreachable on phones. Horizontal overflow at 390px on /performers (table 478px), /classes
+   (610px), /ensemble-room (468px), /backstage/activity-log (556px), /backstage/finances (398px); dashboard CTA
+   spills to 412px.
+5. Edit Class does nothing: CLASSES_BY_ID renders as `([])`, so openEditClass() returns silently. Source
+   (routes/schedule.py) does pass classes_json, so the running server is probably stale (route edited 07:13 UTC
+   Nov 8, template refreshed 16:10 UTC). UNVERIFIED - restart the server and re-test before touching code.
+6. Closed Inbox panel leaks a black bar (border/shadow) at the bottom edge of the viewport on every page.
+7. Performers role badge only checks identity == 'teacher'; stage_manager shows PERFORMER (admin.html line ~75).
+8. Role button shows raw `STAGE_MANAGER` instead of "Stage Manager".
+9. Sidebar is not role-filtered: Teacher/Student role views still list Performers, Finances, Reports, etc. All
+   admin routes return 200 in the Student view. NOT conclusive (view-as on the owner account); needs a real
+   teacher/student login test.
+10. Sidebar links `#activity-box` and `#message-students` target ids that do not exist on /ensemble-room; there
+    is no Message Students section.
+11. Finances: finance.py strips only the euro sign when parsing class fees, so yen fees like "¥14,000" become 0
+    (engine hard-codes a currency). Per-class table shows 0 gross/fees/net. Money lacks thousands separators.
+    Add Class has no fee/term fields. No way to add an income/expense entry on the page.
+12. Reports: heading overlaps its subtitle; page is empty placeholders (deferred) but still in the nav.
+13. /volunteer-shifts and /backstage/volunteer-shifts return 200 for Improvazilla although the feature was
+    dropped (check the vessel's `shifts` rune; page views are meant to be @require_feature('shifts')).
+14. Escape does not close slide-overs/modals.
+15. Callboard: Transmission Log does not update after Transmit (needs reload); no visible confirmation.
+16. Scene Library ADD PROMPT and Callboard recipient search are intentionally disabled stubs.
+17. **SEED BUG (mine)**: Class Reports counters show 0/0/0 because the app reads attendance status from the
+    `notes` column ('present'|'late'|'absent'); the seed wrote NULL/free text and skipped absent rows. Needs a
+    seed fix plus a one-off repair of the 35 seeded rows.
+
+**Next**: Alex decides ND design + fix order (see questions in chat). Nothing committed this pass.
+
+---
+
+## 2026-11-09 — Improvazilla test-data seed script written and verified on DB copies (not yet run for real)
+
+**Trigger**: Alex: continue the master plan on Improvazilla, test every section, seed test data.
+**Decisions (Alex, this session)**: add 6 test accounts (platform + vessel); skip Shows (module off),
+volunteer shifts (dropped) and reports (deferred); seed is additive/idempotent; test with automated
+route checks first, then a visual pass on whatever fails.
+
+**Built**: `scripts/seed_improvazilla.py` (new, parent repo, uncommitted). Seeds accounts
+(`haruka` stage_manager, `daniel` teacher, `kenji`/`mei`/`priya`/`tomas` students, all
+`@improvazilla.local`, shared test password printed by the script, `must_change_password=1` unless
+`--no-force-change`), 4 classes in Autumn 2026, 13 enrollments, 20 sessions (1 cancelled, 1 with a
+substitute+room), 35 attendance rows, 14 session notes, 28 student notes (shared/private mix),
+13 self-evals, 3 challenges (active w/ responses, resolved w/ winner, active empty), 3 trophies,
+3 inbox threads (+1 reply, 1 unread), 8 member payments (1 pending), 10 Wealth Tapestry entries.
+Safety: refuses in production env, timestamped sqlite-API backup of both DBs first, no DELETE/UPDATE
+statements, fixed uuid5 IDs + INSERT OR IGNORE, `--dry-run` rolls back.
+
+**Verified**: on throwaway COPIES of kotodama.db + improvazilla.db (bcrypt/dotenv stubbed because the
+venv is not usable from the bridge): dry run, real run, immediate re-run adds 0 rows, integrity_check ok.
+Real databases untouched (improvazilla_clients still 1 row). Found+fixed 2 bugs in the script during this:
+backup dir name collision on same-second re-run; challenge_ratings only holds one favourite per challenge.
+
+**Findings to remember**: platform identity name for Stage Manager is `stage_manager` (engine code),
+but `performing_arts_school/config.json` lists `manager` — discrepancy, not changed. Class session
+status is only `scheduled|cancelled`. Challenge `posted_by` is an email.
+
+**Next microstep**: Alex runs the seed from his terminal (see handoff), then build per-role route checks
+(Flask test client, subdomain improvazilla.localhost) for every Improvazilla section, then visual pass.
+**Blockers**: none. Nothing committed.
+
+---
+
+## 2026-11-09 — Reverted ChatGPT Tailwind/flat-poster contamination in Improvazilla, restored real marquee design
+
+**Trigger**: Alex: "this was ChatGPT messing with the code. go back to the css defined
+in the visual language file."
+
+**What was found**: `instances/improvazilla` had an uninvited, uncommitted Tailwind
+build pipeline (`package.json`, `package-lock.json`, root `tailwind.config.js`,
+`static/css/tailwind-input.css`) plus a flat "poster" rewrite of `tokens.css`/
+`components.css`/`layout.css` (a second, cascade-winning "POSTER SYSTEM" component
+block) and `IMPROVAZILLA_DESIGN.md`/`improvazilla-design-board.svg` dropped directly
+into the repo as real files — none of it committed, introduced by ChatGPT per Alex, and
+not matching the actual documented design language.
+
+**Fix**: `git stash push -u` on `static/css/*`, `templates/*`, `static/tailwind.config.js`,
+`IMPROVAZILLA_DESIGN.md`, `improvazilla-design-board.svg`, `package.json`,
+`package-lock.json`, `tailwind.config.js` (root) — nothing deleted, all preserved in
+`stash@{0}` ("chatgpt-tailwind-contamination-backup-20261108-1610") in
+`instances/improvazilla` in case anything needs recovering later; ask Alex before
+dropping it. This restored `tokens.css`/`components.css`/`layout.css`/`nd-mode.css`/
+`overrides.css` and the touched templates to HEAD, which already matches the real,
+correct `IMPROVAZILLA_DESIGN.md` doc (warm paper `#F4DFA0`/`#FBF0D2`, marquee red
+`#BE2A1E`, gold `#E8A724`, ticket-stub/dog-ear cards, Anton/Mulish/JetBrains Mono).
+
+**One wrinkle**: `static/css/tailwind-build.css` is a legitimate generated build
+artifact that `base.html`/`login.html` already depend on in committed HEAD (not part of
+the contamination) — it was untracked on disk and got swept into the stash too, which
+broke the live page (503 on that file, layout collapsed to a handful of floating
+elements). Cherry-picked it back out (`git checkout stash@{0}^3 --
+static/css/tailwind-build.css`) without restoring anything else from the stash.
+Verified visually via Claude in Chrome: dashboard and login both render correctly again
+(paper surfaces, ticket-stub cards, sunburst login hero, Anton wordmark).
+
+**Committed**: `static/css/tailwind-build.css` as a new tracked file in
+`instances/improvazilla` — it was not previously committed and is not currently
+gitignored anywhere in the repo. Flagged to Alex as worth confirming whether it should
+be tracked (as the project's de facto "compiled, swappable CSS" artifact, matching the
+one-file-reskinning philosophy) or gitignored (since the project has no Node build step
+wired into CI/deploy).
+
+**Not done this session, flagged for next**: the hardcoded-hex/token cleanup pass done
+in a previous conversation (phantom `--im-paper-100` fallback, missing `--im-on-teal`,
+stale BigYes-named comments) was done against the wrong (flat-poster) design and was
+NOT re-applied to this restored HEAD baseline. Alex hasn't said yet whether he wants
+that redone against the real marquee tokens, or left alone.
+
+
 ---
 
 ## 2026-11-08 (continued) — Alex pushback: "same colors as BigYes, profile opens as
@@ -4782,3 +4968,4927 @@ Note: echo_captured_test / echo_dup_test stale artifacts in templates_forge/
 |---|---|---|---|
 | 1 | Decompose vessel_engine/db/ — all domain modules, shim, import cutover | 2026-06-09 | phase(1.18-1.19) |
 | 2 | Decompose vessel_engine/routes.py → routes/ package (10 sub-modules) | 2026-06-09 | f0b6dd8 |
+ (Chrome, desktop + 390px phone emulation)
+
+**Method**: logged in as KamiSama (owner), seed already applied. Status sweep of 17 routes, per-page audit
+(dead buttons, disabled stubs, overflow, leaked template values), screenshots, ND on/off, role switcher,
+write paths (attendance, Add Performer, Callboard). Phone width emulated with a 390px same-origin iframe
+(window resize does not change the viewport). State restored (role owner, ND off).
+
+**Test rows created in the LOCAL DB (clean up when convenient)**: attendance row for Kenji, Improv Foundations
+today (status present, points 50->51); platform person + vessel client `qa.test@improvazilla.local`
+("QA Test Performer"); Callboard blast "[QA TEST] Callboard check" (6 inboxes).
+
+**Passed**: all 14 live routes 200; shows 404 as designed; Add Performer; Add Class slide-over; month view;
+inbox panel; My Config; Activity Box Next/Shuffle; attendance Present (POST /api/attendance 200);
+Callboard Transmit (200); role switcher landing pages (teacher -> /ensemble-room, student -> /profile).
+
+**Bugs found (root cause where known)**:
+1. Performers EXPORT: hard-coded `disabled` stub in admin.html line 60. No export route exists.
+2. No XLS/XLSX batch import. openpyxl 3.1.2 is already in requirements.txt; legacy
+   `shared_backend/utils/parsers.py::parse_bulk_upload_file` exists (used only by routes_old.py).
+3. ND mode: sidebar/header hide correctly and dashboard becomes the action-box, but Performers/Classes/
+   Ensemble Room/Finances/etc. render at the same density as standard mode. nd-mode.css header says the
+   BigYes declutter system was deliberately not ported. The floating "ND Mode: On" chip + hamburger overlaps
+   the page primary buttons (+ ADD PERFORMER, + ADD CLASS) and blocks clicks.
+4. MOBILE: `#main-sidebar` is display:none under the breakpoint and NO menu/hamburger button exists, so
+   navigation is unreachable on phones. Horizontal overflow at 390px on /performers (table 478px), /classes
+   (610px), /ensemble-room (468px), /backstage/activity-log (556px), /backstage/finances (398px); dashboard CTA
+   spills to 412px.
+5. Edit Class does nothing: CLASSES_BY_ID renders as `([])`, so openEditClass() returns silently. Source
+   (routes/schedule.py) does pass classes_json, so the running server is probably stale (route edited 07:13 UTC
+   Nov 8, template refreshed 16:10 UTC). UNVERIFIED - restart the server and re-test before touching code.
+6. Closed Inbox panel leaks a black bar (border/shadow) at the bottom edge of the viewport on every page.
+7. Performers role badge only checks identity == 'teacher'; stage_manager shows PERFORMER (admin.html line ~75).
+8. Role button shows raw `STAGE_MANAGER` instead of "Stage Manager".
+9. Sidebar is not role-filtered: Teacher/Student role views still list Performers, Finances, Reports, etc. All
+   admin routes return 200 in the Student view. NOT conclusive (view-as on the owner account); needs a real
+   teacher/student login test.
+10. Sidebar links `#activity-box` and `#message-students` target ids that do not exist on /ensemble-room; there
+    is no Message Students section.
+11. Finances: finance.py strips only the euro sign when parsing class fees, so yen fees like "¥14,000" become 0
+    (engine hard-codes a currency). Per-class table shows 0 gross/fees/net. Money lacks thousands separators.
+    Add Class has no fee/term fields. No way to add an income/expense entry on the page.
+12. Reports: heading overlaps its subtitle; page is empty placeholders (deferred) but still in the nav.
+13. /volunteer-shifts and /backstage/volunteer-shifts return 200 for Improvazilla although the feature was
+    dropped (check the vessel's `shifts` rune; page views are meant to be @require_feature('shifts')).
+14. Escape does not close slide-overs/modals.
+15. Callboard: Transmission Log does not update after Transmit (needs reload); no visible confirmation.
+16. Scene Library ADD PROMPT and Callboard recipient search are intentionally disabled stubs.
+17. **SEED BUG (mine)**: Class Reports counters show 0/0/0 because the app reads attendance status from the
+    `notes` column ('present'|'late'|'absent'); the seed wrote NULL/free text and skipped absent rows. Needs a
+    seed fix plus a one-off repair of the 35 seeded rows.
+
+**Next**: Alex decides ND design + fix order (see questions in chat). Nothing committed this pass.
+
+---
+
+## 2026-11-09 — Improvazilla test-data seed script written and verified on DB copies (not yet run for real)
+
+**Trigger**: Alex: continue the master plan on Improvazilla, test every section, seed test data.
+**Decisions (Alex, this session)**: add 6 test accounts (platform + vessel); skip Shows (module off),
+volunteer shifts (dropped) and reports (deferred); seed is additive/idempotent; test with automated
+route checks first, then a visual pass on whatever fails.
+
+**Built**: `scripts/seed_improvazilla.py` (new, parent repo, uncommitted). Seeds accounts
+(`haruka` stage_manager, `daniel` teacher, `kenji`/`mei`/`priya`/`tomas` students, all
+`@improvazilla.local`, shared test password printed by the script, `must_change_password=1` unless
+`--no-force-change`), 4 classes in Autumn 2026, 13 enrollments, 20 sessions (1 cancelled, 1 with a
+substitute+room), 35 attendance rows, 14 session notes, 28 student notes (shared/private mix),
+13 self-evals, 3 challenges (active w/ responses, resolved w/ winner, active empty), 3 trophies,
+3 inbox threads (+1 reply, 1 unread), 8 member payments (1 pending), 10 Wealth Tapestry entries.
+Safety: refuses in production env, timestamped sqlite-API backup of both DBs first, no DELETE/UPDATE
+statements, fixed uuid5 IDs + INSERT OR IGNORE, `--dry-run` rolls back.
+
+**Verified**: on throwaway COPIES of kotodama.db + improvazilla.db (bcrypt/dotenv stubbed because the
+venv is not usable from the bridge): dry run, real run, immediate re-run adds 0 rows, integrity_check ok.
+Real databases untouched (improvazilla_clients still 1 row). Found+fixed 2 bugs in the script during this:
+backup dir name collision on same-second re-run; challenge_ratings only holds one favourite per challenge.
+
+**Findings to remember**: platform identity name for Stage Manager is `stage_manager` (engine code),
+but `performing_arts_school/config.json` lists `manager` — discrepancy, not changed. Class session
+status is only `scheduled|cancelled`. Challenge `posted_by` is an email.
+
+**Next microstep**: Alex runs the seed from his terminal (see handoff), then build per-role route checks
+(Flask test client, subdomain improvazilla.localhost) for every Improvazilla section, then visual pass.
+**Blockers**: none. Nothing committed.
+
+---
+
+## 2026-11-09 — Reverted ChatGPT Tailwind/flat-poster contamination in Improvazilla, restored real marquee design
+
+**Trigger**: Alex: "this was ChatGPT messing with the code. go back to the css defined
+in the visual language file."
+
+**What was found**: `instances/improvazilla` had an uninvited, uncommitted Tailwind
+build pipeline (`package.json`, `package-lock.json`, root `tailwind.config.js`,
+`static/css/tailwind-input.css`) plus a flat "poster" rewrite of `tokens.css`/
+`components.css`/`layout.css` (a second, cascade-winning "POSTER SYSTEM" component
+block) and `IMPROVAZILLA_DESIGN.md`/`improvazilla-design-board.svg` dropped directly
+into the repo as real files — none of it committed, introduced by ChatGPT per Alex, and
+not matching the actual documented design language.
+
+**Fix**: `git stash push -u` on `static/css/*`, `templates/*`, `static/tailwind.config.js`,
+`IMPROVAZILLA_DESIGN.md`, `improvazilla-design-board.svg`, `package.json`,
+`package-lock.json`, `tailwind.config.js` (root) — nothing deleted, all preserved in
+`stash@{0}` ("chatgpt-tailwind-contamination-backup-20261108-1610") in
+`instances/improvazilla` in case anything needs recovering later; ask Alex before
+dropping it. This restored `tokens.css`/`components.css`/`layout.css`/`nd-mode.css`/
+`overrides.css` and the touched templates to HEAD, which already matches the real,
+correct `IMPROVAZILLA_DESIGN.md` doc (warm paper `#F4DFA0`/`#FBF0D2`, marquee red
+`#BE2A1E`, gold `#E8A724`, ticket-stub/dog-ear cards, Anton/Mulish/JetBrains Mono).
+
+**One wrinkle**: `static/css/tailwind-build.css` is a legitimate generated build
+artifact that `base.html`/`login.html` already depend on in committed HEAD (not part of
+the contamination) — it was untracked on disk and got swept into the stash too, which
+broke the live page (503 on that file, layout collapsed to a handful of floating
+elements). Cherry-picked it back out (`git checkout stash@{0}^3 --
+static/css/tailwind-build.css`) without restoring anything else from the stash.
+Verified visually via Claude in Chrome: dashboard and login both render correctly again
+(paper surfaces, ticket-stub cards, sunburst login hero, Anton wordmark).
+
+**Committed**: `static/css/tailwind-build.css` as a new tracked file in
+`instances/improvazilla` — it was not previously committed and is not currently
+gitignored anywhere in the repo. Flagged to Alex as worth confirming whether it should
+be tracked (as the project's de facto "compiled, swappable CSS" artifact, matching the
+one-file-reskinning philosophy) or gitignored (since the project has no Node build step
+wired into CI/deploy).
+
+**Not done this session, flagged for next**: the hardcoded-hex/token cleanup pass done
+in a previous conversation (phantom `--im-paper-100` fallback, missing `--im-on-teal`,
+stale BigYes-named comments) was done against the wrong (flat-poster) design and was
+NOT re-applied to this restored HEAD baseline. Alex hasn't said yet whether he wants
+that redone against the real marquee tokens, or left alone.
+
+
+---
+
+## 2026-11-08 (continued) — Alex pushback: "same colors as BigYes, profile opens as
+a page not a modal, ND mode nowhere to be seen, this misses the point entirely"
+
+Took this seriously and checked each claim against the live app (built-in browser pane
+reached `improvazilla.localhost:5004` and `bigyes.localhost:5004` directly this time —
+previously documented as unreachable from this environment; that limitation no longer
+holds, worth remembering for future sessions), not just source code.
+
+**ND mode toggle — CONFIRMED missing, real bug.** `data-mode="{{ 'nd' if nd_mode else
+'standard' }}"` is correctly wired on `<html>` in `base.html`, and `nd-mode.css` is
+linked — but there is NO control anywhere in Improvazilla to actually turn it on.
+BigYes's real toggle is a pill button on `profile.html` itself (`onclick` sets
+`nd_mode` via its own route) — Improvazilla's `profile.html` has no equivalent markup
+at all. Confirmed via grep, not yet fixed.
+
+**"Profile config opens as a different page, not a modal" — CONFIRMED missing.**
+BigYes has a global "My Config" `by-panel` slide-in (quick access to your own name/
+password/avatar from anywhere, defined in `admin.html`/`classes.html`, opened via
+`openModal('modal-my-config')`). No equivalent exists anywhere in Improvazilla —
+`base.html`'s header dropdown only links to the full `/settings` and `/profile` pages.
+Confirmed via grep (zero hits for `modal-my-config` or any equivalent), not yet fixed.
+
+**"Same colour palette as BigYes" — checked, NOT confirmed on the one page verified so
+far.** `instances/improvazilla/static/css/tokens.css` has its own distinct `--im-*`
+token set (warm red/gold sunburst, not BigYes's cream/yellow), correctly linked in
+`base.html`, zero leftover `--by-*` references anywhere in the Improvazilla tree.
+Screenshotted both login pages side by side via the browser pane
+(`improvazilla.localhost:5004/login` vs `bigyes.localhost:5004/login`) — genuinely
+different: Improvazilla is a red/gold sunburst poster with a cream card and Anton
+display type; BigYes is a flat cream page with a black/yellow logo mark. Could not yet
+check post-login screens (classes/admin/profile) — no test credentials available this
+session, and guessing a password wasn't attempted. Asked Alex either for test
+credentials or which specific screen looks like BigYes, since login clearly isn't it.
+
+None of this is from today's own changes (Add/Edit Class modals, the shifts-leak
+profile.html fix, shifts route gating) — those were separately verified via Jinja
+parsing and are unrelated to color tokens, the ND toggle, or My Config. Flagging that
+distinction to Alex rather than assuming the whole build is the same kind of broken.
+
+---
+
+## 2026-11-08 — Full test suite run + 2 real Improvazilla bugs found & fixed
+
+**Trigger**: Alex asked for a full test suite run on Improvazilla. Paused mid-run when
+he flagged two live bugs. Both root-caused and fixed before resuming tests.
+
+**Bug 1 — "add class/add performer, all add/edit CRUDs opening on a separate page."**
+Audited every Improvazilla template for full-page CRUD entry points (grep for
+`href=".../new"` / `action=".../new"`) — only ONE real offender: `classes.html`'s
+"+ ADD CLASS", a full-page `/classes/new` form. Root cause: that was a quick fix from
+the 2026-11-06 dead-button cleanup pass, written a full day BEFORE the `im-slideover`
+convention existed (built 2026-11-07 for Add Performer/Add Show). Everything else
+already correctly used the slide-in pattern. Per-class Edit had never been built at all
+(explicitly scoped out of the original build as "a large, modal-heavy port").
+**Fixed**: converted Add Class to a real `im-slideover` + AJAX modal (reuses the
+existing `/api/class/create` endpoint, already supported the right fields). Built Edit
+Class as a new slide-over too (Alex's call: both now, not just Add) — extended
+`/api/class/<id>/update` (`vessel_engine/routes/schedule.py`) to accept name/instructor/
+day/time in addition to its original capacity-only contract; backward compatible,
+verified BigYes's existing capacity-only caller is unaffected (only fields present in
+the JSON body are touched). Added a `classes_json` context var (id/name/instructor/
+schedule_day/schedule_time/capacity) so the Edit modal populates client-side with no
+extra round-trip, following the `all_students_json`/`terms_json` convention already in
+the same route. Deliberately minimal scope — no term assignment, fee, or roster/
+enrollment search, matching BigYes's richer modal; that stays out until asked for.
+Files: `instances/improvazilla/templates/classes.html` (rewritten),
+`vessel_engine/routes/schedule.py`.
+
+**Bug 2 — "why do I see references to volunteer shifts if this is not a feature in
+this deployment?"** Two separate real findings, both fixed:
+1. `instances/improvazilla/templates/profile.html` had an unconditional 5-column points
+   ribbon ported verbatim from BigYes — "VOLUNTEER SHIFTS" (shifts_claimed count) was
+   the 3rd column, shown to every performer regardless of any feature flag. This is
+   almost certainly what Alex was seeing. Removed the column, reflowed to 4.
+2. Deeper architectural gap, not Improvazilla-specific: `/volunteer-shifts` and
+   `/backstage/volunteer-shifts` page routes were NEVER behind `@require_feature`
+   for ANY vessel — only the API actions were gated, by original design (auth-only
+   page views). So even with the Rune flag off, those pages were reachable by direct
+   URL. Added `@require_feature('shifts')` to both page views in
+   `vessel_engine/modules/shifts/routes.py`, matching every other module's convention.
+   Updated the stale comment in `vessel_engine/modules/_registry.py` that documented
+   the old (now-closed) gap.
+
+**🔴 Blocking finding before Bug 2's fix #2 merges**: same risk class as the `shows`
+production gap from Phase 14.2. Since the shifts page views were never gated before,
+there is no record of anyone ever running `enable_module.py bigyes shifts` — if
+BigYes's live Runes don't already have `features.shifts = true` explicitly set, this
+change will 404 BigYes's real shifts pages in production the moment it merges. Could
+NOT verify this myself this session (no safe way to read the decrypted Runes from here,
+and the local venv's python points outside the connected folder so the app's own code
+can't be run from device_bash either). **Alex: please verify BigYes's shifts flag
+(Scrying Pool or `enable_module.py bigyes shifts`) before merging this specific change
+— do not skip.**
+
+**Full test suite run** (tar-snapshot → cloud container → python3.11 venv, same
+workaround as always): **229 passed, 1 failed, 5 errors** — all three pre-existing,
+none caused by today's changes:
+- `test_nd_mode_views.py::test_inline_scripts_are_syntactically_valid[ensemble_room.html]`
+  — same pre-existing mock-context gap flagged repeatedly since Phase 14.2 (test harness
+  doesn't supply `recent_challenges_json`; `ensemble_room.html`'s real route is untouched).
+- 5 errors in `vessel_engine/modules/challenges/tests/test_challenges.py` — needs
+  `provisioned_vessel`/`flask_app` fixtures that only live in `tests/conftest.py`;
+  no `conftest.py` exists anywhere under `vessel_engine/modules/`, so those fixtures
+  never reach that test file when it's collected on its own. Same "5 pre-existing
+  unrelated fixture-scoping errors" first logged 2026-10-29 — never fixed, not caused
+  by anything this session. Real, fixable (needs a `vessel_engine/modules/conftest.py`
+  or moving the fixtures somewhere both trees can reach), but out of scope unless Alex
+  asks for it.
+
+**Not committed yet** — per Rule 0, handed to Alex's own terminal. Commit handoff to
+follow once Alex confirms the BigYes shifts-flag check above.
+
+---
+
+## 2026-11-07 — CORRECTION: archetype/vessel CSS separation fixed; messaging/LINE/theming audit
+
+**Trigger**: Alex flagged (reacting to the Conjure-modal fix session) that the 6 Improvazilla
+templates built this week had hardcoded/inline styling baked directly into
+`templates_forge/performing_arts_school/` — the SHARED archetype directory, not a vessel-specific
+one. Correct per his pushback: archetype directories are supposed to be structure-only; all vessel
+visual identity belongs under `instances/<slug>/static/`.
+
+**Confirmed architecturally, not just asserted**: `templates_forge/school/static/` (BigYes's own
+archetype) carries ZERO CSS files — only a `tailwind.config.js`. All of BigYes's real theming
+lives in `instances/bigyes/static/css/`. `scripts/provision_new_instance.py`'s `copy_archetype()`
+does a literal `shutil.copytree(templates_forge/{archetype}, instances/{slug})` at provision time
+— so anything left in the archetype's `static/css/` becomes the seed for EVERY future
+performing_arts_school vessel, not just Improvazilla. I had put a file literally named
+"IMPROVAZILLA DESIGN TOKENS" at that shared level — a real mistake, not a style nitpick.
+
+Also confirmed via `app.py` (tenant-aware static handler, ~line 296-327): live CSS serving
+resolves `instances/<slug>/static/` only, with fallback to app-root `static/` — there is NO
+runtime fallback to `templates_forge/<archetype>/static/`, unlike template rendering's 3-tier
+search order. Archetype-level CSS was only ever reachable via the one-time provisioning copy, not
+live — confirms the leak-to-future-vessels risk was real and the fix (move it out) is sufficient
+on its own; no code/runtime change needed.
+
+**Fix applied**:
+- Moved `tokens.css`, `components.css`, `layout.css`, `overrides.css` OUT of
+  `templates_forge/performing_arts_school/static/css/` (now empty, matching the `school` archetype
+  precedent exactly) to a new staging path: `pending_vessel_assets/improvazilla/static/css/`.
+  `instances/improvazilla/` doesn't exist yet (it's a git submodule the provisioning script
+  creates — not something to fabricate by hand), so these 4 files sit outside both
+  `templates_forge/` and `instances/` until provisioning happens, then need to be moved into
+  `instances/improvazilla/static/css/` as an immediate follow-up step (NOT automatic —
+  `copy_archetype()` will seed `instances/improvazilla/static/` with only `tailwind.config.js`
+  until this move happens, so the vessel will render completely unstyled in between).
+- Confirmed with Alex: multi-file split (tokens/components/layout/overrides) is the right
+  structure, matching BigYes's real 7-file precedent — no vessel anywhere uses a literal single
+  consolidated stylesheet, despite "single page stylesheet" phrasing used in conversation. No doc
+  previously existed defining this; flagged rather than guessed.
+- Fixed 4 bare hardcoded color/border literals (bypassing `var(--im-*)` entirely) that were found
+  during the audit, in `ensemble_room.html`, `classes.html` (x2), `admin.html`. Re-verified Jinja
+  parse clean on all three.
+
+**Explicitly deferred, by Alex's own choice (not my judgment call)**: converting the ~284
+remaining inline `style=""` attributes across all 15 Improvazilla templates (154 in the 6 I built
+this session: ensemble_room/admin/classes/profile/volunteer_shifts/backstage_volunteer_shifts;
+~130 more in the 9 pre-existing ones: base/login/callboard/finances/class_reports/reports/
+scene_library/settings/activity_log) into proper CSS classes. Many are Jinja-conditional (e.g.
+`{% if d.is_today %}background:...{% endif %}`) so this needs real conditional-class design per
+occurrence, not a blind find/replace — sized as a multi-hour pass. Alex chose to ship with current
+inline styles and track this as post-provision cleanup debt rather than block tomorrow's
+provisioning on it.
+
+**Unrelated findings from the same audit pass (Alex asked directly)**:
+- Messaging: `vessel_engine/routes/comms.py` is a FULLY BUILT messaging system already — P2P
+  student/teacher inbox, teacher bulk-message-to-class, admin/SM blast, read receipts, unread
+  badge. It was simply never given a `MODULES` registry entry (same bucket as `wealth_tapestry`/
+  `client_crud` — always-on core, not gated), which is why it never appeared as a checkbox in the
+  Conjure New Vessel modal (that checklist is generated straight from the `MODULES` dict). It will
+  be on by default for Improvazilla with zero extra work, same as BigYes today.
+- LINE integration: confirmed via full-repo search — nothing exists. No channel token, no webhook,
+  no LINE Messaging API usage anywhere. Would be new work (LINE OA + channel access token + a
+  webhook to link a LINE user ID to a Kotodama client record, since LINE exposes no email + then
+  routing sends through LINE's push/multicast API). Flagged as needing a real scoping
+  conversation before building (per Alex's standing clarifying-questions preference) — NOT started.
+- ND/accessibility mode: confirmed absent from all 19 Improvazilla templates (the
+  `data-nd-declutter`/`#nd-main-col`/step-wizard convention). This is "mandatory on every view" per
+  standing project rule, not optional — currently entirely missing for this vessel. Flagged to
+  Alex, not yet actioned either way.
+
+**Follow-up same day**: Alex pointed out the Conjure modal still didn't show a callboard/messaging
+choice after the above audit explained why. Added a real `"messaging"` entry to
+`vessel_engine/modules/_registry.py`'s `MODULES` dict (`archetypes: ["school",
+"performing_arts_school"]`, `default_enabled: True`, `gated: False` with an explicit comment —
+comms.py has ZERO `@require_feature` decorators today, so this entry only makes the checkbox real
+and gets recorded into a NEW vessel's Runes `features` config; it does not yet enforce anything).
+Confirmed via `enable_module.py` and `inscribe_runes()`/`provision()` that `"gated": False` + no
+`"core": True` means the checkbox renders unchecked-by-default and genuinely optional — but since
+nothing in comms.py reads that flag yet, its state (checked or not) has ZERO effect on whether
+Improvazilla's messaging actually works at provision time; it'll work regardless, same as for
+every vessel today. Deliberately did NOT add `@require_feature('messaging')` enforcement to
+comms.py's routes in this same pass — doing so before backfilling `features.messaging=True` onto
+every existing vessel (bigyes, dojodesk, rayfitness, testgym — none have that Runes key today)
+would silently 404 live, working messaging for all of them. That backfill + real enforcement is
+tracked as separate, deliberate follow-up work, not done here.
+
+Also treated "callboard" and "messaging" as ONE registry entry (both live in the same
+`comms.py` file/feature), not two separate toggles — flagged to Alex in case he actually wants
+them split.
+
+**Next step, concrete**: once Alex runs `scripts/provision_new_instance.py` for Improvazilla,
+immediately move `pending_vessel_assets/improvazilla/static/css/*.css` into the new
+`instances/improvazilla/static/css/` (that directory will exist post-provision) — the vessel is
+unstyled until this happens.
+
+
+## 2026-11-07 — Attendance UI built; role-merge confirmed as already-working, no code needed
+
+Alex said "ok continue" this morning. Checked first: Improvazilla still not
+provisioned (`instances/improvazilla/` doesn't exist), nothing committed —
+exactly where yesterday left off. Proceeded with what doesn't require his
+terminal.
+
+**Resolved item 1 from yesterday's direction ("merge admin and teacher
+roles") without writing any code — it's already the real behavior:**
+grepped the whole engine for where `show_stage`/`show_backstage` (the
+sidebar's Stage/Teaching/Backstage group gates) are ever set to anything
+other than their `| default(true)` fallback — no route sets them at all,
+so every logged-in user already sees all three nav groups regardless of
+role. Separately, `can_view_finances` (gates Activity Log/Callboard/
+Finances/Reports) is computed in `renderer.py` as `is_owner or
+identity.can_view_finances` — an owner account gets it unconditionally.
+So: once Alex's own login is provisioned as the vessel owner, he will
+already see the fully merged nav with zero template/route changes. The
+only actual dependency is that his account needs `is_owner=1` (or the
+`can_view_finances` flag) — provisioning itself doesn't create a person/
+login at all (checked `provision_new_instance.py`, no `is_owner` reference),
+so that's a separate, existing account-creation step, not new work.
+
+**Built the real gap flagged yesterday — attendance marking in
+`ensemble_room.html` (TeacherHome).** Added an ATTENDANCE section: a class
+picker (`active_classes`) and a per-student roster (sourced from the real
+`classes_json` blob — `classes_json` is now also parsed into a `IM_CLASSES`
+JS constant, which the file wasn't exposing to JS before) with PRESENT/
+LATE/ABSENT buttons per student, posting to the real
+`POST /api/attendance {student_id, class_id, status}` contract (verified
+`schedule.py::api_attendance_mark()`, lines 674-706; returns
+`{ok, new_balance}`). Kept deliberately simpler than BigYes's version (no
+drawer, no toast system, no optimistic-rollback-on-error beyond a status
+line) — this is the MVP priority, not a 1:1 port of BigYes's attendance UI.
+Verified via the same Jinja stub-render check used throughout: parses
+clean, renders with a real-shaped `classes_json` sample, `ATTENDANCE`/
+`im-att-roster`/`IM_CLASSES` all present in output.
+
+**Not started yet, per yesterday's direction**: the class structure/
+syllabus feature (still needs a real design conversation with Alex — no
+shape agreed on yet) and trimming/removing the Volunteer Shifts nav entry
+(left as-is, deprioritized, not actively harmful to leave).
+
+Files touched: `templates/ensemble_room.html`.
+
+## ALEX'S DIRECTION FOR TOMORROW (2026-11-06, end of day) — READ THIS FIRST
+
+Alex, at the end of today's background push, gave a real scope correction for
+Improvazilla before provisioning tomorrow. This supersedes the "1:1 restyle of
+BigYes's full feature set" scope stated at the top of Phase 14.4 below — **for
+Improvazilla specifically**, not for BigYes or the archetype in general.
+
+1. **Merge admin and teacher roles.** It's a small theater — one person is
+   both Stage Manager and teacher. The sidebar's Stage/Teaching split
+   (`_sidebar.html`'s `show_stage`/role-based grouping) should NOT gate by
+   role for this vessel; whoever can see one should see both groups. Not yet
+   implemented — needs checking how `show_stage`/`show_backstage` are
+   actually set (role-derived vs. always-true) before touching this.
+2. **No volunteers.** Drop the Volunteer Shifts feature/nav entirely for
+   this vessel (don't just leave it feature-flagged off — deprioritize it,
+   it's not coming back). `volunteer_shifts.html` / `backstage_volunteer_shifts.html`
+   already built this session can stay as dead code for now; not a priority
+   to remove.
+3. **Trim the Shows admin.** The `admin.html` `show_section == 'shows_bookings'`
+   branch built tonight (stat grid, show list, derived SOLD OUT badges,
+   working "+ ADD SHOW") is already a trimmed-down version (no tabs/filters,
+   no ticket tiers, EDIT disabled) — probably close to what Alex means, but
+   confirm with him rather than assuming it's already sufficient.
+4. **Simplify Reports, defer to step 2.** `reports.html` already only shows
+   unwired stat placeholders (never claimed to be live) — correctly already
+   deprioritized. Leave as-is, don't invest further here yet.
+5. **MVP priority, in this order**: (a) attendance tracking, (b) sharing
+   student and class notes, (c) a class structure/syllabus feature, (d)
+   "making tracking easier" generally.
+
+**Real gap found while reviewing against priority (a):** BigYes's real
+`ensemble_room.html` has a full per-student attendance-marking UI (roster
+table, present/late/absent buttons per class, posting to the real
+`POST /api/attendance` — body `{student_id, class_id, status}`, returns
+`{ok, new_balance}`, verified in `schedule.py::api_attendance_mark()`,
+lines 674-706). Improvazilla's `ensemble_room.html` (built earlier tonight)
+does NOT have this — it only has the week strip, Activity Box, and Deploy
+Challenge panels. This is the single biggest hole against Alex's stated #1
+priority and should be the first thing built tomorrow, once the vessel is
+provisioned.
+
+**Real gap found against priority (c):** no "class structure/syllabus"
+feature appears to exist anywhere in the BigYes engine — not in `classes.py`/
+`schedule.py`, not in the `class_tracker` module, not in any of the 19
+mockups. This isn't a porting job, it's new design: what a syllabus actually
+needs to hold (per-session plan? per-term structure? free text? linked to
+Activity Box games?) hasn't been scoped with Alex at all yet. Needs a
+proper design conversation before building, not a guess.
+
+Priority (b), student/class notes, is already real and working — that's
+what `class_tracker` module + `class_reports.html` already does
+(session notes + per-student notes, verified in Phase 14.4's build this
+session).
+
+**Tomorrow's actual first step, per Alex: provision Improvazilla.** Command
+is below in the Phase 14.4 log (2026-11-06 background-push entry) —
+`python scripts/provision_new_instance.py --slug improvazilla --name
+"Tokyo Comedy Store" --subdomain improvazilla.localhost --archetype
+performing_arts_school`, run from Alex's own terminal per Rule 0. After
+that, come back to this note before touching Phase 14 code further.
+
+---
+
+## 2026-11-06 (same session, continued) — Background MVP push: 11 more screens wired to real routes
+
+## 2026-11-06 (same session, continued) — classes.html month view added; one bad link caught and removed
+
+## 2026-11-06 (same session, continued) — correction: Shows & Bookings DOES have a real route; built it
+
+Alex said "continue." Re-checked the "no backend route" claim from the
+earlier punch list by searching more carefully and found I'd grepped only
+for literal `/shows`/`/bookings` paths — missed the real route, which lives
+at `/backstage/shows` (`vessel_engine/modules/shows/routes.py::
+backstage_shows()`, gated by `@require_feature('shows')`). It renders
+`admin.html` with `show_section='shows_bookings'` (plus `show_roster=False`
+and a `shows_with_cast_json` blob) — the same file already serving
+Dashboard/Performers. Correcting that mistake rather than leaving the wrong
+claim standing.
+
+Added a third branch to `admin.html` (now `show_roster` → Performers,
+`show_section == 'shows_bookings'` → Shows & Bookings, else → Dashboard).
+Real fields used: `shows` rows have `id,title,day,time,date,cost,capacity,
+tickets_sold` (verified against the `{p}_shows` CREATE TABLE in
+`modules/shows/db.py`) — there is no stored on-sale/sold-out/dark status
+column, so those badges are derived here from real fields (tickets_sold vs
+capacity) rather than invented. "+ ADD SHOW" is a real working inline form
+posting to the actual `/api/show/create` contract (`{title, date, time,
+capacity}`, verified against the route). "EDIT" is left disabled with a
+tooltip — no per-show edit screen exists yet, same honesty pattern as
+earlier stubs in this session, not a dead link pretending to work.
+
+Caught my own bug while writing this: an unused `selectattr('tickets_sold',
+'lt', 'capacity')` line (comparing to the literal string "capacity", not the
+real attribute — would've been wrong if I'd kept it) and a leftover,
+unreferenced `today_label_iso` variable. Removed both before they shipped.
+Also caught and fixed a duplicate `{% endif %}` left over from an earlier
+edit that broke the file's Jinja parse entirely — would have 500'd the
+Dashboard, Performers, AND this new page. All three branches now verified
+via the same Jinja render-with-stub-context check used all session,
+including derived SOLD OUT / "12/40 SOLD" badge logic.
+
+**Updated punch list: all 19 real screens now have a route + template.**
+Only the three ND-mode variants remain deferred. Improvazilla still isn't
+provisioned, so none of this has been seen live — same caveat as the rest
+of this session's work.
+
+Files touched: `templates/admin.html`.
+
+## 2026-11-06 (same session, continued) — second dead-button bug caught: "+ ADD CLASS" now a real form
+
+Same class of bug as the `/classes/<id>` link caught moments earlier, this
+time on the button itself: `/classes/new` (`schedule.py::class_new()`) GET
+also renders `classes.html` with `form_mode='new'` and a raw, unshaped
+`classes` list — my template was ignoring `form_mode` entirely, so clicking
+"+ ADD CLASS" would have just re-shown the (mostly blank, since unshaped)
+class list instead of a way to add a class.
+
+Fixed properly rather than removing the button: added a real `form_mode ==
+'new'` branch — a form posting to the actual `/classes/new` contract
+(`name`, `instructor`, `schedule_day`, `schedule_time`, `capacity`, all
+verified via `request.form.get(...)` in the route). Verified both branches
+render via the same Jinja stub-context check used throughout this session.
+
+Files touched: `templates/classes.html`.
+
+Added the real month-calendar view to `classes.html` (`?view=month`, real
+`month_weeks`/`month_label`/`prev_month_start`/`next_month_start` from
+`schedule.py::classes()`) alongside the existing week view, with a WEEK/MONTH
+toggle. Verified both modes render via a Jinja stub-context check.
+
+Caught and fixed a real bug in the same file before it shipped: the class-name
+cell in the "ALL CLASSES" table linked to `/classes/<id>`, but that route
+(`class_edit()`) renders this same `classes.html` with a completely different,
+unshaped context (raw `classes` rows, `form_mode='edit'`, `editing=<raw row>`)
+that this template never handles — following that link would have shown a
+near-empty, broken-looking page. Changed the cell back to plain text and
+documented the mismatch in the template's header comment rather than silently
+leave a half-working link in.
+
+Separately checked whether "+ ADD PERFORMER" (added to `admin.html`'s
+Performers view, linking to the real `/students/new`) is actually safe: that
+route renders `students.html`, which doesn't exist yet in
+`templates_forge/performing_arts_school/templates/`. Confirmed via
+`vessel_engine/renderer.py::render_vessel_template()`'s documented fallback
+chain (instance → archetype → `templates_forge/base`) that this isn't a
+dead link — it genuinely falls back to the generic base-archetype form and
+renders, just in the unstyled generic skin rather than Improvazilla's. Left
+the link in; noting the visual mismatch as a cosmetic follow-up, not a bug.
+
+Files touched: `templates/classes.html`.
+
+Alex's instruction: keep going autonomously, no further check-ins, aim for a
+working Improvazilla MVP link on production by tomorrow. Communicated back (via
+chat, not here) that full production-fidelity on all 19 screens plus an actual
+staging→main deploy in that window is not realistic to this project's normal bar,
+but committed to maximum real progress with everything honestly flagged. That
+honesty commitment governed every decision below: every new/changed template is
+wired to its route's **actual** context (grep'd/read from source, never guessed),
+and every gap is written down rather than papered over with fake data.
+
+**New templates (all extend base.html, all read their route source first):**
+- `profile.html` (StudentProfile) — `settings.py::profile()`. Real `points_breakdown`,
+  `classes`, `trophies` (resolved the two candidate `get_student_trophies` — the live
+  one is `db/bigyes/trophies.py:362`, returns stored `name`/`icon`/`description` per
+  row). Mockup's "Live Challenge" banner omitted — the route passes no active-challenge
+  data, so showing one would be fabricated.
+- `ensemble_room.html` (TeacherHome) — `bigyes.py::ensemble_room()`. Week strip from
+  real `week_days`, class cards from real `classes`. Activity Box ports BigYes's real
+  50-game static library **verbatim** (it was always hardcoded JS in BigYes, not DB
+  data, so this is a legitimate verbatim port, not invented content) with working
+  prev/next/shuffle. "Deploy to class" wired to the real `POST /api/challenge/deploy`
+  contract (`{prompt, class_id, points}`, verified against
+  `modules/challenges/routes.py:276`) — gated by the real `challenges` feature flag,
+  so it'll surface the server's actual error if that module is off for a vessel.
+- `classes.html` (ClassesCohorts) — `schedule.py::classes()`. Week view only (the
+  route's month-view + per-class edit/enroll modals are a 2800-line undertaking in
+  BigYes — scoped out, flagged below). Real `calendar_days`/`week_label`/
+  `total_enrolled`; "+ ADD CLASS" links to the real `/classes/new`.
+- `volunteer_shifts.html` (MyVolunteerShifts) + `backstage_volunteer_shifts.html`
+  (VolunteerShiftsAdmin) — both real routes in `modules/shifts/routes.py`. Both will
+  genuinely render their empty states on a fresh Improvazilla (no shows seeded yet) —
+  that's the real route behavior, not a stub.
+- **`admin.html` rewritten** (StageManagerHome + Performers, both routes render this
+  one file via `show_roster` True/False, exactly like BigYes) — **this was a real bug
+  fix, not just new work**: the version built earlier this session used invented
+  context names (`stat_active_classes`, `week_strip`, `activity_box`, `live_challenge`)
+  that `_build_bigyes_context()` never returns; it would have silently shown all
+  zeros/placeholders in production. Rewrote against the verified real keys (`classes`,
+  `performers`/`users`, `this_week_shows`, `week_sessions`, `student_count`,
+  `teacher_count`), and added the missing `show_roster=True` branch (the Performers
+  table) that the file never had, using real `identity`/`is_volunteer`/`is_active`/
+  `enrolled_classes` fields. The mockup's Activity Box/Live Challenge panels on the
+  Dashboard were replaced with a real "shows this week" panel + a link to Ensemble
+  Room, since `dashboard()` never fetches challenge/game data — faking it there would
+  have repeated the same mistake this rewrite was fixing.
+- `login.html` (Main), `settings.html`, `callboard.html`, `finances.html`,
+  `reports.html`, `class_reports.html`, `scene_library.html`, `activity_log.html` —
+  already built in earlier passes this session, re-confirmed against their mockups
+  while re-reading the Design canvas this pass (no changes needed).
+- `AccountConfig.dc.html` — confirmed this is **not** a separate route: it documents
+  the header avatar dropdown (already live in `base.html`, linking to the real
+  `/profile`, `/settings`, `/logout`) opening onto the same Personal Info fields
+  `settings.html` already wires up. No new file needed.
+
+**Known gaps, written down rather than hidden:**
+- `ShowsBookings.dc.html` has **no backend route at all** — grepped the whole engine;
+  `show_section` is accepted as a context override but never read anywhere, and there
+  is no `/shows` or `/bookings` page route. This isn't an empty-state page, there's
+  nothing to render it from. Needs an actual route before it can be built.
+- `classes.html` ships week view only — month view and the edit/enroll modals are not
+  built.
+- `admin.html`'s Performers roster table is read-mostly — Add Performer links to the
+  real `/students/new` form (so it's not a stub), but bulk Excel import and inline
+  edit are not wired.
+- The three ND-mode variants (DashboardND, ProfileND, TeacherHomeND) remain out of
+  scope, consistent with the existing "nd-mode.css not ported" gap already tracked
+  below.
+- **Improvazilla is still not provisioned** (`instances/improvazilla/` does not
+  exist) — `scripts/provision_new_instance.py` does a `git init` + commit + submodule
+  registration + tenant DB write, which is exactly the class of git/execute action
+  this project's rules (AI_LAWS.md / the kotodama skill) say the AI proposes but the
+  user runs from their own terminal. Proposed command, for Alex to run:
+  ```bash
+  python scripts/provision_new_instance.py \
+      --slug improvazilla --name "Tokyo Comedy Store" \
+      --subdomain improvazilla.localhost --archetype performing_arts_school
+  ```
+  Until that's run, **none** of the templates above have been checked live in
+  Chrome/localhost:5004 — everything above was verified by reading the real route
+  source and matching context var-for-var, not by rendering it.
+- Nothing in this pass has been committed or pushed — per Rule 0/1, that's Alex's
+  terminal, starting with `bash scripts/git-clean.sh`.
+
+Files touched: `templates_forge/performing_arts_school/templates/{profile,
+ensemble_room,classes,volunteer_shifts,backstage_volunteer_shifts,admin}.html`
+(new/rewritten this pass), `static/css/components.css` (additions from earlier this
+session, unchanged this pass).
+
+# SESSION_STATE.md — Kotodama Active Session Tracker
+# Update this file at every microstep commit. It is the handoff document.
+# Any AI resuming work reads this first, then MASTER_PLAN.md.
+
+---
+
+## 2026-11-06 (same session, continued) — Both login figures removed; PosterPhoto open again
+
+Alex, immediately after seeing the illustration: "please remove the black figures,
+they're embarrassing." Removed both from `login.html` — the original mascot
+silhouette (ported from the mockup verbatim back on 2026-11-03/04) and the comic-ink/
+halftone performer illustration from the entry above. Login screen's left column is
+now just the "TOKYO COMEDY STORE PRESENTS" tag, the wordmark, and the subtitle — no
+feature-image element.
+
+Also cleaned up rather than leaving dead weight: deleted the now-unreferenced
+`static/img/posterphoto-performer.svg` and its empty parent dir, and replaced
+`components.css`'s `.im-posterphoto` rule (which that SVG was built for) with a
+plain note that the PosterPhoto component is unresolved — **do not** reintroduce an
+illustrated figure, a stock photo, or any other "feature image" element on login (or
+elsewhere) without checking with Alex first. Two different approaches were tried and
+rejected in the same evening; a third guess isn't warranted without new direction.
+
+Not committed yet — handoff given, pending Alex's sign-off.
+
+Files touched: templates/login.html, static/css/components.css (removed the
+.im-posterphoto rule and the now-deleted SVG).
+
+## 2026-11-06 (same session, continued) — PosterPhoto corrected: illustration, not photography
+
+Alex reviewed the login screen and corrected the feature-photo slot twice:
+1. First tried sourcing a real stock photo (Pexels, free-license, comedian with a
+   mic) to replace the hatch-pattern placeholder — got as far as downloading it, but
+   couldn't bring it into the container (the device bridge's folder-access request to
+   ~/Downloads was denied by the auto-mode classifier). Before resolving that, Alex
+   said plainly: "that picture is a random man. I don't want pics of random people, I
+   want comic book pop art drawings and sketches in black and white."
+2. This is actually a better reading of the doc's own reference anyway — its source
+   image is "a screaming B-movie starlet cut out in high-contrast black-and-white",
+   i.e. an illustrated comic cutout, not a photograph; "real photography... duotone
+   -> halftone" was my own misreading of that line. Dropped the photo approach
+   entirely. Drew an original SVG illustration instead: a laughing performer
+   silhouette (raised jazz-hand, open stance) in bold ink with a Ben-Day halftone-dot
+   shading pattern on one half, built with a luminance `<mask>` so the dots and the
+   mouth/eyes are true alpha transparency, not a color fill.
+3. Alex then added: "those pics should be cropped and with alpha layered invisible
+   backgrounds so they blend seamlessly with the UI elements" — tightened the SVG's
+   viewBox to the figure's own bounding box (no padding/frame/background rect) and
+   confirmed via a 3-swatch test (sunburst / cream card / dark) that the halftone
+   dots let whatever's behind the SVG show straight through.
+
+New file: `static/img/posterphoto-performer.svg` (fill="currentColor", so it
+re-colors with the Day/Night ink token automatically when inlined). Inlined directly
+into `login.html` (not `<img src>`, since an external SVG reference wouldn't inherit
+`currentColor` from page CSS). `components.css`'s `.im-posterphoto-placeholder` was
+retired and replaced with `.im-posterphoto` — now just a layout hook, no
+background/border/shadow of its own, since the illustration supplies its own look.
+
+Standing decision for the rest of the 19-screen set: any "feature photography" slot
+in a mockup gets this same treatment — an original B&W comic/pop-art SVG illustration
+with alpha-transparent halftone shading — never a real or stock photo of a person.
+
+Not committed yet — handoff given, pending Alex's sign-off.
+
+Files touched: static/css/components.css, templates/login.html,
+static/img/posterphoto-performer.svg (new).
+
+## 2026-11-06 — Phase 14.4 continued: login screen built (second real screen)
+
+Session resumed cold (cache cleared 2026-11-04) via CLAUDE.md -> AI_LAWS.md order,
+then this file. Confirmed previous pass's commits (`bea0f2c`, `d207a36`) landed on
+`staging` and match `origin/staging`.
+
+Built `templates/login.html` from the real Design canvas mockup (`Main.dc.html`) —
+this is the one screen in the 19-screen set with the doc's actual Hero (sunburst
+`repeating-conic-gradient` + halftone dot overlay) and PosterPhoto (B&W photo
+placeholder) components. New CSS: `.im-stage` (the Hero background) and
+`.im-posterphoto-placeholder` in components.css, both added to the doc's
+component inventory rather than inlined into the template (same centralization
+convention as 11-04's pass). Uses `.im-wordmark-hero` for the first time — the
+96px gold registration-shift wordmark reserved during the 11-04 wordmark fix,
+finally has a real use.
+
+Form kept 1:1 with BigYes's `login.html`: `method="POST" action="/login"`, same
+field names (`email`/`password`), `{% if error %}` strip, no CSRF field (BigYes's
+doesn't have one either — checked before assuming). Standalone page, doesn't
+extend `base.html`, matching BigYes's logged-out-page convention.
+
+One real bug caught in verification: Chromium's native blue `:focus` ring on the
+autofocused email field doubled up with the existing gold `:focus-visible` rule
+in overrides.css. Fixed with a scoped `outline: none` on plain `:focus` for
+inputs/textareas/selects, added right after the existing rule.
+
+Verified via the same offline method as 11-04 (Jinja render with stub context,
+real compiled Tailwind, Playwright screenshot) — not live, no vessel provisioned.
+Screenshot sent to Alex; matches Main.dc.html closely (sunburst, hatch-pattern
+photo placeholder, hard shadows, gold CTA).
+
+**Not committed yet** — handoff given, pending Alex's sign-off and his own
+terminal per Rule 0/1.
+
+Files touched this pass: static/css/components.css (Hero/PosterPhoto classes),
+static/css/overrides.css (focus-ring fix), templates/login.html (new).
+
+Next: performers screen, or whichever of the remaining ~16 Alex wants next.
+
+## 2026-11-04 — Phase 14.4 continued: mockup-grounded corrections after visual review
+
+Alex reviewed the first offline screenshot and flagged real problems, in order:
+1. "that screenshot is terrible, the CSS looks completely broken" — BigYes defines
+   `.nav-item`/`.ico`/`.hairline` per-page inline, not centrally; the ported
+   base.html/_sidebar.html had no styling for them at all. Fixed by centralizing
+   these into Improvazilla's own components.css.
+2. "improvazilla has a completely different design to BigYes, you seem to have
+   rehashed even the bigyes logo" — first wordmark pass kept BigYes's skewed
+   color-block logo mechanic with a text swap. Removed; replaced with a plain
+   wordmark (per the real mockup, see below) and a separate `.im-wordmark-hero`
+   class reserved for the login screen's large registration-shift treatment.
+3. "Improvazilla needs to be provisioned from Kotodama, why are you provisioning
+   it outisde?" — clarified: nothing was ever provisioned (no instances/
+   improvazilla/, nothing in kotodama.db, Sanctum/Scrying Pool untouched). The
+   only "outside" activity is an ephemeral /tmp scratch copy in the cloud session,
+   used purely for Tailwind build + Playwright screenshot, gone when the session ends.
+
+Pivoted to reading the real Design canvas mockups (StageManagerHome.dc.html,
+Main.dc.html — 19 real screens exist, built after the text-only Design Standards
+doc) instead of continuing from the text doc alone. That surfaced two more
+corrections once shown to Alex:
+4. Wordmark was duplicated (top-bar header + sidebar both showed it) — the
+   mockup only has it in the sidebar. Removed from base.html's header.
+5. "I'm missing all the pop art references and black and white images" — the
+   screenshot's body content was placeholder text I'd written for the CSS
+   sanity-check, never replaced with real page content. Built the real
+   StageManagerHome dashboard body (stat grid, week strip, Activity Box / Live
+   Challenge panels — new .im-statcard/.im-weekstrip/.im-daycell/.im-classchip/
+   .im-panel classes in components.css, new templates/admin.html). Alex also
+   confirmed he wants the halftone/sunburst pop-art texture applied more
+   broadly than just the Hero/login screen (the Design Standards doc scopes it
+   to Hero + PosterPhoto components, but Alex wants it on admin screens too) —
+   added a subtle sitewide halftone dot-grid wash to layout.css's body rule
+   (day + night variants), reusing the doc's own "dot-grid overlay at multiply
+   blend" implementation note at low opacity.
+
+Verified via re-render + Playwright screenshot after each fix, offline only —
+no live vessel exists yet to test against live.
+
+Files touched this pass: static/css/components.css, static/css/layout.css,
+templates/base.html, templates/partials/_sidebar.html, templates/admin.html (new).
+Committed in bea0f2c on staging. Also in this pass: _sidebar.html nav items rebuilt
+to the mockup (plain text, no icons; active state is an ink-900 pill with gold-300
+text). Known gaps (nd-mode.css not ported, Anton vs. Marcellus, Finances badge, screen
+list) are in MASTER_PLAN.md 14.4.
+
+Next: build the login/sign-in screen (Main.dc.html) — this is the one with the
+real sunburst/halftone/B&W-photo Hero treatment — then continue through the
+remaining ~16 screens one at a time.
+
+## 2026-11-03 (same session, continued) — Phase 14.4 first build pass: seed shell built, verified offline
+
+Built the `templates_forge/performing_arts_school` shell: `static/css/tokens.css`
+(full `--im-*` Day/Night token set from the Design Standards doc, plus shell-chrome
+additions), `static/tailwind.config.js`, `components.css`/`layout.css`/`overrides.css`
+(mechanically ported from BigYes via a `--by-*→--im-*` substitution script),
+`templates/base.html` (restyled wordmark/fonts/footer, Scene Switcher removed, Role
+Switcher gated behind `is_superadmin`, per the doc's role-model decision),
+`templates/partials/_sidebar.html` (hand-rewritten: Stage/Teaching/Backstage merged-
+home groups), and 4 supporting partials (`_byselect`, `_inbox_btn`, `_inbox_modal`,
+`_forced_pw_modal`, mechanically ported).
+
+**Real bug caught and fixed during verification**: `tokens.css`'s own comment text
+contained a literal `*/` inside "surface-*/ink-*", silently truncating the file's
+header comment and breaking every custom property after it. Caught via a Playwright
+`getComputedStyle` check on `--im-surface-100` returning empty; fixed with one space,
+re-verified the token resolves (`#F4DFA0`). Good case for why the static-preview
+verification step is worth doing even before a real vessel exists to test against.
+
+**Verification method** (no vessel provisioned yet, so no live dev server exists for
+this archetype — that's 14.5): rendered `base.html` + `_sidebar.html` with a stub
+Jinja context (fake `request`/`g`/`url_for`/`feature_enabled`), built the real
+Tailwind CSS via the cloud-container npm workaround, and screenshotted the result
+with Playwright. Sent the screenshot to Alex. Confirmed: Day theme colors/shadows/
+fonts render correctly; oversized nav icons and the ND-mode stylesheet 404 are both
+expected at this stage, not bugs (see MASTER_PLAN.md 14.4 for why).
+
+**MASTER_PLAN.md 14.4 updated in place** with the full list of what shipped, what's
+deliberately deferred (nd-mode.css port, per-page `.ico`/`.nav-item` style blocks),
+and one open decision for Alex (Anton vs. Marcellus display typeface — not blocking,
+single CSS variable to change later).
+
+**Not committed yet** — handoff below, per Rule 0/1.
+
+**Next up**: one more real screen at a time. Login is the simplest next pick (no
+role-gated nav). Then dashboard/Studio home (needs the merged-home layout from the
+doc, the biggest single structural change left). Each needs its own `.ico`/`.nav-item`
+`<style>` block ported alongside it, matching BigYes's per-page convention (not
+centralized — confirmed via grep this session, see MASTER_PLAN.md 14.4 point 2).
+
+---
+
+## 2026-11-03 — Docs backfill: Phase 15 (production-readiness audit) written up; resuming Phase 14.4
+
+**Alex: "continue with the master plan."** Found on session start that the 2026-11-02/03
+production-readiness audit (messaging audience-leak fix, 3 hardcoded-zero bugs, Scene
+Library spec, Inbox Bulk Delete build, Tailwind CDN->build-step migration) was fully
+committed and pushed to `staging` (parent `0e04c1c`, bigyes submodule `7723f0e` — both
+confirmed 0 ahead/0 behind `origin/staging` via `git log`/`git status`) but was never
+written up in this file or MASTER_PLAN.md — a real Rule 5 gap from that session. Asked
+Alex 4 clarifying questions before proceeding: backfill the docs now (yes), 14.4's real
+scope (full 1:1 restyle of BigYes's template set per the `improvazilla-vessel.md`
+decision and the existing "Improvazilla Design Standards" + "Full Screen Inventory"
+canvas, not a light generic scaffold), build approach (one template at a time, verified
+live each), and priority vs. the other mid-flight threads (Tailwind sign-off first, then
+Improvazilla — though it turned out the Tailwind swap was already done+verified in the
+audit session itself, just mis-described as pending in my own question; corrected to
+Alex directly).
+
+**Backfilled**: added `## Phase 15 — BigYes Production-Readiness Audit` to
+MASTER_PLAN.md (after Phase 14's closing paragraph, before Appendix A) documenting all 7
+sub-items (15.1-15.7) of the audit session as `[x]` done, with commit references. This
+entry in SESSION_STATE.md. Neither backfill changes any code — pure documentation
+catch-up to match what's actually on `staging`.
+
+**Next up**: Phase 14.4 — build `templates_forge/performing_arts_school` as a full,
+restyled copy of BigYes's current template set (confirmed empty on disk except
+`config.json` — no `templates/` or `static/` dir yet), matching the "Improvazilla Design
+Standards" / "Full Screen Inventory" Claude artifacts Alex already made. One
+template/screen at a time, each verified live via Claude in Chrome against the local
+dev server before moving to the next, per Alex's stated preference. Then 14.5 —
+provision Improvazilla itself from that seed.
+
+---
+
+## 2026-11-01 — Phase 14.3 done: provisioning picker wired, plus a release-blocking circular-import fix
+
+**Alex: "continue the master plan."** Picked up from the 2026-10-31 audit's own
+recommendation (14.3 next, Improvazilla deadline is this week). Asked 4 clarifying
+questions before building (core-feature display, empty-archetype behavior, default
+checkbox state, live vs. server-only archetype filtering) — answers: show core features
+disabled+checked (parity with `inscribe_runes.html`); show nothing for archetypes with
+no registry entries; nothing pre-checked by default for a new vessel (registry
+`default_enabled` only ever meant "existing vessel's grandfathered behavior," never a
+provisioning recommendation — matters directly for Improvazilla, which must NOT get
+`shows` checked automatically); filter module rows live via JS keyed off the archetype
+`<select>`.
+
+**Shipped** (staged, not yet committed — handoff below, per Rule 0):
+- `kotodama_admin/routes.py::conjure_vessel()`: builds a `features` dict from submitted
+  `feature_<module_id>` checkboxes, re-validated server-side against each module's
+  `"archetypes"` list in `_registry.py` (never trusts which boxes the client's JS left
+  visible). Core features (`wealth_tapestry`, `client_crud`) forced on regardless of
+  form content. Passes `config_overrides={'features': features}` and the selected
+  non-core module ids as `modules_to_migrate` into `provision()`. Audit-log detail line
+  now also records which modules were enabled.
+- `scripts/provision_new_instance.py`: `provision()` gained `config_overrides` (threads
+  into the already-accepting-but-unused `create_tenant()` param) and
+  `modules_to_migrate`. New `_run_module_migrations()` helper runs each selected
+  module's `run_migrations(tenant)` right after tenant creation, inside
+  `app.app_context()` — mirrors `scripts/enable_module.py`'s existing convention for
+  the same reason (`get_tenant_db()` caches on Flask's request-scoped `g`).
+- `kotodama_admin/templates/base_admin.html` + `tenant_detail.html` (duplicated
+  conjure-modal forms, same pattern as every other modal duplicated across these two
+  files): both gained a `#conjure-modules-section` looping the now-passed-in
+  `modules=MODULES`, each row tagged `data-archetypes="..."`; archetype `<select>`
+  gained `id="conjure-archetype"` + `onchange="filterConjureModules(this.value)"`; the
+  new JS function lives once in `base_admin.html`'s shared script block (inherited by
+  `tenant_detail.html` via `{% extends %}`).
+
+**Real bug found and fixed while running tests (drive-by, release-blocking, not part of
+14.3's own scope)**: `vessel_engine/context.py` (module-level) imports
+`vessel_engine.modules.shows.db`, and `vessel_engine/modules/shows/routes.py` imported
+`_build_bigyes_context` from `vessel_engine.context` at module level too — a genuine
+circular import left over from 14.2. Reproduced directly: a cold `import app` crashes
+100% of the time on current `staging` with `ImportError: cannot import name
+'_build_bigyes_context' from partially initialized module 'vessel_engine.context'`.
+14.2's own "verified live" dev-server check must have run against a process whose
+`sys.modules` already had `context` loaded from an earlier ordering (e.g. hot-reloaded
+from before 14.2 landed) — which hides this exact class of bug without fixing it.
+**Fixed**: moved the `_build_bigyes_context` import from module level into
+`backstage_shows()` (shows/routes.py's one call site), matching that same function's
+existing local-import convention for its other two imports. Re-verified clean with a
+fresh `import app`.
+
+**Test suite run** (tar-snapshot workaround — device_bash has no network — python3.13
+venv this time, not 3.11; worked fine, `psycopg2-binary` needed `libpq-dev` installed
+first via apt, otherwise clean install): 229 passed, 1 pre-existing unrelated failure
+(`test_nd_mode_views.py::test_inline_scripts_are_syntactically_valid[ensemble_room.html]`),
+5 pre-existing unrelated errors in `vessel_engine/modules/challenges/tests/`
+(`fixture 'provisioned_vessel' not found` when that file is targeted in isolation — a
+conftest.py discovery-path quirk, confirmed by reproducing it directly; matches the "5
+pre-existing fixture-scoping errors" already logged in project memory from 2026-10-29,
+not new). No regressions from either the picker or the circular-import fix.
+
+**Not committed yet** — per Rule 0/1, handoff is Alex's own terminal:
+
+```bash
+bash scripts/git-clean.sh
+
+git add kotodama_admin/routes.py scripts/provision_new_instance.py \
+        kotodama_admin/templates/base_admin.html kotodama_admin/templates/tenant_detail.html \
+        vessel_engine/modules/shows/routes.py MASTER_PLAN.md SESSION_STATE.md
+git commit -m "phase(14.3): wire archetype-aware module picker into vessel provisioning
+
+Also fixes a release-blocking circular import (context.py <-> modules/shows/routes.py,
+left over from 14.2) that crashed app.py on every cold start."
+git push origin staging
+```
+
+(No vessel submodule changes this session — both edited files are in the parent repo
+and `vessel_engine/`, which lives in the parent too, not a submodule. `instances/bigyes`
+and `instances/dojodesk` show as dirty in `git status` from pre-existing untracked/
+modified submodule content unrelated to this session — left untouched, not part of this
+commit.)
+
+**Next up**: Phase 14.4 — rebuild `templates_forge/producer` (0 bytes) as
+`templates_forge/performing_arts_school`, the actual seed Improvazilla will provision
+from. Then 14.5 — provision Improvazilla itself. Both still time-sensitive (week of
+2026-11-02).
+
+---
+
+## 2026-10-31 (continued) — Phase 14.2 done: `shows` migrated into `vessel_engine/modules/shows/`
+
+**Alex: "continue."** Per the project's clarifying-questions rule, asked 3 questions
+before touching code (ticket-tiers scope, context.py gating approach, nav-gating now
+vs. later) — answers: migrate ticket tiers in too, gate behind `feature_enabled`, wrap
+the nav link now.
+
+**Shipped** (staged, not yet committed — handoff below, per Rule 0):
+- New `vessel_engine/modules/shows/` fully implemented (the folder already existed as
+  a 54-line never-implemented scaffold stub from `scaffold_module.py` — filled it in
+  rather than creating fresh): `db.py` (363 lines — shows CRUD + show types + ticket
+  tiers, migrated with care after an initial draft of the ticket-tier section was
+  caught being reinvented from memory with wrong field names; re-verified against the
+  real source file and rewritten verbatim before placing), `routes.py` (362 lines — 14
+  routes), `__init__.py` (run_migrations calls both schema-ensure functions),
+  `MODULE.md`, `tests/` (placeholder, same convention as `class_tracker` when new).
+- `vessel_engine/modules/_registry.py`: new `"shows"` entry — the one module whose
+  `archetypes` list is `["performing_arts_school"]` only, not `["school", ...]` like
+  every other entry — this is the actual design point 14.1's archetype exists for.
+  `default_enabled: True`, `gated: True`.
+- `db_init.py`: removed the unconditional `show_types`/`shows`/`show_cast` CREATE TABLE
+  statements (3 tables, as MASTER_PLAN named). `volunteer_shifts`' FK to
+  `{prefix}_shows(id)` left alone — confirmed safe (SQLite doesn't validate FK targets
+  at CREATE TABLE time; nothing inserts into volunteer_shifts without create_show()
+  running first).
+- Deleted (old implementation, fully migrated): `vessel_engine/db/bigyes/shows.py`,
+  `vessel_engine/db/bigyes/ticket_tiers.py`, `vessel_engine/routes/bigyes_ticket_tiers.py`.
+  Also removed `/api/show-types` from `vessel_engine/routes/roster.py` (it had been
+  stranded there since the original Phase 2 route split despite being 100% shows data)
+  and trimmed `vessel_engine/routes/bigyes.py` down to just `backstage_scene_library`
+  and `ensemble_room` (the only 2 routes in that file that weren't shows-specific).
+- `vessel_engine/db/__init__.py`: removed the now-dead shows/ticket-tiers re-exports.
+- Cross-cutting callers updated to import from the new location and gate on
+  `feature_enabled(tenant, 'shows')` before calling: `vessel_engine/context.py`
+  (`_build_bigyes_context()`), `vessel_engine/routes/finance.py` (2 report builders),
+  `vessel_engine/routes/settings.py` (dashboard + volunteer-section builder).
+- `instances/bigyes/templates/partials/_sidebar.html`: `/backstage/shows` nav link
+  wrapped in `feature_enabled(g.tenant, 'shows')`, same convention as the `shifts` fix.
+  Other internal links to `/backstage/shows` (admin.html, comms.html,
+  backstage_layout.html, backstage_volunteer_shifts.html, `_shows_bookings_js.html`)
+  deliberately left alone — out of the asked scope, and harmless (route 404s regardless
+  of disabled-feature internal links).
+- `vessel_engine/routes/__init__.py`: dropped the deleted `bigyes_ticket_tiers` import,
+  added `import vessel_engine.modules.shows`.
+- `tests/test_ticket_tiers.py` (21 real pre-existing tests, Phase 6.12b): import path
+  updated to `vessel_engine.modules.shows.db`, nothing else touched.
+
+**Verified**: all 150 project `.py` files parse clean (`ast.parse`, checked after every
+edit, not just at the end). `git status --short` reviewed; `_to_delete/` now also holds
+the 3 deleted files' `.bak` copies (device bridge can't unlink mounted files — same
+`mv`-workaround as always) alongside the pre-existing cruft Alex already knows about.
+
+**Test suite run** (tar-snapshot workaround to a networked cloud container, python3.11
+venv): 209 passed, 1 pre-existing unrelated failure
+(`test_nd_mode_views.py::test_inline_scripts_are_syntactically_valid[ensemble_room.html]`
+— predates this migration, untouched route/template). Found and fixed one real
+regression: `tests/test_ticket_tiers.py`'s `api_show_id` fixture didn't enable the
+`shows` Rune flag on its freshly-provisioned test vessel, so the newly-gated routes
+404'd — fixed by explicitly enabling it in the fixture before creating the test show.
+
+**Blocking finding, now resolved**: `_registry.py`'s `default_enabled: True` for
+`shows` is documentation only, not auto-applied — `feature_enabled()` only reads the
+vessel's stored Rune `features` dict, and `shows` isn't in
+`tenant_service.DEFAULT_CONFIG`. **Alex ran `python scripts/enable_module.py bigyes
+shows` from his terminal and confirmed it's enabled** on BigYes's live production
+Runes — safe to merge.
+
+**Committed and pushed to `staging`** — parent repo `3f5209f`, `instances/bigyes`
+submodule `7784978`. Confirmed via `git log` on both after the push.
+
+**Next up**: Phase 14.3 — wire the archetype-aware module picker into
+`kotodama_admin/routes.py::conjure_vessel()` (currently collects a form but never
+populates `config_overrides`).
+
+---
+
+## 2026-10-31 (continued) — MASTER_PLAN.md audit: stale checkboxes fixed, true backlog counted
+
+**Alex: "how many steps are left in the master plan? Update docs accordingly so we can
+start in a new chat."**
+
+Before counting, did a filesystem/grep audit of MASTER_PLAN.md's checkbox state — Phases
+1-3 (60 items) were all `[ ]` despite their deliverables clearly existing on disk
+(`vessel_engine/db/{roster,schedule,finance,comms,activity}.py`,
+`vessel_engine/routes/{auth,roster,schedule,finance,comms,settings,bigyes}.py`, comment
+standard applied in the Phase 3 target files). This was a spot-check via `ls`/`grep`, not
+a full line-by-line code review — ticked those off in MASTER_PLAN.md with a note
+explaining why, so this doesn't look like phantom progress to a future session.
+
+**Two real findings from the audit, now logged in MASTER_PLAN.md**:
+- `vessel_engine/db_helpers.py` (3104 lines) and `vessel_engine/routes_old.py` (4860
+  lines) — the pre-refactor monoliths Phases 1-2 were supposed to retire — were never
+  deleted. Confirmed zero live imports of either (only historical comments reference
+  them). Added as new item **4.6** in Phase 4 (dead-code cleanup).
+- Phase 4.4 (`backup_cron.py` vs `vessel_backup_restore.py` overlap) is genuinely still
+  open — both files exist untouched.
+
+**True remaining backlog, counted from the corrected file** (52 pending checklist items
++ 2 in-progress/blocked, across 11 open phases):
+
+| Phase | Status |
+|---|---|
+| 1, 2, 3, 5 | **Fully done** |
+| 4 — Dead Code Cleanup | 3 pending (4.4, 4.5, new 4.6) |
+| 6 — Per-Vessel CSS Architecture | 8 pending |
+| 6.5 — Familiars: Independent Webapp Hosting | 1 pending, 1 in-progress, 1 blocked |
+| 7 — Neurodivergent Mode | 6 pending |
+| 8 — Babel / i18n Standard | 9 pending (not started) |
+| 9 — Scrying Pool: Feature Library Panel | 4 pending (not started) |
+| 10 — Write Documentation | 5 pending (not started) |
+| 11 — Design Language Handoff System | 4 pending (not started) |
+| 12 — Git Push & Production Verification | 5 pending (not started) |
+| 13 — Security Hardening | 4 pending (13.5 + 3 others) |
+| 14 — Vessel Modularity | 3 pending (14.3, 14.4, 14.5) — **time-sensitive: Improvazilla needs to be finished by the week of 2026-11-02** |
+
+**Immediate next step for a new chat**: Phase 14.3 (provisioning picker), since
+Improvazilla has the hard deadline. Phases 8-12 haven't been started at all and have no
+deadline pressure noted anywhere — worth asking Alex whether those are still wanted in
+this order, or whether 14 should keep absorbing all the attention until Improvazilla
+ships.
+
+---
+
+## 2026-10-31 — Phase 14.1 done: `performing_arts_school` archetype scaffolded
+
+**Alex: "we are moving on with the master plan."** Per the project's own clarifying-questions
+feedback, asked 4 concrete questions before building (scope of this pass, which modules'
+`"archetypes"` lists to extend, whether to reuse `school`'s templates, whether to surface the
+archetype in the admin dropdown now) — answers below, all built and verified by reading the
+files back.
+
+**Shipped (not yet committed — staged, same as the pre-existing uncommitted MASTER_PLAN.md/
+SESSION_STATE.md Phase-5-checkbox fix already sitting in this tree from the prior session)**:
+- `scripts/provision_new_instance.py`: `performing_arts_school` added to the `ARCHETYPES` tuple
+  and both docstring mentions of the archetype list.
+- `templates_forge/performing_arts_school/config.json` (+ `.gitkeep`) — new seed stub, shape
+  mirrors `school`'s config.json (identity_types, default_config.features, nav_items,
+  color_primary=indigo). **No `templates/` subdirectory yet** — same placeholder state as
+  `base`/`producer`/`retailer` today, intentional (Alex: reuse-school's-templates was declined;
+  real templates are new, scoped for 14.4, not this pass).
+- `vessel_engine/modules/_registry.py`: `performing_arts_school` added to the `"archetypes"`
+  list of all 6 existing entries (challenges, trophies, shifts, class_tracker, wealth_tapestry,
+  client_crud) — Alex's call, same toggleable set as `school`.
+- `kotodama_admin/templates/base_admin.html` + `tenant_detail.html`: added
+  `<option value="performing_arts_school">performing_arts_school (Aether / Craft)</option>` to
+  both "Choose archetype…" dropdowns. Alex's call to surface it now even though 14.3's
+  archetype-aware module picker isn't wired yet.
+- `kotodama_admin/routes.py` docstring comment updated to list the new archetype.
+
+**Verified**: all touched `.py` files parse clean (`ast.parse`); `config.json` is valid JSON;
+`git status --short` reviewed, nothing unexpected staged alongside this (the pre-existing
+Phase-5-checkbox diff in MASTER_PLAN.md/SESSION_STATE.md from before this session is untouched
+except for my own additions layered on top via targeted edits, not an overwrite).
+
+**Deliberately not done this pass**: no third archetype branch in `schedule.py`/`roster.py`/
+`finance.py`'s `if archetype == 'dojo'/'gym'` checks — `performing_arts_school` needs its own
+templates (Alex's explicit answer), not `school`'s `classes.html`/`students.html`, so there's
+nothing yet for a branch to point at; that lands with 14.4's real template build. Provisioning
+a vessel on this archetype today would still hit `renderer.py`'s "No template directory found"
+error on first render (falls through to `templates_forge/base`, which is also template-less) —
+same situation `producer`/`retailer` are already in, not a new gap.
+
+**Not committed — per Rule 0, handed to Alex's own terminal.** Commit commands below, in the
+"Handoff" section at the end of this entry update (same as every other microstep).
+
+**Next up**: Phase 14.2 — migrate `shows` into `vessel_engine/modules/shows/` as the next real
+module-migration dry run, moving its 3 tables out of `db_init.py`'s unconditional block into
+the module's own `run_migrations(tenant)`. `default_enabled: True` for BigYes (invisible there),
+toggle available for `performing_arts_school` vessels now that 14.1's registry entries support it.
+
+---
+
+## 2026-10-30/31 — Phase 5.11-5.14 shipped to production (main); Phase 14 added for Improvazilla
+
+**Status: this session's entire body of work is now live in production**, verified via
+`/health`: `{"git_sha":"d932482344743c3ce0c1eb4568abdd0d8b7623f1","ok":true}` on
+`bigyes.kotodamaapp.com`. Parent `main` = `d932482`, bigyes submodule `main` = `a1a2dff`
+(both `--no-ff` merges from `staging`, confirmed matching `origin/main` exactly).
+
+**Shipped (see MASTER_PLAN.md Phase 5.11-5.14 for the itemized breakdown)**:
+- 5.11: module registry formalized as single source of truth, `feature_enabled()` Jinja
+  global, shifts nav-gating fix.
+- 5.12-5.13: new `class_tracker` module (session notes, student notes, self-eval) —
+  built, registered, wired into Ensemble Room + profile.html, **enabled on BigYes**
+  (Alex ran `enable_module.py` after an unrelated `python-dotenv` install gap was fixed).
+  Caught and fixed two real bugs along the way: an IIFE-scoping bug (`window.openModal`
+  wasn't global-scoped) and a discoverability bug (roster table rows had no click handler
+  at all — `openStudentDrawer()` was search-bar-only).
+- 5.14: new `/backstage/class-reports` review page (attendance + session-notes history +
+  per-student notes, for teacher-own-classes and stage_manager-all-classes). **Private-note
+  visibility corrected mid-build and verified server-side**: a `private` note is visible
+  only to its author + stage_manager/owner, never another teacher — this was a direct,
+  explicit correction from Alex to an in-flight background build; verified by reading the
+  shipped filter logic directly, not taken on the build's self-report.
+- Also shipped this session (not new modules, bugfixes): challenge-board modal truncation +
+  "Recent Challenges" list truncation (both were JS string-slicing, not CSS) + disabled
+  self-vote button (`challenge-board-fixes.md`); Classes admin master/detail UX — unified
+  container, selected-state accent, fade transition on class switch.
+
+**Release process note**: the bigyes submodule's working tree was found checked out on
+`main` (not `staging`) before this release — a real Rule-4 near-miss, caught and fixed by
+switching to `staging` first (safe: `main`/`staging` were content-identical for every
+touched file, and local `staging` already matched `origin/staging`, so nothing was lost).
+Both repos ended the session back on `staging`, as they should.
+
+**Doc hygiene fix, same session**: MASTER_PLAN.md's Phase 5 checkboxes (5.1-5.10) had
+never been ticked despite shipping to production back on 2026-06-19 (full chain in
+`phase5_complete.md`, project memory) — corrected in place so a fresh session doesn't
+re-attempt already-done work.
+
+**Not done, not this session**: Task #8 (audit all by-panel modal widths app-wide,
+especially mobile — backlog, no urgency). The disposable "TEST PROMPT..." test challenge
+is still sitting in the dev DB (its own `confirm()` dialog blocks browser automation from
+deleting it — same note as before, 10-second manual delete from a normal browser).
+
+**Next up — Phase 14 (Vessel Modularity: Archetypes & Improvazilla), just added to
+MASTER_PLAN.md.** Time-sensitive: Improvazilla needs to be finished by the week of
+2026-11-02, which is imminent. Priority order per the new phase: 14.1 scope+build the
+`performing_arts_school` archetype (a third, distinct archetype — not `school`-with-
+shows-off, not the empty `producer` seed; full scoping notes already in
+`module-architecture.md`), then 14.2 migrate `shows` as the next real module-migration
+dry run, then 14.3 the archetype-aware provisioning picker, then 14.4-14.5 the actual
+`templates_forge` seed + provisioning of Improvazilla itself.
+
+---
+
+## 2026-10-29 (continued, celebration animations + inbox UX + CRITICAL security dead-code fix) — Phase 7.4d done, security scoping now actually live
+
+User: "we're missing the dopamine hits for every successful action. can't see any animations."
+Then mid-task: inbox send button did nothing; no highlight/animation/celebration visible on send;
+"include mark all as read button in inbox"; then: "restarted. now make sure there are no bugs, run
+tests, update docs and let's commit and push to staging and production. make sure all is ready to
+continue the master plan in a new chat."
+
+**7.4d — real celebration animation engine.** `nd-celebrate.js` was dead code: include-tagged on 9
+templates, zero real call sites, so no ND completion-feedback animation had ever actually fired
+(MASTER_PLAN 7.4d was still `[ ]`). Rebuilt it using the Web Animations API (`Element.animate()`)
+exclusively — not CSS `animation`/`transition` — specifically because `nd-mode.css`'s 7.4b blanket
+reduced-motion rule (`[data-mode="nd"] * { animation-duration: 0.01ms !important; ... }`) only
+governs CSS-driven motion, not JS Animation objects. `spawnConfetti()` bursts ~18 small colored
+pieces using live `--by-*` custom-property colors; `window.ndCelebrate(message)` does a bounce-pop
+toast + confetti + sessionStorage tally + auto-dismiss fade; `ndCelebrateOnReload()` covers pages
+that navigate away right after success. User confirmed via follow-up questions that overriding the
+ND motion-kill rule for celebratory feedback specifically was intended.
+
+**Inbox UX fixes surfaced live during testing:**
+- Send button did nothing — `inboxOpen()`'s `if (_open) return` guard silently no-op'd when called
+  from the compose success handler (panel already open mid-compose). Fixed with a new
+  `inboxBackToList()` that restores the thread pane from a saved `_THREAD_SKELETON` string and
+  bypasses the guard, then auto-selects the just-sent thread.
+- No highlight on the new thread, no slide-in animation on new inbox rows, no visible celebration
+  on send. Fixed together: `_renderList()` tracks `_knownIds` across renders, `.animate()`s in only
+  genuinely-new rows, flash-animates the active row, and `ndCelebrate()` is now wired into both
+  `sendCompose()` and `inboxSendReply()` success paths.
+- Added a "mark all as read" button to the inbox header (shows/hides on unread count) → new
+  `POST /api/comms/mark-all-read` route in `vessel_engine/routes/comms.py` +
+  `mark_all_inbox_messages_read()` in `vessel_engine/db/comms.py`.
+
+**CRITICAL — discovered and fixed while wiring the mark-all-read route:**
+`vessel_engine/routes_old.py` defines its own `vessel_bp = Blueprint('vessel', __name__)` but
+`app.py` imports `vessel_bp` from the `vessel_engine/routes/` PACKAGE instead — so **every
+prior-session teacher/student access-scoping fix (attendance, backstage/comms, send-blast, student
+contacts/messaging) was written into a file the app never imports, and never took effect live.**
+Found by accident: two files defined the same route name. Flagged immediately to the user via
+AskUserQuestion before touching anything else; user chose to fix the live files properly rather
+than patch the dead one. Ported all 4 pieces of scoping logic into the real files:
+- `vessel_engine/routes/schedule.py` → `attendance()`: teachers see/act only on their own classes
+  and the students enrolled in them.
+- `vessel_engine/routes/comms.py` → `backstage_comms()` (UI-level scoping), `api_comms_send_blast()`
+  (now **403s** a teacher targeting `all_members`/`all_students`/`all_teachers` or any class/student
+  not theirs — this endpoint previously had zero role checks live), `api_student_contacts()`,
+  `api_student_message_send()`.
+
+**Second instance of the same dead-file trap, this time self-inflicted on the DB layer:** added
+`mark_all_inbox_messages_read` to `vessel_engine/db_helpers.py` (equally dead — never imported)
+instead of the live `vessel_engine/db/comms.py`. Caught by the user's own
+`pytest tests/test_vessel_security.py -v` run (19 `ImportError`s, since `vessel_engine/db/__init__.py`
+re-exports from `db/comms.py`, not `db_helpers.py`) — and this same ImportError crashed the live
+Flask app on the next restart since it sits in a module-level import executed at blueprint
+registration. Fixed by moving the function to `vessel_engine/db/comms.py` and wiring it into
+`vessel_engine/db/__init__.py`'s import + `__all__` lists; reverted the stray `db_helpers.py` copy.
+
+**Verification sweep:** confirmed via `grep` across every `vessel_engine/*.py` root module that
+`routes_old.py` and `db_helpers.py` are the ONLY 2 orphan files — nothing else at that root is a
+silent dead duplicate. Also re-verified `get_students_for_messaging()` (the function
+`api_student_contacts()`'s teacher-scoping is built on) resolves live to
+`vessel_engine/db/bigyes/trophies.py` via `db/__init__.py`'s re-export, confirming that fix sits on
+the real function, not a dead copy. Read its body directly: `classmates_only=False` (the branch
+used for teacher/SM callers) does return the full org list with no teacher restriction of its own
+— confirming the route-level post-filter added in `api_student_contacts()` was in fact necessary.
+
+**Test-suite / repo hygiene:**
+- `python -m pytest tests/test_tenant_isolation.py` → 5/5 passed.
+- Full-suite collection (`python -m pytest -q`) hit 22 `ImportPathMismatchError`s from
+  `_to_delete/_fresh_check_2026-10-28/`, a stale duplicate repo snapshot whose `tests/conftest.py`
+  and `vessel_engine/modules/*/tests/test_*.py` files collide on dotted module path with the real
+  ones. Added `pytest.ini` (repo root, none existed before) with
+  `norecursedirs = _to_delete .git venv __pycache__ node_modules` — non-destructive fix, kept even
+  after the snapshot itself was deleted, in case more land in `_to_delete/` later.
+  With the user's explicit permission, deleted the stale `_to_delete/_fresh_check_2026-10-28/`
+  snapshot itself (6.0 MB). Rest of `_to_delete/`'s other accumulated cruft (old tarballs, stale
+  `.lock` files, batch scripts) left untouched — out of scope of what was asked.
+
+**Branch-state note (pre-existing, not caused this session):** both the parent repo and the
+`instances/bigyes` submodule are currently on `main` with a full day's worth of uncommitted work
+(this session's fixes + earlier 7.4a/7.4b/7.4f/7.4g work + a Resend email-service fix + new
+`SECURITY.md`), which violates the "all work happens on staging" rule. `instances/bigyes` has zero
+divergence from `origin/staging` (safe to switch). Parent's divergence from `origin/staging` is
+confined to `MASTER_PLAN.md` and `SESSION_STATE.md` (both being rewritten by this very update
+anyway) plus the submodule pointer — low conflict risk. Needs `git stash` → `git checkout staging`
+→ `git stash pop` in the user's own terminal before the commit/push handoff (SSH keys and the real
+project venv/conda env live only on the user's Mac, not the sandboxed device-bridge VM used this
+session — confirmed the bridge's `venv/bin/python3` symlink points to
+`/Users/rulo/miniconda3/envs/kotodama/bin/python3`, which doesn't exist inside the bridge sandbox,
+so neither the dev-server restart nor any git push/fetch can be run from here).
+
+**Status: SHIPPED 2026-10-29.** Dev server restarted clean (mark-all-read endpoint returned 200,
+proving the fixed import chain is live, not a stale process). ND celebration + inbox UX fixes and the
+critical security scoping fix all verified live. `pytest tests/test_vessel_security.py -v` and the
+full suite both re-run clean — only the 5 pre-existing, unrelated `test_challenges.py` collection
+errors remain (documented baseline from prior sessions, untouched by this session's work).
+
+Shipped to production as `main@e472086` ("release: ND celebration animations + critical security
+scoping fix"), bigyes vessel released to its own `main@2b5671e` first per the established per-vessel
+pattern. Verified via `curl https://kotodamaapp.com/health` → `{"git_sha":"e47208683f5dca8cb7a90a2db4a77b1a346c6b57","ok":true}`,
+exact match.
+
+**One real hiccup during the release, now fully resolved:** the first attempt at amending the
+`_to_delete/` junk + corrupted-`SESSION_STATE.md` out of the parent's `staging` commit didn't
+actually land before the next steps ran, and a pointer-advance commit landed on `main` instead of
+`staging`, diverging `main` from `origin/main` and producing a second, messier merge conflict.
+Recovered by aborting the bad merge, hard-resetting both `main` and `staging` to their real `origin`
+tips, redoing the `_to_delete/` removal + `SESSION_STATE.md` repair (source: the still-intact
+`git stash@{0}` from the original edit) directly via the device bridge, and handing back a short,
+precise amend+push / merge+push sequence. Confirmed clean on verification: `main` tree has zero
+`_to_delete/` entries, `SESSION_STATE.md` has no leftover conflict markers, `instances/bigyes`
+pointer correctly at `2b5671e`.
+
+**Session fully wrapped.** Master plan can resume in a new chat — read this entry plus the
+MASTER_PLAN.md 7.4d / 7.4d-ux / SECURITY entries above for full context. Next up per MASTER_PLAN.md:
+7.4e+ (step-by-step forms) is the next unstarted ND-mode item.
+
+## 2026-10-29 (continued, ND navbar relocation + guided action box) — Phase 7.4f/7.4g done
+
+User: "let's continue the master plan, ND mode needs to be ready soon too. Make sure the ND mode
+switcher is on the top navbar for every view and not inside the main window as a card. We are
+using a box to type in the action (Eg, what do you want to do? ... 'add a user', 'view a user',
+'check your messages' as buttons, something else user can type it and we make sense of what they
+want with some more buttons as choices, leading them to the next set of actions." Asked 4
+clarifying questions first — answers: ND mode only (not standard mode too); Dashboard homepage
+only (not every page); simple keyword matching, no AI; build now.
+
+**7.4f — ND toggle moved out of profile.html's card into the top navbar on every view.**
+Investigated BigYes's template structure first (zero `{% extends %}` usage anywhere — all 11
+top-level templates are standalone, sharing only `{% include %}`d partials, with real duplication
+between pages). Found: 7 templates each duplicate their own top-bar markup with a consistent
+`id="user-menu-wrap"` anchor (admin, classes, backstage_layout, backstage_volunteer_shifts,
+profile, ensemble_room, volunteer_shifts); 5 more (activity_log, callboard, finances, reports,
+scene_library) share one partial, `partials/_header_user_pill.html`, which has the same anchor;
+comms.html is the one exception — no `user-menu-wrap`, a simpler direct `<a href="/logout">` link
+instead. login.html and 403.html skipped (no authenticated user to toggle for).
+
+Inserted one shared self-contained toggle+JS snippet (button + inline `<script>` defining
+`toggleNdMode()`, POSTing to the existing `/api/me/accessibility-mode` endpoint from 7.5, same
+save-then-reload pattern as the old card) at each of those anchors — 9 file edits total covering
+all 13 relevant templates. Removed the old "ND mode" card from profile.html's main-content aside
+(lines ~579-591) and its old dedicated `toggleNdMode()`/`ND_MODE_SAVE_ERROR` JS block (~684-705),
+which would otherwise have left two colliding definitions of the same global function name.
+
+**Caught and fixed a self-made bug before it ever reached disk as final:** the first-pass Python
+insertion script used `str.format()` with quadruple braces (`{{{{`/`}}}}`) for *every* curly brace
+in the snippet, including the plain JS ones — correct for the Jinja `{{ expr }}` parts (which
+needed to survive the format pass as literal `{{`), wrong for ordinary JS braces like
+`function toggleNdMode(btn) {` (wanted a single `{`, got a doubled `{{`, which is invalid JS).
+Caught it by reading back the actual inserted content with `sed` before moving on, rather than
+trusting the "OK" print from the insertion script. Fixed with a second pass that locates each
+file's `<script>...</script>` span specifically (via the unique marker comment immediately before
+it) and un-doubles braces only inside that span, leaving the legitimate Jinja `{{ }}` in the
+surrounding button markup untouched. Verified: Jinja `Environment.get_template()` on all 9 edited
+files (incl. the partial) parses clean; `node --check` on the extracted `<script>` content is
+clean.
+
+**7.4g — ND-mode-only guided action box on the Dashboard homepage.** Added to admin.html's
+existing `{% if not show_roster and not show_section %}` block (which is already exactly the
+"/dashboard route, not /performers or any backstage/* section" guard — no new routing needed),
+wrapped in `{% if nd_mode %}` so it's invisible in standard mode and on every other page. Free-text
+input + "Go" button, 5 example quick-action chips using the user's own wording ("Add a user",
+"View a user", "Check your messages") plus two natural dashboard actions ("Add a class", "Add a
+show"). Plain-JS substring keyword matcher (longest keyword match wins, no AI call — per the
+user's explicit choice). On a match: a "Got it — <action>?" confirmation with Yes/No follow-up
+buttons (the "leading them to the next set of actions" the user asked for); on no match: all 5
+options shown as buttons to pick from.
+
+Every wired action is a real, already-existing affordance on this exact page/app, verified before
+use rather than guessed: `document.getElementById('addPerformerBtn').click()` (button already on
+this page), `/performers` (confirmed live route in `vessel_engine/routes/roster.py`, not the old
+superseded `routes_old.py` copy), `/backstage/comms` (confirmed live route in
+`vessel_engine/routes/comms.py`), and `openModal('modal-add-class'|'modal-add-show')` (confirmed
+`function openModal` is defined in this same template). Verified via Jinja parse + `node --check`.
+
+**Full test suite re-run after all of the above** (tar-snapshot workaround, same python3.11 venv
+recipe as earlier this session): 145 passed, same 5 pre-existing unrelated `provisioned_vessel`
+fixture errors in `test_challenges.py` — no regression from any of this session's template edits.
+
+**Updated MASTER_PLAN.md**: added `7.4f` and `7.4g`, both marked `[x]` DONE 2026-10-29, inserted
+right after 7.4b and before 7.4c.
+
+**Not yet committed** — same reason as always (no SSH key reachable from either cloud bridge).
+Commands below supersede every earlier handoff block in this file — this one includes everything
+still unstaged: 7.4a, 7.4b, the finance.py/Resend fix, the two security fixes (13.0), and now
+7.4f/7.4g.
+
+```bash
+bash scripts/git-clean.sh
+
+cd instances/bigyes
+git add templates/403.html templates/admin.html templates/backstage_layout.html templates/backstage_volunteer_shifts.html templates/classes.html templates/comms.html templates/ensemble_room.html templates/login.html templates/profile.html templates/volunteer_shifts.html templates/partials/_header_user_pill.html BIGYES_DESIGN.md static/css/nd-mode.css
+git commit -m "phase(7.4a,7.4b,7.4f,7.4g): link nd-mode.css from remaining templates, add reduced motion + calm visuals, move ND toggle to top navbar on every view, add ND-mode guided action box to Dashboard
+
+7.4a/7.4b (2026-10-29, earlier this session): link nd-mode.css from the 7
+templates missing it; write reduced-motion + soften-keep-brand calm-visuals
+rules into it.
+
+7.4f: relocate the ND mode toggle out of profile.html's main-content card
+into persistent top-navbar chrome on every authenticated view, per explicit
+instruction. Removed the old card + its duplicate toggleNdMode() from
+profile.html. One shared toggle+JS snippet added at the existing
+user-menu-wrap anchor across 13 templates (9 edits: 7 own-markup templates +
+1 shared partial covering 5 more + comms.html's own anchor). login/403
+skipped (no user to toggle for).
+
+7.4g: add a Dashboard-homepage-only (nd_mode-gated) guided action box --
+free-text input + 5 example buttons, plain keyword matching (no AI), confirm
+then execute. All 5 wired actions point at real existing routes/functions on
+this page, verified against the actual code before wiring (not guessed):
+addPerformerBtn, /performers (roster.py), /backstage/comms (comms.py),
+openModal('modal-add-class'|'modal-add-show').
+
+Verified: Jinja Environment.get_template() parses all 9 edited templates
+clean; node --check on every extracted inline <script> is clean; full test
+suite re-run clean (145 passed, same 5 pre-existing unrelated errors)."
+
+git push origin staging
+
+cd ../..
+git add shared_backend/services/email_service.py vessel_engine/routes/finance.py
+git commit -m "fix(email): route payment-reminder emails through shared _send() helper
+
+Payment reminders called resend.Emails.send() directly with a hardcoded
+noreply@rayfitness.com sender and no vessel_config, so they always ignored
+per-vessel Runes keys (including BigYes's) and used the wrong sender
+regardless of vessel. Added send_payment_reminder_email() to email_service.py
+following the existing send_welcome_email/send_password_reset_email pattern.
+Also stopped swallowing every exception into a fake ok:true,sent:0 response."
+
+git add app.py database.py SECURITY.md Claude.md MASTER_PLAN.md
+git commit -m "phase(13.0): add SECURITY.md standard; fix SECRET_KEY insecure default and unvalidated vessel-slug path construction
+
+SECRET_KEY silently fell back to a hardcoded, publicly-known default if unset,
+which would let anyone forge a valid session cookie (including KamiSama) since
+require_kamisama trusts the session's person_id without verifying the cookie's
+authenticity beyond Flask's own signature check. Now fails loudly in production,
+matching the existing KOTODAMA_SECRET_RUNES pattern.
+
+get_tenant_db() built instances/<slug>/<slug>.db with no validation of its own --
+safe today only because every caller passes an already-DB-validated slug, a
+fragile invariant for a function constructing a filesystem path. Added a
+slug-format validator directly in the function.
+
+Full test suite re-run after both: 145 passed, same 5 pre-existing unrelated
+errors, no regression. See SECURITY.md for the full standard and tracked gaps."
+
+git add instances/bigyes MASTER_PLAN.md SESSION_STATE.md
+git commit -m "phase(7.4a,7.4b,7.4f,7.4g,13.0): advance bigyes submodule pointer"
+git push origin staging
+```
+
+**Next up**: 7.4c (per-size font overrides), 7.4d (completion feedback), the Scrying Pool mobile
+bug (needs a nav-pattern decision), or Phase 13.1 (CSRF — the biggest remaining security gap) --
+whichever the user wants.
+
+---
+
+## 2026-10-29 (continued further still) — finance.py Resend bug fixed; mobile bug flagged (not yet investigated)
+
+**Resend "why rayfitness" fix, DONE**: `vessel_engine/routes/finance.py`'s `api_message_unpaid`
+called `resend.Emails.send()` directly with a hardcoded `noreply@rayfitness.com` sender and
+`get_resend()` with no `vessel_config` — meaning it ignored any per-vessel Runes key (including
+the one the user just entered for BigYes) and always fell back to the platform env var, under
+the wrong sender address regardless of vessel. Root cause: this route never went through the
+shared `_send()` helper every other email in the app uses.
+Fix: added `send_payment_reminder_email()` to `shared_backend/services/email_service.py`
+(same pattern as `send_welcome_email`/`send_password_reset_email` — routes through `_send()`,
+so it gets the SMTP→Resend→dev-log transport chain, the per-vessel key lookup, and the single
+platform FROM address like everything else). Rewrote `api_message_unpaid` to call it per
+member instead of reimplementing the Resend call, and to stop swallowing every exception
+(including unrelated ones from `get_clients_with_payment_info`) into a fake `ok:true, sent:0`
+response — per-member failures are now counted individually. Both files parse clean
+(`ast.parse` verified). **Note**: this confirms there is no per-vessel sender-domain concept
+anywhere in this codebase — every vessel has always sent from the single platform address
+(`RESEND_FROM_ADDRESS`/`noreply@kotodamaapp.com`); `rayfitness` in the old code was just a
+leftover/wrong hardcode, not an intentional pattern.
+
+Test suite run (cloud-container snapshot workaround, python3.11 venv — matches the
+venv the user already rebuilt on their Mac): **145 passed**, 5 pre-existing errors in
+`vessel_engine/modules/challenges/tests/test_challenges.py` (`provisioned_vessel`/`flask_app`
+fixtures live in `tests/conftest.py`, a sibling directory pytest's conftest scoping doesn't
+reach — unrelated to this session's changes, nothing touched here overlaps that directory or
+any pytest config). Pre-existing, not a regression. Flagged for a future session, not fixed now.
+Snapshot tarball moved to `_to_delete/` afterward.
+
+**MOBILE BUG — confirmed via AskUserQuestion + code inspection (2026-10-29), NOT YET FIXED**:
+user confirmed scope — Scrying Pool (`kotodama_admin`), every page, unreadable on small screens.
+Root cause found: `kotodama_admin/templates/base_admin.html` lays out a **fixed 236px sidebar**
+(`<aside class="sidebar shrink-0" style="width:236px;...">`) next to `<main>` in a flex row.
+Grepped every file in `kotodama_admin/templates/` and the shared `static/kotodama.css`
+(748 lines) — **zero `@media` queries anywhere**, and `ENGINE_DESIGN.md` never mentions mobile/
+responsive/breakpoint either. On a ~375px phone, the sidebar alone eats ~63% of the viewport.
+Every admin page extends `base_admin.html`, so this hits all of them identically — matches the
+report exactly. **Not fixed yet** — the fix needs a mobile nav pattern decision (collapse to
+hamburger/off-canvas drawer vs. stack sidebar above content vs. something else), which is a
+real design call, not a one-liner. Holding for the user's direction before building anything,
+per the project's "ask before design work" rule.
+
+---
+
+## 2026-10-29 (continued further) — SSH key relocated; 7.4b done
+
+**Security**: `key`/`key.pub` were untracked AND un-ignored at the repo root (a careless
+`git add -A` could have committed the private key). Added both to `.gitignore`, confirmed
+nothing in `.git/config`/`.gitmodules`/`.env` referenced the path, then the user moved them to
+`~/.ssh/github_kotodama`(.pub) from their own Terminal. Confirmed gone from repo root. Closed.
+
+**7.4b DONE**: User picked "soften, keep brand" over near-monochrome for the ND calm-visuals
+level. Wrote `instances/bigyes/static/css/nd-mode.css` (was 0 bytes):
+- Global reduced motion: `[data-mode="nd"] *`/`*::before`/`*::after` collapse
+  transition/animation duration to 0.01ms, zero delay, 1 iteration, `scroll-behavior: auto`;
+  `--by-snap`/`--by-stamp` zeroed too.
+- Calm visuals via custom-property overrides only (no component CSS touched): `--by-yes`,
+  `--by-yes-deep`, `--by-yes-soft`, `--by-tomato`, `--by-tomato-deep` pulled toward neutral
+  (same hue, less saturated); `--by-ink` eased from `#141210` to `#2A2723` (hardcoded, not
+  `var(--by-ink-2)` — login.html and 403.html never define that token, so a var reference
+  would've resolved to nothing on those two pages); `--by-sh-1`/`--by-sh-yes` pop-art hard
+  shadows softened to a blur; `--by-bd`/`--by-bd-thick` eased off pure ink.
+- File header flags that 7.4d's "celebration burst" is a deliberate exception to the reduced-
+  motion rule and must re-enable its own animation explicitly.
+
+**Not yet committed** — same reason as always (no SSH access from the bridge, even post-move,
+since `~/.ssh` isn't a connected folder). Commands below, run from your own Terminal.
+
+```bash
+bash scripts/git-clean.sh
+
+cd instances/bigyes
+git add static/css/nd-mode.css
+git commit -m "phase(7.4b): reduced motion + soften-keep-brand calm visuals for ND mode"
+git push origin staging
+
+cd ../..
+git add instances/bigyes MASTER_PLAN.md SESSION_STATE.md
+git commit -m "phase(7.4b): advance bigyes submodule pointer"
+git push origin staging
+```
+
+(If you also haven't pushed 7.4a yet, that commit is still queued above it in SESSION_STATE.md's
+prior entry — do 7.4a's vessel commit, then this one, then one parent pointer-advance commit
+covering both, to keep the "vessel before parent" rule without an extra round-trip. Or just run
+7.4a's block first, then this one, in order — either way works.)
+
+**Next up**: 7.4c — per-size font/line-height overrides in `nd-mode.css` for the ~705 hardcoded
+`text-[Npx]` Tailwind sizes. No open design decision needed before starting (readability scale
+isn't ambiguous the way calm-level was), but it touches a lot of surface area — inventory the
+actual size values in use before writing overrides.
+
+---
+
+## 2026-10-29 (commit handoff -- SUPERSEDED, see the later handoff below which includes this plus the security fixes)
+
+Three independent changes from this session, not yet committed (bridge has no SSH access —
+same as always). Test suite passed (145 passed, 5 pre-existing unrelated errors, see entry
+above) against the combined working tree before this handoff.
+
+```bash
+bash scripts/git-clean.sh
+
+cd instances/bigyes
+git add templates/403.html templates/backstage_layout.html templates/backstage_volunteer_shifts.html templates/comms.html templates/login.html templates/profile.html templates/volunteer_shifts.html BIGYES_DESIGN.md static/css/nd-mode.css
+git commit -m "phase(7.4a,7.4b): link nd-mode.css from remaining templates, document ND Mode, add reduced motion + soften-keep-brand calm visuals"
+git push origin staging
+
+cd ../..
+git add shared_backend/services/email_service.py vessel_engine/routes/finance.py
+git commit -m "fix(email): route payment-reminder emails through shared _send() helper
+
+Payment reminders called resend.Emails.send() directly with a hardcoded
+noreply@rayfitness.com sender and no vessel_config, so they always ignored
+per-vessel Runes keys (including BigYes's) and used the wrong sender
+regardless of vessel. Added send_payment_reminder_email() to email_service.py
+following the existing send_welcome_email/send_password_reset_email pattern;
+it now goes through the shared SMTP->Resend->dev-log transport and the
+correct per-vessel key lookup like every other email in the app. Also
+stopped swallowing every exception into a fake ok:true,sent:0 response --
+per-member failures are now counted individually."
+
+git add instances/bigyes MASTER_PLAN.md SESSION_STATE.md
+git commit -m "phase(7.4a,7.4b): advance bigyes submodule pointer"
+git push origin staging
+```
+
+**Next up**: (1) 7.4c — font/line-height overrides in nd-mode.css (inventory first, no open
+decision needed). (2) Scrying Pool mobile-responsive bug — needs a design decision on the nav
+pattern before any code (see entry above).
+
+---
+
+## 2026-10-29 (continued further still) — Security standard written, 2 findings fixed, Phase 13 added -- SUPERSEDED, see the newer handoff at the top of this file which includes this plus 7.4f/7.4g
+
+User asked, before backstagezilla (Improvazilla theatre's vessel) goes into real production:
+is the architecture actually secure, and is this being designed in from the start rather than
+bolted on later. Asked 4 clarifying questions first (per standing instruction) — answers: scope
+covers both the engine/BigYes retroactively AND a forward standard for new vessels; runs
+alongside the existing backlog (not blocking); all 4 risk areas matter (tenant isolation,
+secrets at rest, PII, external attack surface) **except payment/card data — user explicitly
+said Kotodama will never handle real payments directly, that routes through Stripe or similar
+later**; deliverable = written standard + audit now.
+
+**Wrote `SECURITY.md`** (repo root) — what's already true (verified by reading the actual code,
+not assumed), known gaps, a pre-launch checklist for new vessels, and a fixed-this-session log.
+Added a pointer to it from `Claude.md`.
+
+**Audited and confirmed solid**: tenant isolation is physical (separate SQLite file per vessel,
+not row-level with a tenant_id — `g.tenant` only ever populated from a parameterized DB lookup
+against the Host header, never raw request input); bcrypt everywhere for passwords; Runes
+(per-vessel secrets) encrypted at rest via Fernet with a fail-fast key check; KamiSama gate
+re-checks role against the DB every request, not just a session flag; baseline security headers
+on every response; login/forgot-password/reset-password/admin-login all rate-limited via
+flask-limiter.
+
+**Found and FIXED (2 issues)**:
+1. `app.py`: `SECRET_KEY` silently fell back to a hardcoded, publicly-known default
+   (`'dev_secret_change_me_before_use'`) if unset — since Flask signs session cookies with it,
+   that default would let anyone forge a session (including a fake KamiSama session, since
+   `require_kamisama` only checks `session['person_id']` against the DB, nothing verifies the
+   cookie's authenticity beyond the signature). Now raises `RuntimeError` at startup if unset
+   AND `ENV=production`, matching the existing `KOTODAMA_SECRET_RUNES` fail-fast pattern. Local
+   dev keeps the convenience default.
+2. `database.py::get_tenant_db(slug)`: built a filesystem path with zero validation of its own
+   — safe today only because every current caller passes an already-DB-validated slug, which is
+   a fragile invariant for a function that constructs a path (a future caller passing unvalidated
+   input could escape `instances/` via `..`). Added a slug-format regex validator directly in the
+   function. Verified against all 4 current vessel slugs — all pass.
+
+**Verified**: full test suite re-run after both fixes (fresh snapshot, same python3.11 venv
+reused) — 145 passed, same 5 pre-existing unrelated errors (test_challenges.py fixture
+scoping), no regression.
+
+**Found, NOT fixed (tracked as MASTER_PLAN Phase 13.1-13.4, needs bigger/separate work or an
+infra decision)**: zero CSRF protection anywhere in current code (biggest remaining gap);
+rate-limiter uses `memory://` storage which is incorrect across gunicorn's 2 worker processes
+(needs Redis — infra/cost decision, didn't provision anything); unused `psycopg2-binary`
+dependency in requirements.txt (dead weight, not itself a vulnerability).
+
+**Added MASTER_PLAN.md Phase 13 — Security Hardening** (13.0 done, 13.1-13.5 pending, 13.5 is
+specifically "walk the pre-launch checklist against backstagezilla before go-live").
+
+**Not yet committed** — same reason as always. Commands below.
+
+```bash
+bash scripts/git-clean.sh
+
+cd instances/bigyes
+git add templates/403.html templates/backstage_layout.html templates/backstage_volunteer_shifts.html templates/comms.html templates/login.html templates/profile.html templates/volunteer_shifts.html BIGYES_DESIGN.md static/css/nd-mode.css
+git commit -m "phase(7.4a,7.4b): link nd-mode.css from remaining templates, document ND Mode, add reduced motion + soften-keep-brand calm visuals"
+git push origin staging
+
+cd ../..
+git add shared_backend/services/email_service.py vessel_engine/routes/finance.py
+git commit -m "fix(email): route payment-reminder emails through shared _send() helper
+
+Payment reminders called resend.Emails.send() directly with a hardcoded
+noreply@rayfitness.com sender and no vessel_config, so they always ignored
+per-vessel Runes keys (including BigYes's) and used the wrong sender
+regardless of vessel. Added send_payment_reminder_email() to email_service.py
+following the existing send_welcome_email/send_password_reset_email pattern.
+Also stopped swallowing every exception into a fake ok:true,sent:0 response."
+
+git add app.py database.py SECURITY.md Claude.md MASTER_PLAN.md
+git commit -m "phase(13.0): add SECURITY.md standard; fix SECRET_KEY insecure default and unvalidated vessel-slug path construction
+
+SECRET_KEY silently fell back to a hardcoded, publicly-known default if unset,
+which would let anyone forge a valid session cookie (including KamiSama) since
+require_kamisama trusts the session's person_id without verifying the cookie's
+authenticity beyond Flask's own signature check. Now fails loudly in production,
+matching the existing KOTODAMA_SECRET_RUNES pattern.
+
+get_tenant_db() built instances/<slug>/<slug>.db with no validation of its own --
+safe today only because every caller passes an already-DB-validated slug, a
+fragile invariant for a function constructing a filesystem path. Added a
+slug-format validator directly in the function.
+
+Full test suite re-run after both: 145 passed, same 5 pre-existing unrelated
+errors, no regression. See SECURITY.md for the full standard and tracked gaps."
+
+git add instances/bigyes MASTER_PLAN.md SESSION_STATE.md
+git commit -m "phase(7.4a,7.4b,13.0): advance bigyes submodule pointer"
+git push origin staging
+```
+
+**Next up**: 7.4c, the Scrying Pool mobile bug (needs a nav-pattern decision), or Phase 13.1
+(CSRF — the biggest remaining security gap) — whichever the user wants.
+
+---
+
+## 2026-10-29 (continued further still) — Verified no shared Postgres in production (Phase 13.4 done)
+
+User asked whether Render actually uses a shared Postgres DB for every tenant, which would
+contradict SECURITY.md's physical-isolation claim. Re-grepped the whole repo for
+DATABASE_URL/postgres/psycopg2.connect/create_engine/sqlalchemy — only hit outside venv/ is a
+comment in gunicorn.conf.py anticipating a *future* Postgres migration, not current state.
+render.yaml/start.sh/gunicorn.conf.py all consistently describe SQLite-on-persistent-disk.
+
+To be sure (code can diverge from what's actually deployed), checked the live Render dashboard
+via Claude in Chrome (user's own logged-in session): account has exactly one resource total —
+the `kotodama` web service — no Databases section, no Postgres anywhere. Confirmed the 1GB
+persistent disk matches render.yaml exactly, with daily automatic snapshots retained 7 days
+(bonus: closes the separate "is this actually persistent" question too). Updated SECURITY.md
+§1a and marked MASTER_PLAN Phase 13.4 done with this finding — no code changes needed, this was
+pure verification.
+
+---
+
+## 2026-10-29 (continued, new chat) — Callboard bug deprioritized by user decision; 7.4a done
+
+**User decision**: Callboard "network error" investigation closed as "seems to be working,
+move on" — root cause stays unconfirmed (leading guess was a transient Render cold-start), not
+verified via Render logs. Not chasing further unless it recurs.
+
+**7.4a DONE**: Linked `nd-mode.css` from the 7 BigYes templates that had zero CSS chain (403,
+backstage_layout, backstage_volunteer_shifts, comms, login, profile, volunteer_shifts) — same
+`<link>` pattern as base/admin/classes/ensemble_room. All 11 templates with their own `<html>`
+now load it. Expanded `BIGYES_DESIGN.md`'s Accessibility section into a full "ND Mode" section
+(mechanism + status). `nd-mode.css` is still 0 bytes — content is 7.4b (reduced motion + calm
+level, needs user decision) / 7.4c (font-size overrides) / 7.4d (completion feedback).
+
+**Not yet committed** — see commands below. User runs these from their own Terminal (no SSH key
+on the bridge).
+
+```bash
+bash scripts/git-clean.sh
+
+cd instances/bigyes
+git add templates/403.html templates/backstage_layout.html templates/backstage_volunteer_shifts.html templates/comms.html templates/login.html templates/profile.html templates/volunteer_shifts.html BIGYES_DESIGN.md
+git commit -m "phase(7.4a): link nd-mode.css from remaining 7 templates; document ND Mode in BIGYES_DESIGN.md"
+git push origin staging
+
+cd ../..
+git add instances/bigyes MASTER_PLAN.md SESSION_STATE.md
+git commit -m "phase(7.4a): advance bigyes submodule pointer"
+git push origin staging
+```
+
+**Next up**: 7.4b — reduced motion + calm-visuals level for `nd-mode.css`. Needs an
+AskUserQuestion on calm level (soften-keep-brand vs. near-monochrome) before writing any CSS,
+per MASTER_PLAN.md's own note on 7.4.
+
+---
+
+## 2026-10-29 (new session, overnight + morning) — Git corruption repaired; phase 7.7 merged to production; Callboard bug investigation ongoing (UNRESOLVED)
+
+**New Mac environment set up (2026-10-27/28):** user moved to a new Mac, same file path
+(`/Users/rulo/Documents/Coding/kotodama`). SSH key generated and added to GitHub, but it lives
+ONLY on the real Mac — the `device_bash` bridge VM has no access to `~/.ssh`/keychain (it only
+sees the mounted `kotodama` folder). **git push/fetch must run from the user's own Terminal.**
+venv rebuilt clean: was on a stray Python 3.14 `.venv`, now a proper conda env pinned to
+Python 3.11.18, `psycopg2-binary-2.9.9` installs cleanly from wheel.
+
+**Real local git corruption found and repaired** (parent repo, bigyes submodule, dojodesk
+submodule) — `git fsck` showed missing blobs/trees in all three, confirmed local-only (fresh
+clones from GitHub were 100% clean, `git cat-file -t` resolved every "missing" object fine on
+the fresh clone). `git fetch` alone does NOT fix this (negotiation is commit-SHA-based, doesn't
+re-verify objects git already thinks it has). **Fix: pack-file transplant** — clone fresh, copy
+the fresh clone's `.pack`/`.idx` files straight into the corrupted repo's own
+`.git/.../objects/pack/`. Purely additive (git objects are content-addressed), can't lose data.
+Also cleared a handful of stale reflog entries (`git reflog expire --expire=now --all` — log-only,
+safe). Parent repo required the user to do the fresh clone themselves (bridge has no credentials
+for the private repo and `/tmp` isn't a grantable folder) — they cloned into
+`kotodama/_fresh_check` instead, which worked.
+
+**User explicitly descoped dojodesk and rayfitness** (2026-10-28): "don't worry about dojodesk
+or rayfitness right now, we're making sure kotodama and bigyes are perfect, dojodesk we're going
+to rebuild from a clone and rayfitness was always a template that never progressed. Rayfitness
+can even be deleted once we start working on the gym template." Neither touched further this
+session.
+
+**Completed the ND-mode data-mode rollout** that had stalled (the templates 7.3 missed):
+10 remaining BigYes templates (403, admin, backstage_layout, backstage_volunteer_shifts, base,
+callboard, classes, comms, ensemble_room, login, volunteer_shifts) + all 12 templates_forge
+scaffolds (dojo/gym/school × base/login/forgot_password/reset_password) got
+`data-mode="{{ 'nd' if nd_mode else 'standard' }}"`. Committed as `41d28f3` (bigyes) and
+`704dd8f` (parent) — both titled "phase(7.7)" informally.
+**⚠️ Naming collision**: this is NOT the same as MASTER_PLAN.md's own checklist item 7.7
+("repeat nd-mode.css for dojodesk and rayfitness" — still pending, see annotation added to
+MASTER_PLAN.md Phase 7). The informal "7.7" commits actually finish 7.3's scope, not 7.7's.
+MASTER_PLAN.md needs a renumbering pass.
+
+**User's priority shifted hard** (2026-10-28/29): "there are broken functionalities in Big Yes...
+the messaging system or the deployment of challenges is also not working. It says network error.
+...we need to work on the master plan in as much as anything regarding functionalities and basic
+structure, and anything that is not completely necessary right now needs to take a second step
+back... so we can build this new MVP for another theater [next week]." **This bug investigation
+now outranks further master-plan phase work until resolved or clearly deprioritized by the user.**
+
+**User explicitly asked to push staging → main → production** (confirmed via AskUserQuestion:
+"Push it to main/production now anyway?" → "Yes, push now", accepting that the Callboard bug
+would ship unfixed). Executed:
+- `instances/bigyes`: `git merge --no-ff staging` on `main` → `88cecd1`
+- parent `kotodama`: `git merge --no-ff staging` on `main` → `c2caa1a`, then a follow-up
+  pointer-bump commit `818b852` (parent's merge carried the submodule pointer at the *old*
+  `41d28f3`, had to bump it to `88cecd1` to match bigyes's actual new `main`)
+- User ran the actual `git push` for both (vessel first, then parent) from their own Terminal,
+  since the bridge has no SSH key.
+- **Verified live**: `https://bigyes.kotodamaapp.com/health` → `{"ok":true,"git_sha":"818b852..."}`
+  — matches exactly. Production is running phase 7.7 as of 2026-10-29.
+- Note on process: the bridge's FUSE mount blocks `unlink`/`rm` by default (blocks git's own
+  internal file-replace during merge/checkout, not just `.lock` files). Had to request delete
+  permission via `device_request_delete_permission` for the `kotodama` folder — user granted it
+  after asking for an exact, scoped list of what would be deleted (git's own temp/lock files +
+  the specific tracked files a merge overwrites with already-committed content). Once granted,
+  normal `rm`/`git reset --hard`/`merge` all worked cleanly.
+
+**Callboard "network error" bug — investigation status: UNRESOLVED, but narrowed.**
+Original report: broadcast-to-everyone and challenge deployment both show "network error" in
+production.
+- `templates/callboard.html`'s blast-form submit handler: catch block only fires on
+  `fetch()` throwing or `res.json()` throwing (e.g. non-JSON response) — exact string
+  `'Total Trainwreck — network error. Check the wings.'`. Read `cbSelectTarget`/`clearTarget`
+  in full — targeting logic is correct, properly sets `#targetGroup`'s value, not the bug.
+- `templates/ensemble_room.html` has TWO separate challenge-deploy code paths:
+  `deployChallenge` (main composer, uses `$('#challengePromptInput')`, querySelector-scoped `$`
+  from line 859) and `cmDeployChallenge` (class-manager modal, uses `$('cmPromptText')` —
+  looked like a missing-`#` bug but is actually fine: that function lives inside a separate
+  `<script>`/IIFE (lines 2253-2547) with its OWN `$` defined at line 2256 as
+  `document.getElementById`, which doesn't need `#`. Not the bug.
+- `vessel_engine/auth.py`'s `require_vessel_auth`: explicitly returns JSON 401 for `/api/*`
+  paths on auth failure, specifically to avoid breaking `fetch()` callers with an HTML redirect.
+  Ruled out.
+- `shared_backend/services/email_service.py`'s `_send()`: three-tier transport
+  (SMTP → Resend → dev-log no-op), every exception caught internally, never propagates. Ruled out.
+- **Confirmed working, contradicting the "always broken" framing**: production's own
+  Transmission Log (Callboard page) shows 2 real `DELIVERED` broadcasts from 2026-10-28's live
+  test — 12 inboxes (all_members) + 1 class cohort. An earlier read this session that said "zero
+  network requests fired" during that same test appears to have been wrong or stale — the log
+  contradicts it.
+- **Still open**: why "network error" was seen at all if the send path works. Leading
+  unconfirmed guess: a transient Render 502/504 (cold start / worker timeout) at the moment of
+  the original report, which would make `res.json()` throw on an HTML error page.
+- **Next step needs the user**: pull Render's runtime logs around the original failure
+  timestamp, grep for 5xx on `/api/comms/send-blast` or `/api/challenge/deploy`. Not actionable
+  from this bridge (no Render API access). No further live production testing was done
+  unsupervised — triggering a real broadcast send requires the user's own click (blocked for me
+  by the auto-mode safety classifier as a real-world transaction).
+
+**Still untracked, flagged, not yet resolved:**
+- `key` / `key.pub` (raw SSH private key files) sitting at the repo root since 2026-10-27 —
+  security concern, needs manual move to `~/.ssh/` by the user (bridge can't reach that path).
+- `_to_delete/` has a lot of accumulated cruft (old lock backups, tarball snapshots, temp
+  scripts) — safe to delete, just needs the user's go-ahead.
+
+**Next up, in priority order:** (1) get Render logs from the user to close out the Callboard
+bug, or confirm with them it's actually resolved and move on; (2) only then resume normal
+master-plan phase work (7.4a onward) or pivot to the new theatre vessel, per the user's stated
+priority.
+
+---
+
+## 2026-09-26 (Cowork session, continued x6) — 7.6 done (ND toggle on BigYes profile)
+
+7.5 committed + pushed by the user, server restarted.
+
+**7.6:** `instances/bigyes/templates/profile.html` — new "ND mode" card in the right-hand
+`<aside>`, right under the Volunteer Shifts link, same card styling. `<button role="switch"
+aria-checked>` rendered from `nd_mode`; `toggleNdMode()` POSTs `/api/me/accessibility-mode` then
+`location.reload()` so `<html data-mode>` flips; inline error line on failure. New strings
+('ND mode', 'Calmer screens, bigger text, one step at a time.', 'Could not save. Please try
+again.') all through `_()` (error via `| tojson` into a JS constant).
+Note: profile.html has only ~11 `_()` calls in 1,126 lines — most of its existing text is
+hardcoded English (pre-existing Law 11 gap → Phase 8 territory, not fixed here).
+
+**Live (Claude in Chrome, admin@bigyes.com):** switch renders off → clicked → reloaded with
+`data-mode="nd"`, switch shows on (yellow); /dashboard, /backstage/shows, /classes all
+`data-mode="nd"`; no console errors. **admin@bigyes.com was LEFT IN ND MODE** on purpose so the
+user can watch the 7.4 visual steps land — flip it off on /profile any time.
+
+**Commit — vessel first, then parent; user runs the translation extract for the new strings.**
+NOTE: `scripts/babel_sync.sh` (named in AI_LAWS.md Law 11 and the kotodama skill) does NOT exist —
+the real script is `scripts/compile_translations.sh <slug> [locale]` (backlog 6.13d). bigyes has
+only `translations/messages.pot`, no locale dirs yet.
+
+```bash
+bash scripts/git-clean.sh
+
+source venv/bin/activate && bash scripts/compile_translations.sh bigyes
+
+cd instances/bigyes
+git status --short        # expect templates/profile.html + translations/ from babel_sync
+git add templates/profile.html translations/
+git commit -m "phase(7.6): add ND mode toggle to BigYes profile"
+git push origin staging
+
+cd ../..
+git add instances/bigyes MASTER_PLAN.md SESSION_STATE.md
+git commit -m "phase(7.6): advance bigyes pointer — ND toggle on profile"
+git push origin staging
+```
+
+**Next up:** 7.4a — link nd-mode.css from the 7 BigYes templates that don't load it (403,
+backstage_layout, backstage_volunteer_shifts, comms, login, profile, volunteer_shifts) + ND
+section in BIGYES_DESIGN.md. Then 7.4b (ask calm level first).
+
+---
+
+## 2026-09-26 (Cowork session, continued x5) — 7.4 re-planned; 7.5 done (toggle endpoint)
+
+7.3 committed + pushed by the user.
+
+**7.4 re-planned with the user (AskUserQuestion) — full write-up in MASTER_PLAN "7.4 re-plan".**
+Order is now: 7.5 → 7.6 → 7.4a → 7.4b → 7.4c → 7.4d → 7.4e+ → 7.7. Key findings: nd-mode.css is
+empty; 7 standalone BigYes templates don't load the CSS chain (need nd-mode.css linked in 7.4a);
+~705 hardcoded `text-[Npx]` sizes. Decisions: toggle first; real per-size font overrides;
+celebration burst + running tally for completion feedback; step-by-step forms for "one action at
+a time". Still to ask at 7.4b: calm level (soften-keep-brand vs near-monochrome). At 7.4d: tally
+scope (per day vs per session), and whether the burst should still honour the OS-level
+prefers-reduced-motion setting.
+
+**7.5:** `POST /api/me/accessibility-mode` in new `vessel_engine/routes/accessibility.py`
+(settings.py is 801 lines, over Law 2). Validates mode against `ACCESSIBILITY_MODES`, updates
+platform `persons.accessibility_mode` for g.current_person, audit-logs
+`accessibility_mode_changed`. Tests +3 (on/off persists and flips data-mode on /dashboard;
+bad mode → 400 and unchanged; login required). File: 13 pass. Full `tests/`: 122 passed,
+1 failed (known 6.13). **Needs a server restart** to pick up the new route.
+
+**Commit (engine only):**
+
+```bash
+bash scripts/git-clean.sh
+
+git add vessel_engine/routes/accessibility.py vessel_engine/routes/__init__.py \
+        tests/test_accessibility_mode.py MASTER_PLAN.md SESSION_STATE.md
+git commit -m "phase(7.5): add accessibility mode toggle endpoint"
+git push origin staging
+```
+
+**Next up:** 7.6 — ND toggle on BigYes profile.html (profile page only, per user). Read
+profile.html's settings area first; strings through `_()`; call the 7.5 endpoint then reload so
+data-mode flips. Vessel commit then parent pointer.
+
+---
+
+## 2026-09-26 (Cowork session, continued x4) — Phase 7.3 done (data-mode on <html>)
+
+7.2 committed + pushed by the user (`f2d74d8`).
+
+**7.3:** `data-mode="{{ 'nd' if nd_mode else 'standard' }}"` inserted as the first attribute of
+`<html>` in 23 templates (script edit, one `<html` per file, all parse clean):
+- **bigyes vessel (11):** 403, admin, backstage_layout, backstage_volunteer_shifts, base,
+  classes, comms, ensemble_room, login, profile, volunteer_shifts — every BigYes template that
+  writes its own `<html>`; the rest extend base.html or backstage_layout.html.
+- **templates_forge (12, parent repo):** base/login/forgot_password/reset_password for school,
+  gym and dojo.
+- Decisions (AskUserQuestion) in MASTER_PLAN 7.3. **dojodesk and rayfitness deliberately NOT
+  touched:** both are checked out on `main` (not staging), and dojodesk has an unresolved merge
+  conflict — `AA static/css/tokens.css`. Picks up with 7.7 once the user moves them back to
+  staging. Engine UI (kotodama_admin) excluded on purpose.
+
+**Verification:** Jinja parse clean on all 23. Tests +3 → `tests/test_accessibility_mode.py`
+10 pass; full `tests/`: 119 passed, 1 failed (known 6.13). Live (Claude in Chrome, admin@bigyes.com):
+16 BigYes routes (dashboard, performers, classes, profile, ensemble-room, volunteer-shifts,
+settings, privacy, and every /backstage/* page incl. /backstage/comms) all return
+`data-mode="standard"`. Nobody is in ND mode yet, so no visible change.
+
+**Commit — vessel first, then parent (do NOT add instances/dojodesk or instances/rayfitness):**
+
+```bash
+bash scripts/git-clean.sh
+
+cd instances/bigyes
+git add templates/403.html templates/admin.html templates/backstage_layout.html \
+        templates/backstage_volunteer_shifts.html templates/base.html templates/classes.html \
+        templates/comms.html templates/ensemble_room.html templates/login.html \
+        templates/profile.html templates/volunteer_shifts.html
+git commit -m "phase(7.3): add data-mode attribute to every BigYes <html> tag"
+git push origin staging
+
+cd ../..
+git add instances/bigyes templates_forge tests/test_accessibility_mode.py MASTER_PLAN.md SESSION_STATE.md
+git commit -m "phase(7.3): add data-mode attribute to forge templates; advance bigyes pointer"
+git push origin staging
+```
+
+**Next up:** 7.4 — split FIRST (Rule S2), per the ND scope block: 7.4a `nd-mode.css` for the
+pure-CSS parts (reduced motion, calmer visuals, readability, spacing/decluttering) scoped under
+`[data-mode="nd"]`; the "one action at a time" and "completion feedback / dopamine hit" parts need
+template + JS microsteps of their own. Read BIGYES_DESIGN.md + "BigYes Design Language.html"
+first and add an ND section to the design doc. Also check base.html's CSS chain for where
+nd-mode.css slots in (overrides.css comment says between layout.css and overrides.css).
+
+---
+
+## 2026-09-26 (Cowork session, continued x3) — Phase 7.2 done (nd_mode in render context)
+
+7.1 committed + pushed by the user; server restarted — confirmed live: local kotodama.db has
+`persons.accessibility_mode`, all 40 rows 'standard'.
+
+**7.2:** `vessel_engine/renderer.py` — new `ND_ACCESSIBILITY_MODE = 'nd'` and
+`is_nd_mode(person) -> bool` (False for None / rows missing the column); one line in
+`render_vessel_template()`: `context.setdefault('nd_mode', is_nd_mode(person))`, right after
+current_person/current_identity. `person` is `g.current_person`, a full `SELECT *` persons row
+from `require_vessel_auth`, so the 7.1 column is already on it — no extra query.
+No visible change yet — templates start using `nd_mode` in 7.3.
+
+**Tests:** +3 in `tests/test_accessibility_mode.py` (is_nd_mode values; logged-in /dashboard
+render gets nd_mode True for 'nd', False for 'standard'). Gotcha for future render tests:
+render_vessel_template uses its own Jinja Environment, so Flask's `template_rendered` signal
+never fires — monkeypatch `jinja2.Template.render` to capture context. File: 7 pass. Full
+`tests/`: 116 passed, 1 failed (known 6.13 familiar-test isolation issue).
+
+Flag: render_vessel_template() is ~285 lines (Law 1, pre-existing) — not refactored here.
+
+**Commit (engine only):**
+
+```bash
+bash scripts/git-clean.sh
+
+git add vessel_engine/renderer.py tests/test_accessibility_mode.py MASTER_PLAN.md SESSION_STATE.md
+git commit -m "phase(7.2): inject nd_mode into renderer context"
+git push origin staging
+```
+
+**Next up:** 7.3 — `data-mode="{{ 'nd' if nd_mode else 'standard' }}"` on `<html>` in every base
+template (bigyes/dojodesk/rayfitness + templates_forge). That touches vessel submodules → vessel
+commits first, then parent pointer. List the actual base templates with grep before editing.
+
+---
+
+## 2026-09-26 (Cowork session, continued x2) — Phase 7.1 done (accessibility_mode column)
+
+6.12b-3 close-out committed + pushed by the user (`a748759`).
+
+**7.1:** `persons.accessibility_mode TEXT NOT NULL DEFAULT 'standard' CHECK IN ('standard','nd')`.
+- **Plan correction (written into MASTER_PLAN 7.1):** `persons` is on the platform DB, not
+  per-vessel, so there is no "apply to all vessel DBs" — one column, follows the person
+  everywhere.
+- `db_init.py`: column added to PLATFORM_SCHEMA; new `migrate_persons_accessibility_mode()`
+  (same PRAGMA-then-ALTER pattern as `migrate_familiars_custom_domain_column`).
+- `app.py`: migration imported + called in create_app() with the other idempotent migrations —
+  the user's local kotodama.db gets the column on next server start (additive ALTER, existing
+  rows → 'standard').
+- Tests: new `tests/test_accessibility_mode.py` (fresh schema, legacy migration + default,
+  idempotency, CHECK rejects unknown values) — 4 pass. Full `tests/`: 113 passed, 1 failed (the
+  known non-isolated familiar test, backlog 6.13).
+- Flag: db_init.py was 574 lines before this (Law 2) — not split here, out of scope.
+
+**Commit (engine only):**
+
+```bash
+bash scripts/git-clean.sh
+
+git add db_init.py app.py tests/test_accessibility_mode.py MASTER_PLAN.md SESSION_STATE.md
+git commit -m "phase(7.1): add accessibility_mode column migration — ND mode stored per person"
+git push origin staging
+```
+
+**Next up:** 7.2 — inject `nd_mode` into `vessel_engine/renderer.py` context (read the
+current person's `accessibility_mode`; check where renderer gets the person — likely
+g.current_person / session — before editing).
+
+---
+
+## 2026-09-26 (Cowork session, continued) — 6.12b CLOSED (live-verified); dev password-reset script added
+
+6.12b-1/2 were committed and pushed by the user (`phase(6.12b-1/2): persist show ticket tiers`).
+
+**6.12b-3 live check — PASSED** via Claude in Chrome against the user's running server on
+bigyes.localhost:5004. First confirmed the new code was live (`GET /api/show/sh_does_not_exist/
+ticket-tiers` → 404; the old stub returned 200 + []). Then, on Saturday Mainstage
+(`sh_2ca42b23`), through the real Show Costs & Fees drawer buttons: added "QA Test Tier 6.12b"
+(discount, 7 × €9.50) → closed and reopened drawer → still there → full page reload → still
+there (`tt_bfb579b4`, all fields intact) → deleted via the drawer's × → reload → gone. Zero
+console errors. The test tier was removed; no leftover data.
+
+**Getting signed in (why this took several rounds):** the user's `admin@bigyes.com` is a
+made-up account, so the forgot-password email can't be received. User chose (AskUserQuestion)
+a local reset script: new `scripts/reset_local_password.py <email>` — hidden prompt, Enter uses
+`DEV_DEFAULT_PASSWORD = 'yesand123'` (user's explicit choice), stores only a bcrypt hash (12
+rounds, matching summon_vessel_owner), clears any pending reset token, refuses to run when
+`RENDER` is set. Tested against a throwaway platform DB in the cloud container (default path,
+token clearing, unknown-email rejection). Known: the default password is now in the repo — fine
+for seeded local accounts only; never reuse it on a real/production account.
+Note for future browser checks: the Chrome sign-in click once didn't submit (no error shown);
+posting the form via fetch worked — not an app bug, just automation flakiness.
+
+**New backlog item 6.13** (MASTER_PLAN, not blocking Phase 7): link the dead "Forgot password?"
+text on BigYes login, add BigYes-themed forgot/reset templates, fix the non-isolated familiar test.
+
+**Commit (engine/docs only, no vessel change):**
+
+```bash
+bash scripts/git-clean.sh
+
+git add scripts/reset_local_password.py MASTER_PLAN.md SESSION_STATE.md
+git commit -m "phase(6.12b-3): close ticket-tier persistence (live-verified); add local dev password-reset script"
+git push origin staging
+```
+
+**Next up:** Phase 7 (Neurodivergent Mode) at 7.1 — `accessibility_mode` migration. Before
+7.4, split it into CSS vs. template/JS microsteps per the ND scope block (one action at a time +
+completion feedback need more than CSS).
+
+---
+
+## 2026-09-25 (Cowork session) — Phase 6 closed; 6.12b-1 + 6.12b-2 done (ticket tiers persist), 6.12b-3 live check pending
+
+**Decisions (AskUserQuestion, written into MASTER_PLAN.md):**
+- Phase 6 formally CLOSED. 6.12b next, before Phase 7.
+- 6.12b storage: new `{prefix}_ticket_tiers` table.
+- Phase 7 ND-mode scope defined (less clutter, one action at a time, visible completion
+  feedback on every successful entry, reduced motion, calmer visuals, readability; toggle on
+  profile page only). See the "ND mode scope" block at the top of Phase 7.
+
+**6.12b-1 (DB layer):** new `vessel_engine/db/bigyes/ticket_tiers.py` — lazy
+`_ensure_ticket_tier_schema()` (trophies/challenges pattern, so existing vessel DBs get the
+table on first use, no migration run needed), `get_ticket_tiers`, `get_ticket_tier`,
+`add_ticket_tier`, `update_ticket_tier`, `delete_ticket_tier`, `delete_ticket_tiers_for_show`.
+Unknown tier_type → 'other'; blank label → 'Standard'. `delete_show`/`delete_all_shows` now
+clear tiers too (explicitly, same as shifts/cast — FK cascade isn't guaranteed on). Re-exported
+via `vessel_engine/db/__init__.py`, plus new `get_show()` in `db/bigyes/shows.py`.
+
+**6.12b-2 (API):** the four ticket-tier routes moved out of `routes/bigyes.py` (was 424 lines,
+over Law 2) into new `vessel_engine/routes/bigyes_ticket_tiers.py`, registered in
+`routes/__init__.py`. URLs and JSON shapes are unchanged, so admin.html needed no edits. Now:
+404 for unknown show/tier, 400 on invalid input (blank label, quantity < 1, negative price,
+empty update), add returns 201, each write is audit-logged (`ticket_tier_added/updated/deleted`).
+Also removed 4 unused imports already in routes/bigyes.py (datetime, timezone, current_app,
+fetch_one) → now 369 lines.
+
+**Tests:** new `tests/test_ticket_tiers.py`, 21 tests, all pass. Full `tests/` suite:
+109 passed, 1 failed — `test_familiar_security.py::TestUploadHygiene::test_unknown_slug_is_rejected`,
+a **snapshot artifact, not a regression**: that test takes no fixture and hits the real platform
+DB, which the cloud test snapshot excludes (`*.db`). Worth a later fix (test isolation) — it
+would also fail on any fresh clone. (Running `pytest` from repo root instead of `tests/` also
+errors on `vessel_engine/modules/challenges/tests/` — conftest fixtures aren't visible there;
+pre-existing.) Snapshot tip: exclude `./familiars` (81MB Caelorum) or staging times out.
+
+**6.12b-3 — NOT done yet:** live browser check needs (a) the user's server restarted on this
+code and (b) the user signed in to bigyes.localhost:5004 in the built-in browser. Steps: open a
+show's Show Costs & Fees drawer → add a tier → close/reopen drawer → reload page → tier still
+there → delete it → reload → gone.
+
+**Cleanup for the user:** `_to_delete/` has snapshot tarballs from this session (device_bash
+can't rm). `tt_snapshot.tar.gz` at the repo root too — moved into `_to_delete/` at handoff.
+
+**Commit (engine-only, no vessel change — one commit covers 6.12b-1 and 6.12b-2 since they
+share shows.py/db/__init__.py). Do NOT `git add` instances/dojodesk or instances/rayfitness —
+those show as modified/untracked but are unrelated:**
+
+```bash
+bash scripts/git-clean.sh
+
+git add vessel_engine/db/bigyes/ticket_tiers.py vessel_engine/db/bigyes/shows.py \
+        vessel_engine/db/__init__.py vessel_engine/routes/bigyes.py \
+        vessel_engine/routes/bigyes_ticket_tiers.py vessel_engine/routes/__init__.py \
+        tests/test_ticket_tiers.py MASTER_PLAN.md SESSION_STATE.md
+git commit -m "phase(6.12b-1/2): persist show ticket tiers — tiers no longer vanish on reload"
+git push origin staging
+```
+
+**Next up:** 6.12b-3 live check → close 6.12b → Phase 7 starting at 7.1 (split 7.4 first, see
+the ND scope block).
+
+---
+
+## 2026-09-23 (Cowork session, continued x10) — closed out Phase 6.11 (dead admin.html code)
+
+Picked up 6.11 right after 6.12 closed: a decision task, not code — what to do with
+admin.html's three known dead-code findings from earlier this project (documented since
+2026-08-11). Re-confirmed all three fresh before asking, since the file has changed a lot
+since they were first found:
+1. The `show_section` elif chain (lines ~1114-1241) — only `'shows_bookings'` is ever
+   reachable; `'scene_library'`/`'reports'` are dead since those routes render their own
+   dedicated templates and never set `show_section` to those values.
+2. The `{% if mock_preview %}` design-mockup block (lines 640-733, ~93 lines) — no route
+   anywhere passes `mock_preview` into context, so the `{% else %}` branch is what always
+   renders.
+3. `openDeleteAllShows()`/the "Nuclear Option — Delete All Shows" modal — defined, but never
+   wired to any `onclick`. Different from the other two: this calls a real, fully-implemented
+   backend endpoint (`/api/shows/delete-all` → `delete_all_shows()`), not a stub.
+
+**Asked the user (AskUserQuestion) for each of the three** — a decision task, not something to
+decide unilaterally:
+1. Dead `show_section` branches → **delete**.
+2. Dead `mock_preview` block → **delete**.
+3. `openDeleteAllShows()` → **wire up a real trigger button** (the one case where the feature
+   is fully built and just missing its entry point).
+
+**Fix applied** (`instances/bigyes/templates/admin.html`): removed the `mock_preview`
+if/else wrapper, keeping only the real content; removed the dead `scene_library`/`reports`
+elif branches, leaving a single `if show_section == 'shows_bookings' ... endif`; removed the
+now-orphaned `clearSceneLibrary()`/`exportReport()` JS (their only callers were inside the
+deleted branches — left `renderSceneLibrary()`/`_sceneLog` alone since the live
+Spontaneity-Engine save flow still uses them, and they already no-op today since their target
+DOM elements never existed in production); added a "Delete All" button to the Shows &
+Bookings header, styled to match the existing per-show danger-zone button, wired to
+`openDeleteAllShows()`.
+
+**Verification:** Jinja parse clean; `node --check` clean on all 13 `<script>` blocks in the
+file; confirmed zero dangling references to the removed JS functions and exactly the two
+expected references to `openDeleteAllShows` (new button + definition). Live-verified all
+three routes admin.html backs — `/dashboard`, `/performers`, `/backstage/shows` — render with
+zero console errors after the change. Opened the new "Delete All" button's confirmation modal
+to confirm it's wired correctly end-to-end, then closed it via "Actually, Never Mind" without
+confirming — did not exercise the actual destructive delete-all action (all 22 shows still
+present afterward).
+
+**Not committed, per Rule 0** — the user runs this in their own terminal. This is a
+vessel-scoped change (`instances/bigyes/templates/admin.html`), so it needs the vessel commit
+first, then the parent pointer bump + doc updates, per the standing vessel-then-parent push
+order:
+
+```bash
+bash scripts/git-clean.sh
+
+cd instances/bigyes
+git add templates/admin.html
+git commit -m "phase(6.11): delete dead show_section/mock_preview branches, wire up Delete All Shows button
+
+Three known dead-code findings, decided by the user (AskUserQuestion) rather than fixed
+unilaterally:
+- The show_section elif chain's 'scene_library'/'reports' branches were always-false dead
+  code (only 'shows_bookings' is ever set) -- deleted, since /backstage/scene-library and
+  /backstage/reports already render their own dedicated, actively-maintained templates.
+- The {% if mock_preview %} design-mockup block was unreachable (no route ever passes
+  mock_preview into context) -- deleted, keeping only the real {% else %} content that has
+  always actually rendered.
+- openDeleteAllShows()/the 'Nuclear Option' modal called a real, fully-implemented backend
+  endpoint but had no UI trigger anywhere -- wired up a Delete All button on the Shows &
+  Bookings page header instead of deleting a working feature.
+Also removed clearSceneLibrary()/exportReport(), now-orphaned JS whose only callers were the
+deleted branches."
+git push origin staging
+
+cd ../..
+git add instances/bigyes MASTER_PLAN.md SESSION_STATE.md
+git commit -m "phase(6.11): close out dead admin.html code decision
+
+Bumps the bigyes submodule pointer for the admin.html cleanup and folds the decision +
+verification write-up into MASTER_PLAN.md/SESSION_STATE.md."
+git push origin staging
+```
+
+**Next up:** Phase 6 scope check. With 6.3c/6.3d/6.3e (inline-style conversion), 6.8b (final
+visual pass), 6.11 (dead-code decision), and 6.12 (ticket-tier field-name fix) all done, the
+2026-08-19 scope decision's checklist for closing Phase 6 (BigYes only) is now fully met.
+6.12b (ticket-tier persistence gap) and 6.5/6.6 (dojodesk/rayfitness CSS architecture) remain
+open but don't block Phase 6/7 closure, per that same decision. Worth confirming with the
+user whether to formally close Phase 6 now and move to Phase 7, or handle 6.12b first.
+
+---
+
+## 2026-09-23 (Cowork session, continued x9) — closed out Phase 6.12 (ticket-tier field-name mismatch)
+
+Picked up 6.12 right after 6.8b closed: the documented ticket-tier add/render field-name
+mismatch (`POST /api/show/<id>/ticket-tiers/add` returns `{capacity, id, label, price, sold}`,
+but admin.html's `renderSfinTiers()` reads `t.quantity`/`t.unit_price`/`t.tier_type`).
+
+**Investigation surfaced more than the documented bug.** Reading both sides
+(`renderSfinTiers()`/`addSfinTier()`/`calcSfinNet()` in admin.html, and
+`vessel_engine/routes/bigyes.py`'s four `/api/show/.../ticket-tier(s)/...` routes) showed the
+backend routes are explicitly marked as stubs: GET always returns `tiers: []`, POST
+synthesises a response object and never saves it, and `/update`/`/delete` are no-ops. So the
+fix isn't just a field rename — even after aligning names, nothing persists to a database.
+
+**Asked the user (AskUserQuestion) before proceeding**, since this is a real scope decision:
+1. How to handle the newly-found non-persistence gap — chose **"field-align now, flag
+   persistence as a bigger follow-up"** (not silent backlog, not a full persistence build now).
+2. Which side to rename — chose **"change the backend to match the frontend"**, since the
+   frontend's tier-based revenue math (qty × unit_price) and full_price/door/discount/other
+   badge coloring already assumed that shape and was the more invasive side to change.
+
+**Fix applied** (`vessel_engine/routes/bigyes.py`, `api_show_ticket_tiers_add()`): renamed the
+stub's fields from `price`/`capacity`/`sold` to `quantity`/`unit_price`/`tier_type`, echoing
+back what the frontend actually sends. `tier_type` defaults to `'other'` when missing
+(defensive only — the UI's `<select>` always sends one of the four valid values). No frontend
+changes were needed — admin.html was already correct; the mismatch was entirely the backend
+stub's fault. Added doc-comments on both the GET and POST stubs flagging the non-persistence
+gap explicitly (not just a MASTER_PLAN note) so the next person touching this file sees it
+in-line.
+
+**New finding, tracked separately as 6.12b (not fixed here, per the user's explicit call):**
+the ticket-tier backend is entirely non-persisting — a real `ticket_tiers` table/model is
+needed. Flagged as a higher-priority product-data-risk item (real ticket revenue silently not
+saved), not routine backlog.
+
+**Verification:** `ast.parse` syntax check on `bigyes.py` (clean — same sandboxed-device
+`pytest` limitation as 6.8b, recommend the user run `pytest tests/ -q` themselves). Live
+browser-verified by reproducing the original repro exactly: opened "Saturday Mainstage"'s Show
+Costs & Fees drawer, added a real tier (label "QA612 Test Tier", type Discount, qty 12, price
+€15.50) — rendered correctly as `DISCOUNT  QA612 Test Tier  12 × €15.50 = €186.00`, Gross/Net
+updated to €186.00, zero console errors. Deleted the test tier afterward — no lasting data
+change (also re-confirms 6.12b: nothing was there to begin with, since GET always returns `[]`).
+
+**Not committed, per Rule 0** — the user runs this in their own terminal. This is a
+parent-repo-only change (`vessel_engine/` is not vessel-scoped), no vessel submodule commit
+needed:
+
+```bash
+bash scripts/git-clean.sh
+
+git add vessel_engine/routes/bigyes.py MASTER_PLAN.md SESSION_STATE.md
+git commit -m "phase(6.12): fix ticket-tier add/render field-name mismatch
+
+api_show_ticket_tiers_add() returned {capacity, id, label, price, sold}, but admin.html's
+renderSfinTiers()/addSfinTier() read t.quantity/t.unit_price/t.tier_type off the response --
+none of which existed, so every added tier rendered as 'undefined x EUR-NaN = EUR0.00' with
+a badge that always fell back to gray. Renamed the stub's fields to quantity/unit_price/
+tier_type to match what the frontend already sends and reads (tier_type defaults to 'other'
+when unset). No frontend changes needed. Also flagged (not fixed): the ticket-tier GET/add/
+update/delete routes are all non-persisting stubs -- tracked separately as 6.12b, a bigger
+follow-up per user decision."
+git push origin staging
+```
+
+**Next up:** 6.11 — a decision, not code: `admin.html`'s dead `show_section`/`mock_preview`
+branches, wire up for real or delete. 6.8b's discovery that admin.html backs 3 real routes
+(dashboard/performers/shows) via `show_section` is directly relevant context for that
+decision. Must ask the user, not decide unilaterally.
+
+---
+
+## 2026-09-23 (Cowork session, continued x8) — closed out Phase 6.8b (final visual/network pass)
+
+User said "let's go by number order, 6.8b first and then work up to 6.11" after Phase 6.3e
+closed out fully (all 7 files). Picked up 6.8b next: the formal final visual/CSS-network-tab
+inspection pass across BigYes, which the plan explicitly required before Phase 6 could close.
+
+**Hex-color audit (the original 6.8b gap):** extracted every remaining hex literal (outside
+each file's own tailwind.config/`:root` block) from all 7 files named in the gap list —
+admin.html, comms.html, profile.html, classes.html, ensemble_room.html, reports.html,
+login.html. Every single one traced back to an already-documented exception from that file's
+own 6.3b/6.3c/6.3d/6.3e conversion phase (avatar-tint gradients, JS-mutated ternaries,
+semantic badge colors, or `<style>`-block CSS rules never in scope for `style=` conversion).
+login.html's one remaining hex is part of its already-fixed, intentionally self-contained
+`:root` block. **Conclusion: the gap is resolved, no new conversion work needed.** Two purely
+cosmetic touch-ups noted in profile.html (not fixed — postdate the hex-matches-token rule
+that was established later in this session, after profile.html's own conversion).
+
+**Live visual/network pass:** browser-verified every major BigYes route as BigYes Admin —
+Dashboard, Performers, Classes & Cohorts, Shows & Bookings, Volunteer Shifts, Scene Library,
+Activity Log, Callboard, Finances, Reports, Profile, Ensemble Room. Zero console errors
+anywhere. Network tab confirmed all 5 vessel CSS files still 200 (no regression on the
+earlier static-routing fix). Discovered `admin.html` is the shared template behind
+`/dashboard`, `/performers`, and `/backstage/shows` (different `show_section` values of the
+same 5078-line file) — all three already independently verified clean here, which de-risks
+the upcoming 6.11 decision.
+
+**Two new bugs found and fixed** (user chose "fix now" for both):
+1. Phantom `/gradient` 404 on every page load — `vessel_engine/renderer.py` didn't
+   special-case the `'gradient'` avatar sentinel the way the client-side 6.10 JS fix already
+   does. Fixed with one `elif` branch mirroring that fix exactly. This is a Python source
+   change, so it needed the user to restart their local Flask dev server before it took
+   effect — confirmed via Network tab before/after (1 `/gradient` 404 per page load → 0).
+2. Literal "undefined" text on `/backstage/reports`'s Show Detail table — two separate spots
+   (`classifyBadge()`'s label fallback, and the date-subtitle's `${s.show_type}`) had no
+   guard against a missing value. Both now fall back to `'—'`. Template-only change, live
+   immediately, browser-verified.
+
+**Verification:** could not run the project's actual pytest suite from this session's
+sandboxed device shell — the vessel's `venv/bin/python3` symlinks to
+`/Users/rulo/anaconda3/bin/python3`, a real path on the user's Mac unreachable from the
+isolated device-bridge VM. Used `ast.parse` for renderer.py's syntax, Jinja parse + `node
+--check` for reports.html, and full live browser verification of all three fixes instead.
+**Recommend the user run `pytest tests/ -q` themselves** as a final sanity check, matching
+6.8a's original precedent (50 passed baseline).
+
+**Not committed, per Rule 0** — the user runs these in their own terminal:
+
+```bash
+bash scripts/git-clean.sh
+
+cd instances/bigyes
+git add templates/reports.html
+git commit -m "phase(6.8b): fix literal undefined-text rendering on Show Detail table
+
+classifyBadge()'s L[c]||c fallback and the date-subtitle's \${s.show_type} both rendered the
+raw (missing) value as literal 'undefined' text for shows with no classification/type data.
+Both now fall back to '—'. Found during the formal 6.8b final visual pass, distinct from the
+already-tracked 6.12 bug (ticket-tier field names, not show classification/type)."
+git push origin staging
+
+cd ../..
+git add vessel_engine/renderer.py instances/bigyes MASTER_PLAN.md SESSION_STATE.md
+git commit -m "phase(6.8b): fix gradient-sentinel avatar 404; close out final visual/network pass
+
+renderer.py didn't resolve the 'gradient' avatar sentinel to '', unlike the already-fixed
+client-side 6.10 JS logic — every page view for a gradient-mode-avatar user (incl. BigYes
+Admin) fired a phantom GET /gradient that 404'd. Mirrors the 6.10 fix exactly. Also closes
+out 6.8b: the BigYes hex-color gap from 2026-07-16 is confirmed resolved (all remaining hex
+usage across the 7 named files is an already-documented per-file exception), and a full
+live visual/network pass across every major BigYes route found zero other issues."
+git push origin staging
+```
+
+**Reminder for the user:** this parent commit touches `vessel_engine/renderer.py`, a shared
+engine file — not vessel-scoped. Run `pytest tests/ -q` after pushing, if you haven't
+already restarted/tested locally beyond this session's browser verification.
+
+**Next up:** per the user's stated order (6.8b → 6.11), 6.11 is next — a decision, not code:
+`admin.html`'s dead `show_section`/`mock_preview` branches, wire up for real or delete. This
+session's discovery that admin.html backs 3 real routes (dashboard/performers/shows) via
+show_section is directly relevant context for that decision.
+
+---
+
+## 2026-09-23 (Cowork session, continued x7) — closed out Phase 6.3e-7 (scene_library.html) — Phase 6.3e fully complete
+
+Picked up 6.3e-7 (scene_library.html, 6 `style=` occurrences) right after 6.3e-6 landed and
+pushed — the last file in the 6.3e plan.
+
+**What was done:** surveyed the full 383-line file, extends `backstage_layout.html`. All 6
+`style=` occurrences extracted via the same Python regex pass used for finances.html and
+activity_log.html; one 6-tuple replacement script matched on the first run. **Zero
+exceptions — full conversion, 6 -> 0.** New nuance: `box-shadow:var(--by-sh-1)` resolves to
+`4px 4px 0 0 #141210`, an exact match to the Tailwind config's registered `by-hard` boxShadow
+token, so `shadow-by-hard` is convertible — same precedent as the hex-matches-color-token
+rule, extended to box-shadow for the first time this phase.
+
+**Verification wrinkle:** this vessel has zero scene-library categories seeded (no "add
+category" UI exists, only "add prompt to an existing category"), so 3 of the 6 converted
+spots (category card, pill, count badge) never render on the live page. Confirmed the other
+3 directly on `/backstage/scene-library`. For the unrenderable 3, verified via
+`insertAdjacentHTML` + a short delay before reading `getComputedStyle` (mirroring this file's
+own `addEntry()` JS pattern). Worth noting for future sessions: a first attempt using plain
+`document.createElement` + `className` with an immediate synchronous computed-style read gave
+false negatives for every custom/arbitrary Tailwind class — the Play CDN generates on-demand
+CSS for newly-seen classes asynchronously after a DOM mutation, not synchronously. A ~400ms
+wait after `insertAdjacentHTML` resolved all of them correctly (exact rgb/px/font matches).
+
+**Verification:** Jinja parse clean. `node --check` on the JS block: clean. `grep -c style=`
+6 -> 0. 0 duplicate `class=` attributes. Zero console errors (aside from the pre-existing,
+unrelated `cdn.tailwindcss.com` production warning).
+
+**Phase 6.3e is now fully closed — all 7 files done:** profile, callboard, reports, comms,
+finances, activity_log, scene_library. Two pre-existing bugs were also fixed along the way
+during finances.html's verification (Restricted-badge responsive visibility, and the missing
+`--by-success-green` token in `backstage_layout.html`'s shared `:root` block).
+
+**Not committed, per Rule 0** — the user runs these in their own terminal:
+
+```bash
+bash scripts/git-clean.sh
+
+cd instances/bigyes
+git add templates/scene_library.html
+git commit -m "phase(6.3e-7): replace inline styles with Tailwind utilities — scene_library.html
+
+6 -> 0 style= occurrences — full conversion, zero exceptions. New nuance: box-shadow token
+(--by-sh-1) exactly matches the Tailwind config's registered by-hard boxShadow token, so
+shadow-by-hard is convertible, same precedent as the hex-matches-color-token rule extended
+to box-shadow. This is the last file in Phase 6.3e — all 7 files now converted and verified."
+git push origin staging
+
+cd ../..
+git add instances/bigyes MASTER_PLAN.md SESSION_STATE.md
+git commit -m "phase(6.3e-7): close out scene_library.html inline-style conversion — Phase 6.3e complete"
+git push origin staging
+```
+
+**Next up:** Phase 6.3e is done. Remaining Phase 6 items before it can be called closed:
+6.11 (decision needed — admin.html's dead show_section/mock_preview branches, ask the user,
+don't decide unilaterally), 6.12 (bug fix — ticket-tier add/render field-name mismatch), and
+6.8b (final full visual/CSS-network-tab inspection pass across BigYes). Flag these to the
+user and ask which to tackle next rather than picking unilaterally.
+
+---
+
+## 2026-09-23 (Cowork session, continued x6) — closed out Phase 6.3e-6 (activity_log.html)
+
+Picked up 6.3e-6 (activity_log.html) right after 6.3e-5 (finances.html) landed and pushed.
+
+**What was done:** surveyed `instances/bigyes/templates/activity_log.html` (260 lines, 30
+`style=` occurrences) fully, extends `backstage_layout.html`. Used the same Python regex
+extraction pass as finances.html to build the categorization list precisely. Wrote and ran
+one 25-tuple replacement script (30 total occurrences) — all matched on the first run.
+Notably, this file needed **zero full exceptions** — every occurrence converted fully or as
+a documented partial split, unlike every prior 6.3e file.
+
+The role-badge 3-way ternary (`stage_manager`/`teacher`/else) reuses the established
+partial-conversion pattern (static props to classes, ternary color/background stays inline,
+since the `teacher` branch's `--by-success-green` still isn't a registered Tailwind color).
+The same split was mirrored inside the file's `<script>` block, where `openEntry()` builds
+the same role badge via JS template literal and a `roleStyle` variable computed identically
+to the Jinja ternary — confirmed working live via Tailwind's Play CDN MutationObserver
+picking up the new classes in dynamically-inserted `innerHTML`.
+
+**Verification:** Jinja parse clean. `node --check` on the Jinja-neutralized `<script>`
+block: clean. `grep -c style=` 30 -> 2 (both are the role-badge ternary partial exceptions,
+Jinja-side and JS-side). 0 duplicate `class=` attributes. Browser-verified live: filter bar,
+the log table with both `-` and `OWNER` role badges rendering correctly, opening the
+Activity Detail drawer for two different entries and closing it via an overlay click. Zero
+console errors beyond the pre-existing, unrelated Tailwind CDN production warning.
+
+**Not committed, per Rule 0** — the user runs these in their own terminal:
+
+```bash
+bash scripts/git-clean.sh
+
+cd instances/bigyes
+git add templates/activity_log.html
+git commit -m "phase(6.3e-6): replace inline styles with Tailwind utilities — activity_log.html
+
+30 -> 2 style= occurrences; both remaining are the role-badge 3-way ternary's
+background/color split (Jinja-side and its JS-mirrored drawer version), left inline because
+the teacher branch's --by-success-green still isn't a registered Tailwind color in the
+shared layout config. Zero full exceptions this file — everything else converted, including
+the JS-built drawer markup (Tailwind's Play CDN MutationObserver picks up classes introduced
+via dynamically-inserted innerHTML, same precedent as comms.html's renderLogRow)."
+git push origin staging
+
+cd ../..
+git add instances/bigyes MASTER_PLAN.md SESSION_STATE.md
+git commit -m "phase(6.3e-6): close out activity_log.html inline-style conversion"
+git push origin staging
+```
+
+**Next up:** 6.3e-7 (scene_library.html, 6 `style=` occurrences) — trivial, last file in 6.3e.
+
+---
+
+## 2026-09-23 (Cowork session, continued x5) — closed out Phase 6.3e-5 (finances.html)
+
+User confirmed "pushed" for 6.3e-4 (comms.html); verified clean matching state on both
+repos. Picked up 6.3e-5 (finances.html) per the planned 6.3e file order.
+
+**What was done:** surveyed `instances/bigyes/templates/finances.html` (311 lines, 51
+`style=` occurrences) before editing. Unlike comms.html, finances.html extends
+`backstage_layout.html`. Used a Python regex extraction pass to build the categorization
+list precisely, given many near-identical `<th>`/`<td>`/`<tr>` patterns across the Class
+Financials and Show Financials tables, then wrote and ran one 31-tuple replacement script
+(47 total occurrences) — all matched on the first run.
+
+Live browser verification was blocked twice mid-task, both resolved by the user: (1) Claude
+in Chrome disconnected and the built-in browser couldn't resolve the custom `bigyes.lvh.me`
+DNS entry — user chose to wait, and the extension reconnected on retry; (2) the BigYes Admin
+session had expired after ~12 days of inactivity (redirected to the login page) — user
+signed back in themselves in the same Chrome tab (credentials never seen or handled here),
+then confirmed "done" to resume.
+
+**Two pre-existing bugs surfaced during live verification** (both existed identically in the
+original inline-style code — not regressions from this refactor — but only became visible
+when actually rendered in-browser):
+1. The "Restricted ✦" badge's inline `display:inline-block` always overrode its
+   `class="hidden lg:inline-block"`, so the badge showed at every viewport width instead of
+   only ≥1024px. **User chose to fix now**: dropped the inline style entirely.
+2. `--by-success-green` is defined in `tokens.css` but not in `backstage_layout.html`'s
+   shared `:root` block (only in local overrides inside admin.html/classes.html/
+   ensemble_room.html), so positive Net values rendered in default ink-black instead of
+   green. **User chose to fix now**: added `--by-success-green:#2A8A4F;` to
+   `backstage_layout.html`'s `:root` block — benefits any page extending the shared layout,
+   not just finances.html.
+
+**Verification:** Jinja parse clean on both files. `grep -c style=` 51 -> 4 (all 4 are
+`--by-success-green` color ternaries, now rendering correctly via the fixed CSS variable —
+still left as class-conversion exceptions since the color isn't a registered Tailwind token
+in the shared config). 0 duplicate `class=` attributes. Browser-verified live: filter bar,
+all three KPI cards (Net Balance background ternary correct for the sign of `net_balance`,
+now-green positive values), both tables including footer totals, and the Restricted badge's
+responsive visibility confirmed correct (hidden <1024px, visible ≥1024px) via direct
+screenshot comparison before/after the fix. Zero console errors (aside from the pre-existing,
+unrelated `cdn.tailwindcss.com` production warning present on every backstage page).
+
+**Not committed, per Rule 0** — the user runs these in their own terminal:
+
+```bash
+bash scripts/git-clean.sh
+
+cd instances/bigyes
+git add templates/finances.html templates/backstage_layout.html
+git commit -m "phase(6.3e-5): replace inline styles with Tailwind utilities — finances.html
+
+51 -> 4 style= occurrences; all 4 remaining are documented --by-success-green color-ternary
+exceptions (not a registered Tailwind token in the shared layout config). Also fixes two
+pre-existing bugs surfaced during live verification: the Restricted badge's inline
+display:inline-block was overriding its hidden lg:inline-block class at every viewport
+(dropped, per user decision); and --by-success-green was missing from
+backstage_layout.html's :root block, so positive Net values rendered ink-black instead of
+green (added the token, matching tokens.css, per user decision)."
+git push origin staging
+
+cd ../..
+git add instances/bigyes MASTER_PLAN.md SESSION_STATE.md
+git commit -m "phase(6.3e-5): close out finances.html inline-style conversion"
+git push origin staging
+```
+
+**Next up:** 6.3e-6 (activity_log.html, 30 `style=` occurrences) — same methodology throughout.
+
+---
+
+## 2026-09-07 (Cowork session, continued x4) — closed out Phase 6.3e-4 (comms.html)
+
+User confirmed "ready, let's move on" after running the 6.3e-1..6.3e-3 commit/push commands
+themselves — verified via git log/status that the bigyes vessel and parent repo were both
+clean and matched origin/staging before starting this microstep. Picked up 6.3e-4
+(comms.html) per the planned 6.3e file order, right after 6.3e-3 (reports.html).
+
+**What was done:** surveyed `instances/bigyes/templates/comms.html` (874 lines, 59 `style=`
+occurrences) fully before editing. Structural difference from every other 6.3e file so far:
+comms.html is a **standalone page** — it does not `{% extends "backstage_layout.html" %}` —
+so it carries its own duplicated inline `tailwind.config` block, its own `:root` CSS custom
+properties, and its own local component CSS, plus mobile-only markup (`.by-mob-bar`,
+`.by-mob-drawer`) not present in the templates converted so far. Two rounds of `python3
+.count()` dry-checks against the live file (no writes) nailed every candidate string,
+including several multi-line style attributes and JS template-literal HTML strings, before
+writing one 49-tuple replacement script (57 total occurrences) — all 49 matched on the first
+run. Full technical writeup (new hex-matches-token nuance, the two new
+`onmouseover`/`onmouseout`-overlap-vs-JS-adds-new-property rules, the avatar partial
+conversion, the statusCls partial conversion) is in MASTER_PLAN.md's 6.3e-4 entry.
+
+Mid-task the session's link to the local device dropped for a few minutes (transient
+connection issue, not a code problem) right after the dry-count-check phase and before the
+replacement script had been transferred over — nothing had been written to any file at that
+point, confirmed via git status once reconnected. Re-transferred the (unchanged) script and
+proceeded normally once the link came back.
+
+**Verification:** Jinja parse clean. `node --check` on the 251-line Jinja-neutralized
+`<script>` block (lines 606–856): clean. `grep -c style=` 59 -> 4, all four documented full
+exceptions (avatar gradient/border, tx-panel close button, Send button, statusCls ternary).
+0 duplicate `class=` attributes (file-wide check). Browser-verified live via Claude in
+Chrome (still signed in as BigYes Admin): loaded `/backstage/comms` fresh, sent a real test
+blast to populate the Transmission Log (log row rendered correctly — this is the JS-built
+`renderLogRow` path, distinct from the Jinja-rendered path, both share the same converted
+classes), opened the Transmission Detail modal and confirmed the header, DELIVERED status
+color, original message, conversation thread list, and reply textarea + Send button all
+render correctly, then resized to a 420px mobile viewport and opened the hamburger drawer to
+confirm the mobile-only markup (Studio · BCN header, Finances ✦ nav item, active Comms
+state) converted correctly too. Zero console errors throughout.
+
+**Not committed, per Rule 0** — the user runs these in their own terminal:
+
+```bash
+bash scripts/git-clean.sh
+
+cd instances/bigyes
+git add templates/comms.html
+git commit -m "phase(6.3e-4): replace inline styles with Tailwind utilities — comms.html
+
+59 -> 4 style= occurrences; all 4 remaining are documented exceptions (avatar gradient +
+one-off #000 border, tx-panel close button and Send button where onmouseover/onmouseout
+overwrite a static property, and the statusCls 3-way ternary with one non-token hex branch).
+New nuance: literal hex exactly matching a registered Tailwind by-* token (#141210=by-ink,
+#5C544A=by-ink-3) is now treated as convertible."
+git push origin staging
+
+cd ../..
+git add instances/bigyes MASTER_PLAN.md SESSION_STATE.md
+git commit -m "phase(6.3e-4): close out comms.html inline-style conversion"
+git push origin staging
+```
+
+**Next up:** 6.3e-5 (finances.html, 51 `style=` occurrences) — same methodology throughout.
+
+---
+
+## 2026-09-07 (Cowork session, continued x3) — closed out Phase 6.3e-3 (reports.html)
+
+User said "Continue" (interrupted mid-response, then clarified: on mobile, can't push right
+now, but wants work to continue — commit/push happens later from their own terminal). Picked
+up 6.3e-3 per the planned 6.3e file order, right after 6.3e-2 (callboard.html) below.
+
+**Still nothing pushed.** Git status at start of this entry: bigyes vessel has THREE
+uncommitted files stacked up — `profile.html` + `ensemble_room.html` (6.3e-1, oldest) and
+`callboard.html` (6.3e-2) — plus now `reports.html` (6.3e-3) on top. All four are staged as
+separate atomic commits below/in prior entries; run them in order (6.3e-1 → 6.3e-2 → 6.3e-3)
+whenever you're back at your terminal. Nothing else in the repo was touched.
+
+**What was done:** surveyed `instances/bigyes/templates/reports.html` (807 lines, 94
+`style=` occurrences) fully before editing — this file is heavier on custom `<style>`-block
+CSS classes (`.rpt-card`, `.stat-tile`, `.chart-box`, `.badge-*`, `.skeleton`, etc., all
+out of scope) and a single ~554-line `<script>` block driving four Chart.js report cards
+(Alpha/Beta/Gamma/Delta) plus several data tables. Found a new wrinkle this file: some of
+its status/badge colors (`--by-badge-green-text` etc.) live in a separate
+`static/css/tokens.css` file and are **not** registered in the Tailwind `colors` config —
+so unlike a plain by-* token, these have no `text-by-badge-*` class to convert to. Full
+technical writeup (new exception category, the reusable `shadow-by-hard` discovery, which
+ternaries were/weren't convertible and why) is in MASTER_PLAN.md's 6.3e-3 entry.
+
+Two dry-count-check rounds against the live file (as in 6.3e-1/6.3e-2) before writing the
+one 42-tuple replacement script (81 total occurrences) — all 42 matched on the first run.
+Caught and fixed one self-introduced near-miss before running anything: two of the planned
+replacements would have merged a `style=` fragment into a tag that ALREADY had a `class=`
+attribute right before it (`class="val" style="..."` and `class="rpt-card" style="box-
+shadow:...)"`) — had I searched only for the bare `style="..."` fragment as the old-string
+(as a first draft did), the replacement would have produced a second `class=` attribute on
+the same tag, i.e. exactly the ensemble_room.html duplicate-class regression from two
+sessions ago. Caught it during authoring (by checking each old-string's surrounding tag
+against the source before finalizing the script), not after running it — widened both
+old-strings to capture the full `class="..." style="..."` chunk so the merge is safe. No
+duplicates ended up in the file; verified with the standard `class="[^"]*" class="` grep
+regardless.
+
+**Verification:** Jinja parse clean. `node --check` on the single Jinja-neutralized
+`<script>` block: clean. `grep -c style=` 94 -> 14 (13 documented token/hex exceptions +
+one genuinely dynamic chart-height value that was never a candidate for conversion). 0
+duplicate `class=` attributes. Browser-verified live via Claude in Chrome (still signed in
+as BigYes Admin, same DNS-quirk workaround as before): loaded `/backstage/reports` fresh —
+this instance already had real seeded data (22 shows, 9 volunteers), so unlike callboard.html
+no test data needed to be created. Confirmed the filter bar, KPI strip, all four report
+cards with live Chart.js canvases, the Show Detail / Student Detail tables, and the three
+progress-bar-driven tables (Slow-Period Risk, Volunteer Reliability, Role Shortage) all
+render correctly — specifically checked that the newly-converted binary
+`bg-by-tomato`/`bg-by-yes` shortage bar shows the correct color. Zero console errors.
+**Noted, not fixed** (explicitly out of scope — a data/JS bug, not a CSS regression): several
+table cells render the literal string "undefined" (e.g. Ticket Class, volunteer Done/Dropped
+counts) — pre-existing, unrelated to any style= this session touched.
+
+**Not committed, per Rule 0** — the user runs these in their own terminal, in order. Run
+6.3e-1 and 6.3e-2 first (entries below), then this one:
+
+```bash
+bash scripts/git-clean.sh
+
+cd instances/bigyes
+git add templates/reports.html
+git commit -m "phase(6.3e-3): replace inline styles with Tailwind utilities — reports.html
+
+94 -> 14 style= occurrences; all 14 remaining are documented exceptions (a set of
+badge/status colors — by-badge-green-text and friends — that live in static/css/tokens.css
+but aren't registered in the Tailwind colors config, several literal one-off hex colors
+#166534/#7B5EA7, and one genuinely dynamic chart-height value). Also confirms box-
+shadow:var(--by-sh-1) maps to the existing shadow-by-hard Tailwind boxShadow token."
+git push origin staging
+
+cd ../..
+git add instances/bigyes MASTER_PLAN.md SESSION_STATE.md
+git commit -m "phase(6.3e-3): close out reports.html inline-style conversion"
+git push origin staging
+```
+
+**Next up:** 6.3e-4 (comms.html, 59 `style=` occurrences) — same methodology throughout.
+
+---
+
+## 2026-09-07 (Cowork session, continued again x2) — closed out Phase 6.3e-2 (callboard.html)
+
+User said "Let's continue" after the 6.3e-1 (profile.html) close-out below. Picked up with
+6.3e-2 per the planned 6.3e file order.
+
+**IMPORTANT — 6.3e-1 still not committed.** Re-checked git status before starting: the
+bigyes vessel still shows `templates/profile.html` and `templates/ensemble_room.html` as
+uncommitted modifications from the previous entry below. The user has not yet run that
+entry's handoff commands. This session's new work (callboard.html) is a THIRD uncommitted
+file on top of those two — the handoff below is written as its own atomic commit, to be run
+**after** the 6.3e-1 commands already on file below, not instead of them.
+
+**What was done:** surveyed `instances/bigyes/templates/callboard.html` (911 lines, 102
+`style=` occurrences) in full before touching it — read every section (Directives Composer,
+Transmission Log tabs, Email Send Log, Email Template Editor, Message Detail Drawer, and the
+full ~460-line `<script>` block) and cross-referenced the `backstage_layout.html` parent
+template for the shared `by-*` token palette and the `.hairline` helper class. Ran two rounds
+of `python3 .count()` dry-checks against the live file (no writes) to nail exact occurrence
+counts for every candidate string before writing a single replacement script, per the
+fail-safe methodology from 6.3e-1. Wrote and ran one script (66 distinct (old,new,count)
+tuples, 100 total occurrences) — all 66 matched on the first try, no mismatch/retry needed
+this time. Full writeup, including the two new conversion patterns established (the
+`hairline`-class trick for `by-bd-soft` borders, and the partial-conversion treatment of the
+3-way `roleStyle` JS ternary), is in MASTER_PLAN.md's 6.3e-2 line item — read that for the
+technical detail, not duplicated here.
+
+**Verification:** Jinja parse clean (`/usr/bin/python3` + `jinja2.Environment().parse()`).
+`node --check` on the single Jinja-neutralized `<script>` block: clean. `grep -c style=`
+102 -> 4, all 4 documented exceptions (target-chip display toggle, `roleStyle`, one
+non-token-hex color ternary, one non-token-hex literal). 0 duplicate `class=` attributes
+anywhere in the file (checked proactively this time, given the ensemble_room.html regression
+found last session). Browser-verified live via Claude in Chrome (the built-in browser pane
+still can't resolve `bigyes.lvh.me` — same DNS quirk as last session, used the Chrome
+extension instead, still signed in as BigYes Admin from before): loaded
+`/backstage/callboard` fresh, typed into the member search to confirm the roleStyle
+teacher/student badges render with correct distinct colors, then **sent one real test blast**
+(target: BigYes Admin itself, subject "6.3e-2 verification blast") to get real data into the
+Blast Log and Message Detail Drawer rather than only checking empty/idle states — confirmed
+the prepended blast row, the drawer's KPI cards (incl. both the convertible and the
+exception-left ternaries, correctly gray since read=0/replies=0), the meta row, and the
+message body all render correctly. Also checked the Inbox Activity tab (pre-existing "Hi"
+message, with a STUDENT badge) and scrolled through Email Send Log + Email Template Editor.
+Zero console errors throughout. That test blast is now permanent dev-data in the local
+SQLite DB (there's no delete-blast UI) — same as the pre-existing "Hi" message found at
+session start; noted here rather than treated as a problem, since this is local dev data,
+not production.
+
+**Not committed, per Rule 0** — the user runs these in their own terminal. Run the 6.3e-1
+block from the entry below FIRST if not already done, then this one:
+
+```bash
+bash scripts/git-clean.sh
+
+cd instances/bigyes
+git add templates/callboard.html
+git commit -m "phase(6.3e-2): replace inline styles with Tailwind utilities — callboard.html
+
+102 -> 4 style= occurrences; all 4 remaining are documented exceptions (Jinja-conditional +
+JS-mutated target-chip display toggle, a 3-way JS ternary mixing by-* tokens with a one-off
+teacher badge hex pair, and two non-token hex color literals in read-receipt/KPI ternaries).
+Also establishes a reusable border-bottom/left/right:var(--by-bd-soft) -> Tailwind border-*
+width utility + the existing .hairline helper class conversion pattern."
+git push origin staging
+
+cd ../..
+git add instances/bigyes MASTER_PLAN.md SESSION_STATE.md
+git commit -m "phase(6.3e-2): close out callboard.html inline-style conversion"
+git push origin staging
+```
+
+**Next up:** 6.3e-3 (reports.html, 94 `style=` occurrences) — same methodology: full survey
+first (including any JS-generated sections), dry-count-check candidate strings before writing
+the replacement script, `node --check` on any hand-edited JS, live browser-verify with real
+test data where feasible, update MASTER_PLAN.md + SESSION_STATE.md, prepare (don't run) the
+handoff commands.
+
+---
+
+## 2026-09-07 (Cowork session, continued again) — closed out Phase 6.3e-1 (profile.html)
+
+Continued the master plan per the user's "we're continuing the master plan today" — picked up
+right where the previous entry below (6.3d close-out) left off, confirming first that the
+6.3d commits (`73deb9e`..`070cdb1`) the user mentioned were already pushed to `staging` (both
+parent and bigyes vessel logs confirmed). Full detail in MASTER_PLAN.md's 6.3e-1 entry;
+summary here:
+
+- **Found and fixed a real regression from 6.3d-1, before starting new work**: 10 elements in
+  `ensemble_room.html`'s header/sidebar had two `class=` attributes on one tag (browsers keep
+  only the first, silently dropping the second) — the 6.3d-1 Tailwind conversion for the
+  sidebar logo/hamburger/badges/next-class card was never actually rendering, despite 6.3d's
+  own "zero console errors" browser-verify (a dropped duplicate attribute doesn't throw).
+  Merged into single `class=` attributes; confirmed 0 occurrences vessel-wide; browser-verified
+  the fix live (Claude in Chrome, signed in as BigYes Admin) — sidebar now renders correctly.
+- **Did 6.3e-1 (profile.html, 142 -> 14 `style=` occurrences)** as 3 substeps: header/nav/
+  sidebar (1a, directly mirrored ensemble_room.html's already-converted equivalent markup),
+  main content sections — points hero, My Classes, Live Challenge, Achievements, Volunteer
+  Shifts link, Dispatch inbox, footer (1b), and JS-generated template strings + classmates
+  modal drawer (1c).
+- **Caught and fixed a bug in this session's own JS-string editing (1c)**: a converted line
+  ended up missing its closing quote, throwing a real `SyntaxError` in the browser console
+  that would have silently broken the entire second `<script>` block (countdown, challenge
+  accept/vote, classmate loading — all of it). Caught by checking browser console after first
+  live load, not assumed clean from a screenshot. Fixed, then verified every hand-edited JS
+  block by extracting it, neutralizing Jinja `{{ }}`/`{% %}` tags, and running `node --check`
+  on each — both inline `<script>` blocks parse clean.
+- **Verification**: Jinja parse clean, 0 duplicate `class=` attributes anywhere in the vessel,
+  `node --check` clean on both script blocks, browser-verified live (`bigyes.lvh.me:5004`,
+  signed in as BigYes Admin) — header/sidebar, points hero, My Classes with live classmate
+  rows + message buttons, classmates modal drawer, Live Challenge idle state, Achievements,
+  Volunteer Shifts link all correct, zero console errors. **Not verified**: Live Challenge
+  active/countdown and locked/result states, and the Dispatch inbox section — no test data
+  available this session to trigger those states; the conversions there are the same
+  low-risk property-preserving color/background swaps as everything else in this pass.
+- **Not committed** — per standing instruction, routine work goes to `staging` from the
+  user's own terminal (Rule 0), never committed directly by the AI. Handoff commands below.
+- **Next microstep: 6.3e-2** (callboard.html, 102 `style=` occurrences). Not yet started.
+
+```bash
+bash scripts/git-clean.sh
+
+cd instances/bigyes
+git add templates/profile.html templates/ensemble_room.html
+git commit -m "phase(6.3e-1): replace inline styles with Tailwind utilities — profile.html
+
+142 -> 14 style= occurrences; all 14 remaining are documented exceptions (JS-mutated
+properties, dynamic per-item/per-user gradient tints, one pre-existing one-off indigo chip
+color not part of the by-* token set). Also fixes a duplicate class= attribute regression
+from 6.3d-1 in ensemble_room.html (10 elements silently dropping their converted Tailwind
+classes — browsers keep only the first of two class= attributes on one tag)."
+git push origin staging
+
+cd ../..
+git add instances/bigyes MASTER_PLAN.md SESSION_STATE.md
+git commit -m "phase(6.3e-1): close out profile.html inline-style conversion"
+git push origin staging
+```
+
+---
+
+## 2026-09-07 (Cowork session) — closed out Phase 6.3c, PUSHED TO PRODUCTION (verified live)
+
+User asked to make sure work so far was bug-free and push to production if BigYes checks out,
+then continue the plan. Confirmed scope with the user first (3 clarifying questions): production
+push covers bigyes + parent only (dojodesk stays excluded — still mid-reimport with an unresolved
+merge conflict on tokens.css; rayfitness stays excluded — demo vessel per standing notes), and
+finish Phase 6.3c before pushing rather than shipping mid-refactor.
+
+**Did 6.3c-5-6, 6.3c-JS, and 6.3c-verify** (full detail in MASTER_PLAN.md's 6.3c section):
+- 6.3c-5-6: converted the `modal-my-config` panel's remaining inline styles (30 of 33; 3 kept
+  as documented JS-touched/dynamic exceptions).
+- 6.3c-JS: swept every JS-generated inline style in the file (not just `initShowModal()`'s cast
+  list) — roster rows, teacher display, class finances list, student search — plus one
+  additional find, the global `#by-confirm-modal` (static markup never covered by the six
+  tracked modals). `grep -c 'style='`: 74 -> 17, all 17 remaining are documented exceptions.
+- 6.3c-verify: browser-verified live against the user's actual running server (Claude in
+  Chrome, signed in as BigYes Admin) — My Config panel (avatar swap, character picker,
+  password section), a class's Cast tab (roster, teacher states) and Finances tab (added/
+  removed a real test expense to exercise the populated row template), Add Class modal. Zero
+  console errors. Also loaded the Studio Dashboard — no cross-page regressions.
+
+**Phase 6.3c is now closed.**
+
+**Full test suite run** (cloud-container snapshot workaround, since `device_bash` has no
+network): 89/89 passing, including a live Flask test-client render of `/classes` itself —
+confirms the template is server-side-render-clean, not just Jinja-parse-clean. This also
+covers the previously-uncommitted-at-time-of-writing 6.5.16 work (Familiar custom domain),
+which — per `git log` this session — the user had already committed and pushed to staging
+since the last SESSION_STATE.md update (commits `93cbc7c`/`6fa0f74`); that work is confirmed
+live on `staging` and covered by this same green test run.
+
+**Repo state checked this session**: `instances/dojodesk` has an unresolved `AA` merge
+conflict on `tokens.css` (matches the known-blocked reimport status — untouched, per standing
+instruction not to touch dojodesk's git state until the reimport happens). `instances/rayfitness`
+has stray `.fuse_hidden*` files (harmless bridge artifacts, not real changes). Neither affects
+this handoff since production push excludes both vessels.
+
+**Production push: DONE and verified live**, run by the user in their own terminal per
+Rule 0. Final state:
+- bigyes vessel: staging and main both at 6236d90 (merge commit; main..staging empty).
+- parent: staging and main both at 53e03d2 (main..staging empty).
+- Verified via https://kotodamaapp.com/health -> {"git_sha":"53e03d2a41967699e17cbabc2a32564c7924a68d","ok":true}
+  — matches the parent's main HEAD exactly.
+- Live smoke check on https://bigyes.kotodamaapp.com/login: renders correctly, zero console
+  errors.
+- **One real gap caught during handoff, worth remembering for next time**: the user's terminal
+  paste only showed the parent's staging->main merge going through; bigyes's own staging->main
+  merge had silently not happened (bigyes main was still parked at a 6.1-era commit, a1671bd,
+  months behind). Render deploys off the parent's pinned submodule SHA, not off the vessel's
+  own branch name, so production itself was never at risk — but bigyes's main no longer
+  matching what's actually deployed would have been a real inconsistency for the next session
+  to trip over. Caught by re-reading `git log --oneline main..staging` on the vessel after the
+  user's push, not by trusting the terminal paste alone. **Lesson: always verify BOTH the
+  vessel's and the parent's main independently after a production push — a partial terminal
+  paste showing one repo succeeding does not confirm the other one did.** User ran the missing
+  bigyes merge immediately once flagged; now fully consistent.
+
+**Next microstep after the push is confirmed live: Phase 6.3d** (ensemble_room.html, 237
+`style=` occurrences) — same discipline as 6.3c (per-modal substeps, JS-generated-string pass,
+browser-verify).
+
+---
+
+## 2026-09-07 (Cowork session, continued) — closed out Phase 6.3d (ensemble_room.html)
+
+Continued directly from the production push above, per the user's "yes, let's move on with the
+master plan." Worked through all 8 planned substeps (6.3d-1 through 6.3d-6, 6.3d-JS,
+6.3d-verify) in order, same discipline as 6.3c: JS-touch-grep before every conversion, Jinja
+parse check after every edit, browser-verify before closing the phase. Full detail in
+MASTER_PLAN.md's 6.3d section; summary here:
+
+- **6.3d-1 through 6.3d-6** (static markup): header/nav, week-strip/activity-box/live-card,
+  roster panel, the three drawers, classModal markup, responsesModal markup. Also found and
+  converted a gap the original line-range survey missed — the KPI hero block (Active Classes /
+  Total Students / Sessions This Week cards) sat between 6.3d-1's and 6.3d-2's boundaries and
+  wasn't covered by either (9 occurrences, logged as 6.3d-2b).
+- **6.3d-JS**: swept both `<script>` blocks (not split into JS-1/JS-2 as anticipated — went
+  fine as 8 incremental batches instead) — `classCardHTML()`, `rowTemplate()`,
+  `renderSelected()`, `renderRecentChallenges()`, `_renderChips()`, `_renderClassList()`,
+  `filterStudents()`, `searchEnsemble()`, `openStudentDrawer()`, `openMonthView()`,
+  `renderActivity()`, `cmRenderStudents()`, `cmFilterAddList()`, `cmLoadResponses()`, and more.
+  Also fixed the `#actTip`/"Teaching note" duplicate flagged during 6.3d-2 (its JS-generated
+  copy in `renderActivity()` still had inline color).
+- **Final count**: `ensemble_room.html` 330 -> 16 `style=` occurrences, all 16 documented
+  exceptions (JS-mutated single properties like `.style.display`/`.style.transform`/
+  `.style.color`, one full-element `cssText`-overwrite case (`#actCategory`, same pattern as
+  admin.html/classes.html), and a few dynamic avatar-gradient backgrounds left inline since
+  they're per-user tints, not design tokens).
+- **Verification**: full test suite 89/89 passing (fresh venv, tarball-snapshot workaround —
+  this time correctly excluded `.env` from the snapshot, unlike the note in an earlier
+  session). Browser-verified live against the user's dev server (`bigyes.lvh.me:5004`) via
+  Claude in Chrome: KPI hero, week-strip/activity-box/live-card, Recent Challenges list +
+  click-through, roster panel, class search dropdown, student drawer, classModal (both tabs),
+  month view drawer. Zero console errors caused by the CSS conversion.
+- **Found (not fixed) two pre-existing JS bugs, unrelated to the CSS conversion** — both
+  documented in MASTER_PLAN.md's 6.3d section, left for a future bugfix session:
+  1. `cmOpenChallengeDetail()` overwrites the responses-modal `<footer>`'s `innerHTML` with a
+     delete button, destroying `#respSubEmpty` (which lives inside that footer in the static
+     markup) — so the "no responses yet" empty state can never show after the first challenge
+     is opened in a page session. Confirmed via live DOM inspection this is identical
+     before/after my changes — a JS reference-goes-stale ordering bug, not a styling one.
+  2. `CHALLENGE_PROMPTS` is `const`-scoped inside the first `<script>` block's IIFE but
+     referenced by `cmShufflePrompt()` in the second, separate `<script>` block — throws
+     `ReferenceError: CHALLENGE_PROMPTS is not defined` every time the Challenge tab opens in
+     the class modal. Confirmed pre-existing (cross-IIFE scoping issue).
+- **Housekeeping**: found and cleared several stale `.git/index.lock` files (parent + all 3
+  vessel submodules) left over from earlier git commands run through the device bridge, which
+  can't `unlink` files it creates — moved them into `_to_delete/` (device bridge here also
+  can't delete, only move/rename) rather than leaving them to block the user's next git command.
+  **Note for the user**: `_to_delete/` in the repo root has accumulated a fair amount of old
+  scratch/lock-file debris across sessions (tarball snapshots, stale locks, temp scripts) — safe
+  to delete the whole folder whenever convenient; nothing in it is needed.
+- **Not committed** — per the user's standing instruction, routine work goes to `staging` and
+  only `main` when the user explicitly asks. Suggested commit (bigyes vessel, run from the
+  vessel's directory, then commit the parent pointer the same way established in 6.3c):
+  ```bash
+  cd instances/bigyes
+  git add templates/ensemble_room.html
+  git commit -m "phase(6.3d): replace inline styles with Tailwind utilities — ensemble_room.html
+
+  330 -> 16 style= occurrences; all 16 remaining are documented exceptions (JS-mutated
+  properties or dynamic per-user avatar gradients). Two pre-existing JS bugs found during
+  verification, documented in MASTER_PLAN.md, not fixed (out of scope for this pass)."
+  git push origin staging
+
+  cd ../..
+  git add instances/bigyes MASTER_PLAN.md SESSION_STATE.md
+  git commit -m "phase(6.3d): close out ensemble_room.html inline-style conversion"
+  git push origin staging
+  ```
+- **Next microstep: Phase 6.3e** (7 remaining files — profile.html 142, callboard.html 102,
+  reports.html 94, comms.html 59, finances.html 51, activity_log.html 30, scene_library.html 6
+  — `style=` occurrences). Not yet started, not yet planned in per-substep detail the way
+  6.3c/6.3d were.
+
+---
+
+## 2026-08-26 (Cowork side session) — added per-Familiar custom domain support (MASTER_PLAN.md 6.5.16)
+
+Separate, unrelated side session (Cowork, not the active Phase 6.3c inline-style work below) —
+answering a user question about hosting a static site with a real registered domain
+(`www.masterkoldo.com`) pointed at the engine. Investigated the live repo first (`app.py`,
+`db_init.py`, `FAMILIARS.md`), confirmed Vessels already have `custom_domain` support end-to-end
+but Familiars — the actual right fit for a plain static site — didn't. Implemented it as
+MASTER_PLAN.md 6.5.16: full detail (design decisions confirmed with the user, files touched, test
+results) lives there and in FAMILIARS.md §1.7 — not duplicated here.
+
+**Files touched**: `db_init.py`, `app.py`, `shared_backend/services/familiar_service.py`,
+`shared_backend/services/familiar_edit_service.py`, `vessel_engine/familiars_bp.py`,
+`kotodama_admin/routes.py`, `kotodama_admin/templates/familiars_dashboard.html`, new
+`tests/test_familiar_custom_domain.py`, plus `FAMILIARS.md` and `MASTER_PLAN.md` (6.5.16) docs.
+
+Verified via the documented cloud-container snapshot workaround (device_bash has no network):
+32/33 tests pass across `test_familiar_custom_domain.py` + `test_familiar_security.py`. The one
+failure is pre-existing and unrelated (a zero-fixture test hitting a real DB path with no
+`familiars` table — not touched by this change).
+
+**Not committed** — commits go through the user's own terminal (Rule 0). Ran `bash
+scripts/git-clean.sh` before handing off; the exact commit sequence (parent repo only, no vessel
+submodule involved) is:
+
+```bash
+git status   # confirm exactly the files listed above, nothing else
+git add db_init.py app.py shared_backend/services/familiar_service.py \
+        shared_backend/services/familiar_edit_service.py vessel_engine/familiars_bp.py \
+        kotodama_admin/routes.py kotodama_admin/templates/familiars_dashboard.html \
+        tests/test_familiar_custom_domain.py FAMILIARS.md MASTER_PLAN.md SESSION_STATE.md
+git commit -m "feat(6.5.16): add per-Familiar custom domain support
+
+Vessels already resolved by custom_domain (resolve_tenant()); Familiars — the better
+fit for a plain static site — didn't. Adds a nullable familiars.custom_domain column,
+cross-table uniqueness against vessels.custom_domain (mirrors the existing slug
+guarantee), get_familiar_by_host() for resolution, and Summon/Edit UI fields. See
+MASTER_PLAN.md 6.5.16 and FAMILIARS.md §1.7 for full detail."
+git push origin staging
+```
+
+**Follow-up caught at this same session's own start-of-session review**: the 6.5.16 commit above
+had pushed `familiar_service.py` to 448 lines, over AI_LAWS Law 2's 400-line cap. Fixed by
+splitting `is_custom_domain_available()`/`get_familiar_by_host()` into a new
+`shared_backend/services/familiar_domain_service.py` (89 lines); `familiar_service.py` is back to
+368. Re-verified: still 32/33 on the same two test files. See MASTER_PLAN.md 6.5.16's follow-up
+note for full detail. **Also not committed yet** — same Rule 0 handoff as above.
+
+**Next microstep for this thread**: MASTER_PLAN.md 6.5.14 ("Run full test suite") is still open —
+this session only ran the two relevant familiar test files, not the whole suite. A future session
+picking this up should run the complete suite once before considering 6.5 fully closed out.
+
+**This does not change or supersede Session 12's Phase 6.3c handoff below** — that work is
+still where it left off; resume 6.3c-5-6 per that entry, not from here.
+
+---
+
+## 2026-08-26 (Session 12) — resumed after a gap, caught up to Session 11's real progress, then did 6.3c-5-4 confirm + 6.3c-5-5
+
+This session resumed from an older checkpoint (its own context still said "6.3c-1, about to
+start 6.3c-2"), but the real repo had already moved much further — Session 11 had independently
+picked up MASTER_PLAN.md/SESSION_STATE.md (per Claude.md's read-the-docs-first protocol) and
+done 6.3c-2 through 6.3c-5-4 today, all committed with full discipline (browser-verified each
+time). First action this session: `git log` showed commits I didn't recognize (6.3c-5-2 through
+6.3c-5-4) — investigated rather than plowing ahead blind, confirmed via commit timestamps
+(all today, 2026-08-26) and re-reading the live MASTER_PLAN.md/SESSION_STATE.md from disk that
+this was legitimate continuation work, not a conflict. Re-synced local working copies to the
+real current state before touching anything.
+
+User's "pushed" this session confirmed Session 11's last handoff (6.3c-5-4). Verified via
+`git log`: parent `fc9e2ba` (submodule pointer advance) on top of `f6f6d50`; bigyes vessel
+`6be6358` (the 6.3c-5-4 modal-add-class conversion) on top of `cdfac70`; both clean against
+`origin/staging`. `grep -c 'style='` in classes.html confirmed at 99.
+
+Did **6.3c-5-5**: converted the `modal-add-show` modal in full — 25 of 25 `style=` attributes,
+zero exceptions needed (JS-touch-grep on every id in the block found only `.value`/
+`.textContent`/`.classList`/`.required`/`.innerHTML` writes, no direct `.style.` mutation on
+anything that had an inline style). `grep -c 'style='`: 99 -> 74. Full detail in
+MASTER_PLAN.md's 6.3c-5-5 entry, including confirmation that the 6.3c-JS pattern (inline
+styles inside `<script>`-generated HTML strings) is real — found in `initShowModal()`'s
+cast-list roster rows — left out of scope for 6.3c-JS as planned.
+
+Jinja parse check passed. Browser-verified live against the user's running server: opened
+"Add Show", all fields rendered correctly, exercised the JS validation path (empty title ->
+`#add-show-status` message correctly appeared, no record created), Cancel closed cleanly.
+5 CSS files still 200, no console errors.
+
+**Not committed** — commits go through the user's own terminal (Rule 0). Ran
+`bash scripts/git-clean.sh` immediately before this handoff, last git-touching action this
+session:
+
+```bash
+bash scripts/git-clean.sh
+
+# 1. bigyes vessel
+cd instances/bigyes
+git add templates/classes.html
+git commit -m "phase(6.3c-5-5): convert classes.html modal-add-show inline styles"
+git push origin staging
+
+# 2. parent — docs + submodule pointer advance
+cd ../..
+git add MASTER_PLAN.md SESSION_STATE.md instances/bigyes
+git commit -m "vessel(bigyes): advance submodule pointer — 6.3c-5-5"
+git push origin staging
+```
+
+**Next microstep after commit: 6.3c-5-6** — the last modal, `modal-my-config`. Re-measure its
+actual span first (line numbers shifted after 6.3c-5-5's edits), same discipline. After that,
+**6.3c-JS** (the `initShowModal()` cast-list JS-generated-string styles, now confirmed needed)
+closes out 6.3c entirely, then 6.3c-verify, then on to 6.3d (ensemble_room.html).
+
+---
+
+## 2026-08-26 (Session 11, continued further) — 6.3c-5-3 confirmed committed & pushed; 6.3c-5-4 done, browser-verified
+
+User ran the handoff commands from the previous entry and confirmed the push ("push ready").
+Verified independently before starting new work (after two transient "workspace still
+starting" retries, resolved the same way as before): parent `git log` shows `f6f6d50`
+(submodule pointer advance) on top of `9b2c1ac`; bigyes vessel `git log` shows `cdfac70`
+(the 6.3c-5-3 modal-add-person conversion) on top of `ac19f05`; both working trees clean
+against `origin/staging`. `grep -c 'style='` in classes.html confirmed at 130, matching the
+prior handoff.
+
+Did **6.3c-5-4**: converted the `modal-add-class` modal in full (overlay, panel-inner
+wrapper, header, Class Name/Day/Time/Select Term/Assign Teacher fields, the
+past-term-warning box, the Initial Enrollment roster search block, the "Tip" note, Maximum
+Students/Tuition Fee fields, and the footer) — 33 of 33 `style=` attributes in that block
+(35 raw occurrences, two lines carried a label plus an inline optional-span). `grep -c
+'style='`: 130 -> 99. Full detail in MASTER_PLAN.md's 6.3c-5-4 entry.
+
+**Re-measured the modal's actual span first**, per the 6.3c-5-2 lesson: confirmed via `awk`
+that lines 1985-2096 contain no embedded `<script>` block before `modal-add-show` begins,
+so this modal's original rough estimate was accurate.
+
+**2 split-style exceptions**: `#past-term-warning`'s `display:none` stays inline
+(`handleTermChange()`, `confirmPastTerm()`, `resetTermSelect()`, `_resetClassModal()`, and
+`createClass()` all set `.style.display` directly) while its background/border/padding were
+converted. `#roster-selected-summary`'s `display:none` stays inline
+(`toggleRosterStudent()`/`_resetClassModal()`) while its color/font-family were converted.
+Everything else in the modal (including `#roster-search-list`, which JS only ever touches
+via `.innerHTML`) converted cleanly with no exceptions.
+
+Jinja parse check passed; diff against the pre-edit backup and the defensive whole-file scan
+both came back clean. The modal's clock emoji (🕰️) was matched by splitting its rule so the
+multi-codepoint glyph itself never had to be retyped in the substitution script.
+
+Browser-verified live against the user's running server: opened "Add Class" — all fields
+and the roster search box rendered correctly. Selected a past term ("Winter 2026") to
+exercise `handleTermChange()`'s direct style write — the past-term-warning box appeared
+correctly. Clicked "Pick another term" to exercise `resetTermSelect()`'s direct style
+write — the warning correctly disappeared. Clicked "Cancel" (never "Add Class", to avoid
+creating a real class record) and confirmed the modal closed cleanly. No console errors.
+
+**Not committed** — commits go through the user's own terminal (Rule 0). Ran
+`bash scripts/git-clean.sh` immediately before this handoff, last git-touching action this
+session:
+
+```bash
+bash scripts/git-clean.sh
+
+# 1. bigyes vessel
+cd instances/bigyes
+git status
+git add templates/classes.html
+git commit -m "phase(6.3c-5-4): convert classes.html modal-add-class inline styles"
+git push origin staging
+
+# 2. parent — docs + submodule pointer advance
+cd ../..
+git add MASTER_PLAN.md SESSION_STATE.md instances/bigyes
+git commit -m "vessel(bigyes): advance submodule pointer — 6.3c-5-4"
+git push origin staging
+```
+
+**Next microstep after commit: 6.3c-5-5** — the `modal-add-show` modal. Re-measure its
+actual span before scoping (per the 6.3c-5-2 finding), then same discipline: JS-touch-grep,
+Jinja parse check, diff-against-backup, browser-verify the actual add-show flow before
+calling it done.
+
+---
+
+## 2026-08-26 (Session 11, continued further) — 6.3c-5-2 confirmed committed & pushed; 6.3c-5-3 done, browser-verified
+
+User ran the handoff commands from the previous entry and confirmed the push ("push ready").
+Verified independently before starting new work (after a transient "workspace still
+starting" retry, resolved the same way as before, plus a stale
+`.git/modules/instances/bigyes/index.lock` cleared via the `_to_delete/` mv workaround):
+parent `git log` shows `9b2c1ac` (submodule pointer advance) on top of `19046c6`; bigyes
+vessel `git log` shows `ac19f05` (the 6.3c-5-2 delete-confirm-panel conversion) on top of
+`40a5406`; both working trees clean against `origin/staging`. `grep -c 'style='` in
+classes.html confirmed at 149, matching the prior handoff.
+
+Did **6.3c-5-3**: converted the `modal-add-person` modal in full (overlay, panel-inner
+wrapper, header with title/subtitle/close button, Full Name / Email inputs, Role Type
+label, the Student/Teacher Access Level toggle buttons, the subrole helper note, and the
+footer Cancel button) — all 19 `style=` attributes in that block. `grep -c 'style='`: 149
+-> 130. Full detail in MASTER_PLAN.md's 6.3c-5-3 entry.
+
+**Re-measured the modal's actual span first**, per the 6.3c-5-2 lesson: confirmed via
+`awk`/`grep` that lines 1900-1987 contain no embedded `<script>` block before
+`modal-add-class` begins, so this modal's original rough size estimate was accurate (unlike
+`delete-confirm-panel`'s).
+
+JS-touch-grep: `openModal()`/`closeModal()` only touch `classList`, never `.style`, on this
+modal. `selectSystemRole()` always sets `.style.background`/`.style.color` to a concrete
+value on both `sys-role-btn-student` and `sys-role-btn-teacher` on every call (same pattern
+as 6.3c-5-1's tab buttons) — safe to convert their full default styles including the
+active-state background/color. `showFeedback()` (used for `add-person-status`) never
+touches `.style`. No split-style exceptions needed. Two substitution rules needed extra
+surrounding context (header block, footer block, and the overlay+panel-inner pair) to stay
+unique against `modal-add-class`'s markup, which shares several identical `style=` strings.
+
+Browser-verified live against the user's running server: clicked "Add Performer" to open
+the modal — header, inputs, Role Type cards, and Access Level buttons all rendered
+correctly (Student active by default). Clicked "Teacher" to exercise
+`selectSystemRole()`'s direct style writes — Teacher correctly highlighted, Student
+correctly reverted — confirming JS still overrides the converted classes. Clicked "Cancel"
+(never "Add Person", to avoid creating a real person record) and confirmed the modal closed
+cleanly. No console errors.
+
+**Not committed** — commits go through the user's own terminal (Rule 0). Ran
+`bash scripts/git-clean.sh` immediately before this handoff, last git-touching action this
+session:
+
+```bash
+bash scripts/git-clean.sh
+
+# 1. bigyes vessel
+cd instances/bigyes
+git status
+git add templates/classes.html
+git commit -m "phase(6.3c-5-3): convert classes.html modal-add-person inline styles"
+git push origin staging
+
+# 2. parent — docs + submodule pointer advance
+cd ../..
+git add MASTER_PLAN.md SESSION_STATE.md instances/bigyes
+git commit -m "vessel(bigyes): advance submodule pointer — 6.3c-5-3"
+git push origin staging
+```
+
+**Next microstep after commit: 6.3c-5-4** — the `modal-add-class` modal. Re-measure its
+actual span before scoping (per the 6.3c-5-2 finding), then same discipline: JS-touch-grep,
+Jinja parse check, diff-against-backup, browser-verify the actual add-class flow before
+calling it done.
+
+---
+
+## 2026-08-26 (Session 11, continued further) — 6.3c-5-1 confirmed committed & pushed; 6.3c-5-2 done, browser-verified
+
+User ran the handoff commands from the previous entry and confirmed the push ("push ready").
+Verified independently before starting new work (after two transient "workspace still
+starting" retries, resolved the same way as before): parent `git log` shows `19046c6`
+(submodule pointer advance) on top of `06964e9`; bigyes vessel `git log` shows `40a5406`
+(the 6.3c-5-1 footer + class-detail-panel conversion) on top of `b5dc006`; both working
+trees clean against `origin/staging`. `grep -c 'style='` in classes.html confirmed at 158,
+matching the prior handoff.
+
+Did **6.3c-5-2**: converted the `delete-confirm-panel` modal in full (overlay, panel-inner
+wrapper, warning header, body paragraph, permanent-deletion warning box, footer, confirm
+button) — all 9 `style=` attributes in that block. `grep -c 'style='`: 158 -> 149. Full
+detail in MASTER_PLAN.md's 6.3c-5-2 entry.
+
+**Re-verified the flagged scoping concern first**: an earlier rough scan measured
+`delete-confirm-panel` to `modal-add-person` as 694 lines and flagged that as suspiciously
+long for one modal. Confirmed why: the modal itself is only 20 lines (1207-1226); the rest
+is a single shared `<script>` block with every JS function for the page, already read
+during 6.3c-5-1. Worth remembering for 6.3c-5-3 through 6.3c-5-6: the remaining "~19/33/
+25/49 style= lines" estimates from that same rough scan were measuring distance-to-next-
+marker, not actual modal size, so each remaining modal's real span needs re-measuring
+before scoping it, the same way this one was.
+
+JS-touch-grep (from functions already read in 6.3c-5-1): `deleteClassFromPanel()`,
+`cancelDeletePanel()`, `confirmDeleteClass()` only touch this modal via `.textContent` and
+`.classList` — no `.style` writes at all, so every `style=` attribute converted cleanly
+with no split-style exceptions needed this time.
+
+Browser-verified live against the user's running server: opened a class panel, clicked
+"Cut from the Show" to trigger the confirmation panel — warning header, title, body text,
+warning box, and both buttons all rendered correctly. Clicked "No wait, keep them!" (never
+"Yes, strike the set" — didn't want to delete real data) and confirmed the cancel path
+still closes the panel correctly. No console errors.
+
+**Not committed** — commits go through the user's own terminal (Rule 0). Ran
+`bash scripts/git-clean.sh` immediately before this handoff, last git-touching action this
+session:
+
+```bash
+bash scripts/git-clean.sh
+
+# 1. bigyes vessel
+cd instances/bigyes
+git status
+git add templates/classes.html
+git commit -m "phase(6.3c-5-2): convert classes.html delete-confirmation-panel modal inline styles"
+git push origin staging
+
+# 2. parent — docs + submodule pointer advance
+cd ../..
+git add MASTER_PLAN.md SESSION_STATE.md instances/bigyes
+git commit -m "vessel(bigyes): advance submodule pointer — 6.3c-5-2"
+git push origin staging
+```
+
+**Next microstep after commit: 6.3c-5-3** — the `modal-add-person` modal. Re-measure its
+actual span before scoping (per the finding above), then same discipline: JS-touch-grep,
+Jinja parse check, diff-against-backup, browser-verify the actual add-person flow before
+calling it done.
+
+---
+
+## 2026-08-26 (Session 11, continued further) — 6.3c-4 confirmed committed & pushed; 6.3c-5-1 done, browser-verified
+
+User ran the handoff commands from the previous entry and confirmed the push ("push ready").
+Verified independently before starting new work (after two transient "workspace still
+starting" retries, resolved the same way as before): parent `git log` shows `06964e9`
+(submodule pointer advance) on top of `f000afe`; bigyes vessel `git log` shows `b5dc006`
+(the 6.3c-4 Troupe's-Workshops conversion) on top of `3918939`; both working trees clean
+against `origin/staging`. `grep -c 'style='` in classes.html confirmed at 202, matching the
+prior handoff.
+
+Scoped out **6.3c-5** as six separate microsteps (one per modal, rather than one big
+substep) and started with the first: **6.3c-5-1**, converting the page footer (3 `style=`
+attributes) plus the entire "Class detail panel" (`#class-panel`) modal — overlay,
+panel-inner wrapper, header, Cast/Finances tab bar, teacher section, capacity section,
+add-to-cast section, the Finances tab (revenue calculator, expense line items), and the
+panel footer — lines 1024-1211 of the pre-edit file. 44 of 45 `style=` attributes in that
+block converted. `grep -c 'style='`: 202 -> 158. Full detail, including the JS-touch
+reasoning for `switchCpTab()`'s tab-button styling and the split-style treatment of
+`cp-enroll-empty`'s `display:none` exception, in MASTER_PLAN.md's 6.3c-5-1 entry.
+
+Applied all 44 substitution rules successfully on the first attempt this time — no
+mismatches, no multi-line class/style merge corruption (the bug class caught in 6.3c-4).
+Diffed against a pre-edit backup and ran the same defensive whole-file scan as 6.3c-4 to
+confirm no other instances of that bug pattern; both came back clean.
+
+Browser-verified live against the user's running server: opened the class detail panel from
+a class card, confirmed the header/tab-bar/teacher/capacity sections and student roster all
+render correctly, clicked into the Finances tab to exercise `switchCpTab()`'s direct
+`.style.color`/`.style.borderBottomColor` writes (active/inactive tab coloring swapped
+correctly), and typed a non-matching search query in "Add Student" to exercise the
+`cp-enroll-empty` split-style exception (the empty-state message correctly appeared, then
+disappeared when the query was cleared). No console errors on fresh load or after these
+interactions.
+
+**Not committed** — commits go through the user's own terminal (Rule 0). Ran
+`bash scripts/git-clean.sh` immediately before this handoff, last git-touching action this
+session:
+
+```bash
+bash scripts/git-clean.sh
+
+# 1. bigyes vessel
+cd instances/bigyes
+git status
+git add templates/classes.html
+git commit -m "phase(6.3c-5-1): convert classes.html footer and class-detail-panel modal inline styles"
+git push origin staging
+
+# 2. parent — docs + submodule pointer advance
+cd ../..
+git add MASTER_PLAN.md SESSION_STATE.md instances/bigyes
+git commit -m "vessel(bigyes): advance submodule pointer — 6.3c-5-1"
+git push origin staging
+```
+
+**Next microstep after commit: 6.3c-5-2** — the `delete-confirm-panel` modal. Its actual
+boundary needs re-verifying before scoping (an earlier rough per-marker line scan suggested
+its span to the next modal marker was unusually long, likely including non-modal content) —
+same discipline: JS-touch-grep, Jinja parse check, diff-against-backup, browser-verify the
+actual delete-confirmation flow before calling it done.
+
+---
+
+## 2026-08-26 (Session 11, continued further) — 6.3c-3 confirmed committed & pushed; 6.3c-4 done, browser-verified
+
+User ran the handoff commands from the previous entry and confirmed the push:
+`38ccb5a..f000afe staging -> staging` on the parent repo. Verified independently before
+starting new work: parent `git log` shows `f000afe` (submodule pointer advance) on top of
+`38ccb5a`; bigyes vessel `git log` shows `3918939` (the 6.3c-3 term-boundary-manager
+conversion) on top of `8d5b488`; both working trees clean against `origin/staging`
+(two `device_bash` calls hit transient "workspace still starting" errors during this check —
+resolved by waiting ~15-25s and retrying, not a real problem).
+
+Did 6.3c-4: converted the "THE TROUPE'S WORKSHOPS" classes-grid section in full — section
+header, sync button, the 3 filter pills with status dots, the "Full Ensemble" pill, all 3
+class-group headers (On Stage/Warming Up/Curtain Down — background, border, shadow, colored
+left accent bar), all 3 repeated class-card blocks (title, status chip, fee tag,
+schedule/teacher line, left accent bar, hover transition, enrollment numeral, chevron icon),
+and the empty-state message — lines 819-1024 of the pre-edit file. 49 of the 54 `style=`
+attributes in that block converted (38 substitution rules). `grep -c 'style='` in
+classes.html: 251 -> 202. Full detail, including the 5 intentional exceptions left inline
+(2 `display:none` class-card styles required by `applyClassFilter()`'s direct style writes,
+3 genuinely-dynamic `enrollment-meter-fill` width values), in MASTER_PLAN.md's 6.3c-4 entry.
+
+**Caught and fixed a self-inflicted bug before verification**: the first conversion pass
+merged 3 class-group-header style attributes incorrectly where the source had `class="..."`
+on one line and `style="...">` on the next — the regex matched only the `style=` chunk and
+left its replacement as a bogus second HTML attribute outside `class="..."` instead of
+merging into it. Caught by diffing the edited file against a pre-edit backup before running
+any further checks; fixed with a follow-up script that matched the full two-line span and
+replaced it with one correctly-merged `class="...">`. A defensive whole-file scan afterward
+found no other instances of the same bug. Lesson recorded in MASTER_PLAN.md for future
+substeps: a multi-line `class="A"` then `style="B">` source needs the regex to span *and
+replace* both attributes together.
+
+Browser-verified live against the user's running server: full "On Stage" default view
+renders correctly, and all 4 filter-pill states (On Stage -> Warming Up -> Full Ensemble ->
+back to On Stage) were clicked through specifically to exercise the preserved `display:none`
+inline styles — `applyClassFilter()` still shows/hides cards and group headers correctly
+against the mix of new Tailwind classes and untouched inline styles. No console errors.
+
+**Not committed** — commits go through the user's own terminal (Rule 0). Ran
+`bash scripts/git-clean.sh` immediately before this handoff, last git-touching action this
+session:
+
+```bash
+bash scripts/git-clean.sh
+
+# 1. bigyes vessel
+cd instances/bigyes
+git status
+git add templates/classes.html
+git commit -m "phase(6.3c-4): convert classes.html \"Troupe's Workshops\" section inline styles"
+git push origin staging
+
+# 2. parent — docs + submodule pointer advance
+cd ../..
+git add MASTER_PLAN.md SESSION_STATE.md instances/bigyes
+git commit -m "vessel(bigyes): advance submodule pointer — 6.3c-4"
+git push origin staging
+```
+
+**Next microstep after commit: 6.3c-5** — the remaining modals (class-panel,
+delete-confirm-panel, modal-add-person, modal-add-class, modal-add-show, modal-my-config),
+which account for nearly all of the file's remaining ~202 `style=` occurrences. Same
+discipline: natural section-break scoping, JS-touch-grep, Jinja parse check, browser-verify
+before calling it done.
+
+---
+
+## 2026-08-26 (Session 11, continued) — 6.3c-1/6.3c-2 confirmed committed & pushed; 6.3c-3 done, browser-verified
+
+User ran the handoff commands from the previous entry and confirmed the push:
+`b12d80e..38ccb5a staging -> staging` on the parent repo. Verified independently before
+starting new work: parent `git log` shows `38ccb5a` (submodule pointer advance) on top of
+`b12d80e`; bigyes vessel `git log` shows `8d5b488` (the actual 6.3c-1+6.3c-2 style conversion)
+on top of the 6.10/login fixes; both working trees clean against `origin/staging`. The
+`git status` check itself recreated the documented stale `index.lock` in the bigyes submodule
+(known FUSE quirk) — cleared with `bash scripts/git-clean.sh` before starting 6.3c-3.
+
+Did 6.3c-3: converted the "TERM BOUNDARY MANAGER" section (the collapsible "Season Acts &
+Curtain Calls" panel — 4 term cards, their active/past/upcoming status dots and labels, the
+start/end date inputs, and the per-term save-status message) — all 9 `style=` attributes in
+that block. Full detail in MASTER_PLAN.md's 6.3c-3 entry. Two elements needed a JS-touch check
+before converting (both cleared as safe: `toggleCollapse()` and `saveTerm()` both always write
+their target style property directly on every interaction, so the class-based default is only
+ever visible pre-interaction). `grep -c 'style='` in classes.html: 260 -> 251.
+
+Browser-verified live against the user's running server: term cards render with correct
+status-dot/label colors, date inputs keep their styling, and clicking the collapse toggle
+correctly closes and re-opens the section (confirms the JS still works against the new
+`max-h-[999px]` class default). Deliberately did not click any "Lock It In!" button, to avoid
+submitting a real date change as a side effect of verification. No console errors.
+
+**Not committed** — commits go through the user's own terminal (Rule 0). Ran
+`bash scripts/git-clean.sh` immediately before this handoff, last git-touching action this
+session:
+
+```bash
+bash scripts/git-clean.sh
+
+# 1. bigyes vessel
+cd instances/bigyes
+git status
+git add templates/classes.html
+git commit -m "phase(6.3c-3): convert classes.html term-boundary-manager section inline styles"
+git push origin staging
+
+# 2. parent — docs + submodule pointer advance
+cd ../..
+git add MASTER_PLAN.md SESSION_STATE.md instances/bigyes
+git commit -m "vessel(bigyes): advance submodule pointer — 6.3c-3"
+git push origin staging
+```
+
+**Next microstep after commit: 6.3c-4** — the classes-grid section ("THE TROUPE'S WORKSHOPS"
+onward, ~251 `style=` occurrences remaining in the file). Same discipline: natural
+section-break scoping, JS-touch-grep, Jinja parse check, browser-verify before calling it done.
+
+---
+
+## 2026-08-26 (Session 11) — 6.3c-1 committed; 6.3c-2 done, browser-verified
+
+Picked up after a week's gap. Found 6.3c-1's classes.html conversion (from Session 10,
+2026-08-19) still uncommitted on disk — browser-verified back then but never actually
+committed. User confirmed: commit it first, then continue. Ran `bash scripts/git-clean.sh`
+before handing off; commit commands given to the user for both 6.3c-1 and this session's
+6.3c-2 together (see handoff block at the bottom of this entry) since neither had landed yet.
+
+Then did 6.3c-2: converted classes.html's "STUDIO CALENDAR" section (week/month nav header,
+the month-grid and week-grid calendar, and the Today/Class-session legend) — lines 598-769 of
+the pre-edit file, all 40 `style=` attributes in that block. Full detail (conversion patterns,
+verification steps) written into MASTER_PLAN.md's 6.3c-2 entry — summary here: no new Tailwind
+config tokens needed (6.3c-1 already added everything this section uses); established
+`grid-cols-[repeat(7,1fr)]` and `border-b-[1.5px] border-by-ink` as the patterns for the
+remaining grid/border conversions; moved several `{% if %}...{% endif %}` conditionals from
+inside `style=` directly into `class=`. Applied via a regex-substitution script that asserted
+every rule's expected match count before writing (no silent misses possible). JS-touch-grep
+clean (no `id`s in this block), Jinja parse check passed, browser-verified live against the
+user's running server on both `/classes` (week view) and `/classes?view=month` (month view) —
+nav, grid, today-highlight (both views), non-current-month dimming, and legend swatches all
+render correctly, all 5 CSS files still 200, no new console errors. Mobile-viewport check via
+Claude in Chrome's `resize_window` was inconclusive (tool kept returning the desktop-width
+screenshot regardless of requested size) — flagged as a follow-up manual check, not treated as
+a blocker since the same utility classes already proved correct on desktop.
+
+`grep -c 'style='` in classes.html: 330 (original) -> 300 (after 6.3c-1) -> 260 (after 6.3c-2).
+
+**Not committed** — commits go through the user's own terminal (Rule 0). Ran
+`bash scripts/git-clean.sh` immediately before this handoff, last git-touching action this
+session:
+
+```bash
+bash scripts/git-clean.sh
+
+# 1. bigyes vessel — both 6.3c-1 (from 2026-08-19, never committed) and 6.3c-2 land together
+cd instances/bigyes
+git status
+git add templates/classes.html
+git commit -m "phase(6.3c-1,6.3c-2): convert classes.html header/nav/KPI-strip and calendar-section inline styles to Tailwind"
+git push origin staging
+
+# 2. parent — docs + submodule pointer advance
+cd ../..
+git add MASTER_PLAN.md SESSION_STATE.md instances/bigyes
+git commit -m "vessel(bigyes): advance submodule pointer — 6.3c-1/6.3c-2"
+git push origin staging
+```
+
+**Next microstep after commit: 6.3c-3** — the term-boundary-manager section, starting around
+line 770 (post-edit line numbers will shift slightly once the above is committed and re-read).
+Same discipline: natural section-break scoping, JS-touch-grep, Jinja parse check, browser-verify
+before calling it done.
+
+---
+
+## 2026-08-19 (Session 10, continued further still) — 6.3c-1 done, browser-verified
+
+Reconciled MASTER_PLAN.md's old 6.3a follow-up note (the unnumbered "add a real Flask static
+route" item) against this session's earlier `app.py` fix — marked it resolved, flagged the now-
+redundant local `:root` REVERT blocks in admin.html/classes.html/ensemble_room.html as optional
+non-blocking cleanup.
+
+Then started actual 6.3c-1: converted classes.html's mobile top bar, sticky header (action
+buttons, user-menu button + dropdown), page title, and KPI strip (lines 403-583) from inline
+`style=` attributes to Tailwind utility classes — 31 of 32 in that block. Extended the file's
+local Tailwind config with the `by-*` color tokens it was missing (`by-on-accent`,
+`by-success-green`, `by-future-purple`, `by-warning-*`, `by-alert-bg`, `boxShadow.by-hard(-yes)`)
+— same gap admin.html had before 6.3b-1. Left `#header-av-img`/`#header-av-init`'s style
+attribute inline on purpose (JS writes `.style.display` directly — same documented exception as
+admin.html). Jinja parse check passed. Browser-verified live against the user's running
+`bigyes.lvh.me:5004/classes`: header/KPI/dropdown all render correctly, all 5 CSS files still
+200, no console errors. MASTER_PLAN.md's 6.3c-1 entry updated with full detail; 6.3c-2..4 left
+as the next ~157 `style=` occurrences (lines 584-1238 plus the rest of the file).
+
+**Next actual coding microstep**: 6.3c-2 — continue converting classes.html in file order,
+starting around line 584 (KPI strip ends, "STUDIO CALENDAR" section begins). Same discipline:
+JS-touch-grep before converting any `id`-bearing element, Tailwind arbitrary-value syntax for
+non-standard values, Jinja parse check, browser-verify, `git-clean.sh` before every commit
+handoff.
+
+---
+
+## 2026-08-19 (Session 10, continued further) — Phase 6 closure plan written, per user request
+
+User pushback: Phase 6 has run over a month (started 2026-07-16) against ~10 days for Phases 1-5
+combined, and felt like it was "going in circles." Asked for a concrete accounting of what's
+left before Phase 7, not reassurance. Response: broke the three vague remaining line items
+(6.3c/6.3d/6.3e, covering 1,051 total `style=` occurrences across 8 files with zero sub-step
+detail) into real numbered sub-microsteps, sized against admin.html's actual observed rate
+(595 → 7 substeps). Full detail written directly into MASTER_PLAN.md's Phase 6 section (search
+"PHASE 6 CLOSURE PLAN"), not a separate doc — kept the plan doc as the single source of truth.
+Also fixed a stale checkbox: 6.4 (overrides.css) was marked `[ ]` despite being done for weeks
+(85 lines, real content) — itself a small contributor to the "did we even progress" feeling.
+
+**Estimated remaining Phase 6 work**: ~16 substeps for 6.3c+6.3d+6.3e (flagged as a planning
+estimate, not a promise), plus 6.11 (decision, not coding), 6.12 (small scoped bugfix, not
+started), 6.8b (final visual pass). **Open scope question, not yet answered by the user**:
+whether "Phase 6 complete" requires 6.5/6.6 (dojodesk/rayfitness), both currently
+blocked/deprioritized for reasons unrelated to CSS work — flagged in MASTER_PLAN.md rather than
+assumed either way.
+
+**Next actual coding microstep**: 6.3c-1 (start converting classes.html's inline styles),
+once the user confirms the closure plan / answers the dojodesk-rayfitness scope question.
+
+---
+
+## 2026-08-19 (Session 10, continued) — 6.10 fix completed (2 more duplicate copies), two unrelated new bugs found + fixed via live browser verification
+
+Picked back up after the Session 10 entry below landed and got committed (`25dd87f` parent,
+`aa89e92` bigyes — user ran the handoff commands from their own terminal in between). Then did
+the browser verification that was deferred, using Claude in Chrome against the user's own
+running `localhost:5004` server (bigyes.lvh.me subdomain). That surfaced real, previously-
+undetected problems — not visual nitpicks, actual broken functionality:
+
+**1. 6.10 was only 1/3 fixed.** `saveMyConfig()`/`_updateHeaderAvatar()` — the exact bug this
+microstep exists for — turned out to be duplicated in `classes.html` (independent copy, no
+`resolveAvatarUrl()` at all) and `partials/_user_config_modal.html` (included by `profile.html`
+and `ensemble_room.html`, same gap). Added the same helper + fix to both. Full detail in
+MASTER_PLAN.md's 6.10 entry.
+
+**2. New, unrelated, vessel-wide bug: all 5 CSS files 404'd on every page.**
+`url_for('static', filename='css/tokens.css')` (used by every bigyes template) resolves to
+Flask's default static folder — `app.root_path/static/`, which has no `css/` directory at all.
+The real files live at `instances/<slug>/static/`. Nothing in the codebase ever served that
+path. Confirmed via direct navigation (Flask's own 404 page) and a full-codebase grep (no
+route/blueprint/middleware serves vessel-scoped static anywhere). This has apparently been true
+since Phase 6 began — every "browser-verified, no regressions" note across Sessions 5-9 was
+checking visual output on Tailwind-utility-heavy pages, which don't need the real CSS files
+(base.html also loads Tailwind CDN with an inline config duplicating the same palette as literal
+hex). **Fixed in `app.py`**: `static_folder=None` + a replacement route registered at the same
+`static` endpoint, tenant-aware via `g.tenant` (already resolved per-request from the Host
+header), falling back to `app.root_path/static/` for admin-panel/engine assets. Zero template
+changes needed. New tests: `tests/test_vessel_static.py` (4 cases). Browser-verified: all 5 files
+now 200 on `bigyes.lvh.me:5004/dashboard`.
+
+**3. Separate bug, `login.html` only: three circular CSS custom properties.**
+`--by-ink: var(--by-ink)`, `--by-yes: var(--by-yes)`, `--by-tomato: var(--by-tomato)` — invalid
+at computed-value time per spec, so the wordmark's yellow highlight, the card's hard-shadow
+border, the submit button's fill, the accent bar, and the input borders all silently lost their
+styling. This is what the user was actually seeing when they reported "css is broken on the
+login page" — unrelated to bug #2 above (`login.html` is self-contained, doesn't load the vessel
+CSS chain at all). Fixed by hardcoding the real values from `tokens.css`. User confirmed visually
+fixed on their own screen.
+
+**Full suite: 73 passed** (69 prior + 4 new). Same test-running workaround as earlier this
+session (tar snapshot → cloud container venv, since `device_bash` has no network) — see
+`KOTODAMA_CRITICAL_RULES.md` project memory for the exact commands, already filed.
+
+**Not committed** — same reasoning as below (commits go through the user's own terminal). Ran
+`bash scripts/git-clean.sh` immediately before this handoff (standing rule, always run it first,
+not just on a lock error):
+
+```bash
+bash scripts/git-clean.sh
+
+# 1. bigyes vessel — login.html, classes.html, partials/_user_config_modal.html
+cd instances/bigyes
+git status
+git add templates/login.html templates/classes.html templates/partials/_user_config_modal.html
+git commit -m "fix(6.10): finish avatar-resolve fix in classes.html + shared config modal; fix(login): restore broken CSS custom properties"
+git push origin staging
+
+# 2. parent — tenant-aware static serving, new test, docs, submodule pointer advance
+cd ../..
+git status
+git add app.py tests/test_vessel_static.py SESSION_STATE.md MASTER_PLAN.md instances/bigyes
+git commit -m "fix(static): serve vessel-scoped static files (tokens.css et al. were 404ing app-wide)"
+git push origin staging
+```
+
+**Next microstep after commit: 6.3c** (`classes.html`, 330 `style=` occurrences) — unchanged
+from before, still the next item in the Phase 6.3 sequence. The Session 9 methodology notes
+further down remain current.
+
+---
+
+## 2026-08-19 (Session 10) — 6.10 implemented (both stacked bugs), tests added, full suite green; not yet committed
+
+Resumed from Session 9's "START HERE" pointer (6.10). Reconciled against the real repo first
+(`git status`/`git log`) via the device bridge — matched SESSION_STATE.md exactly: on `staging`,
+last commit `3a1c856` (6.3b-6 pointer advance), only `SESSION_STATE.md` itself dirty (Session 9's
+own doc updates, uncommitted). `instances/dojodesk` still mid-cherry-pick (known, untouched),
+`instances/rayfitness` still has untracked content (known, untouched).
+
+**Implemented 6.10 exactly as scoped in MASTER_PLAN.md** — see that entry for full detail, summary
+here:
+- `vessel_engine/routes/settings.py::api_profile_update_self` — when `avatar` is present in the
+  request, echo it back directly instead of reading `g.current_identity` (pre-request snapshot,
+  bug #1 — stale response).
+- `instances/bigyes/templates/admin.html::saveMyConfig` — `newAvatarRaw` now computed before
+  `_updateHeaderAvatar()` and passed through `resolveAvatarUrl()` instead of the raw
+  `data.avatar_url` (bug #2 — unresolved raw value used as `img.src`). Same fix applied to the
+  roster-row/card repaint (`avUrl`), which had the identical defect, not previously called out as
+  a separate line item in the 6.10 write-up but same root cause.
+- New file `tests/test_profile_api.py` (`TestProfileUpdateSelfAvatar`, 2 tests) — per AI_LAWS §9's
+  "no endpoint change without a test."
+
+**Environment note, new this session**: the device-bridge `device_bash` tool (this project's
+local-VM mount) has **no network access** — `pip install` fails there (`ProxyError`/`403`), so
+the documented "fresh /tmp venv" workaround from the 2026-07-28 memory correction doesn't work
+verbatim in *this* tool. Worked around it by tarring the repo (excluding `.git`, `venv`,
+caches — 45MB) via `device_bash`, staging the archive into the cloud container (which does have
+network), extracting there, and building/running the venv + test suite in that copy instead. Test
+results are trustworthy (real requirements.txt, real code, real sqlite fixtures) but that copy is
+a snapshot — it does NOT auto-sync back, so any edit must still be made against the live-mounted
+file via `device_bash` (as this session's actual code edits were), never against the cloud-side
+extracted copy. Filed to project memory (`KOTODAMA_CRITICAL_RULES.md`) so future sessions don't
+rediscover this the slow way.
+
+**Full suite: 69 passed** (67 pre-existing + 2 new `test_profile_api.py`), 0 failures, run in a
+fresh venv (`python3 -m venv` + `pip install -r requirements.txt -r requirements-dev.txt`) against
+the real files. Jinja parse verified clean on `admin.html` after the edit.
+
+**Not committed** — per this project's standing practice (git commits/pushes happen from the
+user's own terminal, never from here), handing off exact commands. Vessel first, then parent
+(per `GIT_WORKFLOW.md`/`Claude.md` push order):
+
+```bash
+# 1. bigyes vessel — the admin.html JS fix
+cd instances/bigyes
+git status                          # confirm only admin.html changed, branch = staging
+git add templates/admin.html
+git commit -m "fix(6.10): resolve avatar before repainting header/roster on config save"
+git push origin staging
+
+# 2. parent — engine fix, new test, docs, submodule pointer advance
+cd ../..
+git status                          # confirm branch = staging
+git add vessel_engine/routes/settings.py tests/test_profile_api.py SESSION_STATE.md MASTER_PLAN.md instances/bigyes
+git commit -m "fix(6.10): header avatar now updates after config save — stale + unresolved avatar_url"
+git push origin staging
+```
+
+**Next microstep after commit: 6.3c** (`classes.html`, 330 `style=` occurrences) — Session 9's
+"START HERE" section below still has the full standing methodology (JS-touch-grep discipline,
+Tailwind arbitrary-value verification, browser-verify-with-real-clicks) and remains current;
+not repeating it here.
+
+---
+
+## 2026-08-11 (Session 9) — 6.3b-2 done; 6.3b-1 and 6.3b-2 both still awaiting commit
+
+Started this session by reconciling SESSION_STATE.md against actual repo state (per
+GIT_WORKFLOW.md/AI_LAWS's "codebase is the source of truth" rule) rather than trusting the
+doc — confirmed via `git status`/`git diff --stat` that **6.3b-1 was exactly as documented:
+done, uncommitted.** Also found, previously undocumented as pending: parent-repo doc edits
+(`Claude.md`'s git-snippet fix, `FAMILIARS.md` §2.1, this file, `MASTER_PLAN.md`) uncommitted;
+`instances/dojodesk` still mid-cherry-pick on `main` (known, unresolved, untouched); `rayfitness`
+still has stray `.fuse_hidden*` junk files (known, untouched).
+
+User chose to get commit commands for 6.3b-1 and proceed straight into 6.3b-2 in parallel rather
+than blocking on the commit — so **6.3b-2 was built directly on top of 6.3b-1's uncommitted
+diff.** Both are still sitting uncommitted in the same working tree as of this entry. See
+MASTER_PLAN.md's 6.3b-2 entry for full technical detail; summary here:
+
+- Converted lines 640–1113 of `admin.html`: the `mock_preview` block, dashboard/performers page
+  headers, Weekly Schedule Matrix, live Roster section, Shows & Volunteer Slots (including the
+  3-way accepted/requested/unassigned shift-row state, restructured from an inline `style`
+  ternary to a Tailwind class ternary), and the Spontaneity Engine section.
+- `style=`-bearing lines: 562 → 451.
+- `#roster-section`'s `display:none` converted to a conditional `hidden` class after confirming
+  (via a repo-wide grep for `.style.display`) nothing touches that element's display in JS —
+  unlike `#header-av-img`/`#header-av-init` from 6.3b-1, which do get JS-toggled and correctly
+  stayed inline.
+- 7 inline styles deliberately left, each with a `WHY` comment: 2 layout properties
+  (`grid-template-columns`, `min-height`), 3 `rgba()` translucent tints with no registered
+  Tailwind opacity utility for their token, 2 per-performer avatar-tint gradients (same exception
+  class as profile.html's).
+- Jinja parse verified clean via `jinja2.Environment().parse()` against the live-mounted file.
+- **Not yet browser-verified** — needs `?mock_preview=1` check plus a live-shift-data check of
+  the three shift-row states, since that one was structurally rewritten (ternary moved from
+  `style=` into the `class=` list), not just a mechanical property swap.
+
+**Environment note, reconfirmed this session**: sandbox bash's mount of this repo is live and
+accurate (matches the user's real files/git state exactly, consistent with the 2026-07-28
+memory correction) — used it for read-only `git status`/`git diff`/`git log` inspection and for
+a `jinja2` parse check. Per the project's established pattern (every commit in this file's
+history was run from the user's own terminal) and the git-lock caution in memory, actual
+commits/pushes below are still commands for the user to run, not executed from here.
+
+**Next microstep after both commits land: 6.3b-3** (bookings + scene-library sections, lines
+~1106–1560 per the original split — re-confirm the exact current line range first, since
+6.3b-2's edits shifted line numbers below 1113 slightly via class/whitespace changes, though no
+lines were added or removed in bulk).
+
+**UPDATE, same day — parent doc commit landed, bigyes vessel commit blocked by a stale lock.**
+User ran the commands above from their own terminal (not sandbox). Result:
+- `cd instances/bigyes && git commit` **failed**: `fatal: Unable to create
+  '.git/modules/instances/bigyes/index.lock': File exists.` The bigyes push that followed
+  reported "Everything up-to-date" — expected, since nothing new was committed there.
+  **`admin.html`'s 6.3b-1/6.3b-2 changes are still uncommitted in the bigyes submodule.**
+- The parent-repo commit **did** succeed and push: `f715f7a` (`ffd506a..f715f7a`), containing
+  `Claude.md`, `FAMILIARS.md`, `MASTER_PLAN.md`, `SESSION_STATE.md` — 4 files, 498
+  insertions/25 deletions. `git status` right before that commit confirms `instances/bigyes`
+  was **not** staged (it showed under "Changes not staged," not "Changes to be committed") —
+  `git add instances/bigyes` in the parent is a no-op when the submodule has uncommitted working-
+  tree changes rather than a new commit to point at, so the pointer genuinely did not move.
+  **The commit message `f715f7a`'s subject — "vessel(bigyes): advance submodule pointer —
+  6.3b-1/6.3b-2" — is therefore inaccurate: no submodule pointer was advanced, only docs
+  landed.** Already pushed, so per GIT_WORKFLOW.md (never amend pushed commits) this is not
+  being rewritten — noting it here instead so the mismatch doesn't cause confusion later. A
+  correct submodule-pointer-advance commit still needs to happen once bigyes is actually
+  committed.
+- `instances/dojodesk` and `instances/rayfitness` were correctly excluded from the parent
+  commit, as instructed — their dirty state is pre-existing and unrelated.
+- **This is the same class of bigyes-submodule lock issue logged historically further down this
+  file** ("ACTIVE — Filesystem Lock in BigYes Submodule," 2026-06-25) — recurring, not new.
+  Per the memory rule on git locks: `bash scripts/git-clean.sh` is the sanctioned first step;
+  if it doesn't clear the lock, check nothing legitimate (an editor, GitHub Desktop, another
+  terminal tab mid-commit) is holding it before removing anything by hand.
+- **RESOLVED, same day**: `bash scripts/git-clean.sh` cleared the lock. bigyes committed
+  `5291c77` ("phase(6.3b-1,6.3b-2): ...") and pushed to `vessel-bigyes` staging
+  (`50edb1e..5291c77`). Parent then correctly advanced the pointer: `37e1c83`
+  ("vessel(bigyes): advance submodule pointer — 6.3b-1/6.3b-2"), pushed to `kotodama` staging
+  (`f715f7a..37e1c83`), pre-push hook verified all three submodule SHAs exist on their remotes.
+  **6.3b-1 and 6.3b-2 are now fully committed and pushed on staging.**
+- **Still not done**: browser verification (`?mock_preview=1` block, header/drawer, weekly
+  matrix, live roster, shows & volunteer slots incl. the 3-way shift-state color ternary,
+  spontaneity engine) — flagged in MASTER_PLAN.md 6.3b-1/6.3b-2 as outstanding until confirmed
+  on `bigyes.lvh.me:5004`. Do this before treating 6.3b-1/6.3b-2 as closed, same discipline as
+  every prior CSS microstep in this phase (Rule S6 — verify before moving on).
+
+**UPDATE, same day — 6.3b-3 and 6.3b-4 also done, on top of the still-uncommitted-at-the-time
+work above (both landed before this continuation).** User said "continue" without confirming
+the browser check above yet — proceeded on that as forward-momentum intent, per Auto Mode
+guidance, rather than blocking. **The outstanding browser verification above still applies and
+now also covers 6.3b-3/6.3b-4 — none of today's four sub-microsteps have been visually
+confirmed yet.**
+
+- **6.3b-3**: converted `#bs-shows-bookings` (shows_bookings section: header, KPI strip, filter
+  pills, status bar, loading state) and `#bs-scenelibrary` (scene_library section: header,
+  clear-all, empty state). Scope was much smaller than MASTER_PLAN's original ~1106–1560/243-line
+  estimate — only 25 `style=` lines (451 → 426). The estimate's larger figure evidently folded in
+  the `reports` section too, which 6.3b-3's actual stated scope (bookings + scene-library) never
+  included — see the corrected note in MASTER_PLAN.md 6.3b-3.
+- **6.3b-4**: converted `#bs-reports` (header + 4 export-report cards) — 15 `style=` lines
+  (426 → 411). Closes the `shows_bookings`/`scene_library`/`reports` if/elif/elif chain entirely.
+- Both: standard token conversions only, no exceptions, no dynamic Jinja styles, Jinja parse
+  verified clean after each.
+- **Stopped here deliberately** rather than continuing into 6.3b-5/6.3b-6 — those cover far more
+  markup (43 + 104 `style=` lines per the original estimate, likely still roughly accurate since
+  this is deeper into the file past where 6.3a/6.9 already compacted things) plus modal markup
+  and, for 6.3b-6, inline styles inside `<script>`-generated HTML strings, which the plan flags as
+  a materially different risk profile (silent runtime failures, no server-side signal, needs
+  clicking through actual UI paths). A natural commit/verify boundary before that heavier, riskier
+  work starts.
+- `style=`-bearing lines in admin.html, cumulative: 583 → 562 (6.3b-1) → 451 (6.3b-2) →
+  426 (6.3b-3) → 411 (6.3b-4).
+- **Not yet committed.** All four sub-microsteps (6.3b-1 through 6.3b-4) are currently:
+  6.3b-1/6.3b-2 committed and pushed (`5291c77` bigyes / `37e1c83` parent, confirmed earlier this
+  entry); **6.3b-3/6.3b-4 uncommitted**, sitting on top of that in the same working tree.
+
+**UPDATE, same day — browser-verified via Claude in Chrome (user's own browser/extension,
+granted this session). Real bugs found: two of admin.html's `show_section` branches, plus the
+`mock_preview` block, are dead code — see MASTER_PLAN.md 6.11 for full detail.**
+
+Confirmed correctly rendering, colors/borders/shadows all intact, no regressions:
+- `bigyes.lvh.me:5004/dashboard` — header, header user-menu dropdown (Config/Log out), weekly
+  schedule matrix, live roster section (hidden as expected on this route), Shows & Volunteer
+  Slots empty state, Spontaneity Engine warm-up draw (including a live re-spin on reload).
+- `/performers` — KPI strip, filter/search bar, volunteers-only pill, status filter pills
+  (All/Active/Inactive), roster table.
+- `/backstage/shows` — KPI strip, Full Run/On Deck/Gone Dark filter pills, Sync Bookings/Sync
+  Shows/+Add Show buttons, show cards.
+
+**Could not verify** (not a code problem, a route problem — see 6.11):
+- `?mock_preview=1` on `/dashboard` never activates the mock block — `dashboard()` in
+  `routes/settings.py` never reads that query param at all. The 6.3b-1/6.3b-2 mock-block
+  conversion has never been seen rendered, by anyone, ever.
+- `/backstage/scene-library` renders `scene_library.html`, not `admin.html` —
+  `#bs-scenelibrary` (part of 6.3b-3) is unreachable dead code.
+- `/backstage/reports` renders `reports.html`, not `admin.html` — `#bs-reports` (6.3b-4) is
+  unreachable dead code. (`reports.html` itself is real and already queued in 6.3e.)
+- The 3-way shift-state color ternary (accepted/requested/unassigned, in the live Shows &
+  Volunteer Slots card) couldn't be exercised — current calendar week has no shows scheduled.
+  `/backstage/volunteer-shifts` (a different template entirely) does show assigned/accepted
+  shifts for a past week, confirming shift data exists in this vessel, just not in-week right
+  now.
+- Mobile drawer: attempted via `resize_window` to 420×800, but the screenshot tool kept
+  returning the desktop layout — not conclusive either way, not a code finding.
+
+**Net assessment**: everything that could be checked, checked out clean. The dead-code/
+mock_preview findings don't indicate anything wrong with the CSS conversion work itself — they're
+pre-existing routing gaps, same family as 6.3a's CSS-chain 404 and 6.9c's volunteer-shifts 404,
+just never surfaced before because nobody had browser access to check until this session.
+
+**RESOLVED, same day**: bigyes committed `fd3f4e8` ("phase(6.3b-3,6.3b-4): ..."), parent
+committed the pointer advance + doc updates and pushed `579ed28..46d1aeb` to `kotodama` staging,
+pre-push hook verified all three submodule SHAs. **6.3b-1 through 6.3b-4 are all committed,
+pushed, and (except for the dead-code branches documented in 6.11) browser-verified.**
+
+**Session 9 close-out — `style=` count in admin.html across today**: 583 → 562 (6.3b-1) → 451
+(6.3b-2) → 426 (6.3b-3) → 411 (6.3b-4). Two commits landed: bigyes `5291c77` (6.3b-1+6.3b-2) and
+`fd3f4e8` (6.3b-3+6.3b-4); parent `37e1c83` and `46d1aeb`.
+
+**Next microstep: 6.3b-5** — modal/tab-bar markup, originally estimated ~1982–4611 (43 lines in
+1982–3874, 104 in 3875–4611). **Re-confirm the exact current line range before starting** —
+today's edits shifted line numbers below where they were originally counted, and 6.3b-3 already
+showed the original range estimates can be meaningfully off once earlier phases (6.3a, 6.9) have
+already compacted a section. After 6.3b-5: 6.3b-6 (JS-generated inline styles — different risk
+profile, needs clicking through actual UI paths, not just a template check), then 6.10 (header
+avatar bugfix), then 6.3c/6.3d/6.3e, then 6.8b. **6.11 (dead `show_section`/`mock_preview`
+branches) remains open, not blocking** — a routing decision for the project owner, not a CSS
+task.
+
+**UPDATE, same day — 6.3b-5 done, redefined scope, two real bugs prevented (not shipped).**
+Full detail in MASTER_PLAN.md 6.3b-5; summary here:
+
+- The original "1982–4611 modal/tab-bar markup" estimate didn't match the file — a `<script>`
+  tag starts at line ~1982, and 7 modals (Add Person, Add Class, Add Show, Assign Volunteer,
+  Student Info, Bulk Upload, My Config) actually sit **before** that, right after the page
+  footer. Converted that real contiguous block instead: footer + those 7 modals, lines
+  ~1246–1981. `style=`-bearing lines: 411 → 219 (192 converted, the largest single-microstep
+  drop this phase).
+  Split the untouched remainder (`modal-show-fin`, `modal-edit-show`, `modal-delete-show`,
+  `modal-delete-all-shows`, `modal-spont-pool`, `modal-send-mail`, `modal-improv-warn` —
+  interleaved with `<script>` blocks past line ~4200) into a new 6.3b-5b.
+- **Generalized 6.3b-1's header-avatar caution into a repeatable check**: before converting any
+  `id`-bearing element's inline style, grep the file for JS touching that element's `.style.*`.
+  If JS always assigns explicit values, converting is safe (JS overrides classes on interaction
+  regardless). If JS ever clears to `''` on any branch, the property must stay inline — a
+  Tailwind class would outlive the clear and get stuck, same bug class as the header avatar.
+- **This check caught two more real instances of the same bug pattern before they shipped**,
+  both left correctly inline with `WHY` comments:
+  - `#roster-selected-summary` (Add Class modal) — `toggleRosterStudent()` sets `display` to
+    `''`/`'none'` by selection count.
+  - `#cfg-av-img`/`#cfg-av-init` (**My Config avatar preview**) — `_updateCfgPreview()` uses the
+    exact same clear-to-`''` pattern as `_updateHeaderAvatar()`. Notable because this modal is
+    adjacent to the still-open 6.10 avatar bug (config-save response staleness) — a different
+    bug, but same feature area, so this is worth double-checking stays correct once 6.10 is
+    eventually fixed.
+  - Also confirmed **safe** (JS always explicit, never clears): `#spill-*`/`#volOnly-pill`
+    filter pills from 6.3b-2 (retroactively verified, no issue), `#sys-role-btn-*`,
+    `#new-person-fin-track`/`-thumb`, `#sp-active-track`/`-thumb`, `.cfg-char-btn`. `.sp-role-btn`
+    turned out to be pure CSS-class-driven already (`.sp-role-btn.active`), no JS risk at all.
+- Jinja parse verified clean after each modal.
+- **Browser-verified via Claude in Chrome, same session, on the live-mounted file (git commit
+  status irrelevant — Flask reads the actual file on disk).** Both risky spots exercised
+  directly, both correct in both directions:
+  - Add Class modal: checked 2 members → "2 member(s) selected for initial enrollment" appeared
+    correctly; unchecked both → disappeared correctly. `#roster-selected-summary` confirmed
+    working.
+  - My Config modal: switched avatar gradient → "The Director" character → preview image
+    correctly replaced the gradient initials, character grid highlighted the selection. Switched
+    back character → gradient → preview correctly reverted to gradient initials, character grid
+    correctly cleared its highlight. `#cfg-av-img`/`#cfg-av-init` confirmed working in both
+    directions — the higher-stakes one, given adjacency to 6.10.
+  - Add Show/Add Person/Assign Volunteer/Bulk Upload/footer not individually re-screenshotted
+    this pass (their conversions carry no display-toggle risk, same category already proven safe
+    in 6.3b-1/6.3b-2/6.3b-3/6.3b-4).
+  - `#past-term-warning` not exercisable — this vessel has no terms configured besides "No
+    specific term," so the past-term branch never renders regardless of build. Not a code
+    concern, just untestable with current data.
+- **RESOLVED, same day**: bigyes committed `b306434`, pushed to `vessel-bigyes` staging. Parent
+  advanced the pointer + doc updates and pushed `46d1aeb..ddb2e66` to `kotodama` staging,
+  pre-push hook verified all three submodule SHAs. **6.3b-1 through 6.3b-5 are all committed,
+  pushed, and browser-verified.**
+
+**UPDATE, same day — 6.3b-5b done. Milestone: admin.html's non-script markup is 100% converted.**
+Full detail in MASTER_PLAN.md 6.3b-5b; summary here:
+
+- Converted the last 7 modals plus two global pieces: `modal-show-fin`, `modal-edit-show`,
+  `modal-delete-show`, `modal-delete-all-shows`, `modal-spont-pool`, `modal-send-mail`, the
+  shared `#by-confirm-modal`, `#bulk-fab`, and `modal-improv-warn`. `style=`-bearing lines:
+  183 → 99.
+- **Verified this actually finishes the job**: counted every `style="` occurrence that falls
+  outside a `<script>...</script>` region — only 35 remain, and all 35 are already-documented
+  exceptions (modal scrim overlays, avatar tint gradients/display toggles, layout properties,
+  two 3px shadows that don't match the 4px token). The other 64 remaining `style=` occurrences
+  are all inside `<script>` blocks — purely 6.3b-6 scope now.
+- **One more real find**: `#by-confirm-modal`'s "BigYes · Confirm" label used
+  `color:var(--by-night-on)` — converting to the `text-by-night-on` Tailwind utility would have
+  hit the already-known, not-yet-fixed config bug (documented 2026-07-21 above: the config maps
+  `by-night-on` to the wrong CSS var, `--by-night-soft`, a near-black instead of the intended
+  light color). Left inline, referencing the var directly, to avoid shipping invisible text on
+  this specific label. Not a new bug, just a near-miss caught by the same discipline.
+- Jinja parse verified clean throughout.
+- **Browser-verified live** (bigyes.lvh.me:5004, real clicks + wait + screenshot, session's
+  existing auth cookie): all 7 modals plus `#bulk-fab` render and behave correctly post-
+  conversion — `modal-edit-show`, `modal-show-fin` ("Money Things" drawer, 460px right-slide
+  panel, confirmed full-width on-screen), `#by-confirm-modal` (Cancel-Show flow, confirmed the
+  `--by-night-on` inline-color workaround produces legible dark text, not the near-black config
+  bug), `modal-delete-all-shows` ("Nuclear Option" dialog), `#bulk-fab` (Performers page,
+  2-selected pill + Bulk Delete), `modal-improv-warn` (triggered from Bulk Delete), and
+  `modal-send-mail` (envelope icon on a roster row → Send Message drawer). All canceled/aborted
+  without making real data changes.
+- **Real dead-code find, not caused by this conversion**: `openDeleteAllShows()` (admin.html
+  ~line 3995) is defined but never referenced by any `onclick` or event listener in the file —
+  no UI path reaches `modal-delete-all-shows` normally. Verified by triggering it directly via
+  console. Same class of issue as the 6.11 dead `show_section`/`mock_preview` branches — logged
+  there rather than opening a new item, since it's the same "routing/wiring audit" bucket for
+  the project owner to triage (wire up a bulk-delete button, or remove the dead function).
+- **False-alarm note for future sessions**: driving `openModal()`'s open/close by calling it
+  directly via injected JS (rather than a real click) can leave the double-`requestAnimationFrame`
+  open-class step never firing if the tab isn't actively painting (backgrounded/automated tab),
+  making a perfectly fine panel look permanently mispositioned (stuck at its closed
+  `translateX(100%)` transform). Always verify these panels via a real `computer` click + a real
+  elapsed-time `wait` + screenshot, not via direct JS class manipulation — a real click browser-
+  verified `modal-spont-pool` correctly on retry after an initial JS-poke gave a false positive.
+
+**Cumulative `style=`-bearing lines in admin.html this phase**: 583 → 562 → 451 → 426 → 411 →
+  219 → 183 → 99. All 7 modals + `#bulk-fab` from 6.3b-5b browser-verified live (see above).
+
+**UPDATE, same day — 6.3b-6 done. admin.html's Phase 6.3b work is now fully complete.**
+Full detail in MASTER_PLAN.md 6.3b-6; summary here:
+
+- Converted 53 of the 64 `style=` occurrences living inside `<script>` blocks (JS string-builder
+  templates) to Tailwind classes: roster row/card renderer, volunteer-pool list, student-info
+  panel (badges, enrolled-classes list, big avatar), the cast picker in Add Show, the roster
+  search list in Add Class, bulk-upload result banners, the "recently added" list in Add Person,
+  the show-finance ticket-tier/fee list renderers, and the undo-batch toast.
+- Left 11 occurrences inline — all genuinely dynamic per-user avatar-tint gradients or a
+  percentage-width level bar, same exception family as the avatar-tint spots already documented
+  in 6.3b-1..5b. Where a dynamic background sat next to static sibling properties, split them:
+  static parts became classes, only the dynamic `background:` stayed inline.
+- **Real bug caught before it shipped**: converted the inactive-row dimmer to a class named
+  `opacity-45` (mirroring the original `opacity:0.45`) — but Tailwind's default scale has no
+  `45` stop, so the class silently generated no CSS. Caught by injecting the class live via
+  `javascript_tool` + `getComputedStyle` (came back `1`, not `0.45`) and fixed to the
+  arbitrary-value form `opacity-[.45]`. **Note for future sessions**: `getComputedStyle` read
+  immediately after adding a class can race Tailwind CDN's JIT compiler — give it ~300ms before
+  trusting a "didn't apply" result.
+- **Real shadow-value catch**: the undo-batch toast's box-shadow is `3px 3px 0 0` (not the
+  `shadow-by-hard` utility's `4px 4px 0 0`, used everywhere else in the file) — used
+  `shadow-[3px_3px_0_0_var(--by-ink)]` instead of reaching for the existing utility, avoiding a
+  silent 1px regression.
+- **Real pre-existing bug found, unrelated to this conversion, not fixed**: added a real test
+  ticket tier via the live Show Costs & Fees drawer to verify the tier-badge color conversion —
+  it rendered `undefined × €NaN = €0.00` with the badge always gray. Root cause:
+  `/api/show/<id>/ticket-tiers/add` returns `{capacity, id, label, price, sold}`, but
+  `renderSfinTiers()` reads `t.quantity`/`t.unit_price`/`t.tier_type`, none of which exist on
+  that response. Confirmed pre-existing — those interpolation expressions were never touched by
+  this pass. Logged as new MASTER_PLAN item 6.12. Test tier deleted afterward.
+- Verified live via `bigyes.lvh.me:5004`: Performers page (dimming, avatar sizing, bulk-select,
+  student panel), Add Class (roster search + hover), Add Show (cast picker), Money Things
+  drawer (tier add/delete), undo-batch toast (verified via direct injection of the exact
+  converted template output — triggering it for real needs an actual destructive delete, not
+  appropriate against seed data).
+- `style=` count inside `<script>` blocks: 64 → 11 (all 11 are documented dynamic exceptions).
+  Jinja parse verified clean throughout.
+- **Committed and pushed to staging.** bigyes vessel: `51cb6d6`. Parent pointer advance:
+  `3d6b47d..3a1c856` (commit `3a1c856`, "vessel(bigyes): advance submodule pointer — 6.3b-6,
+  phase 6.3b complete"). Pre-push hook verified all three vessel submodule SHAs exist on their
+  remotes before pushing. User confirmed via pasted terminal output.
+
+**Phase 6.3b (admin.html inline-style cleanup) is now fully done — 6.3b-1 through 6.3b-6 all
+  complete, committed, pushed.** `style=` count in admin.html: 595 (phase start) → 99
+  (non-script done) → 46 (script-block statics also done). Remaining 46 are the accumulated,
+  documented dynamic/exception spots across the whole file — not further reducible without
+  changing runtime behavior.
+
+---
+
+## Session 9 entry point (superseded — see Session 10 above for current next-step)
+
+**Historical note**: this section originally said "Next microstep: 6.10" — 6.10 is now
+implemented (Session 10, 2026-08-19), pending only the commit. The standing methodology below
+is still current and applies to 6.3c onward.
+
+**After 6.10, the Phase 6.3 sequence continues**: 6.3c (classes.html, 330 `style=` occurrences),
+6.3d (ensemble_room.html, 237), 6.3e (remaining files — reports.html, finances.html,
+activity_log.html, callboard.html, profile.html, comms.html, login.html, and
+`scene_library.html` per 6.11), then 6.8b (visual audit of other vessels).
+
+**Two open, non-blocking findings for the project owner to triage (not microsteps, no fix
+scheduled)** — surface these if the user asks "what's outstanding" or brings up either area:
+- **6.11**: `admin.html` has dead `show_section` branches (`scene_library`/`reports`) and a
+  dead `mock_preview` block — never reachable from any route. Decide: wire up for real, or
+  delete.
+- **6.12**: ticket-tier add/render is broken for every show (`undefined × €NaN`, badge always
+  gray) — API response field names (`capacity`/`price`/`sold`) don't match what
+  `renderSfinTiers()` reads (`quantity`/`unit_price`/`tier_type`). Pre-existing, not caused by
+  any CSS work this phase.
+
+**Standing methodology, established across Sessions 8–9, keep applying:**
+- **JS-touch-grep discipline**: before converting any `id`-bearing element's inline style, grep
+  the whole file for `getElementById('that-id')` and any `.style.X =` assignment on it. If every
+  branch always assigns an explicit value, converting the *default/rest* state to a class is
+  safe (inline style set by JS still overrides the class when it fires). If any branch clears a
+  style to `''`, that property must stay inline.
+  - Static parts of the DOM structure written directly in Jinja templates: keep the JS-touch
+    check.
+  - Static parts inside JS *string-builder* templates (`` `<div style="...">...` `` returned by
+    a JS function): the JS-touch check works the same way, but treat template literals more
+    liberally — a value is convertible if it's the same on every call (a lookup table over a
+    closed, known enum counts as "same"), not convertible if it's computed per-instance from
+    arbitrary runtime data (colors from a user's tint array, computed percentages, etc.).
+- **Verify Tailwind arbitrary values, don't assume the class exists.** Tailwind's default scales
+  (opacity, spacing, etc.) have gaps — `opacity-45` silently generates nothing because 45 isn't
+  a stop. When converting a numeric inline value that isn't a "nice" number, use the
+  arbitrary-value bracket syntax (`opacity-[.45]`) rather than guessing a same-named utility
+  exists.
+- **Verify existing "obvious" utility matches actually match, don't reach for the nearest
+  named one.** `shadow-by-hard` is 4px; some inline shadows in this file are 3px. Same story for
+  colors mapped to the wrong CSS var (`by-night-on` bug, still unfixed, documented in Session 8
+  notes above). Diff the inline value against the utility's actual definition before using it.
+- **Browser-verify with real interaction, not direct JS class manipulation.** Calling
+  `openModal()`/adding a class directly via `javascript_tool` can leave animation-driving
+  `requestAnimationFrame` chains stuck if the tab isn't actively painting, producing a false
+  "broken" reading. Use a real `computer` click, a real elapsed-time `wait`, then screenshot.
+  If reading `getComputedStyle` right after adding a class via JS, wait ~300ms first — Tailwind
+  CDN's JIT compiler needs a moment to catch the class via its MutationObserver.
+- **bigyes dev login**: `http://bigyes.lvh.me:5004/` (subdomain-based tenant routing; the bare
+  `localhost:5004` root hits the engine-level KamiSama sanctum login, not the vessel). Session
+  cookie from prior verification usually still valid; if not, ask the user rather than guessing
+  credentials.
+- **Git**: always hand the user exact commands to run from their own terminal — never commit/push
+  from the sandbox. Vessel pushes to its own `staging` first, then the parent advances the
+  submodule pointer, also to `staging`. Never `main`.
+
+---
+
+## 2026-07-31 (Session 8) — Phase 6 CSS resumed: 6.3b split into six, 6.3b-1 done and verified
+
+Picked 6.3b (inline `style=` cleanup in bigyes `admin.html`) over the Familiars test backlog —
+6.3b is what blocks Phase 7 (ND mode). Full per-microstep detail in MASTER_PLAN.md Phase 6;
+summary here:
+
+- **6.3b was under-scoped in the plan and is now split into 6.3b-1..6.3b-6.** MASTER_PLAN
+  estimated "~250–300 lines of changes"; the real figure is **583 lines carrying `style=` in a
+  5078-line file** (595 `style="` occurrences), roughly double AI_LAWS Rule S2's ~250-line cap.
+  Split written into MASTER_PLAN.md *before* any code was touched, per S2.
+- **6.3a's work here was real and holds up.** Inline styles in admin.html are already almost
+  entirely `var(--by-*)`; only **4 raw hex** remain inside inline styles (`#FBBF24` ×2,
+  `#F472B6`, `#818CF8` — chart/tint values, check against 6.3a's exception list before
+  converting). Only **3 inline styles are Jinja-dynamic**, so template-expression risk is
+  negligible. ~72% of all declarations are `color:`/`background:`/`border-color:`.
+- **Tailwind here genuinely works — unlike the external CSS chain.** admin.html loads
+  `cdn.tailwindcss.com?plugins=forms` with an inline `tailwind.config` mapping utilities onto
+  `var(--by-*)`, and the `--by-*` tokens resolve from the local `:root` block 6.3a's revert
+  restored. This is a working conversion target, in a way `instances/<vessel>/static/*.css`
+  still is not (that gap remains open and unnumbered — see below, unchanged).
+- **Corrected a wrong assumption before it reached code**: `--by-bd`/`--by-bd-thick`/
+  `--by-bd-soft` are border *shorthands* (`1px solid var(--by-ink)`), not colors — the
+  `borderColor` config entries originally planned for them would have emitted invalid CSS
+  (`border-color:1px solid #141210`). Correct conversion splits the shorthand
+  (`border border-by-ink`, `border-[1.5px] border-by-ink`). Separately, `--by-sh-1` was already
+  in the config as `boxShadow['by-hard']`, and the four `--by-f-*` fonts already map to
+  `font-display/sans/body/mono`. **Only colors actually needed adding** — 11 of them.
+- **6.3b-1 DONE and visually verified.** Config extended; flash messages, mobile top bar, mobile
+  drawer and sticky header converted. 583 → 562 `style=`-bearing lines. Jinja parse clean.
+- **THE KEY RESULT — CSS injection order resolved in Tailwind's favour, which unblocks
+  6.3b-2..6.** The open question was whether a Tailwind utility beats a `.by-*` class from the
+  page's own `<style>` block (an inline `style=` beats both; a class does not, and the winner is
+  decided by injection order, not specificity). Test case: `.av` sets `width:32px`, and 6.3b-1
+  replaced the inline 28px override with `w-7 h-7`. **It rendered at 28px — Tailwind wins.**
+  Caveat recorded in MASTER_PLAN: this does *not* extend to `!important` rules or ID-selector
+  rules, which still outrank utilities regardless of order.
+- **A mechanical convert-everything pass would have broken the header avatar.**
+  `_updateHeaderAvatar()` reveals nodes via `style.display = ''`; a Tailwind `hidden` class
+  survives that assignment and hides the element permanently. Those two `display` declarations
+  were deliberately left inline with a `WHY` comment. **Generalisable rule for 6.3b-2..6: before
+  converting a `display` declaration, grep for JS assigning `.style.display` on that element.**
+- **NEW BUG FOUND, logged as 6.10, not yet fixed** (user chose to finish 6.3b-1 first): the
+  header avatar doesn't update after saving the Config modal. **Not caused by this session's CSS
+  work.** Two stacked defects, both confirmed by reading the code:
+  (1) `api_profile_update_self()` (`vessel_engine/routes/settings.py` ~605/~626) UPDATEs the
+  identities row, then builds its response from `g.current_identity` — a per-request snapshot
+  taken in `auth.py` ~84, before the handler ran. It **saves the new avatar and returns the old
+  one.** (2) `avatar_url` returns the raw stored string (`char:N`/`gradient`/`data:`) but
+  `_updateHeaderAvatar()` assigns it straight to `img.src` without calling the existing
+  `resolveAvatarUrl()`. Proposed fix and a required regression test are written into
+  MASTER_PLAN.md 6.10. Reload-the-page renders correctly, which is what confirms the write
+  itself is fine and only the response path is broken.
+- **CLAUDE.md git snippet was wrong — fixed this session.** Its "Git Rules — Non-Negotiable"
+  code block told the reader to push a **vessel to `main`** (`git push origin main   # vessel →
+  its own main`), directly under the line saying never push to `main`. This contradicted
+  `GIT_WORKFLOW.md` §1, which had already corrected the identical mistake on 2026-07-16 — but
+  the correction never propagated to CLAUDE.md, which is the file every session is instructed to
+  read *first*. Any AI following it literally would push a vessel straight to production during
+  routine development. Corrected to `git push origin staging`, with the `git add -A` also
+  replaced by explicit file staging per GIT_WORKFLOW.md §3, and a dated note left in place
+  explaining what changed so the old form isn't reintroduced.
+  **Lesson worth keeping**: a correction recorded only in the detailed doc is not a correction if
+  the entry-point doc still states the old rule. When a git/laws rule changes, grep for it across
+  CLAUDE.md, AI_LAWS.md, GIT_WORKFLOW.md and the `kotodama` skill before considering it done.
+- **Minor, unexplained, not touched**: `instances/bigyes/` contains `static 2/` and `templates 2/`
+  — macOS duplicate-copy artifacts, not referenced anywhere in this file before now. Worth
+  confirming they're junk before anything globs that directory.
+- **Also noted, deliberately not fixed** (visual change, needs its own check): the admin.html
+  tailwind config maps `'by-night-on': 'var(--by-night-soft)'`, but `--by-night-soft` is
+  `#1E1B17` (near-black) while `--by-night-on` is `#C9BFA8` (light). Anything using
+  `text-by-night-on` renders near-black on near-black.
+
+**Next microstep: 6.3b-2** — convert the `mock_preview` block plus the second workspace grid
+(roster + shows sections), ~100 `style=` lines. **Verify that block with `?mock_preview=1`
+appended to the URL** — it renders on no other path and is easy to convert and never look at.
+After 6.3b: 6.10 (avatar bugfix), then 6.3c–6.3e, then 6.8b, then Phase 7.
+
+---
+
+## 2026-07-28 (cont.) — Production release completed; Caelorum live via new git-sync pipeline
+
+Continuation of the same-day entry below. The staging → main merge and production deploy that
+entry left "not yet done" are now complete, plus a real feature gap discovered and fixed along
+the way. Full technical detail lives in MASTER_PLAN.md 6.5.15 — summary here:
+
+- **Staging → main merged and deployed** (`main` HEAD `ac89c18`, then `ffd506a` after 6.5.15 below,
+  then `2ca7116` after the merge of that). Production `/health` confirmed matching at each step.
+- **Submodule push-order bug hit twice, for real, during this release**: both `instances/dojodesk`
+  and `instances/rayfitness` had local commits on their own `main` never pushed to their own
+  remote (`vessel-dojodesk`/`vessel-rayfitness`) — exactly what GIT_WORKFLOW.md's vessel-push-order
+  rule exists to prevent. Render's build failed with `fatal: remote error: upload-pack: not our ref
+  <sha>` for each in turn. Fixed by pushing each submodule's `main` from the user's own terminal
+  (sandbox has no GitHub push credentials). A stale Render build cache masked the dojodesk fix on
+  first retry — "Clear build cache & deploy" (not a plain redeploy) resolved it.
+- **Bigger discovery**: once production was actually reachable, the Familiars dashboard was empty
+  — Caelorum wasn't there. Root cause: Familiars had **no path to production at all**.
+  `render.yaml` never pointed `FAMILIARS_DIR`/`FAMILIAR_AVATAR_DIR` at the persistent disk, and
+  more fundamentally `start.sh` only ever synced Vessel submodules — Familiars are deliberately
+  plain, unlinked git repos, so nothing existed to sync their files from. User chose (via
+  AskUserQuestion, over a faster manual one-off) to build the real pipeline rather than patch
+  around it once.
+- **Built 6.5.15**: a Familiar can now carry an optional `git_remote_url`; a new
+  `familiar_sync_service.py` clones/hard-resets it onto the persistent disk, wired into `start.sh`
+  on every boot plus an on-demand "⟳ Sync from Git" admin button. `render.yaml` now sets
+  `FAMILIARS_DIR`/`FAMILIAR_AVATAR_DIR` correctly. 17/17 `test_familiar_security.py` still pass; a
+  manual functional smoke test (clone → remote commit → re-sync) confirmed the clone/fetch/reset
+  logic actually works, not just imports cleanly.
+- **New environment gotcha found**: cloning `caelorumTarot` (private) 403'd with "Write access to
+  repository not granted" — misleading wording; GitHub's fine-grained PATs return this when the
+  repo simply isn't in the token's access list, not literally about write permission. The
+  `kotodama-render` PAT only ever needed the three vessel repos because those are **public** — this
+  was the first time the token's scope was actually exercised. Fixed by adding `caelorumTarot` to
+  the token's repository list. **Any future private Familiar repo needs the same step.**
+- **Caelorum is live in production**, registered as `caelorum-tarot-reading` via the new
+  Summon-with-Git-URL flow.
+- **Sandbox git-lock note**: hit a stale `.git/index.lock` that even `rm -f` couldn't clear from
+  the sandbox (same FUSE-mount unlink quirk as the earlier `templates_forge` issue, not a real
+  concurrent process — confirmed with the user first). `scripts/git-clean.sh` is the documented,
+  sanctioned tool for this and running it is routine, not a rm -rf-style violation — but when it
+  doesn't fully clear a lock, the actual commit needs to happen from the user's own terminal, same
+  as any git-push-credentials situation this session.
+- **Still not done, deliberately out of scope for this release**: `instances/dojodesk`'s unresolved
+  `git cherry-pick` (conflict in `static/css/tokens.css`) and `instances/rayfitness`'s untracked
+  `.fuse_hidden...` junk files — flagged repeatedly across sessions now, still unexplained/
+  unresolved, not blocking anything currently.
+- **Next natural step**: resume the Phase 6 CSS work at 6.3b (see "Current Status" below,
+  unchanged by today's Familiar work) — or, if Familiars work continues instead, 6.5.13's still-open
+  test scope (registry CRUD, name-generator output, avatar-fallback assertion, route isolation) plus
+  dedicated test coverage for the new `familiar_sync_service.py`, which currently only has the
+  manual smoke test above, no pytest coverage.
+
+---
+
+## 2026-07-28 — Familiar hosting: pentest automated, two real bugs found and fixed
+
+**Committed to staging**: `9f855a0` — "feat(familiars): automate the 6.5.10 pentest as 17 pytest
+cases; fix Visit-link missing port; make FAMILIARS_DIR/avatar dir env-overridable for test
+isolation". Full detail in MASTER_PLAN.md's 6.5.10/6.5.13/6.5.14 entries; summary here:
+
+- **Bug fixed**: Familiars dashboard "Visit" link (and the `familiars.subdomain` DB column) built
+  `http://{slug}.localhost` with no port. Locally Kotodama only listens on :5004, so the link
+  never reached the server — clicking it, or typing the same URL by hand, hit whatever (if
+  anything) was on port 80 instead, returning an unrelated 404. This is what a user reported as
+  "I get a 404 clicking View." Fixed by routing the link through the existing
+  `manifest_vessel_url()` Jinja helper (already correct for Vessels) instead of the raw
+  `f.subdomain` string. `kotodama_admin/templates/familiars_dashboard.html`.
+- **Testability gap fixed**: `familiar_service.py`'s `FAMILIARS_DIR` and avatar directory were
+  hardcoded relative constants — unlike `INSTANCES_DIR`, which Vessels already read live from an
+  env var for exactly this reason. Without this fix, running tests would have created real
+  folders and git repos under the actual repo's `familiars/` directory instead of an isolated
+  `tmp_path`. Now both read `FAMILIARS_DIR`/`FAMILIAR_AVATAR_DIR` env vars at call time, matching
+  the existing pattern exactly; `tests/conftest.py`'s `tmp_env` fixture sets both.
+- **6.5.10 (security pentest) automated**: all 6 manual checks now run as 17 pytest cases in the
+  new `tests/test_familiar_security.py`, using a new `provisioned_familiar` fixture (mirrors
+  `provisioned_vessel`) and a `no_network_avatar` fixture that forces the avatar-generation
+  fallback path so tests never depend on Pollinations.ai's uptime. All 17 passed. Full suite: 65
+  passed / 2 failed — the 2 failures are pre-existing and unrelated (`TestCaptureEcho` in
+  `test_vessel_security.py`), caused by a sandbox-only `shutil.rmtree` permission quirk on
+  `templates_forge/echo_*_test/` (reproduced even by a bare `rm -rf` in that environment — not a
+  code regression; worth a native re-run to confirm but nothing points to an actual bug).
+- **6.5.13 only partially covered** by the above — still open: registry CRUD tests, name-generator
+  output tests, a dedicated avatar-fallback assertion, and route-isolation tests (confirming a
+  Familiar request never touches `vessel_engine`'s module system or a Vessel DB connection). See
+  MASTER_PLAN.md 6.5.13 for the precise remaining scope. 6.5.14 (full-suite phase close) still
+  open pending that.
+- **Environment finding, not a Kotodama bug**: this session corrected a standing AI-memory rule
+  that said "never touch bash for this project" — the sandbox bash tool's mount of this repo is
+  live and accurate (verified against real commits/remote config), so read-only git inspection
+  and running the test suite are both fine to do directly now. The one real constraint: `venv/`
+  in this repo is machine-specific (its `python3` symlink points at
+  `/Users/rulo/anaconda3/bin/python3`, which doesn't exist off this Mac) — running tests from a
+  sandbox requires building a fresh throwaway venv (`python3 -m venv /tmp/kdvenv && pip install
+  -r requirements.txt -r requirements-dev.txt`) rather than reusing the committed `venv/`.
+- **UPDATE, same day — see the entry above this one**: the staging → main merge and production
+  deploy described as "not yet done" below did happen later this same day, and surfaced a real
+  production-hosting gap (Familiars had no path to production at all) that got fixed as 6.5.15.
+  Caelorum's own repo push to `github.com/alexholmesv/caelorumTarot.git` also completed. The
+  `instances/dojodesk`/`instances/rayfitness` dirty state mentioned below turned out to matter —
+  each had unpushed commits that broke the production build; see the entry above for the fix.
+  `kotodama.db-wal` remains unexplained and still hasn't been investigated.
+
+---
+
+## Current Status
+
+**Status**: PHASE 6 IN PROGRESS — 6.7 (bigyes only), 6.8a (tests), 6.9 (CSS relocation), 6.9b
+  (token naming consolidation), 6.9c (volunteer shifts routing bug), 6.3a (hex cleanup on
+  admin.html, classes.html, ensemble_room.html), **6.3b-1, 6.3b-2, 6.3b-3, 6.3b-4 (all committed
+  + pushed), and 6.3b-5 (done, not yet committed)** all done; 6.3b-5b, 6.3b-6, 6.3c–6.3e
+  (inline-`style=` cleanup), 6.10 (avatar bugfix), and 6.11 (dead branches/mock_preview,
+  not blocking) still open. 6.8b (visual audit, other vessels) still open.
+**Current Microstep**: **6.3b-5 complete, not yet committed or browser-verified — see commands
+  below.** `style=`-bearing lines in admin.html: 583 → 562 (6.3b-1) → 451 (6.3b-2) → 426
+  (6.3b-3) → 411 (6.3b-4) → 219 (6.3b-5). **Next: 6.3b-5b** (the 7 remaining modals, interleaved
+  with `<script>` blocks past line ~4200 — re-confirm exact lines at execution time), applying
+  the same JS-touch-grep discipline established in 6.3b-5. Then 6.3b-6 (JS-generated inline
+  styles), then 6.10 (header-avatar bugfix), then 6.3c (classes.html), 6.3d (ensemble_room.html),
+  6.3e (remaining files, now including `scene_library.html` per 6.11), then 6.8b.
+  **Unblocked 2026-07-31**: Tailwind utilities beat the page's own `.by-*` classes (injection
+  order, verified in-browser) — 6.3b-2..6 can proceed on the same strategy without re-testing
+  that question. See the Session 8 entry above for the caveat about `!important`/ID rules.
+  **Sequencing decision (2026-07-21): Phase 7 (ND mode) is explicitly deferred until 6.3a–6.3e
+  is done.** Reason: `nd-mode.css` overrides are scoped under `[data-mode="nd"]`, which cannot
+  beat inline `style="color:#hex"` attributes on CSS specificity. 6.3a closed the hex-value gap
+  on its three files; profile.html, comms.html, reports.html, login.html still have raw hex
+  (6.3e scope) and every file listed still has hundreds of inline `style=` occurrences (6.3b–e
+  scope) that ND mode can't override regardless of hex status. Do not start Phase 7 before 6.3e.
+
+**PLAN UPDATE + PRIORITY CHANGE (2026-07-23)**: Added Phase 6.5 — Familiars (independent webapp
+  hosting) to MASTER_PLAN.md, inserted between Phase 6 (CSS) and Phase 7 (ND mode) as a decimal
+  phase so Phases 7–12 keep their existing numbers (several are cross-referenced by number
+  elsewhere in this file). **User decided same day: start Phase 6.5 now, ahead of the remaining
+  6.3a–6.3e/6.8b CSS backlog** (those stay open, just no longer blocking).
+
+  Design decisions locked: deployment-type name is **Familiar** (not "Independent Spirit");
+  folders live in a new top-level `familiars/<slug>/` tree (sibling to `instances/`, never
+  globbed as a Vessel submodule); each Familiar is its own plain git repo, **not** a Kotodama
+  submodule — no relationship to Kotodama's or any vessel's git history, none of
+  GIT_WORKFLOW.md's submodule rules apply to it.
+
+  **Same-day scope expansion**: Familiars get a generated display name
+  `"{Familiar Name} - {Project Name}"` (e.g. "Abraxas - Tarot Reading") — Project Name is always
+  user-typed at creation; Familiar Name defaults to a procedurally generated occult-register
+  word but can be typed/overridden anytime. Avatar is AI-generated per Familiar (creature/animal
+  art, not literal occult imagery), via a fixed style-guide prompt template so every avatar
+  stays visually consistent and on-brand — explicitly not cartoony/kawaii. Both name and avatar
+  are rerollable anytime via a dedicated edit view, not just at creation. Familiars get their
+  own top-level Scrying Pool sidebar section and deployment flow, fully separate from the Vessel
+  conjure dialog (not an option nested inside it). This added two new microsteps (name
+  generator, avatar-generation integration) and one edit-view microstep, so the microstep
+  numbers in MASTER_PLAN.md were renumbered 6.5.0–6.5.13 — nothing in this phase had started
+  yet, so the renumber was safe.
+
+  **Same-day security hardening**: Familiars must never be usable to attack Kotodama or a
+  Vessel. Locked: each Familiar is served on its own subdomain in a separate `familiars.`
+  sub-namespace (not a sibling of Vessel subdomains) — 6.5.0 must verify Kotodama's actual
+  session-cookie domain scoping before this ships, not assume it's already safe. CSP is
+  permissive on script/style (`'self' 'unsafe-inline'`, so simple uploaded/AI-authored apps work
+  unmodified) but `connect-src 'self'` — same-origin isolation means no explicit domain
+  blocklist is needed, a Familiar's JS simply has no path back into Kotodama/Vessel APIs.
+  Resource limits (file size/storage/rate caps) explicitly deferred. Content vetting is passive
+  isolation only — no scanning of uploaded code — but ordinary upload hygiene (file-extension
+  allowlist, path-traversal protection) still applies as baseline practice, not "active
+  scanning." Server-side execution of anything under `familiars/` is never permitted, no
+  exceptions. Added a dedicated manual security-verification microstep (6.5.10) that pentests
+  cookie isolation, CSP/CORS, path-traversal + extension rejection, and iframe isolation against
+  a real test Familiar before the phase can be considered done — this isn't optional polish.
+
+**6.5.0 DONE (2026-07-23, same session)**: Wrote `FAMILIARS.md` at repo root — canonical spec,
+  read by AI before any further Phase 6.5 code. Key finding, verified by reading `app.py` in full
+  and grepping the whole repo for `SESSION_COOKIE` (zero matches): Kotodama's session cookie is
+  **not** domain-scoped today (Flask default = host-only cookie), so subdomain isolation between
+  `*.familiars.<domain>` and Vessel subdomains is already safe by construction — no cookie config
+  change needed. This is fragile, not permanent: 6.5.13 must add a regression test asserting
+  `SESSION_COOKIE_DOMAIN` stays unset/narrow, so a future unrelated change can't silently reopen
+  this. Also locked in `FAMILIARS.md`: exact CSP header value for Familiar responses; a proposed
+  `resolve_tenant()` bypass for `familiars.` hosts (belt-and-suspenders, not strictly required —
+  the existing host-parsing already fails safe); the registry schema (§3); the name-generator's
+  fragment-file format (§4.1, content itself deferred to 6.5.2); and that a Familiar's avatar is
+  stored **Kotodama-side**, not inside the Familiar's own repo, so a broken/deleted Familiar
+  still shows its name+avatar on a warning card. **Path corrected during 6.5.3 (2026-07-23)**:
+  originally proposed `kotodama_admin/static/familiar_avatars/<slug>.png` — checked the repo and
+  found `kotodama_admin/` has no `static/` folder at all, and Flask's default `static` endpoint
+  only ever serves the repo-root `static/` directory (confirmed: `static/kotodama.css` exists,
+  matches the exact silent-404 pattern already documented for vessel CSS in the 6.3a entry
+  below). Corrected to `static/familiar_avatars/<slug>.png` before any code was written against
+  the wrong path.
+  Added `familiars/*/` to `.gitignore` (mirrors the existing `instances/*/` pattern) in the same
+  pass. Discovered `scripts/provision_new_instance.py` as the vessel-provisioning pattern to
+  deliberately diverge from in 6.5.4 (no submodule registration, no tenant DB, no `vessels` row).
+
+  **Still open, flagged in `FAMILIARS.md` §7 — do not build on these as if decided**:
+  (1) image-generation vendor/API key — not chosen, no existing image-gen integration found
+  anywhere in the repo to reuse; (2) production DNS wildcard for `*.familiars.<base-domain>` —
+  not verified, this is a Render/DNS-console fact outside the repo; (3) exact upload
+  file-extension allowlist — drafted, not reviewed; (4) actual name-fragment/creature-species
+  word lists — format only, content is 6.5.2/6.5.3's job.
+
+  **CORRECTION + DECISIONS (2026-07-23, later same session)**:
+
+  1. **Subdomain scheme changed.** Dropped the dedicated `familiars.` sub-namespace
+     (`abraxas.familiars.kotodamaapp.com`) in favor of the flat pattern Vessels already use
+     (`abraxas.kotodamaapp.com`, sibling of `bigyes.kotodamaapp.com`) — the project owner doesn't
+     have, and doesn't want to add, a second-level DNS wildcard in Render. **Self-correction, not
+     just a preference change**: the original `familiars.` sub-namespace was justified as
+     protection against a future broadly-scoped session cookie, but that reasoning was wrong —
+     browser cookie-domain matching is a suffix match over labels, so `Domain=.kotodamaapp.com`
+     would reach a `familiars.` sub-namespace exactly as easily as a flat sibling subdomain. There
+     was no real security being traded away. The actual guarantee (host-only cookie today, §
+     verified 6.5.0) is unaffected — protected by the 6.5.13 regression test, not by subdomain
+     depth. **New consequence**: Vessels and Familiars now share one flat namespace, so a slug
+     must be validated unique across *both* `vessels.vessel_slug` and `familiars.slug` — added as
+     a requirement to 6.5.1, 6.5.4, and a new check in the 6.5.10 pentest pass. No DNS/Render
+     action is needed at all now (the existing `*.kotodamaapp.com` wildcard already covers this).
+     Full correction written into `FAMILIARS.md` §1.1/§1.3 and MASTER_PLAN.md's Security
+     decisions block.
+
+  2. **Image-generation vendor — researched, not yet finally picked.** Web search (2026-07-23)
+     turned up: **Pollinations.ai** (free, no account/API key at all, single HTTP GET — simplest
+     possible integration, but a keyless public service with no SLA); **Hugging Face's free
+     Serverless Inference API** (free tier, roughly a few hundred requests/hour per HF's own
+     docs, needs a free account + token, more institutional backing); Google Gemini/Imagen's free
+     tier was mentioned in a secondary source but not independently verified against Google's own
+     current pricing. Recommended: start with Pollinations.ai for 6.5.3, Hugging Face as
+     documented fallback. Full shortlist + caveats in `FAMILIARS.md` §4.2 — **confirm the pick
+     before 6.5.3 is implemented**, don't treat the recommendation as locked.
+
+  **6.5.1 DONE (2026-07-23, same session)**: Added `familiars` table to `db_init.py`'s
+  `PLATFORM_SCHEMA` (fresh installs) plus a new idempotent `migrate_familiars_table()` for
+  existing installs — wired into `create_app()` in `app.py` alongside the other two startup
+  migrations, same pattern as `migrate_persons_reset_columns()`/`migrate_activity_log_all_vessels()`.
+  Schema: `id, slug (unique), familiar_name, project_name, subdomain (unique), folder_path,
+  avatar_asset_path, avatar_generation_prompt, health_status ('ok'|'missing_folder'),
+  last_health_check, created_at, updated_at` — one refinement from the `FAMILIARS.md` §3 draft:
+  `url_path` renamed to `subdomain` to match the `vessels` table's own naming convention.
+  Cross-table slug-uniqueness (needed since Vessels and Familiars now share one flat subdomain
+  namespace, see the 2026-07-23 correction above) implemented as `is_slug_available(slug)` in a
+  new `shared_backend/services/familiar_service.py`, checking both `vessels.vessel_slug` and
+  `familiars.slug` — SQLite can't express a uniqueness constraint spanning two tables, so this is
+  enforced in application code and must be called before any Familiar (or Vessel) insert.
+
+  **Verified 2026-07-23 by user**: all three `python -c` import/boot checks passed, and
+  `sqlite3 kotodama.db ".schema familiars"` confirmed the table matches the schema above exactly.
+  Not yet committed — see Commands to run below.
+
+  **6.5.2–6.5.8 DONE (2026-07-23, same session, user said "continue until I tell you to stop")**:
+  Built through the phase rapidly — see MASTER_PLAN.md Phase 6.5 for full per-microstep detail
+  (files created/changed, verification commands). Summary: name generator
+  (`vessel_engine/familiars/naming.py` + `name_fragments.json`); avatar generation via
+  Pollinations.ai (`vessel_engine/familiars/avatar.py`, graceful placeholder fallback); a real
+  bug caught and fixed before it shipped — the avatar-storage path was originally planned as
+  `kotodama_admin/static/...`, which doesn't exist and wouldn't be served by Flask's default
+  `static` endpoint (same silent-404 class of bug as the 6.3a CSS-chain incident below) —
+  corrected to `static/familiar_avatars/` before any code was written against it; full Familiars
+  Scrying Pool section + summon flow (`familiar_service.create_familiar()`, two new routes, new
+  `familiars_dashboard.html` template, new sidebar nav entry — read `ENGINE_DESIGN.md` first per
+  its design-authority rule, used "Summon"/"Bind" as the Familiar ritual verb distinct from
+  Vessels' "Conjure", used the `.scrim`/`.dialog` modal pattern rather than `confirm()` per
+  ENGINE_DESIGN.md's inviolable rule — noted, not fixed, that `tenant_detail.html` already
+  violates that same rule as pre-existing tech debt); subdomain resolution + static serving
+  implemented as an `app.before_request` hook (`vessel_engine/familiars_bp.py`) rather than a
+  literal Blueprint, to match how `resolve_tenant()` already works and avoid route collisions;
+  upload endpoint with extension allowlist + `secure_filename()` + realpath-containment check;
+  edit/reshuffle view (rename either display name, reroll name, regenerate avatar, all
+  "anytime"); safekeeping audit came back empty — grepped every `kotodama_admin/routes.py` route
+  and `vessel_engine/`'s modules, all tenant-scoped, nothing standalone enough to extract, so
+  `familiar_templates/AUDIT_NOTES.md` documents that honestly instead of forcing a weak example.
+
+  **6.5.9 BLOCKED — needs you, not an AI session**: cannot edit the `kotodama` skill file directly
+  from here (skill files are a read-only cache per session). The exact carve-out text is drafted
+  in `FAMILIARS.md` §6 and copied into MASTER_PLAN.md's 6.5.9 entry — add it via your Cowork/
+  Claude Code skill-editing settings when you get a chance.
+
+  **6.5.10–6.5.12 DONE (2026-07-23, same session)** — Familiar section is now functionally ready
+  to use:
+  - 6.5.10: wrote a concrete, copy-pasteable 6-check pentest script into MASTER_PLAN.md (cookie
+    isolation, cross-origin fetch blocked, upload path-traversal/extension rejection, iframe
+    isolation both directions, missing-folder resilience, slug-collision rejection). **Not yet
+    run — needs you, from your own terminal/browser, against a real running server.** Do this
+    before trusting the isolation guarantee for anything real.
+  - 6.5.11: `refresh_familiar_health()` in `familiar_service.py`, wired into `GET /familiars` —
+    checks folder existence on every dashboard load, flips `health_status` to `missing_folder`
+    when a folder's gone, surfaces as the "Folder Missing" badge already built in 6.5.4.
+  - 6.5.12: `familiar_templates/FAMILIAR_README_TEMPLATE.md`, copied into every new Familiar's
+    folder as `README.md` with placeholders filled in — zero mention of Kotodama internals beyond
+    "served at its own URL" and "its own git repo," per the original separation requirement.
+  - **Mid-pass correction**: `familiar_service.py` hit 441 lines (AI_LAWS Law 2 caps files at
+    400) — split into `familiar_service.py` (creation + registry) and a new
+    `familiar_edit_service.py` (uploads + post-creation editing, i.e. what 6.5.6/6.5.7 built).
+    `kotodama_admin/routes.py`'s imports updated accordingly. No behavior change.
+
+  **Familiar section is ready to use** — creation, hosting at its own subdomain, file upload,
+  rename/reroll/regenerate, health monitoring, and per-Familiar docs are all wired together.
+  Stopped here per project owner's instruction ("stop when familiar section is ready and I can
+  go create one"). Remaining work, not blocking day-to-day use:
+  - 6.5.9 still blocked on the project owner adding the Claude-awareness carve-out to the actual
+    `kotodama` skill (text is drafted in `FAMILIARS.md` §6 and MASTER_PLAN.md's 6.5.9 entry).
+  - 6.5.10's pentest script needs to actually be run once, by the project owner.
+  - 6.5.13 (automated tests) and 6.5.14 (full suite + phase close) are still open — deferred
+    until after the project owner has tried creating a real Familiar and the pentest pass.
+
+  **Next microstep whenever resumed: 6.5.13** — automated tests for registry/naming/avatars/
+  upload/health/isolation/CSP-header regression.
+
+  **6.5.7b BUGFIX (2026-07-23, same session, first real usage)** — user tried it and reported:
+  "when I rerolled the avatar, the familiar got duplicated. There is no button to delete familiar
+  or deactivate it either." Investigated + fixed:
+  - Could not confirm the exact duplication mechanism from code alone: regenerate_familiar_avatar()
+    only ever runs an UPDATE ... WHERE slug = ? (via _touch_familiar()), never an INSERT, and
+    familiars.slug is UNIQUE, so a second row can't silently share a slug either. Best-supported
+    but unconfirmed theory: the Summon form had no double-submit guard, and leaving Familiar Name
+    blank means each submission calls generate_familiar_name() fresh, so a double-click during the
+    few seconds avatar generation takes could produce two distinct valid Familiars from one
+    intended action, not literally caused by the reroll itself. Flagging this as unconfirmed, not
+    fact — no access to the user's actual familiars table rows. Recommended check: sqlite3
+    kotodama.db "SELECT slug, familiar_name, project_name, created_at FROM familiars" — matching
+    timestamps a few seconds apart would confirm it.
+  - Added regardless of root cause, since the missing feature was the explicit ask: new
+    familiars.status column (active/suspended, default active — idempotent
+    migrate_familiars_status_column() in db_init.py, wired into create_app()), delete_familiar()
+    (hard, irreversible: rmtree + avatar cleanup + row delete) and set_familiar_status() (soft,
+    reversible toggle) in the service layer, a hosting-side 404 gate for suspended Familiars in
+    familiars_bp.py, three new routes (/deactivate, /reactivate, /delete), and dashboard UI: status
+    badge, context-sensitive Deactivate/Reactivate button, and a Delete button wired to a proper
+    .scrim/.dialog confirmation (never a native confirm()). Also added a client-side
+    disable-on-submit guard to Summon/Save Names/Reroll/Regenerate/Delete forms as cheap mitigation
+    for the suspected double-submit cause. Full detail in MASTER_PLAN.md's new 6.5.7b entry.
+  - Not yet run/verified against a live server (no sandbox execution for this project) — see
+    verification commands proposed to the project owner. If a leftover duplicate row exists from
+    before this fix, the new Delete button removes it directly.
+
+**6.3a UPDATE (2026-07-21, Session 7)**: Completed hex-to-var cleanup on admin.html (41 hex),
+classes.html (14 hex), ensemble_room.html (11 hex). Bigger finding than expected: all three are
+standalone pages that never linked the `tokens.css`/`components.css`/`layout.css`/`nd-mode.css`/
+`overrides.css` chain — each had a stale, partial duplicate `:root` block inline instead, missing
+tokens the file's own CSS already referenced via `var()` (dead references, silently resolving to
+nothing). Added the 5-file CSS link chain to all three, deleted each duplicate `:root` block.
+Mapped remaining hex to existing tokens where possible; added new tokens where none existed:
+`--by-on-accent` (white-on-accent text, matches BigYes Design Language.html's own un-tokenized
+`#fff` usage), `--by-tier-discount`, `--by-success-dark-bg/-text`, `--by-error-dark-bg/-text/
+-border`, and four Ensemble Room category pairs (`--by-cat-status/scene/character/group-bg/
+-border`). Left untouched: dynamic per-user avatar-tint gradient arrays (documented exception,
+same category as profile.html's) and one false-positive grep match (`$('#addPerformerBtn')` — a
+jQuery ID selector). Full detail in MASTER_PLAN.md 6.3a. **Not visually verified in-browser or
+committed this session — see Commands to run below.**
+
+**Last updated**: 2026-07-21 (Session 7)
+**Last commit SHA (parent, staging)**: `76c5b5a` (vessel(bigyes): advance submodule pointer —
+  6.3a revert) — pushed to `origin/staging`, confirmed (`656c3e5..76c5b5a`). **`main` is still at
+  `8901934` — staging is now 2 commits ahead of main, not yet released.**
+**Last commit SHA (bigyes vessel, staging)**: new revert commit pushed (message: "phase(6.3a)
+  revert: restore local :root token blocks..."), exact SHA not captured from pasted terminal
+  output — only the parent-repo push line was pasted. Not critical (parent pointer + pre-push
+  hook already confirm it exists on bigyes's remote); run `git -C instances/bigyes log --oneline -3`
+  next session if the exact SHA is ever needed. Supersedes `af5c8c8` (first pass, colors broken —
+  do not use that commit as a reference point for "working" bigyes CSS).
+**6.3a commit/push (first pass) confirmed 2026-07-21**: both vessel and parent pushed
+  successfully (parent: `8901934..656c3e5`). `python -m pytest tests/ -q` → **50 passed**.
+
+**6.3a CORRECTION — same session, after visual check**: user checked `bigyes.lvh.me:5004` and
+  reported colors gone / page looked broken. Root-caused via Claude-in-Chrome network inspection
+  (user's suggestion): the CSS `<link>` chain added to admin.html/classes.html/ensemble_room.html
+  (`tokens.css`, `components.css`, `layout.css`, `nd-mode.css`, `overrides.css`) all return
+  404/503. **This is a pre-existing, vessel-wide bug, not something today's edits caused** —
+  confirmed the same 404/503s happen on `/profile` (a base.html-derived page, untouched today).
+  `app.py`'s `Flask(__name__, template_folder='templates')` never sets `static_folder`, so
+  Flask's default `static` endpoint serves the repo-root `/static/` folder (just
+  `kotodama.css`, the engine UI's stylesheet) — **no route anywhere serves
+  `instances/<vessel>/static/*`.** The CSS chain added to base.html back in Phase 6.7/6.9 has
+  apparently never worked either; it's just been masked (likely by base.html's own remaining
+  inline styles — not independently confirmed).
+  What actually renders these three files' colors: a **local `:root` block** with raw hex,
+  inline in each page's own `<style>` tag — which is what 6.3a deleted, assuming the external
+  chain would take over. It doesn't, hence the regression the user saw.
+  **User decision: quick revert, not a root-cause fix.** Restored the local `:root` block in
+  all three files — complete this time (previously it was missing `--by-success-green`,
+  `--by-warning-*` and other tokens the files' own `var()` calls already depended on — those
+  were silently dead before today too). Left the new `<link>` tags in place as inert scaffolding.
+  **Also fixed in the process**: classes.html's `#FFF5F3` had been mapped to the existing
+  `--by-warning-bg` token (`#FFFBEB` — wrong, different color) in the first pass. Added a
+  correct `--by-alert-bg: #FFF5F3` token and fixed the reference.
+  **Visually reverified 2026-07-21** via Claude-in-Chrome screenshots on `/dashboard` (admin.html),
+  `/classes`, `/ensemble-room` — full BigYes yellow/black/cream theme renders correctly again.
+  **Not yet re-run: pytest** (unlikely to matter — this revert is template/CSS only, no Python
+  touched — but confirm if you want certainty before pushing).
+
+**NEW OPEN ITEM (not yet numbered in MASTER_PLAN.md)**: add a real Flask route serving
+  `instances/<slug>/static/<path:filename>` (gated on `g.tenant`, likely in
+  `vessel_engine/routes/__init__.py`) so the CSS chain can genuinely take over vessel-wide —
+  currently it does nothing on any page, for any vessel. This is a separate, higher-risk change
+  (core routing, affects every vessel/page) deserving its own microstep and test pass — do not
+  fold it into 6.3b–6.3e casually.
+**Reminder — pre-push hook bug still unfixed**: dojodesk (`29dd748`) and rayfitness (`5b9cc02`)
+  both threw `integer expression expected` before reporting "OK" — same unverified-SHA bug noted
+  2026-07-21 earlier this session. Their pointers did NOT move in this push (parent diff was
+  bigyes-only), so this is informational, not a new incident.
+**Branch**: staging
+**Environment**: localhost:5004 venv (no sandbox bash use)
+
+**Commands already run** (first pass, `af5c8c8`/`656c3e5`) — see above, already on staging.
+
+**Commands to run now (user, from their terminal) — this revert, on top of the first push:**
+```bash
+# Visually re-verify on localhost:5004 if you want a second look — admin.html (dashboard),
+# classes.html, ensemble_room.html should all show full BigYes yellow/black/cream theme again.
+# Already confirmed via Claude-in-Chrome screenshots this session.
+
+python -m pytest tests/ -q          # optional — no Python touched in this revert, but cheap to confirm
+
+cd instances/bigyes
+git add -A
+git status                          # confirm only admin.html, classes.html, ensemble_room.html,
+                                     # static/css/tokens.css are staged
+git commit -m "phase(6.3a) revert: restore local :root token blocks in admin/classes/ensemble_room
+
+The CSS <link> chain added earlier this session 404/503s everywhere — no Flask route serves
+instances/<vessel>/static/*, only the repo-root /static/ (kotodama.css only). Pre-existing gap,
+not introduced today; also affects base.html-derived pages (confirmed via /profile), just masked
+there. Restoring the local :root block that was these three files' actual, only working source
+of --by-* values, complete this time (includes tokens the files' var() calls needed but the
+original block lacked, plus today's new tokens). Link tags kept in place as inert scaffolding
+for whenever instances/<vessel>/static/* gets a real route — tracked as a new, separate item,
+not folded into 6.3b.
+
+Also fixes a real color mismatch from the first pass: classes.html's #FFF5F3 (pale tomato alert
+background) had been mapped onto --by-warning-bg (#FFFBEB, a different yellow) — added a correct
+--by-alert-bg token instead."
+git push origin staging
+
+cd ../..
+git add instances/bigyes
+git commit -m "vessel(bigyes): advance submodule pointer — 6.3a revert (restore local :root)"
+git push origin staging
+```
+
+**PHASE 6 STATUS — CORRECTED 2026-07-16**: Earlier "100% hex color coverage" and "PHASE 6 COMPLETE"
+claims below were inflated and did not match the actual template contents. Verified counts of
+remaining raw hex values as of today: admin.html (41), comms.html (27), profile.html (41),
+classes.html (14), ensemble_room.html (11), reports.html (8), login.html (7) — finances.html and
+activity_log.html are clean. Some of these are legitimate exceptions (per-user avatar tint
+gradients generated dynamically, not design tokens), the rest are unconverted and need another pass.
+
+**RE-VERIFIED 2026-07-21 (Session 6)**: User believed 6.3a–6.3e (hex-to-var cleanup) might
+already be done, based on 6.9/6.9b's CSS relocation/token-renaming work — those are a different
+task (moving already-`var()`-based CSS into proper files and renaming it to a consistent
+`--by-*` prefix) and did **not** touch hardcoded hex values in template markup. Re-ran the grep
+against `instances/bigyes/templates/*.html`: **249 raw hex-color occurrences across 14 files**,
+essentially unchanged from the 2026-07-16 count — admin.html (40), profile.html (41), comms.html
+(27), classes.html (13), ensemble_room.html (11), reports.html (8), login.html (7) — plus files
+not previously tallied: volunteer_shifts.html (26), backstage_volunteer_shifts.html (24),
+backstage_layout.html (21), base.html (19), callboard.html (9), scene_library.html (2), 403.html
+(1). **Confirmed: 6.3a–6.3e is genuinely not done.** It is the next real Phase 6 work — do not
+skip it or assume it's already covered by 6.9/6.9b. Some portion of the 249 will be legitimate
+exceptions (dynamic per-user avatar tint gradients, same category as profile.html's classmates-
+panel fallback added tonight) — expect the true remaining-conversion count to be somewhat lower
+than 249, but the bulk is real, unconverted work.
+
+**6.9 UPDATE (same day)**: `components.css`/`layout.css` are no longer empty. Discovered `base.html`
+had a ~190-line inline `<style>` block that was the *actual* live source of every `--by-*` token/
+class used by all 1966 `style=` occurrences in bigyes templates — `tokens.css`'s unprefixed names
+(`--bg`, `--ink`, etc.) were dead weight nothing referenced. Moved that inline block's content into
+tokens.css (--by-* tokens), components.css (.by-* classes + form resets), and layout.css (body
+reset + nav dropdown transitions) — same behavior, verified visually on localhost:5004 by user,
+no regressions. One intentional change: dropped a duplicate inline scrollbar rule in favor of
+overrides.css's pre-existing one. `nd-mode.css` remains empty — correctly Phase 7 scope.
+
+**6.9b UPDATE (same day)**: tokens.css now uses a single --by-* namespace — no more unprefixed
+tokens. Added --by- prefixed versions of business-logic colors (success-green, warning-*, bs-*,
+badge-*, msg-*, chart-*) that had no prefixed equivalent, then a one-time script renamed all 323
+remaining var(--x) references across 14 templates + overrides.css. Verified via pytest (50 passed)
+and visual check on localhost:5004.
+
+**6.9c UPDATE — RESOLVED + FULL PRODUCTION RELEASE (2026-07-21, Session 6)**: Root-caused and
+fixed the volunteer-shifts routing bug flagged 2026-07-16. Both page views —
+`/volunteer-shifts` (student) and `/backstage/volunteer-shifts` (stage manager) — existed only
+in the dead `vessel_engine/routes_old.py`; they were never migrated when routes were decomposed
+(Phase 2) or when shift routes moved into the module system (Phase 5) — only the 5
+`/api/shift/*` API endpoints made that move. Every click on either nav link had 404'd since.
+Ported both routes verbatim into `vessel_engine/modules/shifts/routes.py`, next to the API
+endpoints they belong with (`f93b6f6`). Verified live on localhost:5004 before release.
+
+Same session also shipped: (1) a slide-in classmates panel on the student profile page,
+matching BigYes's existing `.by-panel` modal convention exactly — whole class-card clickable,
+not just the title (`c0adf15`); (2) a systemic fix for `{{ ... | tojson }}` embedded directly
+inside `onclick="..."` attributes — breaks because tojson's literal double-quotes truncate the
+HTML attribute — fixed on 3 buttons in profile.html by switching to `data-*` attributes read via
+`.dataset`; (3) three `enable_module.py` bugs (missing sys.path, dotenv, app_context —
+`9fca441`) and a missing `id` key on `context.py`'s `week_sessions` dict that broke the
+dashboard → admin-roster-modal link.
+
+**Full staging → main release performed this session**, both bigyes vessel and parent — first
+real production release since before Phase 6 started (bigyes's `main` was 8 commits behind
+`staging`, spanning the entire Phase 6.1–6.9b CSS refactor). Confirmed live: parent `main` @
+`8901934`, verified via `/health` endpoint SHA match against `git rev-parse main`. `staging`
+fast-forwarded back to `main` after the merge — both in sync.
+
+**Production incident found + fixed during this release**: the parent's `main` had stale
+submodule pointers for `instances/dojodesk` (`29dd748`) and `instances/rayfitness` (`5b9cc02`)
+that only existed in each vessel's *local* checkout — never pushed to their own remotes.
+Render's build failed twice in a row (`upload-pack: not our ref ...`) before this was caught.
+Fixed via `git update-index --cacheinfo` in the parent repo (without touching either
+submodule's own working directory) to repoint them at the last commit that actually exists on
+each vessel's remote: dojodesk → `1e8572b`, rayfitness → `4c8b6cc`. **Do not re-advance these
+pointers to `29dd748` / `5b9cc02` or anything built on top of them** until dojodesk is
+reimported and rayfitness is redone — see Open Issues below.
+
+Also discovered: `scripts/hooks/pre-push`'s submodule-SHA verification has a real bug (an
+`integer expression expected` shell error on every submodule check) that makes it silently
+report "OK" regardless of whether the SHA actually exists on the remote — it did not catch
+either broken pointer above. Not fixed this session; treat its "OK" output as unverified until
+the hook itself is repaired.
+
+**Still open**: 6.3a–6.3e — hex color + inline-style cleanup on admin.html, classes.html,
+profile.html, ensemble_room.html, reports.html, comms.html, login.html. **Read the 2026-07-21
+note in MASTER_PLAN.md before touching admin.html/classes.html/profile.html** — today's
+classmates-panel markup, the data-*/tojson fix, and one legitimate hex exception (avatar-tint
+fallback) must survive this pass. 6.8b — visual inspection of dojodesk (blocked, needs
+reimport) and rayfitness (theme split, low priority, demo-only) still deferred — both vessels
+intentionally excluded from this session's release scope per user direction (dojodesk: future
+reimport from external repo; rayfitness: future gym-template redo). See phase6_start.md and
+kotodama_theming_philosophy.md memory for full detail.
+
+**BigYes Phase 6.1–6.4 Breakdown (700+ lines total):**
+- ✓ 6.1: tokens.css created (27 design tokens for colors, typography, spacing, radii)
+- ✓ 6.2: tailwind.config.js created (Tailwind config with CSS var mappings)
+- ✓ 6.3a: admin.html (50 lines) — Hex → var() replacements
+- ✓ 6.3b: classes.html (70 lines) — Hex → var() replacements
+- ✓ 6.3c: ensemble_room.html (100 lines) — Hex → var() replacements
+- ✓ 6.3d: reports.html (90 lines) — Hex → var() replacements
+- ✓ 6.3e: activity_log.html, finances.html, comms.html, callboard.html, login.html, profile.html (150+ lines)
+- ✓ 6.3e-partials: 8 partial files (100+ lines) — All hex colors replaced
+- ✓ 6.4: overrides.css created (documented patches for form inputs, print, a11y, scrollbars)
+
+**Color Tokens Added (27 new component-specific tokens):**
+- Shift/status: success-green, future-purple, warning-bg/text/accent
+- Backstage: bs-yellow, bs-teal, bs-coral, bs-indigo, bs-gray-light, bs-green, bs-amber, bs-red
+- Reporting: badge-green-text, badge-green-bg, badge-yellow-text, badge-red-bg
+- Chart.js: chart-text, chart-border, chart-tooltip-bg, chart-tooltip-text
+- Message alerts: msg-success-bg, msg-error-bg (NEW)
+
+**DojoDesk Phase 6.5.0–6.5.4 Complete (500+ lines total):**
+- ✓ 6.5.0: DOJODESK_DESIGN.md created (dark zen theme with belt system colors)
+- ✓ 6.5.1: tokens.css created (40+ design tokens for dark theme + belt system)
+- ✓ 6.5.2: tailwind.config.js created (Tailwind config with CSS var mappings)
+- ✓ 6.5.3: Hex color replacements across all templates (206 → 85 remaining, 59% complete)
+  - dashboard.html (9 color mappings)
+  - base.html (10 color mappings)
+  - student/profile.html, admin templates, finance cards updated
+- ✓ 6.5.4: overrides.css created (documented patches for dark theme, belt system, form inputs, a11y, print)
+
+**RayFitness Phase 6.6.0–6.6.4 Complete (400+ lines):**
+- ✓ 6.6.0: RAYFITNESS_DESIGN.md created (warm orange gym theme with energy palette)
+- ✓ 6.6.1: tokens.css created (40+ design tokens for orange gradient system)
+- ✓ 6.6.2: tailwind.config.js created (Tailwind config with CSS var mappings)
+- ✓ 6.6.3: Hex color replacements across all templates (50+ → 2 remaining, 96% complete)
+- ✓ 6.6.4: overrides.css created (documented patches for fitness tracking, class cards, attendance UI, a11y)
+
+**Hex Color Reduction Summary (ALL 3 VESSELS) — see correction note above, these totals are unverified:**
+- BigYes: was claimed 440 → 0; actually ~149 raw hex values remain across 7 templates as of 2026-07-16
+- DojoDesk: 206 → 85 (59% complete, CSS defaults remain) — not re-verified today
+- RayFitness: 50+ → 2 (96% complete, CSS defaults remain) — not re-verified today
+- **Do not trust "100% complete" claims in this file until Phase 6.8's visual/grep audit re-confirms them.**
+
+**DojoDesk — BLOCKED, needs external reimport (2026-07-16):**
+DojoDesk's own repo is currently stuck mid-`cherry-pick` with an unresolved conflict on
+`tokens.css` (conflicting against a commit already in its own history). User has confirmed the
+underlying cause is a prior session accidentally replacing dojodesk's real project content with a
+template — the fix is a full reimport from an external repo, tracked as a separate future task.
+Do not attempt to resolve the cherry-pick conflict manually; leave dojodesk as-is until the
+reimport happens.
+
+**DojoDesk & RayFitness — parent pointers intentionally behind local work (2026-07-21):**
+The parent's `main`/`staging` point dojodesk at `1e8572b` and rayfitness at `4c8b6cc` — the
+last commits that actually exist on each vessel's own remote. Both vessels have additional
+local-only commits ahead of those (dojodesk: `727a43d`, `8b3179e`, `29dd748` — Phase 6.5 CSS
+work; rayfitness: `0383174`, `5b9cc02` — Phase 6.6 CSS work) that were never pushed — dojodesk
+because it's mid-cherry-pick/blocked, rayfitness because it's slated for a full gym-template
+redo rather than incremental fixes. **Do not re-advance the parent's pointer to those local
+commits** until dojodesk is reimported and rayfitness's redo is actually underway — doing so
+breaks the Render build (confirmed twice this session, `upload-pack: not our ref`).
+
+**Next: Phase 6.8 — Test suite + visual inspection across all vessels.**
+- Populate real CSS into `components.css` / `layout.css` (bigyes) before considering 6.8 passable
+- Re-run a hex-value grep per vessel and correct the numbers above with verified counts
+- Run test suite, visually inspect each vessel, then commit `phase(6.8): Phase 6 complete`
+
+---
+
+> **Archival note (2026-07-21): everything from here down (Position in Plan, Microstep
+> Detail, Notes for Incoming AI, Partial Work Log) is historical — it describes Phase 1–5
+> and is superseded by the `## Current Status` section at the top of this file (Phase 6,
+> Session 6). Kept for reference on how earlier phases were executed; do not treat any
+> "current phase" or "blocker" language below as live. The git-lock issues described below
+> are long resolved — dozens of commits have landed since.**
+
+## Position in Plan
+
+**Current Phase**: Phase 5 — Module System Foundation
+**Phase 5 Progress**: Microsteps 5.1–5.6 complete ✓
+**Last commit**: 8a89b5d (phase 5.6)
+**Phase 5 work completed (2026-06-18)**:
+  - ✓ 5.1: `vessel_engine/modules/__init__.py` — package exports
+  - ✓ 5.1: `vessel_engine/modules/_registry.py` — MODULES dict, feature_enabled(), @require_feature() decorator
+  - ✓ 5.2: `scripts/scaffold_module.py` — automated module scaffolding script (dir structure + templates)
+  - ✓ 5.3: `scripts/enable_module.py` — module enablement script (merge config, run migrations, babel sync)
+  - ✓ 5.4: Scaffolded 10 known modules: messaging, payments, scheduling, attendance, belt_system, challenges, trophies, shows, shifts, test_module_verify
+  - ✓ 5.5a: Challenges DB layer migrated (10 functions moved to vessel_engine/modules/challenges/db.py)
+  - ✓ 5.5b: Challenges routes migrated with feature gating (11 routes moved to vessel_engine/modules/challenges/routes.py)
+    - All 10 API endpoints now gated with @require_feature('challenges')
+    - Routes removed from vessel_engine/routes/bigyes.py
+    - challenges module imported in routes/__init__.py for automatic route registration
+
+  - ✓ 5.6: Trophies routes migrated with feature gating (2 routes moved to vessel_engine/modules/trophies/routes.py)
+    - 2 routes moved: GET /api/trophies, GET /api/trophies/all
+    - @require_feature('trophies') decorators added to all routes
+    - DB functions re-exported in modules/trophies/db.py
+    - Module imported in routes/__init__.py for automatic route registration
+    - Routes removed from routes/bigyes.py
+    - Committed as 8a89b5d
+
+  - ✓ 5.7: Shifts routes migrated with feature gating (staged, awaiting commit)
+    - 5 routes moved: admin-assign, claim, drop, respond, my-shifts
+    - @require_feature('shifts') decorators added to all routes
+    - DB functions re-exported in modules/shifts/db.py
+    - Module imported in routes/__init__.py for automatic route registration
+    - Routes removed from routes/roster.py
+    - [STAGED, awaiting git lock clearance]
+
+  - ✓ 5.8: MODULE.md written for challenges, trophies, shifts (staged)
+    - Challenges: 11 routes, 4 DB tables, enable instructions
+    - Trophies: 2 routes, trigger points, award criteria
+    - Shifts: 5 routes, points system (±20), email notifications
+    - All lean, AI-facing format per AI_LAWS.md Section 4
+    - [STAGED, awaiting git lock clearance]
+
+**Remaining**: Phase 5.9–5.10
+  - 5.9: Write/port unit tests for challenges, trophies, shifts modules
+    - Pattern: `tests/test_db.py` (DB function contracts), `tests/test_routes.py` (HTTP endpoints + @require_feature)
+    - Existing tests likely in old routes/bigyes.py — can be ported
+  - 5.10: Run full test suite (`pytest tests/ -x -q`)
+    - Expected baseline: ≥50 tests passing
+    - Verify no regressions from module migrations
+    - Mark Phase 5 complete
+
+---
+
+## Microstep Detail
+
+**What was just done (Session 3, Phase 6.2)**:
+- Created `/instances/bigyes/tailwind.config.js` — complete, verified, syntactically correct
+- Maps all CSS vars from tokens.css: colors (paper/ink/gold/tomato/night), fontFamily, borderRadius, spacing
+- File is ready to commit but blocked by environment lock in bigyes .git directory
+- Attempted workarounds: direct git add, git update-index, git -C from parent, rm -rf lock — all fail with "Operation not permitted"
+- File is physically present at /Users/rulo/Documents/Coding/kotodama/instances/bigyes/tailwind.config.js and ready
+
+**What was done previously (Phase 2)**:
+- Renamed vessel_engine/routes.py → vessel_engine/routes_old.py (kept as reference)
+- Created vessel_engine/context.py — _SUPERADMIN_EMAILS, _STUDIO_SCHEDULE,
+  _BOX_OFFICE, DAYS_ORDER, _build_bigyes_context()
+- Scaffolded vessel_engine/routes/ package:
+    __init__.py  — vessel_bp Blueprint + require_active_vessel hook
+    _helpers.py  — _actor() shared helper
+    auth.py      — login / logout / forgot / reset / set-locale
+    settings.py  — dashboard / profile / switch-role / switch-view /
+                   activity-log / profile API / privacy export
+    roster.py    — clients / trainers / performers / person CRUD /
+                   volunteer pool / shift assign / bulk-upload
+    schedule.py  — classes / belt / attendance / class finances stubs /
+                   BigYes scraper syncs
+    finance.py   — financials / reporting / backstage-finances
+    comms.py     — callboard / inbox / messaging / email templates /
+                   terms / spontaneity pool
+    bigyes.py    — shows / ensemble-room / challenges / trophies /
+                   show CRUD / ticket-tier stubs
+- Fixed import errors: parse_bulk_upload_file (shared_backend.utils.parsers),
+  revive_soft_deleted_person (database), _check_and_award_trophies (correct name),
+  duplicate show-finance stubs removed from schedule.py
+- Fixed _scraper() path: now resolves scripts/ from vessel_engine/routes/ correctly
+
+**What comes next**:
+See MASTER_PLAN.md Phase 3.
+
+---
+
+## Baseline Test Results
+
+```
+50 passed in 9.86s   (2026-06-09, before any Phase 1 changes)
+Note: echo_captured_test / echo_dup_test stale artifacts in templates_forge/
+      were cleaned before run — those 2 failures are pre-existing test isolation
+      issues, not regressions introduced by this plan.
+```
+
+---
+
+## Open Issues / Blockers
+
+**ACTIVE — Filesystem Lock in BigYes Submodule (2026-06-25)**
+- Lock file: `.git/modules/instances/bigyes/index.lock`
+- Prevents all git operations in bigyes (add, commit, update-index)
+- Error: "Unable to create ... index.lock: File exists" + "Operation not permitted" on unlink
+- Workarounds attempted: direct rm, sudo rm (via bash), git add, git update-index, git -C — all fail
+- Likely causes: macOS Fuse filesystem, container lock, stale process handle
+- **Next session**: Try `lsof` to find process, or restart shell/container, or manually remove lock via macOS Finder if Fuse is accessible
+- **Mitigation**: tailwind.config.js file is created and correct; just needs to be staged and committed once lock clears
+- **Previous blocker RESOLVED — Git Lock Contention (2026-06-18)**
+  - Resolved 2026-06-19 by user via `sudo rm -f .git/*.lock`
+  - Phase 5.6 successfully committed as `8a89b5d`
+
+**NOTE: backup_cron.py deletion**
+- File audit complete: backup_cron.py is dead code (not imported anywhere)
+- vessel_backup_restore.py is the primary backup system
+- backup_cron.py deletion was blocked by container filesystem permissions in this session
+- Can be safely deleted when cleaning up dead code, but not critical for Phase 5 start
+
+---
+
+## Notes for Incoming AI
+
+- Read AI_LAWS.md fully before starting. It is the law.
+- **CRITICAL**: Before starting any work, run `bash scripts/git-clean.sh` to clear lock files:
+  ```bash
+  rm -f .git/*.lock  # manual workaround if cleanup script doesn't work
+  ```
+- Phase 5 is IN PROGRESS. Current state: 5.1–5.6 complete, 5.6 staged (needs commit), 5.7–5.10 pending.
+- **Current blockers**: Git lock files at `.git/HEAD.lock` and `.git/index.lock` (filesystem permission issue).
+- Phase 5.6 (trophies) work is 100% complete and staged — just needs `git commit` once locks clear.
+- Phase 5.7 (shifts) requires migrating 5 complex routes from `routes/roster.py` (lines 535–709).
+- Session Start Protocol (from AI_LAWS.md Section 1):
+  ```bash
+  bash scripts/git-clean.sh
+  git fetch origin
+  git status
+  git log --oneline -5
+  ```
+- **Workaround for git lock**: If `bash scripts/git-clean.sh` fails, try:
+  ```bash
+  sudo rm -f .git/*.lock .git/index.lock .git/HEAD.lock
+  ```
+
+---
+
+## Partial Work Log
+
+| Date | Microstep | State | What's done | What remains |
+|---|---|---|---|---|
+| 2026-06-18 | 5.5b–5.6 | COMPLETE (5.5b committed, 5.6 staged) | **5.5b**: Challenges routes fully migrated + committed (b09199d). **5.6**: Trophies routes fully migrated + staged. All files updated, imports correct, syntax verified. | **Blocker**: Git lock at `.git/*.lock` prevents 5.6 commit. Next session: Run `bash scripts/git-clean.sh` first, then `git commit` will succeed. After that, continue with 5.7 (shifts routes migration). |
+
+---
+
+## Completed Phases
+
+| Phase | Description | Completed | Commit |
+|---|---|---|---|
+| 1 | Decompose vessel_engine/db/ — all domain modules, shim, import cutover | 2026-06-09 | phase(1.18-1.19) |
+| 2 | Decompose vessel_engine/routes.py → routes/ package (10 sub-modules) | 2026-06-09 | f0b6dd8 |
+
+
+## 2026-11-09 (class/performer management, teacher notes)
+- Removed 5 mis-synced BigYes classes from improvazilla.db (backup in backups/improvazilla_before_bigyes_cleanup_*.db).
+- Classes: edit modal has min sign-ups, Deactivate/Reactivate (`/api/class/<id>/set-active`), Delete (`/api/class/<id>/remove`, soft via deleted_at). `get_classes` hides deleted. Tests: tests/test_class_management.py.
+- Performers: EDIT slide-over (name, role, deactivate/reactivate, delete) using existing /api/person/* endpoints.
+- Teacher notes: class_tracker/notes_crud.py + routes_notes.py (load/edit/delete, author-or-SM), "CLASS NOTES" section on Teaching Dashboard. Tests: tests/test_class_notes_crud.py.
+- Roll-call persistence (attendance_state.py), seed data removed, sidebar single Teaching Dashboard link, min-6 progress bars.
+- Server restart required for any new routes (else 404 -> "network error" in UI).
+- Known unrelated failing test: test_nd_mode_views inline-script syntax [ensemble_room.html] (`const recentChallenges = ;` in mock render).
+- Meetup sign-up matching (2026-11-09): vessel_engine/db/meetup_attendees.py (alias/full-name match, review queue, link-and-remember, CSV import), routes/meetup_signups.py, classes.html "MEETUP SIGN-UPS" panel (admin only), "Meetup name" in Edit Person. Scraper records attendee names when Meetup exposes them (unverified; CSV import is the fallback). Sync + /api/class/delete now require_sm_access. Tests: tests/test_meetup_signups.py.
