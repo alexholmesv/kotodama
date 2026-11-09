@@ -30,6 +30,21 @@ def require_active_vessel():
         abort(404)
 
 
+@vessel_bp.before_request
+def enforce_role_preview():
+    """Improvazilla: while an owner/stage manager previews Teacher or Student, only that role's pages open.
+
+    The preview role lives in session['vessel_active_role'] (set only by /switch-role, which itself
+    requires owner/stage-manager). API calls are untouched so page scripts keep working.
+    """
+    from flask import redirect, request, session
+    from vessel_engine.routes._helpers import preview_redirect
+    if request.method != 'GET' or (getattr(g, 'tenant', None) or {}).get('vessel_slug') != 'improvazilla':
+        return None
+    target = preview_redirect(session.get('vessel_active_role') or '', request.path)
+    return redirect(target) if target else None
+
+
 # ---------------------------------------------------------------------------
 # Sub-module imports — MUST come after vessel_bp is defined.
 # Each import executes the module's top-level @vessel_bp.route decorators,

@@ -50,3 +50,24 @@ def _can_switch_view(identity: dict) -> bool:
     # Use the real identity type from the DB, not the session-switched one
     real_type = getattr(g, 'original_identity_type', identity.get('identity_type', ''))
     return real_type in _CAN_SWITCH
+
+
+# ---------------------------------------------------------------------------
+# Role preview: an owner / stage manager previewing "Teacher" or "Student" sees only the
+# pages that role really has (Improvazilla). Everything else bounces to that role's home.
+# ---------------------------------------------------------------------------
+_PREVIEW_COMMON = ('/login', '/logout', '/forgot-password', '/reset-password', '/privacy', '/privacy-policy',
+                   '/set-locale', '/switch-role', '/switch-view', '/profile', '/settings', '/static')
+_PREVIEW_TEACHER = _PREVIEW_COMMON + ('/ensemble-room', '/backstage/class-reports', '/backstage/scene-library')
+_PREVIEW_HOME = {'teacher': '/ensemble-room', 'student': '/profile'}
+
+
+def preview_redirect(role: str, path: str):
+    """Where a previewed teacher/student should be sent for `path`, or None when the page is theirs."""
+    allowed = {'teacher': _PREVIEW_TEACHER, 'student': _PREVIEW_COMMON}.get(role)
+    if allowed is None or path.startswith('/api/'):
+        return None
+    for prefix in allowed:
+        if path == prefix or path.startswith(prefix.rstrip('/') + '/'):
+            return None
+    return _PREVIEW_HOME[role]

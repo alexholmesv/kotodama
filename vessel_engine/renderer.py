@@ -268,13 +268,22 @@ def render_vessel_template(template_name: str, **context) -> str:
     context.setdefault('is_stage_manager', active_role == 'stage_manager')
     # Owners and stage managers can switch views; preserve that flag while previewing
     context.setdefault('is_sm_user', active_role == 'stage_manager' or is_sm_admin)
+    # What the CURRENT view should show. is_sm_user stays true while an owner/SM previews
+    # teacher/student (so the switcher keeps working); view_as_sm follows the previewed role,
+    # so menus and buttons match exactly what that user type sees.
+    view_as_sm = active_role in ('stage_manager', 'owner', 'manager', '')
+    context.setdefault('view_as_sm', view_as_sm)
+    context.setdefault('view_as_teacher', active_role == 'teacher')
+    context.setdefault('view_as_student', active_role == 'student')
     # Owners inherit unconditional finance visibility regardless of their identity
     # row's can_view_finances flag — avoids self-referential lock where an owner
     # must possess the flag before they can grant it to others.
     context.setdefault(
         'can_view_finances',
-        bool(is_owner or (identity and identity.get('can_view_finances'))),
+        bool((is_owner or (identity and identity.get('can_view_finances')))
+             and not (identity and identity.get('previewing'))),
     )
+    context.setdefault('view_can_finances', bool(view_as_sm and context.get('can_view_finances')))
 
     # ── Forced password change flag + inbox unread count ─────────────────────
     # Both read from the vessel DB keyed by person.email.  Bundled into one
