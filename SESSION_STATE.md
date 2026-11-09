@@ -9973,3 +9973,5 @@ Note: echo_captured_test / echo_dup_test stale artifacts in templates_forge/
 - Closed challenge with several winners shows "Tie: everyone tied gets the points." (JA added).
 - Dev-only login `/dev-login?email=zz-qa-...` (env KOTODAMA_DEV_LOGIN=1 + *.localhost + loopback + zz-qa- accounts only). Live voting run verified (answer, vote, teacher vote, close, 1-1 tie both win, 20 pts each); test rows deleted by ID.
 - Start dev server: `source venv/bin/activate` then `KOTODAMA_DEV_LOGIN=1 python app.py`.
+- Fix: 55 JS strings (voting/student ND/tie/all-classes) were in `_i18n_js.html` but missing from `messages.pot`, so they stayed English in Japanese. Added to .pot, catalog rebuilt (787 translated, 0 missing); server restart needed to load a new .mo. New guard: tests/test_i18n_js_catalog.py.
+- Phone header (390px) verified for teacher and student: logo + hamburger only, controls in drawer, no overflow.
