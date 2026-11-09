@@ -38,3 +38,14 @@ def test_every_template_string_is_in_catalog():
                 for m in re.finditer(r"\{\{\s*_\('((?:[^'\\]|\\.)*)'\)", open(os.path.join(dp, f), encoding='utf-8').read()):
                     missing.add(m.group(1).replace("\\'", "'"))
     assert sorted(x for x in missing if x not in have) == []
+
+
+def test_ensemble_room_splits_challenge_prompts_from_acting_draw():
+    """Challenge shuffle draws only 'Prompt' items; the acting draw owns the other categories."""
+    from pathlib import Path
+    src = (Path(__file__).resolve().parent.parent / 'instances/improvazilla/templates/ensemble_room.html').read_text()
+    assert "pr.category === 'Prompt'" in src          # challenge picker is prompt-only
+    assert 'id="im-draw"' in src and 'imDrawRoll' in src
+    for cat in ('Location', 'Relationship', 'Emotion', 'Object'):
+        assert f"'{cat}'" in src
+    assert 'imDeployChallenge' in src and "imDrawRoll" not in src.split('async function imDeployChallenge')[1].split('}\n')[0]

@@ -147,6 +147,15 @@ def _build_bigyes_context(tenant: dict, **overrides) -> dict:
             if cid:
                 _enrolled_count_by_class[cid] = _enrolled_count_by_class.get(cid, 0) + 1
 
+    # Meetup-cancelled sessions stay on the strip but flagged (status comes from Meetup only).
+    try:
+        from vessel_engine.db.session_rsvps import get_calendar_sessions
+        _cancelled = {(r['class_id'], r['date']) for r in
+                      get_calendar_sessions(tenant, week_start.isoformat(), week_end.isoformat())
+                      if r['status'] == 'cancelled'}
+    except Exception:
+        _cancelled = set()
+
     week_sessions = []
     for cls in all_classes:
         day = cls.get('schedule_day') or ''
@@ -154,6 +163,7 @@ def _build_bigyes_context(tenant: dict, **overrides) -> dict:
             continue
         cls_day = week_start + _td(days=_day_idx[day])
         week_sessions.append({
+            "cancelled": (cls.get('id'), cls_day.isoformat()) in _cancelled,
             "id":       cls.get('id'),
             "day":      day[:3],
             "date":     cls_day.strftime("%-d %b"),

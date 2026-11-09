@@ -40,3 +40,24 @@ def test_sessions_by_class_groups_and_keeps_cancelled(provisioned_vessel, flask_
         m = get_sessions_by_class(t, '2026-11-09')
     ds = [(s['date'], s['status'], s['upcoming']) for s in m[cid]]
     assert ds == [('2026-11-01', 'scheduled', False), ('2026-11-14', 'cancelled', True), ('2026-11-21', 'scheduled', True)]
+
+
+def test_week_strip_flags_meetup_cancelled_session(provisioned_vessel, flask_app):
+    """A class whose session this week is cancelled on Meetup is flagged, not shown as normal."""
+    from datetime import date, timedelta
+    from vessel_engine.context import _build_bigyes_context
+    from vessel_engine.db import _db, _p, create_class
+    from vessel_engine.modules.class_tracker.db import _ensure_class_tracker_schema
+    t = provisioned_vessel[0]
+    today = date.today()
+    sat = today - timedelta(days=today.weekday()) + timedelta(days=5)
+    with flask_app.test_request_context('/'):
+        cid = create_class(t, name='Cancel Lab', schedule_day='Saturday', schedule_time='18:00')
+        _ensure_class_tracker_schema(t)
+        db, p = _db(t), _p(t)
+        db.execute(f"INSERT INTO {p}_class_sessions (id, class_id, session_date, status) VALUES (?,?,?,?)",
+                   ('wk1', cid, sat.isoformat(), 'cancelled'))
+        db.commit()
+        ctx = _build_bigyes_context(t)
+    row = next(s for s in ctx['week_sessions'] if s['id'] == cid)
+    assert row['cancelled'] is True

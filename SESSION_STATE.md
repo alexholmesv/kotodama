@@ -9908,3 +9908,9 @@ Note: echo_captured_test / echo_dup_test stale artifacts in templates_forge/
 - Japanese catalog: scripts/i18n/improvazilla_ja.py -> `python3 scripts/build_ja_catalog.py` (needs messages.pot via pybabel extract). Shows only when the tenant rune `allow_multilang` is enabled in the Scrying Pool (not enabled yet).
 - Also this period: Improvazilla logo top-left, sidebar org box removed, teachers can add scene prompts.
 - Payments (2026-11-09): `vessel_engine/db/class_payments.py` + `routes/class_payments.py`; per student per session payments (amount/date/note/comp), owed = fee x attended, manual session takings + class expenses (`{p}_session_finance`), balances on performers list, Finances tab (WHO PAID WHAT, ledger, churn flags WHO MIGHT WALK). All finance-gated (owner or can_view_finances); /backstage/finances now require_finance_access. Needs server restart for new routes. Fix: im-i18n.js moved out of `{% if nd_mode %}` (it broke class clicks/month toggle). Sidebar wordmark block removed.
+
+## 2026-11-09 — Improvazilla: cancelled sessions, text size revert, acting draw
+- Dashboard week strip now flags Meetup-cancelled sessions (context.py `_cancelled`; admin.html strike-through + label; "Sessions this week" excludes them). Month calendar label unified to "Cancelled on Meetup".
+- UI text-size bump reverted to the committed sizes; buttons keep a 32px min-height (components.css). Session pill unchanged.
+- Ensemble Room: challenge box shuffles/picks from Scene Library "Prompt" items only (deployed as text challenge). New ACTING DRAW card: two random performers from the chosen class + Location/Relationship/Emotion/Object (+ optional Prompt), per-slot re-roll, category toggles, full-screen mode; never deployed. Mirrors BigYes Spontaneity Engine vs Live Challenge.
+- Terms/fees CRUD still pending: /api/terms/update only edits dates; /api/class/<id>/finances/fee is a stub.

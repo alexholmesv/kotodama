@@ -512,4 +512,11 @@ JG = {
 "SESSION NOTES": "セッションノート", "STUDENT NOTES": "生徒ノート", "sessions": "セッション", "won": "勝利", "pts": "pt",
 "HIDE FULL MONTH ▴": "月全体を隠す ▴", "Student": "生徒", "Stage Manager": "ステージマネージャー",
 }
-TRANSLATIONS = {**JA, **JB, **JC, **JD, **JE, **JF, **JG}
+JH = {"Cancelled on Meetup": "Meetupで中止", "sign-ups": "件の申込", "tap to see": "タップで表示", "session": "セッション"}
+JI = {
+"PROMPT LIBRARY": "お題ライブラリ", "ACTING DRAW": "演技ドロー", "WHO PLAYS WHAT, WHERE": "誰が・何を・どこで",
+"Two performers and a scene setup for the room. Nothing is sent to students.": "ランダムな2人とシーン設定を教室向けに出します。生徒には何も送られません。",
+"DRAW": "ドロー", "FULL SCREEN": "全画面", "Location": "場所", "Relationship": "関係性", "Emotion": "感情", "Object": "小道具",
+"Nothing in the Scene Library yet for:": "シーンライブラリにまだ登録がありません:", "Click anywhere or press Esc to close.": "どこかをクリックするかEscキーで閉じます。",
+}
+TRANSLATIONS = {**JA, **JB, **JC, **JD, **JE, **JF, **JG, **JH, **JI}
