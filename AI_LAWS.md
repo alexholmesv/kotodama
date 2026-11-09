@@ -2,6 +2,7 @@
 # Valid for: Claude, DeepSeek, or any AI working on this codebase.
 # This file is the single source of truth for AI behaviour on this project.
 # Read this before touching any file.
+# GIT RULE 0 (GIT_WORKFLOW.md): never run `git commit`/`git push` unless Alex explicitly asks; hand him the commands, first line `bash scripts/git-clean.sh`.
 
 ---
 

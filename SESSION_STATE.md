@@ -9967,3 +9967,9 @@ Note: echo_captured_test / echo_dup_test stale artifacts in templates_forge/
 - Rule 1: every handoff block starts with `bash scripts/git-clean.sh`.
 - Read the project's critical-rules memory file (KOTODAMA_CRITICAL_RULES.md) at session start, not only CLAUDE.md.
 - Slip this session: the AI committed locally (vessel 06cc4dd, parent c5a55d6..6cad6c6). Alex keeps them and pushes (vessel first, then parent). Next: live voting click-through (teacher + student).
+
+## 2026-11-09 — Challenges: all-classes option, tie line, dev login
+- Deploy form has "All classes" (value `all` -> class_id ''); the feed shows '' challenges to every student enrolled in at least one class; label "All classes".
+- Closed challenge with several winners shows "Tie: everyone tied gets the points." (JA added).
+- Dev-only login `/dev-login?email=zz-qa-...` (env KOTODAMA_DEV_LOGIN=1 + *.localhost + loopback + zz-qa- accounts only). Live voting run verified (answer, vote, teacher vote, close, 1-1 tie both win, 20 pts each); test rows deleted by ID.
+- Start dev server: `source venv/bin/activate` then `KOTODAMA_DEV_LOGIN=1 python app.py`.
