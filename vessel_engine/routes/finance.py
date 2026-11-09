@@ -288,6 +288,16 @@ def backstage_reports():
     return render_vessel_template('reports.html', active_page='reports')
 
 
+def _nd_classes(tenant):
+    """Class/roster/session data for the ND payment flow; never lets a data problem break the page."""
+    try:
+        from datetime import date
+        from vessel_engine.db.finance_nd import nd_classes
+        return nd_classes(tenant, date.today().isoformat())
+    except Exception:
+        return []
+
+
 @vessel_bp.route('/backstage/finances')
 @require_finance_access
 def backstage_finances():
@@ -386,6 +396,7 @@ def backstage_finances():
         net_balance=total_gross - total_expenses,
         class_balances=class_balances, show_balances=show_balances,
         pay_ledger=pay_ledger, student_rows=student_rows, churn=churn, collected_total=collected_total,
+        nd_classes=_nd_classes(g.tenant),
         filter_date_from=filter_date_from, filter_date_to=filter_date_to,
         active_page='backstage_finances',
     )
