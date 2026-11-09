@@ -502,8 +502,19 @@ def profile():
         'total_bar':         min(total_pts % 100 or (100 if total_pts >= 100 else 0), 100),
     }
 
+    my_payments = None
+    if student_id:
+        try:
+            from vessel_engine.db import class_payments as _cp
+            my_payments = _cp.student_history(g.tenant, student_id)
+            if not my_payments['payments'] and not my_payments['owed']:
+                my_payments = None
+        except Exception:
+            my_payments = None
+
     return render_vessel_template(
         'profile.html',
+        my_payments=my_payments,
         user=user,
         student_id=student_id,
         classes=shaped_classes,

@@ -289,7 +289,7 @@ def backstage_reports():
 
 
 @vessel_bp.route('/backstage/finances')
-@require_vessel_auth
+@require_finance_access
 def backstage_finances():
     """Render the BigYes finances summary with class and show balances."""
     ledger = get_ledger(g.tenant)
@@ -350,7 +350,32 @@ def backstage_finances():
             'net':          gross if gross else ticket_price * tickets,
         })
 
-    classes_gross = sum(c['gross'] for c in class_balances)
+    # Real payments (who paid what, per session): collected vs expected, student balances, churn.
+    pay_ledger, student_rows, churn = [], [], {"students": [], "by_class": []}
+    collected_total = 0.0
+    class_expenses_total = 0.0
+    try:
+        from vessel_engine.db import class_payments as _cp
+        collected = _cp.collected_by_class(g.tenant)
+        class_exp = _cp.expenses_by_class(g.tenant)
+        for cb in class_balances:
+            cb['collected'] = collected.get(cb['id'], 0.0)
+            cb['fees'] = class_exp.get(cb['id'], 0.0)          # class expenses (admin-entered per session)
+            cb['net'] = cb['collected'] - cb['fees']
+        collected_total = sum(collected.values())
+        class_expenses_total = sum(class_exp.values())
+        pay_ledger = _cp.ledger(g.tenant, 100)
+        bal = _cp.balances(g.tenant)
+        _names = {u['id']: u.get('name') or u.get('full_name') for u in all_users_fin}
+        student_rows = sorted(({'id': k, 'name': _names.get(k) or '—', **v} for k, v in bal.items()),
+                              key=lambda r: -r['balance'])
+        churn = _cp.churn_risk(g.tenant)
+    except Exception:
+        for cb in class_balances:
+            cb.setdefault('collected', 0.0)
+
+    classes_gross = collected_total      # real money in (payments or manual session takings), not the fee x enrolled estimate
+    total_expenses += class_expenses_total
     shows_gross   = sum(s['gross'] for s in show_balances)
     total_gross   = ledger_revenue + classes_gross + shows_gross
 
@@ -360,6 +385,7 @@ def backstage_finances():
         total_gross=total_gross, total_expenses=total_expenses,
         net_balance=total_gross - total_expenses,
         class_balances=class_balances, show_balances=show_balances,
+        pay_ledger=pay_ledger, student_rows=student_rows, churn=churn, collected_total=collected_total,
         filter_date_from=filter_date_from, filter_date_to=filter_date_to,
         active_page='backstage_finances',
     )

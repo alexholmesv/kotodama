@@ -98,3 +98,43 @@ def test_routes_import_review_link(owner_client, provisioned_vessel, flask_app):
     assert owner_client.post('/api/backstage/rsvp-import', headers=HOST, json={'class_id': cid}).status_code == 400
     assert owner_client.post('/api/person/meetup-name', headers=HOST,
                              json={'person_id': mid, 'meetup_name': 'ayaya'}).get_json()['ok'] is True
+
+
+def test_unlink_sends_alias_signups_back_and_relink_restores(db):
+    db.execute(f"UPDATE {P}_clients SET meetup_name = 'sushi_ben' WHERE id = 'c3'")
+    ma.record_attendees(db, P, 'k1', '2026-11-12', ['sushi_ben', 'Aya Sato'])
+    assert ma.get_unmatched(db, P) == []
+    r = ma.set_alias(db, P, 'c3', '')                       # unlink Ben
+    assert r['detached'] == 1
+    assert [u['meetup_name'] for u in ma.get_unmatched(db, P)] == ['sushi_ben']
+    assert db.execute(f"SELECT meetup_name FROM {P}_clients WHERE id='c3'").fetchone()[0] is None
+    # Aya was matched by her real name, so unlinking never touches her
+    assert ma.set_alias(db, P, 'c1', '')['detached'] == 0
+    assert db.execute(f"SELECT COUNT(*) FROM {P}_session_attendees WHERE client_id='c1'").fetchone()[0] == 1
+    r = ma.set_alias(db, P, 'c3', 'Sushi Ben!')             # link again (different punctuation)
+    assert r['matched'] == 1 and ma.get_unmatched(db, P) == []
+
+
+def test_changing_alias_rematches(db):
+    db.execute(f"UPDATE {P}_clients SET meetup_name = 'old_handle' WHERE id = 'c2'")
+    ma.record_attendees(db, P, 'k1', '2026-11-12', ['old_handle', 'new_handle'])
+    r = ma.set_alias(db, P, 'c2', 'new_handle')
+    assert (r['detached'], r['matched']) == (1, 1)
+    assert [u['meetup_name'] for u in ma.get_unmatched(db, P)] == ['old_handle']
+
+
+def test_alias_overview_and_routes(owner_client, provisioned_vessel, flask_app):
+    from vessel_engine.db import create_client
+    t = provisioned_vessel[0]
+    with flask_app.app_context():
+        mid = create_client(t, full_name='Kei Mori', email='kei.m@test.local')
+    assert owner_client.post('/api/person/meetup-name', headers=HOST,
+                             json={'person_id': mid, 'meetup_name': 'keimon'}).get_json()['ok'] is True
+    people = owner_client.get('/api/backstage/meetup-aliases', headers=HOST).get_json()['people']
+    assert {'id': mid, 'name': 'Kei Mori', 'alias': 'keimon', 'signups': 0} in people
+    assert owner_client.post('/api/person/meetup-name', headers=HOST,
+                             json={'person_id': mid, 'meetup_name': ''}).get_json()['ok'] is True
+    people = owner_client.get('/api/backstage/meetup-aliases', headers=HOST).get_json()['people']
+    assert next(p for p in people if p['id'] == mid)['alias'] is None
+    assert owner_client.post('/api/person/meetup-name', headers=HOST,
+                             json={'person_id': 'nope', 'meetup_name': 'x'}).status_code == 404

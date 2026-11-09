@@ -132,6 +132,43 @@ def link_attendee(db, p: str, attendee_id: str, client_id: str) -> bool:
     return True
 
 
+def set_alias(db, p: str, client_id: str, alias: str) -> dict:
+    """Set (or, if blank, clear) a member's Meetup alias and re-match waiting sign-ups.
+
+    Blank = unlink. Returns {"matched": n sign-ups newly linked, "detached": n sign-ups sent back to review}.
+    """
+    ensure_schema(db, p)
+    alias = (alias or "").strip()
+    old = db.execute(f"SELECT meetup_name, full_name FROM {p}_clients WHERE id = ?", (client_id,)).fetchone()
+    out = {"matched": 0, "detached": 0}
+    if old and (old[0] or "").strip() and norm(old[0]) != norm(alias):
+        # Sign-ups that were linked by the old alias (not by the member's real name) go back to the queue.
+        keep = norm(old[1])
+        for aid, in db.execute(
+                f"SELECT id FROM {p}_session_attendees WHERE client_id = ? AND name_key = ? AND name_key != ?",
+                (client_id, norm(old[0]), keep)).fetchall():
+            db.execute(f"UPDATE {p}_session_attendees SET client_id = NULL WHERE id = ?", (aid,))
+            out["detached"] += 1
+    db.execute(f"UPDATE {p}_clients SET meetup_name = ? WHERE id = ?", (alias or None, client_id))
+    if alias:
+        for aid, class_id in db.execute(
+                f"SELECT id, class_id FROM {p}_session_attendees WHERE client_id IS NULL AND name_key = ?",
+                (norm(alias),)).fetchall():
+            db.execute(f"UPDATE {p}_session_attendees SET client_id = ? WHERE id = ?", (client_id, aid))
+            _enroll(db, p, client_id, class_id)
+            out["matched"] += 1
+    return out
+
+
+def alias_overview(db, p: str) -> list[dict]:
+    """Every active member with their alias (or None) and how many sign-ups are linked to them."""
+    ensure_schema(db, p)
+    return [{"id": r[0], "name": r[1], "alias": (r[2] or "").strip() or None, "signups": r[3]} for r in db.execute(
+        f"SELECT c.id, c.full_name, c.meetup_name, (SELECT COUNT(*) FROM {p}_session_attendees a "
+        f"WHERE a.client_id = c.id) FROM {p}_clients c WHERE c.is_active = 1{alive(db, p, 'c.')} "
+        f"ORDER BY c.full_name").fetchall()]
+
+
 def names_from_csv(text: str) -> list[str]:
     """Names from a Meetup attendee export (a 'Name' column) or a plain one-name-per-line list."""
     text = (text or "").lstrip("﻿")

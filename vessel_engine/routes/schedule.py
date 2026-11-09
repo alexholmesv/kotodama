@@ -51,7 +51,9 @@ from vessel_engine.db import (
     seed_default_terms,
     update_class,
 )
-from vessel_engine.db.session_rsvps import confirmation, get_last_sync, get_next_sessions, get_session_rsvps
+from vessel_engine.db.session_rsvps import (
+    confirmation, get_last_sync, get_next_sessions, get_session_rsvps, get_sessions_by_class,
+)
 from vessel_engine.renderer import render_vessel_template
 from vessel_engine.routes import vessel_bp
 from vessel_engine.routes._helpers import _actor
@@ -127,7 +129,9 @@ def classes():
     rsvp_map = get_session_rsvps(g.tenant, (today - _td(days=366)).isoformat(),
                                  (today + _td(days=366)).isoformat())
     next_map = get_next_sessions(g.tenant, today.isoformat())
+    sess_map = get_sessions_by_class(g.tenant, today.isoformat())
     for c in shaped:
+        c['sessions'] = sess_map.get(c['id'], [])
         ns = next_map.get(c['id'])
         c['next_session'] = ({**ns, 'confirm': confirmation(ns['rsvp'], c.get('min_attendees'))}
                              if ns else None)
@@ -138,7 +142,7 @@ def classes():
         for s in sessions:
             info = rsvp_map.get((s.get('class_id'), iso))
             conf = confirmation(info['rsvp'], s.get('min')) if info else None
-            out.append({**s, 'rsvp': info['rsvp'] if info else None,
+            out.append({**s, 'date': iso, 'rsvp': info['rsvp'] if info else None,
                         'cancelled': bool(info and info['status'] == 'cancelled'),
                         'confirmed': bool(conf and conf['confirmed'])})
         return out

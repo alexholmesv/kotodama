@@ -33,9 +33,17 @@ from vessel_engine.routes import vessel_bp
 @vessel_bp.route('/backstage/scene-library')
 @require_vessel_auth
 def backstage_scene_library():
-    """Render the BigYes scene library page."""
+    """Render the scene library page (prompt pool; BigYes's template ignores `prompts`)."""
+    from vessel_engine.db import _db, _p
+    from vessel_engine.db import scene_prompts as _sp
+    try:
+        prompts = _sp.list_prompts(_db(g.tenant), _p(g.tenant))
+    except Exception:
+        prompts = []
     return render_vessel_template(
         'scene_library.html',
+        prompts=prompts,
+        categories_list=list(_sp.CATEGORIES),
         scenes=[],
         items=[],
         categories=[],
@@ -167,8 +175,25 @@ def ensemble_room():
     except Exception:
         pass  # challenges table may not exist yet on all vessels
 
+    # Calendar data for the week/month views (sessions two months back to a year ahead).
+    from vessel_engine.db.session_rsvps import get_calendar_sessions
+    calendar_json = json.dumps({
+        'classes': [{'id': c['id'], 'title': c['title'], 'day': c['schedule_day'],
+                     'time': c['schedule_time']} for c in active_classes],
+        'sessions': get_calendar_sessions(
+            g.tenant, (_today - _td(days=62)).isoformat(), (_today + _td(days=366)).isoformat()),
+    })
+
+    try:
+        from vessel_engine.db import _db as _sdb, _p as _sp_p, scene_prompts as _sp
+        scene_prompts_json = json.dumps([x for x in _sp.list_prompts(_sdb(g.tenant), _sp_p(g.tenant), include_inactive=False)])
+    except Exception:
+        scene_prompts_json = '[]'
+
     return render_vessel_template(
         'ensemble_room.html',
+        calendar_json=calendar_json,
+        scene_prompts_json=scene_prompts_json,
         classes=shaped,
         active_classes=active_classes,
         future_classes=[],

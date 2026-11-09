@@ -126,15 +126,28 @@ class TestSync:
         assert out['new_shows'] == 1
         assert _rows(tenant, f'SELECT tickets_sold FROM {p}_shows')[0]['tickets_sold'] == 4
 
-    def test_soft_deleted_class_is_not_resurrected(self, tenant):
+    def test_soft_deleted_class_comes_back_on_resync(self, tenant):
         p = P(tenant)
         sync.sync_events_into(tenant, _events())
         from vessel_engine.db._helpers import _db
         db = _db(tenant)
-        db.execute(f"UPDATE {p}_classes SET deleted_at = '2026-11-01'")
+        db.execute(f"UPDATE {p}_classes SET deleted_at = '2026-11-01', is_active = 0")
         db.commit()
         out = sync.sync_events_into(tenant, _events())
-        assert out['skipped_deleted'] == 1 and out['new_classes'] == 0
+        row = _rows(tenant, f'SELECT deleted_at, is_active FROM {p}_classes')
+        assert out['restored_classes'] == 1 and out['new_classes'] == 0
+        assert len(row) == 1 and row[0]['deleted_at'] is None and row[0]['is_active'] == 1
+
+    def test_deactivated_class_stays_deactivated(self, tenant):
+        p = P(tenant)
+        sync.sync_events_into(tenant, _events())
+        from vessel_engine.db._helpers import _db
+        db = _db(tenant)
+        db.execute(f"UPDATE {p}_classes SET is_active = 0")
+        db.commit()
+        out = sync.sync_events_into(tenant, _events())
+        assert out['restored_classes'] == 0
+        assert _rows(tenant, f'SELECT is_active FROM {p}_classes')[0]['is_active'] == 0
 
 
 class TestManualEditsSurviveResync:

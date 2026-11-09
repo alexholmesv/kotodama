@@ -312,9 +312,19 @@ def class_reports():
             'student_notes_by_student': list(notes_by_student.values()),
         })
 
+    # Money per class — only for owners / can_view_finances.
+    class_money = None
+    _ident = g.current_identity or {}
+    if _ident.get('is_owner') or _ident.get('can_view_finances'):
+        try:
+            from vessel_engine.db import class_payments as _cp
+            class_money = _cp.class_money(g.tenant)
+        except Exception:
+            class_money = {}
     return render_vessel_template(
         'class_reports.html',
         report_classes=report_classes,
+        class_money=class_money,
         is_unrestricted_viewer=is_unrestricted,
         active_page='class_reports',
     )

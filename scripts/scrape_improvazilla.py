@@ -152,15 +152,17 @@ def ensure_columns(db, p: str) -> None:
 
 
 def _upsert_class(db, p: str, key: str, events: list[dict], stats: dict):
-    """Find-or-create the class for a series. Returns its id, or None if soft-deleted."""
+    """Find-or-create the class for a series (a soft-deleted one is restored). Returns its id."""
     latest = max(events, key=lambda e: e["date"])
     row = db.execute(f"SELECT id, deleted_at FROM {p}_classes WHERE external_key = ? "
                      f"OR (external_key IS NULL AND name = ?)", (key, latest["title"])).fetchone()
     fee = format_fee(latest["fee_amount"], latest["fee_currency"])
     weekday = datetime.fromisoformat(latest["date"]).strftime("%A")
     if row and row["deleted_at"]:
-        stats["skipped_deleted"] += 1
-        return None
+        # Deleted in the app but still listed on Meetup: the sync brings it back (owner, 2026-11-09).
+        db.execute(f"UPDATE {p}_classes SET deleted_at = NULL, restorable_until = NULL, is_active = 1 "
+                   f"WHERE id = ?", (row["id"],))
+        stats["restored_classes"] += 1
     if row:
         # Instructor / minimum only fill gaps, so manual edits in the app are never overwritten.
         db.execute(f"UPDATE {p}_classes SET external_key = ?, schedule_day = ?, schedule_time = ?, "
@@ -233,7 +235,7 @@ def sync_events_into(tenant: dict, events: list[dict]) -> dict:
     """Write parsed events into the vessel DB in one transaction. Idempotent."""
     p = _prefix(tenant)
     stats = dict.fromkeys(("new_classes", "updated_classes", "new_sessions", "updated_sessions",
-                           "new_shows", "updated_shows", "skipped_shows", "skipped_deleted",
+                           "new_shows", "updated_shows", "skipped_shows", "restored_classes",
                            "ignored_past", "signups_matched", "signups_unmatched"), 0)
     # Past events are not wanted for now (owner, 2026-11-09): only upcoming + cancelled upcoming.
     upcoming = [e for e in events if e["status"] != "PAST"]
