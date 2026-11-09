@@ -102,3 +102,11 @@ def test_student_nd_flow_endpoints_use_the_json_keys_the_screen_sends(owner_clie
     assert acc.status_code == 200 and acc.get_json()['seconds_left'] == 30
     sub = owner_client.post('/api/challenge/submit', json={'challenge_id': cid, 'response_text': 'Spice'}, headers=HOST)
     assert sub.status_code == 200 and sub.get_json()['ok'] is True
+
+
+def test_all_classes_challenge_reaches_every_enrolled_student(tenant):
+    ch.post_challenge(tenant, 'For everyone', 'For everyone', 'teach@x.test', 'Teach', 20, 48, '')
+    assert [c['title'] for c in challenge_feed(tenant, 'bob@x.test', ['c1'])] == ['For everyone']
+    assert [c['title'] for c in challenge_feed(tenant, 'bob@x.test', ['other'])] == ['For everyone']
+    assert challenge_feed(tenant, 'bob@x.test', []) == []        # not enrolled anywhere: nothing
+    assert challenge_feed(tenant, 'teach@x.test', None, staff=True)[0]['class_name'] is None

@@ -66,7 +66,9 @@ def challenge_feed(tenant: dict, viewer_email: str, class_ids=None, staff: bool 
     if class_ids is not None and not class_ids:
         return []
     p, db = _p(tenant), _db(tenant)
-    where = f"WHERE c.class_id IN ({','.join('?' * len(class_ids))})" if class_ids is not None else ""
+    # class_id '' = posted to all classes: every student enrolled somewhere sees it
+    where = (f"WHERE (c.class_id IN ({','.join('?' * len(class_ids))}) OR c.class_id = '')"
+             if class_ids is not None else "")
     rows = fetch_all(
         f"SELECT c.*, cl.name AS class_name FROM {p}_challenges c "
         f"LEFT JOIN {p}_classes cl ON cl.id = c.class_id {where} ORDER BY c.created_at DESC LIMIT ?",

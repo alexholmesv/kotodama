@@ -348,6 +348,8 @@ def api_challenge_deploy():
         return jsonify({'ok': False, 'error': 'prompt required'}), 400
     if not class_id:
         return jsonify({'ok': False, 'error': 'class_id required'}), 400
+    if class_id == 'all':
+        class_id = ''  # empty class_id = every enrolled student sees it
 
     points = int(data.get('points', 20))
     person = g.current_person
