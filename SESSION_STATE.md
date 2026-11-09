@@ -9975,3 +9975,10 @@ Note: echo_captured_test / echo_dup_test stale artifacts in templates_forge/
 - Start dev server: `source venv/bin/activate` then `KOTODAMA_DEV_LOGIN=1 python app.py`.
 - Fix: 55 JS strings (voting/student ND/tie/all-classes) were in `_i18n_js.html` but missing from `messages.pot`, so they stayed English in Japanese. Added to .pot, catalog rebuilt (787 translated, 0 missing); server restart needed to load a new .mo. New guard: tests/test_i18n_js_catalog.py.
 - Phone header (390px) verified for teacher and student: logo + hamburger only, controls in drawer, no overflow.
+
+## 2026-11-09 — Finances ND home
+- /backstage/finances in ND shows a step-flow home (`partials/_nd_finance_home.html`, standard page hidden): How are we doing? / Record a payment / Who owes what / Who might walk; Fix a payment and Delete a payment are search-only (type "fix"/"delete"). Delete asks on a confirm card (who, amount, date); money copy is plain.
+- Data: `vessel_engine/db/finance_nd.py::nd_classes` (class fee, roster, sessions) passed as `nd_classes`; page data is read once, so returning home after any change reloads the page.
+- Verified live as a tagged owner (zz-qa-owner): record, comp, fix, delete, owes, walk, 390px + Japanese. Tests: tests/test_finance_nd.py.
+- QA helper: `python scripts/qa_accounts.py create|cleanup` (teacher, s1, s2, owner); cleanup also removes tagged payments.
+- Debt: the step engine is copied into three ND homes (teacher, student, finance); refactor into one shared include is queued.
