@@ -64,6 +64,7 @@ from vessel_engine.routes import (  # noqa: E402, F401
     settings,
     bigyes,
     accessibility,
+    dev_login,
 )
 
 # ---------------------------------------------------------------------------
