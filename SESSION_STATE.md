@@ -9961,3 +9961,9 @@ Note: echo_captured_test / echo_dup_test stale artifacts in templates_forge/
 - Challenge voting reworked (uncommitted): teachers never pick a winner. Everyone (students after answering, teachers always) votes one vote each, changeable, never for own answer. Voting stays open until a teacher presses CLOSE VOTING or 24h after the 48h answer window (`modules/challenges/voting.py`). Most votes wins; a tie = every tied answer wins and gets the points (new `{p}_challenge_winners` table; trophies count it); no votes = no winner. Feed gains `voting_open`/`voting_ends_at`; rate route 403s when voting is closed. Student ND gets a 5th button "Vote on answers". Tests: tests/test_challenge_voting.py.
 - Server check: notes/student-notes/attendance only accept a real, non-cancelled session of the class (`modules/class_tracker/session_dates.py`; weekly pattern allowed for past dates); tests/test_session_dates.py; existing fixtures create explicit sessions.
 - UI: hamburger-only header up to 1023px; student view has no sidebar in any mode; sidebar "Teaching Dashboard" renamed "Ensemble Room" (also in two help texts + Japanese).
+
+## 2026-11-09 — Process reminder (commit rules)
+- Rule 0: the AI never runs `git commit`/`git push`; it hands Alex exact commands. "Let's commit now" means "give me the commands".
+- Rule 1: every handoff block starts with `bash scripts/git-clean.sh`.
+- Read the project's critical-rules memory file (KOTODAMA_CRITICAL_RULES.md) at session start, not only CLAUDE.md.
+- Slip this session: the AI committed locally (vessel 06cc4dd, parent c5a55d6..6cad6c6). Alex keeps them and pushes (vessel first, then parent). Next: live voting click-through (teacher + student).
