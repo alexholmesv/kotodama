@@ -24,9 +24,12 @@ def owner_client(client, vessel_owner, provisioned_vessel):
 def roster(provisioned_vessel, flask_app):
     """A class with two students, created inside an app context (db helpers read flask.g)."""
     from vessel_engine.db import create_class, create_client
+    from vessel_engine.modules.class_tracker.db import get_or_create_session
     tenant = provisioned_vessel[0]
     with flask_app.app_context():
         cid = create_class(tenant, name='Roll Call Lab', schedule_day='Tuesday', schedule_time='19:30')
+        get_or_create_session(tenant, cid, '2026-11-10')  # a real session, so notes/attendance are accepted
+        get_or_create_session(tenant, cid, '2026-11-17')  # a real session, so notes/attendance are accepted
         a = create_client(tenant, full_name='Aya Sato', email='aya@test.local')
         b = create_client(tenant, full_name='Ben Ito', email='ben@test.local')
     return {'tenant': tenant, 'class_id': cid, 'a': a, 'b': b}

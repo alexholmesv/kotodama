@@ -14,11 +14,13 @@ def owner_client(client, vessel_owner, provisioned_vessel):
 
 @pytest.fixture()
 def setup(provisioned_vessel, flask_app):
-    from vessel_engine.db import create_class, create_client, _db, _p
+    from vessel_engine.db import create_class, create_client
+    from vessel_engine.modules.class_tracker.db import get_or_create_session, _db, _p
     from vessel_engine.modules.class_tracker.db import _ensure_class_tracker_schema
     t = provisioned_vessel[0]
     with flask_app.app_context():
         cid = create_class(t, name='Summary Lab', schedule_day='Thursday', schedule_time='19:30')
+        get_or_create_session(t, cid, '2026-11-12')  # a real session, so notes/attendance are accepted
         mid = create_client(t, full_name='Aya Sato', email='aya.s@test.local')
         _ensure_class_tracker_schema(t)
     return {'class_id': cid, 'member': mid}

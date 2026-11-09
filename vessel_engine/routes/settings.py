@@ -99,7 +99,6 @@ def _ensure_owner_client(tenant: dict, person: dict, target_role: str) -> None:
     all_students blast, etc.) naturally includes the owner.
 
     Side-effects when switching to 'student':
-      - is_volunteer is set to 1 (they can claim shifts)
       - the owner is enrolled in every active class so they receive challenges
         targeted at any class
 
@@ -153,12 +152,7 @@ def _ensure_owner_client(tenant: dict, person: dict, target_role: str) -> None:
             (client_id, full_name, email, identity, 'Company_Player'), db=db
         )
 
-    # Mark as volunteer in student mode so the shift pool is accessible
-    if target_role == 'student':
-        _exec(
-            f"UPDATE {p}_clients SET is_volunteer = 1 WHERE id = ?",
-            (client_id,), db=db
-        )
+    # No volunteer flag here: Improvazilla has no volunteers, and previewing a role must not label the owner as one.
 
     # Enroll in all active classes when acting as student or teacher so they
     # can receive/deploy challenges in any class context.
@@ -370,14 +364,20 @@ def profile():
             f"WHERE e.client_id = ? ORDER BY c.name",
             (student_id,), db=db
         )
-        # Build a name→email map for teachers so we can pass teacher_email to the template
+        # Build a name→email map for instructors so we can pass teacher_email to the template.
+        # Any active client can instruct (an admin may also teach); real teachers win name clashes.
         _teacher_email_map: dict[str, str] = {}
         for _t in fetch_all(
             f"SELECT full_name, email FROM {_p(g.tenant)}_clients "
-            f"WHERE identity = 'teacher' AND is_active = 1 AND email IS NOT NULL",
+            f"WHERE is_active = 1 AND email IS NOT NULL AND email != '' "
+            f"ORDER BY CASE WHEN identity = 'teacher' THEN 1 ELSE 0 END",
             db=_db(g.tenant)
         ):
             _teacher_email_map[(_t['full_name'] or '').strip()] = _t['email'] or ''
+
+        # An instructor with no client record or email (e.g. the owner who also teaches) is
+        # reached through this vessel's own admin inbox, never BigYes's hardcoded accounts.
+        _admin_inbox = next(iter(sorted(get_tenant_config(g.tenant).get('superadmin_emails') or [])), '')
 
         for c in rows:
             day = c.get('schedule_day') or ''
@@ -395,7 +395,7 @@ def profile():
                 'schedule': f"{day} {time}".strip() or 'TBD',
                 'teacher_name': instructor,
                 'teacher_initials': initials,
-                'teacher_email': _teacher_email_map.get(instructor.strip(), ''),
+                'teacher_email': _teacher_email_map.get(instructor.strip(), '') or _admin_inbox,
                 'start_date': '',
                 'end_date': '',
             })
@@ -458,16 +458,16 @@ def profile():
         attendance_count = row['n'] if row else 0
 
         row = fetch_one(
-            f"SELECT COUNT(*) AS n FROM {p}_challenge_responses WHERE student_id = ?",
-            (student_id,), db=db
+            f"SELECT COUNT(*) AS n FROM {p}_challenge_responses WHERE student_email = ?",
+            (person['email'],), db=db
         )
         challenges_count = row['n'] if row else 0
 
         row = fetch_one(
             f"SELECT COUNT(*) AS n FROM {p}_challenge_ratings r "
             f"JOIN {p}_challenge_responses cr ON cr.id = r.response_id "
-            f"WHERE cr.student_id = ? AND r.is_favorite = 1",
-            (student_id,), db=db
+            f"WHERE cr.student_email = ? AND r.is_favorite = 1",
+            (person['email'],), db=db
         )
         challenges_wins = row['n'] if row else 0
 
