@@ -386,7 +386,7 @@ JB = {
 "TRANSMIT": "送信",
 "Taro Yamada": "山田 太郎",
 "Teacher": "講師",
-"Teaching Dashboard": "指導ダッシュボード",
+"Ensemble Room": "アンサンブルルーム",
 "That did not save.": "保存できませんでした。",
 "That didn’t land": "届きませんでした",
 "That link didn’t take. Try again.": "紐づけできませんでした。もう一度どうぞ。",
@@ -396,7 +396,7 @@ JB = {
 "The network dropped the line. Try again in a moment.": "回線が落ちました。少ししてからもう一度どうぞ。",
 "The note is blank. Write something first.": "ノートが空です。まず何か書いてください。",
 "The pool is empty. Add the first prompt and give the ensemble something to play with.": "お題プールは空です。最初のお題を足して、アンサンブルに遊び道具を渡しましょう。",
-"The prompt pool for Live Challenges. Teachers can pick from it in the Teaching Dashboard.": "ライブチャレンジ用のお題プール。講師は指導ダッシュボードから選べます。",
+"The prompt pool for Live Challenges. Teachers can pick from it in the Ensemble Room.": "ライブチャレンジ用のお題プール。講師はアンサンブルルームから選べます。",
 "The reply bombed": "返信がすべりました",
 "The stage is dark. No shows booked yet.": "ステージは暗転中。ショーはまだ決まっていません。",
 "They leave the roster. You can bring them back within 24 hours.": "名簿から外れます。24時間以内なら呼び戻せます。",
@@ -476,7 +476,7 @@ JC = {
 "Nobody is heading for the exit. Standing ovation.": "出口に向かっている人はいません。スタンディングオベーション。",
 "Nothing in the ledger yet.": "台帳にはまだ何もありません。", "Nothing paid yet.": "まだ支払いはありません。",
 "Owed": "未払い対象額",
-"Owed = class fee × sessions attended. Record payments from a class session (Teaching Dashboard or Classes & Cohorts → click the class → PAY).": "対象額 = クラス受講料 × 出席したセッション数。支払いはクラスのセッションから記録します(指導ダッシュボードまたはクラス&期でクラスをクリック → 支払い)。",
+"Owed = class fee × sessions attended. Record payments from a class session (Ensemble Room or Classes & Cohorts → click the class → PAY).": "対象額 = クラス受講料 × 出席したセッション数。支払いはクラスのセッションから記録します(アンサンブルルームまたはクラス&期でクラスをクリック → 支払い)。",
 "PAID ON": "支払日", "PAY": "支払い", "PAYMENT LEDGER": "支払い台帳", "Paid": "支払済み", "Paid / owes": "支払い/未払い",
 "Paid on": "支払日",
 "Plain rules, no crystal ball: no class in 21 days, two absences in a row, attendance falling off, or money owed. High = two or more signals.": "水晶玉は使いません。21日来ていない、2回連続欠席、出席が減っている、未払いがある、のシンプルなルールです。要注意=2つ以上の合図。",
@@ -519,4 +519,54 @@ JI = {
 "DRAW": "ドロー", "FULL SCREEN": "全画面", "Location": "場所", "Relationship": "関係性", "Emotion": "感情", "Object": "小道具",
 "Nothing in the Scene Library yet for:": "シーンライブラリにまだ登録がありません:", "Click anywhere or press Esc to close.": "どこかをクリックするかEscキーで閉じます。",
 }
-TRANSLATIONS = {**JA, **JB, **JC, **JD, **JE, **JF, **JG, **JH, **JI}
+JJ = {"CLEAR": "クリア", "Clear session money?": "セッションの金額をクリアしますか?",
+"The takings and expenses you entered for this session are removed. Student payments stay.": "このセッションに入力した売上と経費が削除されます。生徒の支払いは残ります。",
+"Clear it": "クリアする", "Nothing to clear for that session.": "このセッションにはクリアするものがありません。"}
+JK = {"SPONTANEITY ENGINE": "即興エンジン", "WARM-UP DRAW": "ウォームアップ・ドロー", "Two performers": "2人のパフォーマー",
+"Draw from": "引き出すカテゴリ", "Recent draws": "最近のドロー", "SPIN AGAIN": "もう一度回す"}
+JL = {"PAID": "支払済", "UNPAID": "未払い", "PART PAID": "一部支払", "FREE": "無料", "FREE CLASS": "無料クラス",
+"This class has no fee set. Mark it free or set a fee on the class.": "このクラスには料金が設定されていません。無料にするか、クラスに料金を設定してください。"}
+JM = {"free": "回無料", "FREE SESSIONS": "無料セッション"}
+JN = {"Prompts feed the Live Challenge shuffle. Locations, relationships, emotions and objects feed the Spontaneity Engine in the Ensemble Room.": "お題はライブチャレンジのシャッフルに使われます。場所・関係性・感情・小道具は、アンサンブルルームの即興エンジンに使われます。", "All": "すべて"}
+JO = {"LIVE CHALLENGES": "ライブチャレンジ", "DEPLOYED CHALLENGES": "配信中のチャレンジ", "Loading challenges…": "チャレンジを読み込み中…",
+"ACCEPT (30 SECONDS)": "受ける(30秒)", "Answer first, then you can read and favourite the others.": "先に答えると、他の人の回答を読んでお気に入りにできます。",
+"CLOSE & PICK WINNER": "締め切って優勝者を決める", "CLOSED": "終了", "Close & pick": "締め切って決定", "Close this challenge?": "このチャレンジを締め切りますか?",
+"Could not accept.": "受けられませんでした。", "Could not close.": "締め切れませんでした。", "Could not save that.": "保存できませんでした。", "Could not submit.": "送信できませんでした。",
+"DELETE": "削除", "Delete this challenge?": "このチャレンジを削除しますか?", "Delete": "削除", "Favourite this answer": "この回答をお気に入りにする", "Hmm": "おや?",
+"Its answers and ratings go with it. This cannot be undone.": "回答と評価も一緒に消えます。元に戻せません。", "No answers yet": "まだ回答がありません",
+"No challenges right now. Stretch your brain while you wait.": "今はチャレンジがありません。待つ間に脳をストレッチしましょう。",
+"Nobody has answered, so there is no one to crown.": "誰も答えていないので、優勝者はいません。", "OPEN": "受付中", "SUBMIT": "送信",
+"The 30 seconds ran out. That one is gone.": "30秒が過ぎました。このチャレンジはもう答えられません。",
+"The answer with the most favourites wins (a tie is settled at random). This cannot be undone.": "お気に入りが最も多い回答が優勝します(同数ならランダム)。元に戻せません。",
+"WINNER": "優勝", "Your answer": "あなたの回答", "answer": "件の回答", "answers": "件の回答", "closing now": "まもなく終了", "left": "残り", "pts": "pt",
+"time is up": "時間切れ", "winner": "優勝者", "you": "あなた"}
+JP = {"A prompt to throw at them": "みんなに投げるお題", "A scene to cast": "配役するシーン", "ABSENT": "欠席", "All caught up on your classes": "クラスの確認、完了です",
+"BACK": "戻る", "BACK TO HOME": "ホームに戻る", "Challenge answers": "チャレンジの回答", "Challenge deployed": "チャレンジを配信しました", "Challenges reviewed": "チャレンジを確認しました",
+"Class reports": "クラスレポート", "Classes: viewed. Brain: warmed up.": "クラス確認済み。頭もあったまりました。", "DEPLOY": "配信する", "DONE": "完了",
+"Delivered. Communication: achieved.": "届きました。コミュニケーション達成。", "Deploy a challenge to a class": "クラスにチャレンジを配信", "Everyone is accounted for.": "全員の出欠がそろいました。",
+"FINISH": "終了", "Future you says thanks.": "未来のあなたが感謝しています。", "Games or exercises you used?": "使ったゲームやエクササイズは?", "Get ideas for a class": "クラスのアイデアをもらう",
+"Go be a genius.": "天才になってきてください。", "HERE": "出席", "LATE": "遅刻", "Lesson plan spark: lit": "レッスンのひらめき、点火", "Let the chaos begin.": "カオスの始まりです。",
+"Live for 48 hours in": "48時間公開:", "Mark / view attendance": "出欠を記録・確認", "Message a class": "クラスにメッセージ", "Message a student": "生徒にメッセージ", "Message sent": "メッセージを送りました",
+"NEXT": "次へ", "NEXT CLASS": "次のクラス", "Note saved": "ノートを保存しました", "Nothing done yet today. Easy win waiting.": "今日はまだ何も完了していません。簡単な一勝が待っています。",
+"Nothing matches. Try “attendance”, “note” or “message”.": "見つかりません。「出欠」「ノート」「メッセージ」を試してください。", "One line is plenty": "一行で十分です", "Optional": "任意",
+"Ready to deploy?": "配信しますか?", "Review challenge answers": "チャレンジの回答を確認", "Roll call done": "出欠確認、完了", "SAVE NOTE": "ノートを保存", "SEND": "送信",
+"SHUFFLE FROM LIBRARY": "ライブラリからシャッフル", "SKIP": "スキップ", "STEP": "ステップ", "Scene library": "シーンライブラリ", "Search actions": "操作を検索",
+"Sent. Now you can stop thinking about it.": "送信しました。もう考えなくて大丈夫です。", "Short and clear": "短くわかりやすく", "Something answerable in 30 seconds, in one line": "30秒で一行で答えられるもの",
+"That did not go through.": "うまくいきませんでした。", "The challenge": "チャレンジ", "Three ideas. You only need one. Overachiever.": "アイデア3つ。必要なのは1つだけ。頑張りすぎです。",
+"Time to be announced": "時間は未定", "Type what you want to do…": "やりたいことを入力…", "View my classes": "自分のクラスを見る", "WHAT ARE WE DOING?": "今日は何をする?",
+"What went well?": "うまくいったことは?", "What would you change?": "変えたいことは?", "Which class is the student in?": "生徒はどのクラス?", "Which class?": "どのクラス?", "Which student?": "どの生徒?",
+"Who is here today?": "今日は誰が来ていますか?", "Written down before you forget. Rare talent.": "忘れる前に書きました。貴重な才能です。", "You have seen the answers. You have opinions now.": "回答を見ました。もう意見があるはず。",
+"You looked at every class. Very responsible.": "全クラスを確認しました。とても頼もしいです。", "Your message": "メッセージ", "Your warm-up": "ウォームアップ", "already marked": "記録済み",
+"marked. The register is in your debt.": "件記録。出席簿はあなたに借りができました。", "room for": "定員", "students": "人の生徒", "thing done today": "件、今日完了", "things done today": "件、今日完了"}
+JQ = {"student": "人の生徒"}
+JR = {"Active": "アクティブ", "Find a performer": "出演者を探す", "Find a performer…": "出演者を探す…", "Nobody matches. Try another name.": "該当者がいません。別の名前を試してください。", "class": "クラス", "classes": "クラス"}
+JS = {"ADD A STUDENT": "生徒を追加", "Find a class": "クラスを探す", "Find a class…": "クラスを探す…", "PEOPLE": "メンバー", "REMOVE": "外す", "Remove": "外す", "Remove from class?": "クラスから外しますか?", "joined the class": "がクラスに参加しました"}
+JT = {"START OVER": "最初からやり直す"}
+JU = {"Add a subject and a message first.": "先に件名とメッセージを入力してください。", "Break the news": "お知らせを送る", "Three quick steps and it lands in every inbox that needs it.": "3ステップで、必要な全員の受信箱に届きます。", "WRITE A MESSAGE": "メッセージを書く", "NEWER": "新しい順へ", "OLDER": "古い方へ", "Nothing matches. Try another word.": "該当なし。別の言葉を試してください。", "Search the log": "ログを検索", "Search the log…": "ログを検索…", "Start over": "やり直す", "Start over?": "最初からやり直しますか?", "What you typed on this screen will be lost.": "この画面で入力した内容は失われます。"}
+JV = {"added a Scene Library item": "がシーンライブラリに項目を追加しました", "added a performer": "が出演者を追加しました", "changed ND mode": "がNDモードを変更しました", "changed a role": "が役割を変更しました", "changed a status": "がステータスを変更しました", "created a class": "がクラスを作成しました", "deactivated a class": "がクラスを無効にしました", "deleted a Scene Library item": "がシーンライブラリの項目を削除しました", "deleted a class": "がクラスを削除しました", "linked a Meetup sign-up": "がMeetupの申込みを紐づけました", "logged in": "がログインしました", "marked attendance": "が出欠を記録しました", "reactivated a class": "がクラスを再開しました", "recorded a class payment": "がクラスの支払いを記録しました", "removed a class": "がクラスを外しました", "removed a class payment": "がクラスの支払いを削除しました", "removed a performer": "が出演者を外しました", "sent a Callboard message": "がコールボードのメッセージを送りました", "sent a message": "がメッセージを送りました", "set session money": "がセッションの金額を設定しました", "updated a performer": "が出演者を更新しました"}
+JW = {"BENCH": "ベンチへ", "BENCHED": "ベンチ中", "IN PLAY": "使用中", "PUT IN PLAY": "使用中に戻す", "Search prompts": "お題を検索", "Search prompts…": "お題を検索…"}
+JX = {"Answer a challenge": "チャレンジに答える", "Answered and favourited. A true scholar.": "回答してお気に入りも選びました。お見事です。", "Answered. The crowd waits to judge.": "回答しました。みんなの判定を待ちましょう。", "Challenge answered": "チャレンジに回答しました", "Favourite an answer": "お気に入りの回答を選ぶ", "First thing that comes to mind": "最初に思いついたことを", "Look at you, collecting things.": "コレクションが増えていますね。", "Looking at the other answers…": "ほかの回答を見ています…", "Looking for challenges…": "チャレンジを探しています…", "Message my teacher": "先生にメッセージ", "My classes": "自分のクラス", "My trophies and points": "トロフィーとポイント", "No classes yet": "まだクラスがありません", "No open challenges right now. Check back soon.": "いま受付中のチャレンジはありません。またのぞいてください。", "No other answers yet. You went first.": "ほかの回答はまだありません。あなたが一番乗りです。", "No teacher to message yet.": "メッセージを送れる先生がまだいません。", "No trophies yet. Keep showing up!": "トロフィーはまだありません。参加し続けましょう!", "Nothing matches. Try “challenge”, “classes” or “trophies”.": "見つかりません。「チャレンジ」「クラス」「トロフィー」を試してください。", "Once you accept, you have 30 seconds. No pressure.": "挑戦すると30秒のカウントダウンが始まります。気楽にどうぞ。", "Pick a challenge": "チャレンジを選ぶ", "Pick the one that made you laugh. Or skip.": "笑った回答を選びましょう。スキップもできます。", "Ready?": "準備はいいですか?", "Shiny. Very shiny.": "ピカピカです。とてもピカピカです。", "The first trophy is the easiest. Go get it.": "最初のトロフィーが一番かんたんです。取りに行きましょう。", "Thirty seconds. You survived.": "30秒、乗り切りました。", "Trophy check complete": "トロフィー確認、完了", "Which teacher?": "どの先生ですか?", "Yes-and points, lifetime": "イエス・アンドポイント(通算)", "You already accepted. The clock is ticking.": "すでに挑戦中です。時計が進んでいます。", "You checked every class. Very responsible.": "全クラスを確認しました。とても頼もしいです。", "Your points": "あなたのポイント", "Your trophies": "あなたのトロフィー", "challenges answered": "件のチャレンジに回答", "points for the winner": "ポイント(優勝者)", "points to your next 100": "ポイントで次の100に到達", "sessions attended": "回の出席"}
+JY = {"ND mode": "NDモード"}
+JZ = {"Which session?": "どのセッションですか?", "No sessions yet for this class.": "このクラスにはまだセッションがありません。", "Who was here?": "誰が来ていましたか?"}
+JV2 = {"Vote on answers": "回答に投票する", "Vote counted": "投票しました", "Democracy: achieved.": "民主主義、達成。", "Your vote is in. Tell no one.": "投票完了。内緒ですよ。", "Pick a challenge to vote on": "投票するチャレンジを選ぶ", "Nothing to vote on yet. Answer a challenge first, or wait for more answers.": "まだ投票できるものがありません。先にチャレンジに答えるか、ほかの回答を待ちましょう。", "Vote for an answer": "回答に投票する", "VOTE": "投票", "One vote each. You can change it until voting closes.": "1人1票です。投票が終わるまで変更できます。", "Answered and voted. A true scholar.": "回答して投票もしました。お見事です。", "Vote for this answer": "この回答に投票", "VOTING": "投票中", "Voting ends in": "投票終了まで", "CLOSE VOTING": "投票を締め切る", "Close voting?": "投票を締め切りますか?", "Voting ends now. The answer with the most votes wins; answers that tie all win. This cannot be undone.": "投票をいま終了します。最多得票の回答が優勝し、同票なら全員が優勝です。この操作は取り消せません。", "Close voting": "投票を締め切る", "Answer first, then you can read and vote on the others.": "先に答えると、ほかの回答を読んで投票できます。"}
+TRANSLATIONS = {**JA, **JB, **JC, **JD, **JE, **JF, **JG, **JH, **JI, **JJ, **JK, **JL, **JM, **JN, **JO, **JP, **JQ, **JR, **JS, **JT, **JU, **JV, **JW, **JX, **JY, **JZ, **JV2}

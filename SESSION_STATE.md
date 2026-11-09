@@ -9914,3 +9914,50 @@ Note: echo_captured_test / echo_dup_test stale artifacts in templates_forge/
 - UI text-size bump reverted to the committed sizes; buttons keep a 32px min-height (components.css). Session pill unchanged.
 - Ensemble Room: challenge box shuffles/picks from Scene Library "Prompt" items only (deployed as text challenge). New ACTING DRAW card: two random performers from the chosen class + Location/Relationship/Emotion/Object (+ optional Prompt), per-slot re-roll, category toggles, full-screen mode; never deployed. Mirrors BigYes Spontaneity Engine vs Live Challenge.
 - Terms/fees CRUD still pending: /api/terms/update only edits dates; /api/class/<id>/finances/fee is a stub.
+
+## 2026-11-09 (later) — Improvazilla: role preview, payments toggles, scene library
+- Role switcher is now exact: sidebar, class buttons and finance access follow the previewed role (`view_as_*`, `has_finance_access`, `identity['previewing']`); preview blocks admin pages via `enforce_role_preview` (routes/__init__.py, `_helpers.preview_redirect`).
+- Class summary: PAID/UNPAID pill + FREE / FREE CLASS marker per student (replaces the payment form); session money box has CLEAR. `balances()` returns a `free` count shown on Performers (admins only).
+- Scene Library: 66 seeded items (20 one-liner challenge Prompts answerable in text in 30s + Location/Relationship/Emotion/Object for the Spontaneity Engine); category filter pills; teachers may edit/delete only entries they created (`scene_prompts.can_change`).
+- Spontaneity Engine card in the Ensemble Room (draw only, never deployed); challenge shuffle draws Prompt items only.
+- Profile bug fixed (challenge_responses uses student_email). Owner's student record "KamiSama" enrolled in all 3 active classes for view testing (remove when done).
+- Removed my old soft-deleted "ZZ QA TEMP" test classes.
+
+## 2026-11-09 — Improvazilla Live Challenges now visible to students and teachers
+- Added `challenge_feed` + `GET /api/challenge/feed`; shared `partials/_challenges.html` (student: ACCEPT -> 30s answer -> favourite; teacher: answers, CLOSE & PICK WINNER, DELETE) in profile.html and ensemble_room.html.
+- Teacher-only guards on post/deploy/close/delete; early close forces a winner; can't favourite own answer; students must answer before favouriting.
+- Seeded 2 open challenges (`seed-challenge-1/2`) with demo answers from `*@seed.invalid` authors (remove by id prefix `seed-`).
+- Trophies: first answer -> "First Scene"/"First Yes, And…"; win -> "Crowd Pleaser" (winner_1). Tests in tests/test_challenge_feed.py.
+
+## 2026-11-09 — Teacher ND home (Improvazilla), volunteers removed
+- New `partials/_nd_teacher_home.html` (included from ensemble_room.html when `nd_mode and view_as_teacher`): search box + 7 task buttons (classes, attendance, notes, ideas, deploy challenge, message class, message student) plus search-only extras (review challenge answers, Class Reports, Scene Library). Step progress bar, step pop, finish celebration + one-liner, tasks-done counter (localStorage, per day). CSS block `.im-ndt-*` at end of nd-mode.css (tokens only).
+- Volunteers: fixed `_ensure_owner_client` marking KamiSama volunteer; removed VOLUNTEER badge, sidebar link, admin intent, and the two volunteer templates from Improvazilla.
+- `challenge_feed` moved to `modules/challenges/feed.py`; route tests added for /api/challenge/feed and staff-only guards.
+- Not yet verified in browser: ND home rendering and flows (needs restart for Python changes).
+
+## 2026-11-09 — ND consistency + deep links
+- Teacher ND home restyled to share the stage-manager modal (im-nd-modal-card, im-display title, im-btn-outline/primary, gold Go).
+- Fixed SM ND "Add a performer/class/show" landing on the regular page: intents now go to `<page>?nd_open=<modal id>`; base.html (ND only) opens that modal on load so nd-wizard.js takes over.
+- AUDIT STILL TO DO (user request): every ND option for admin, teacher and student must open a wizard or an ND-specific view, not the regular page. Known remaining regular-page jumps in admin.html ndExecute: view_performers, shows_view, callboard, finances, scene_library, ensemble_room, activity_log, class_reports, reports; messages opens inbox modal. No student ND home yet.
+- Stage-manager ND audit, step 1: /performers in ND shows one performer at a time with search, EDIT (opens the edit wizard) and Message; the table is not rendered in ND. Remaining SM views to convert: classes, shows, callboard, activity log, reports, class reports, scene library, ensemble-room link (Finances deferred by user, messages keep the pop-up).
+- SM ND audit step 2: /classes in ND shows one class at a time with search, EDIT, PEOPLE (add/remove via /api/class/enroll and /api/classes/unenroll), next-session sign-up status, no money. Add/remove not exercised live. Next SM screens: shows, callboard, activity log, reports, class reports, scene library.
+- SM ND audit step 3: BACK + START OVER strip on every ND page (base.html; START OVER confirms if text typed). Callboard in ND = auto-opened 3-step wizard slide-over (audience, subject, message). Activity Log in ND = one entry at a time with search. Next: reports, class reports, scene library; then teacher and student audits.
+- Moved BACK/START OVER out of the top strip into each ND card (partials/_nd_exit.html: performers, classes, activity log, callboard). Activity log ND now reads as sentences ('KamiSama added a Scene Library item'). Remaining SM: scene library, reports, class reports; teacher + student audits.
+- SM ND audit step 4: Scene Library in ND = one prompt at a time, category chips + search, EDIT (wizard) / BENCH / CUT only where can_change, BACK/START OVER in card. Remaining SM: reports, class reports; then teacher and student audits.
+- SM intent audit: fixed Finances intent (/financials 500 TemplateNotFound -> /backstage/finances, hidden without finance access), hid 'Add a show' example when shows are off. Reports/Class Reports stay regular pages by user decision. Ensemble Room intent for SM opens the standard room. NEXT: teacher audit, then student ND home.
+- Teacher ND audit done live: classes (with next-session sign-ups, Meetup cancelled shown), attendance, notes, deploy challenge, message class, message student, review answers all work end to end. Test data (ZZ ND AUDIT challenge, session note, 2 inbox messages) deleted by ID. ND Ensemble Room home now shows for SM too. NEXT: student ND home.
+
+- Student ND home (uncommitted): Profile page in ND shows one modal (`partials/_nd_student_home.html`, included from `profile.html`): Answer a challenge (feed → accept → 30s answer → optional favourite), My classes, My trophies and points, Message my teacher (`/api/student/message/send`). Same engine/rewards as teacher home. Live browser check pending.
+
+- Student ND verified live (route-level, real DB, temp tagged student zz-qa-*, all rows removed by ID, 10/10): login, feed hides answers until answered, accept (30s), submit, own answer not favouritable, favourite other, first-answer trophies, message to admin inbox. Instructor with no client record now resolves to the vessel's configured admin inbox on Profile (settings.py). Overflow pass: phone header (390/360), Performers header wrap, Ensemble Room history wrap + reel final line wraps, select labels wrap, profile ribbon/class grid responsive, spont grid minmax(0,1fr). ND teacher/student/SM and standard views scanned at 390/360/1280: clean.
+- Leftover (mine, awaiting OK to delete): platform person 'ZZ QA Person' (qa.test@improvazilla.local, id 36fa94c8-...) + its 2 identities in kotodama.db.
+
+- Student audit done: student view redirects every staff page to /profile (Settings allowed), search/flows/BACK verified; ND card no longer clips its top under the fixed ND header on phones (`.im-ndt` aligns to top with margin:auto card); search box and Go stay on one row. SM Callboard URL is /backstage/callboard (scanned clean at 390/360/1280). Platform QA login 'ZZ QA Person' removed by ID.
+
+- Phone header: below 641px the navbar is logo + one hamburger; language, inbox, role, ND switch and profile live in a panel at the bottom of the nav drawer (menus open upward). Drawer was also trapped under its backdrop by #im-main-shell z-index (links untappable); fixed under 1024px. ND: toggling ND now clears the saved "show header / show sidebar" choice (sessionStorage) so ND always starts with both hidden.
+
+- Bug fixed: teacher ND Class notes / Attendance used today's date, which created a phantom session (Mon 9 Nov on the Saturday class; my test row, deleted by ID). Both flows now have a "Which session?" step (recent non-cancelled sessions + the next upcoming one; none = blocked with a message). Known: classes with no synced sessions cannot take ND notes/attendance until a session exists.
+
+- Challenge voting reworked (uncommitted): teachers never pick a winner. Everyone (students after answering, teachers always) votes one vote each, changeable, never for own answer. Voting stays open until a teacher presses CLOSE VOTING or 24h after the 48h answer window (`modules/challenges/voting.py`). Most votes wins; a tie = every tied answer wins and gets the points (new `{p}_challenge_winners` table; trophies count it); no votes = no winner. Feed gains `voting_open`/`voting_ends_at`; rate route 403s when voting is closed. Student ND gets a 5th button "Vote on answers". Tests: tests/test_challenge_voting.py.
+- Server check: notes/student-notes/attendance only accept a real, non-cancelled session of the class (`modules/class_tracker/session_dates.py`; weekly pattern allowed for past dates); tests/test_session_dates.py; existing fixtures create explicit sessions.
+- UI: hamburger-only header up to 1023px; student view has no sidebar in any mode; sidebar "Teaching Dashboard" renamed "Ensemble Room" (also in two help texts + Japanese).
