@@ -58,6 +58,18 @@ anywhere. The 1GB persistent disk matches `render.yaml` exactly, with daily
 automatic snapshots retained 7 days. Production genuinely uses the same per-vessel
 SQLite-file isolation described in §1 above, on that persistent disk.
 
+## 1b. Dev-only test login (added 2026-11-09)
+
+`GET /dev-login?email=zz-qa-...&next=/path` (`vessel_engine/routes/dev_login.py`) signs in a **tagged QA
+account without a password**, so browser checks can drive teacher / student / owner screens. It answers 404 unless
+**all** of these hold: env `KOTODAMA_DEV_LOGIN=1`; the request host is `localhost` or ends in `.localhost`; the client
+address is loopback; the email starts with `zz-qa-` and has an identity on this vessel. Real accounts can never be
+signed in through it. Gate covered by `tests/test_dev_login.py`.
+
+- Production must never set `KOTODAMA_DEV_LOGIN` (it is not in `render.yaml`; keep it that way).
+- QA accounts are created and removed by `python scripts/qa_accounts.py create|cleanup`; cleanup deletes only
+  `zz-qa-` rows and `ZZ QA` challenges, by ID. Never leave QA accounts in a database that goes to production.
+
 ## 2. Known gaps (tracked, not yet fixed — see MASTER_PLAN.md Phase 13)
 
 - **No CSRF protection anywhere in current code.** `flask_wtf.CSRFProtect` is never
@@ -122,6 +134,8 @@ Before a vessel goes live for real end users (not a dev/demo instance):
       it's not going through a real payment processor yet, confirm explicitly with
       the client that no card data is being collected or stored anywhere in Kotodama
       — per this file's scope note above.
+- [ ] `KOTODAMA_DEV_LOGIN` is NOT set in production, and no `zz-qa-` accounts exist in the live database
+      (`python scripts/qa_accounts.py cleanup` on a copy first if unsure).
 - [ ] Run the full test suite against a snapshot before the vessel's first real
       production deploy (see `KOTODAMA_CRITICAL_RULES.md` for the no-network-in-
       `device_bash` workaround).
