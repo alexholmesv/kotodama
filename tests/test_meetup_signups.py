@@ -29,7 +29,7 @@ def test_norm_ignores_case_accents_punctuation():
 def test_full_name_matches_and_enrolls_alias_wins_and_rest_unmatched(db):
     db.execute(f"UPDATE {P}_clients SET meetup_name = 'sushi_ben' WHERE id = 'c3'")
     r = ma.record_attendees(db, P, 'k1', '2026-11-12', ['aya sato', 'Jose Nunez', 'Sushi Ben', 'Mystery Handle'])
-    assert r == {'added': 4, 'matched': 3, 'unmatched': 1}
+    assert r == {'added': 4, 'matched': 3, 'unmatched': 1, 'removed': 0}
     enrolled = {x[0] for x in db.execute(f"SELECT client_id FROM {P}_enrollments")}
     assert enrolled == {'c1', 'c2', 'c3'}
     assert [u['meetup_name'] for u in ma.get_unmatched(db, P)] == ['Mystery Handle']
@@ -138,3 +138,44 @@ def test_alias_overview_and_routes(owner_client, provisioned_vessel, flask_app):
     assert next(p for p in people if p['id'] == mid)['alias'] is None
     assert owner_client.post('/api/person/meetup-name', headers=HOST,
                              json={'person_id': 'nope', 'meetup_name': 'x'}).status_code == 404
+
+
+# --- guests + full-list mirroring ---------------------------------------------------------
+
+def _guests(db, name_key):
+    return db.execute(f"SELECT guests FROM {P}_session_attendees WHERE name_key = ?", (name_key,)).fetchone()[0]
+
+
+def test_guests_are_stored_and_updated_on_resync(db):
+    ma.record_attendees(db, P, 'k1', '2026-11-12', [{'name': 'Aya Sato', 'guests': 1}, 'Ben Ito'])
+    assert _guests(db, 'aya sato') == 1 and _guests(db, 'ben ito') == 0
+    ma.record_attendees(db, P, 'k1', '2026-11-12', [{'name': 'Aya Sato', 'guests': 2}])
+    assert _guests(db, 'aya sato') == 2
+    assert db.execute(f"SELECT COUNT(*) FROM {P}_session_attendees").fetchone()[0] == 2
+
+
+def test_prune_removes_only_meetup_rows_missing_from_list(db):
+    ma.record_attendees(db, P, 'k1', '2026-11-12', ['Aya Sato', 'Ben Ito'])
+    ma.record_attendees(db, P, 'k1', '2026-11-12', ['Walk In'], source='csv')
+    r = ma.record_attendees(db, P, 'k1', '2026-11-12', ['Aya Sato'], prune=True)
+    assert r['removed'] == 1
+    left = {x[0] for x in db.execute(f"SELECT name_key FROM {P}_session_attendees")}
+    assert left == {'aya sato', 'walk in'}
+
+
+def test_no_prune_by_default(db):
+    ma.record_attendees(db, P, 'k1', '2026-11-12', ['Aya Sato', 'Ben Ito'])
+    assert ma.record_attendees(db, P, 'k1', '2026-11-12', ['Aya Sato'])['removed'] == 0
+    assert db.execute(f"SELECT COUNT(*) FROM {P}_session_attendees").fetchone()[0] == 2
+
+
+def test_prune_is_scoped_to_one_session(db):
+    ma.record_attendees(db, P, 'k1', '2026-11-19', ['Ben Ito'])
+    ma.record_attendees(db, P, 'k1', '2026-11-12', ['Aya Sato'], prune=True)
+    assert db.execute(f"SELECT COUNT(*) FROM {P}_session_attendees WHERE session_date = '2026-11-19'").fetchone()[0] == 1
+
+
+def test_entries_from_csv_reads_guests_column():
+    csv_text = "Name,Guests\nAya Sato,1\nBen Ito,\n"
+    assert ma.entries_from_csv(csv_text) == [{'name': 'Aya Sato', 'guests': 1}, {'name': 'Ben Ito', 'guests': 0}]
+    assert ma.names_from_csv(csv_text) == ['Aya Sato', 'Ben Ito']
