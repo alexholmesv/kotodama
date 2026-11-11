@@ -15,6 +15,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from vessel_engine.db._helpers import _db, _p
 
+KIND_MEMBER, KIND_GUEST = "member", "guest"
 LAPSED_DAYS = 21   # owner chose tighter rules 2026-11-09 (was 30 / 3)
 STREAK = 2
 
@@ -36,6 +37,11 @@ def ensure_schema(db, p: str) -> None:
     db.execute(f"CREATE TABLE IF NOT EXISTS {p}_session_finance ("
                "class_id TEXT NOT NULL, session_date TEXT NOT NULL, manual_revenue REAL, expenses REAL NOT NULL DEFAULT 0, "
                "expense_note TEXT, updated_by TEXT, updated_at TEXT, PRIMARY KEY (class_id, session_date))")
+    cols = {r[1] for r in db.execute(f"PRAGMA table_info({p}_class_payments)")}
+    if "kind" not in cols:     # 'member' = the person's own seat; 'guest' = seats they brought (paid at the door)
+        db.execute(f"ALTER TABLE {p}_class_payments ADD COLUMN kind TEXT NOT NULL DEFAULT 'member'")
+    if "seats" not in cols:    # guest rows: how many guest seats this payment / comp covers
+        db.execute(f"ALTER TABLE {p}_class_payments ADD COLUMN seats INTEGER NOT NULL DEFAULT 1")
     db.execute(f"CREATE INDEX IF NOT EXISTS idx_{p}_cpay_client ON {p}_class_payments(client_id)")
     db.execute(f"CREATE INDEX IF NOT EXISTS idx_{p}_cpay_session ON {p}_class_payments(class_id, session_date)")
 
@@ -57,14 +63,20 @@ def _clean(amount, paid_on, is_comp) -> tuple[float, str, int]:
 
 
 def add_payment(db, p: str, class_id: str, session_date: str, client_id: str, amount, paid_on=None,
-                note: str = "", is_comp: bool = False, created_by: str = "") -> str:
+                note: str = "", is_comp: bool = False, created_by: str = "",
+                kind: str = KIND_MEMBER, seats: int = 1) -> str:
+    """Record money (or a comp) for one session. kind='guest' = guest seats the member brought (client_id is
+    the host member); they pay separately and never touch the member's balance."""
     ensure_schema(db, p)
+    if kind not in (KIND_MEMBER, KIND_GUEST):
+        raise ValueError("Unknown payment kind.")
     amt, day, comp = _clean(amount, paid_on, is_comp)
+    seat_count = max(int(seats or 1), 1) if kind == KIND_GUEST else 1
     pid = f"pay_{uuid.uuid4().hex[:10]}"
     db.execute(f"INSERT INTO {p}_class_payments (id, class_id, session_date, client_id, amount, paid_on, "
-               f"note, is_comp, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+               f"note, is_comp, created_by, created_at, kind, seats) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                (pid, class_id, session_date, client_id, amt, day, (note or "").strip()[:300], comp,
-                created_by, datetime.now(timezone.utc).isoformat(timespec="seconds")))
+                created_by, datetime.now(timezone.utc).isoformat(timespec="seconds"), kind, seat_count))
     db.commit()
     return pid
 
@@ -93,7 +105,7 @@ def session_payments(db, p: str, class_id: str, session_date: str) -> dict:
     ensure_schema(db, p)
     out: dict = {}
     for r in db.execute(f"SELECT id, client_id, amount, paid_on, note, is_comp FROM {p}_class_payments "
-                        f"WHERE class_id = ? AND session_date = ? ORDER BY paid_on, created_at",
+                        f"WHERE class_id = ? AND session_date = ? AND kind = 'member' ORDER BY paid_on, created_at",
                         (class_id, session_date)):
         e = out.setdefault(r["client_id"], {"paid": 0.0, "comp": False, "payments": []})
         e["paid"] += r["amount"] or 0
@@ -143,11 +155,15 @@ def session_finance(db, p: str, class_id: str, session_date: str) -> dict:
     ensure_schema(db, p)
     row = db.execute(f"SELECT manual_revenue, expenses, expense_note FROM {p}_session_finance "
                      f"WHERE class_id = ? AND session_date = ?", (class_id, session_date)).fetchone()
-    paid = db.execute(f"SELECT COALESCE(SUM(amount), 0) AS s FROM {p}_class_payments WHERE class_id = ? "
-                      f"AND session_date = ? AND is_comp = 0", (class_id, session_date)).fetchone()["s"] or 0.0
+    split = {r["kind"]: r["s"] or 0.0 for r in db.execute(
+        f"SELECT kind, SUM(amount) AS s FROM {p}_class_payments WHERE class_id = ? AND session_date = ? "
+        f"AND is_comp = 0 GROUP BY kind", (class_id, session_date))}
+    member, guest = split.get(KIND_MEMBER, 0.0), split.get(KIND_GUEST, 0.0)
+    paid = member + guest
     manual = row["manual_revenue"] if row else None
     return {"manual_revenue": manual, "expenses": (row["expenses"] if row else 0.0) or 0.0,
             "expense_note": (row["expense_note"] if row else "") or "", "payments_total": paid,
+            "member_total": member, "guest_total": guest,
             "revenue": manual if manual is not None else paid}
 
 
@@ -190,17 +206,17 @@ def balances(tenant: dict) -> dict:
     p, db = _p(tenant), _db(tenant)
     ensure_schema(db, p)
     comped = {(r["client_id"], r["class_id"], r["session_date"]) for r in
-              db.execute(f"SELECT client_id, class_id, session_date FROM {p}_class_payments WHERE is_comp = 1")}
+              db.execute(f"SELECT client_id, class_id, session_date FROM {p}_class_payments WHERE is_comp = 1 AND kind = 'member'")}
     out: dict = {}
     for r in _attended(db, p):
         e = out.setdefault(r["client_id"], {"paid": 0.0, "owed": 0.0})
         if (r["client_id"], r["class_id"], r["day"]) not in comped:
             e["owed"] += parse_fee(r["fee"])
     for r in db.execute(f"SELECT client_id, COUNT(DISTINCT class_id || session_date) AS n FROM {p}_class_payments "
-                        f"WHERE is_comp = 1 GROUP BY client_id"):
+                        f"WHERE is_comp = 1 AND kind = 'member' GROUP BY client_id"):
         out.setdefault(r["client_id"], {"paid": 0.0, "owed": 0.0})["free"] = r["n"] or 0
     for r in db.execute(f"SELECT client_id, SUM(amount) AS s FROM {p}_class_payments WHERE is_comp = 0 "
-                        f"GROUP BY client_id"):
+                        f"AND kind = 'member' GROUP BY client_id"):
         out.setdefault(r["client_id"], {"paid": 0.0, "owed": 0.0})["paid"] = r["s"] or 0.0
     for e in out.values():
         e["balance"] = e["owed"] - e["paid"]
@@ -214,7 +230,7 @@ def student_history(tenant: dict, client_id: str) -> dict:
     ensure_schema(db, p)
     b = balances(tenant).get(client_id, {"paid": 0.0, "owed": 0.0, "balance": 0.0})
     rows = [dict(r) for r in db.execute(
-        f"SELECT pay.session_date, pay.amount, pay.paid_on, pay.note, pay.is_comp, cl.name AS class_name "
+        f"SELECT pay.session_date, pay.amount, pay.paid_on, pay.note, pay.is_comp, pay.kind, pay.seats, cl.name AS class_name "
         f"FROM {p}_class_payments pay LEFT JOIN {p}_classes cl ON cl.id = pay.class_id "
         f"WHERE pay.client_id = ? ORDER BY pay.paid_on DESC, pay.created_at DESC", (client_id,))]
     return {**b, "payments": rows}
@@ -233,20 +249,21 @@ def ledger_csv(tenant: dict) -> str:
     ensure_schema(db, p)
     out = io.StringIO()
     w = csv.writer(out)
-    w.writerow(["type", "paid_on", "session_date", "class", "student", "amount", "comped", "note"])
+    w.writerow(["type", "paid_on", "session_date", "class", "student", "amount", "comped", "note", "kind", "seats"])
     for r in db.execute(
             f"SELECT pay.paid_on, pay.session_date, cl.name AS class_name, c.full_name AS student, pay.amount, "
-            f"pay.is_comp, pay.note FROM {p}_class_payments pay LEFT JOIN {p}_clients c ON c.id = pay.client_id "
+            f"pay.is_comp, pay.note, pay.kind, pay.seats FROM {p}_class_payments pay LEFT JOIN {p}_clients c ON c.id = pay.client_id "
             f"LEFT JOIN {p}_classes cl ON cl.id = pay.class_id ORDER BY pay.paid_on, pay.created_at"):
         w.writerow(["payment", r["paid_on"], r["session_date"], r["class_name"], r["student"], r["amount"],
-                    "yes" if r["is_comp"] else "", r["note"] or ""])
+                    "yes" if r["is_comp"] else "", r["note"] or "", r["kind"],
+                    r["seats"] if r["kind"] == KIND_GUEST else ""])
     for r in db.execute(
             f"SELECT sf.session_date, cl.name AS class_name, sf.manual_revenue, sf.expenses, sf.expense_note "
             f"FROM {p}_session_finance sf LEFT JOIN {p}_classes cl ON cl.id = sf.class_id ORDER BY sf.session_date"):
         if r["manual_revenue"] is not None:
-            w.writerow(["session_takings", "", r["session_date"], r["class_name"], "", r["manual_revenue"], "", ""])
+            w.writerow(["session_takings", "", r["session_date"], r["class_name"], "", r["manual_revenue"], "", "", "", ""])
         if r["expenses"]:
-            w.writerow(["expense", "", r["session_date"], r["class_name"], "", r["expenses"], "", r["expense_note"] or ""])
+            w.writerow(["expense", "", r["session_date"], r["class_name"], "", r["expenses"], "", r["expense_note"] or "", "", ""])
     return out.getvalue()
 
 
@@ -255,7 +272,7 @@ def ledger(tenant: dict, limit: int = 200) -> list:
     p, db = _p(tenant), _db(tenant)
     ensure_schema(db, p)
     return [dict(r) for r in db.execute(
-        f"SELECT pay.id, pay.session_date, pay.amount, pay.paid_on, pay.note, pay.is_comp, "
+        f"SELECT pay.id, pay.session_date, pay.amount, pay.paid_on, pay.note, pay.is_comp, pay.kind, pay.seats, "
         f"c.full_name AS student, cl.name AS class_name FROM {p}_class_payments pay "
         f"LEFT JOIN {p}_clients c ON c.id = pay.client_id LEFT JOIN {p}_classes cl ON cl.id = pay.class_id "
         f"ORDER BY pay.paid_on DESC, pay.created_at DESC LIMIT ?", (limit,))]

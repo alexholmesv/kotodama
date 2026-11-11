@@ -10056,3 +10056,9 @@ Open idea (Alex, not run): test a seed-backup restore locally: make a .7z backup
 After deploy: Conjure improvazilla (force_clean, enable_git off, subdomain copied from BigYes's production row, modules matched via local Inscribe Runes), restart once, Summon Owner, 10-minute smoke test (login, reset email, class, member, payment, /privacy signed in/out, EN/JA, ND on/off, /dev-login 404, BigYes loads). Rollback note in the 2026-11-10 entry above.
 Done and verified this stretch: sunburst far background on desktop (ND/phone plain, no overflow), /privacy fixed (was a 500: no privacy.html) with Japanese strings, QA accounts cleaned up, 316 tests passed.
 Queued after launch: step-engine refactor for the three ND partials; Fix/Delete payment by ID; inline-script syntax test for ND partials; CRUD gaps (members bulk delete/restore, inbox bulk delete); challenges/db.py >400 lines; DELETE PAYMENT danger style.
+
+## Session (meetup unlink fix)
+- Bug: owner unlinked KamiSama's Meetup alias to link it to their student account; the sign-up never reappeared in "Sign-ups nobody claimed". Cause: the Meetup name equals the member's full name, and unlink deliberately kept full-name matches attached.
+- Fix: `set_alias` with a blank alias (explicit unlink) now frees sign-ups held by the old alias AND the real name (only when the member had an alias; members with no alias are untouched). Alias-to-alias changes keep the old rule. Alias matching beats full-name matching on sync, so a freed handle can be claimed by another member.
+- Tests: `tests/test_meetup_unlink_relink.py` (4). Full suite 409 passed.
+- Next: after release, user re-links their Meetup ID. Guest-fee follow-ups: Class Reports guest totals; editing guest payment amounts.
