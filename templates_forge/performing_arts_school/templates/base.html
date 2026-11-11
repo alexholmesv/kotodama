@@ -85,7 +85,7 @@
              and Student accounts never see this (Design Standards doc,
              "Role model and navigation"): their landing + sidebar is
              fixed by their permission set, not a self-serve switch. -->
-        {% if is_superadmin %}
+        {% if is_owner or is_superadmin %}
         <div class="relative">
           <button id="role-btn"
                   onclick="toggleMenu('role-menu', 'role-btn')"
@@ -111,6 +111,7 @@
                       box-shadow: var(--im-sh-1);">
             <p class="im-eyebrow px-3 pt-2.5 pb-1.5">Switch Role</p>
             {% for role, label, href in [
+                ('owner',         'Owner',         '/switch-role/owner'),
                 ('stage_manager', 'Stage Manager', '/switch-role/stage_manager'),
                 ('teacher',       'Teacher',       '/switch-role/teacher'),
                 ('student',       'Student',       '/switch-role/student')

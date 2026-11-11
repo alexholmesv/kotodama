@@ -8,6 +8,18 @@
 
 ---
 
+## 2026-11-11 (role switcher) — Owners see all views; only owners add Stage Managers (UNCOMMITTED)
+
+Cause: Improvazilla/archetype `base.html` showed the role switcher only when `is_superadmin` (email listed in vessel Runes), so real owners never saw it.
+- `base.html` (Improvazilla + performing_arts_school archetype): switcher now `{% if is_owner or is_superadmin %}`; Improvazilla menu gains "Owner" (returns to natural view). SM/Teacher/Student still never see it.
+- Decision (Alex): KamiSama stays OUT of vessels (no vessel views); only vessel owners get the switcher. Stage Manager can be created by an owner only; Stage Managers add Teachers and Students.
+- Engine: `_helpers._may_assign_identity` + `OWNER_ONLY_IDENTITIES`; enforced in `/api/person/create` (403) and bulk upload (row skipped). Improvazilla `admin.html` Add Performer shows a Stage Manager button for owners only; `selectSystemRole` handles 3 roles.
+- Tests: `tests/test_person_create_roles.py` (new). NOT yet run. roster.py is ~950 lines (Law 2, pre-existing).
+- Improvazilla is a submodule: commit in `instances/improvazilla` (staging) first, then advance the parent pointer. `improvazilla.db-wal` shows as deleted there: do NOT commit it.
+- Not done: BigYes template equivalents; archetype admin.html has no Add Performer role buttons; bulk-upload UI text still lists stage_manager for all.
+
+---
+
 ## 2026-11-11 (owner access) — Owner credentials only via emailed one-time link (UNCOMMITTED)
 
 Why: EU/security concern. No staff member (incl. KamiSama) may see or set an owner password.

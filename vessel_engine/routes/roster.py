@@ -44,7 +44,7 @@ from vessel_engine.db import (
 )
 from vessel_engine.renderer import render_vessel_template
 from vessel_engine.routes import vessel_bp
-from vessel_engine.routes._helpers import _actor, _can_switch_view
+from vessel_engine.routes._helpers import _actor, _can_switch_view, _may_assign_identity
 
 # ---------------------------------------------------------------------------
 # Private helpers (module-scoped)
@@ -532,6 +532,8 @@ def api_person_create():
     role_type = data.get('role_type') or 'Patron'
     if identity not in {'student', 'teacher', 'stage_manager'}:
         identity = 'student'
+    if not _may_assign_identity(identity):
+        return jsonify({"ok": False, "error": "Only the vessel owner can add a Stage Manager."}), 403
 
     client_id = create_client(g.tenant, full_name=name, email=email)
     update_client_extended(g.tenant, client_id,
@@ -829,6 +831,9 @@ def api_person_bulk_upload():
         if row['identity'] not in {'student', 'teacher', 'stage_manager'}:
             skipped.append({"row": row, "reason": f"Unknown identity '{row['identity']}' "
                                                   "(use student, teacher or stage_manager)"}); continue
+
+        if not _may_assign_identity(row['identity']):
+            skipped.append({"row": row, "reason": "Only the vessel owner can add a Stage Manager"}); continue
 
         if email.lower() in seen_emails:
             skipped.append({"row": row, "reason": f"Email already exists: {email}"}); continue
