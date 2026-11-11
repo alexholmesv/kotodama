@@ -593,7 +593,7 @@ translations are compiled and the rune is enabled. All `<html>` tags updated to 
 - vessel_engine/routes.py — /set-locale route
 - vessel_engine/renderer.py — _get_vessel_supported_locales() helper + 4 new context vars
 - kotodama_admin/routes.py — base_language + allow_multilang parsed in inscribe_runes POST
-- kotodama_admin/templates/inscribe_runes.html — Localisation panel added
+- (removed 2026-11-11) kotodama_admin/templates/inscribe_runes.html — Runes now edited only in the Scrying Pool dialog
 - templates_forge/school|dojo|gym/templates/base.html — lang attr + locale selector
 - instances/bigyes|rayfitness|testgym/templates/base.html — lang attr + locale selector
 - instances/dojodesk/templates/shared/base.html — existing lang selector gated by allow_multilang

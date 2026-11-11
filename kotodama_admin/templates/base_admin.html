@@ -394,6 +394,11 @@
                   </select>
                 </div>
               </div>
+              <div class="field" style="margin-top:12px;">
+                <label>Core Runes</label>
+                {% set rune_cfg = {'use_multirole_views': True, 'base_language': 'en', 'allow_multilang': none} %}
+                {% include '_rune_toggles.html' %}
+              </div>
               <div class="field" id="conjure-modules-section" style="margin-top:12px; display:none;">
                 <label>Modules</label>
                 {% for module_id, m in modules.items() %}
@@ -414,9 +419,17 @@
               <!-- Seed from backup: optional .7z that overwrites archetype files post-provision -->
               <div class="field" style="margin-top:12px; padding:10px; background:var(--paper-1); border:1px dashed var(--line-ink); border-radius:3px;">
                 <label style="color:var(--ink-mid);">Seed from Backup <span style="color:var(--ink-lo); font-weight:400;">(optional)</span></label>
-                <input type="file" name="seed_backup" accept=".7z" style="margin-top:6px;" />
+                <input type="file" name="seed_backup" id="seed-backup-input" accept=".7z" style="margin-top:6px;" />
+                <p id="seed-backup-warning" style="display:none; font-size:12px; margin-top:6px; color:#b45309;"></p>
                 <p style="font-size:11px; color:var(--ink-lo); margin-top:4px;">
                   Upload a .7z backup to overwrite the archetype template files after conjuring.
+                </p>
+                <label class="flex items-center gap-3" style="cursor:pointer; margin-top:8px;">
+                  <input type="checkbox" name="seed_include_data" value="1" />
+                  <span style="font-size:12px; color:var(--ink-mid);">Import database data from the backup</span>
+                </label>
+                <p style="font-size:11px; color:var(--ink-lo); margin-top:2px;">
+                  Leave unticked for a clean database (recommended for production). Ticked copies every person, class and record in the backup.
                 </p>
               </div>
               <label class="flex items-center gap-3" style="cursor:pointer; margin-top:8px;">
@@ -473,23 +486,8 @@
           <form method="POST" action="{{ url_for('admin.inscribe_runes', slug=t.vessel_slug) }}">
             <div class="dialog-body">
 
-              <!-- Multi-role toggle -->
-              <div class="panel" style="padding:14px 16px; margin-bottom:12px;">
-                <div class="flex items-center justify-between gap-4">
-                  <div>
-                    <p style="font-size:14px; font-weight:600; color:var(--ink-0); margin-bottom:3px;">
-                      Multi-Role View Matrix
-                    </p>
-                    <p class="caption">Route users to specialized dashboards by identity type</p>
-                  </div>
-                  <label class="switch-wrap shrink-0">
-                    <input type="checkbox" name="use_multirole_views" value="1"
-                           {% if t._config.get('use_multirole_views') %}checked{% endif %}
-                           onchange="this.nextElementSibling.classList.toggle('on',this.checked)">
-                    <span class="switch {% if t._config.get('use_multirole_views') %}on{% endif %}"></span>
-                  </label>
-                </div>
-              </div>
+              {% set rune_cfg = t._config %}
+              {% include '_rune_toggles.html' %}
 
               <!-- Feature runes -->
               {% if t._config.get('features') %}
@@ -518,6 +516,9 @@
                 {% endfor %}
               </div>
               {% endif %}
+
+              {% set rune_slug = t.vessel_slug %}
+              {% include '_rune_api_keys.html' %}
             </div>
 
             <div class="dialog-foot">
@@ -543,6 +544,47 @@
     </footer>
   </main>
 
+<script>
+(function () {
+  var input = document.getElementById('seed-backup-input');
+  var note = document.getElementById('seed-backup-warning');
+  if (!input || !note) return;
+  input.addEventListener('change', function () {
+    note.style.display = 'none';
+    if (!input.files.length) return;
+    var form = new FormData();
+    form.append('seed_backup', input.files[0]);
+    fetch("{{ url_for('admin.scan_seed_backup') }}", { method: 'POST', body: form })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        note.textContent = d.ok
+          ? (d.has_database
+              ? 'This backup contains a database (' + d.files.length + ' file(s)). It will NOT be imported unless you tick the box below.'
+              : 'No database inside this backup: the new vessel starts clean.')
+          : d.error;
+        note.style.display = 'block';
+      })
+      .catch(function () {});
+  });
+})();
+</script>
+<script>
+  function addCustomKeyRow(slug) {
+    var wrap = document.getElementById('custom-key-rows-' + slug);
+    if (!wrap) return;
+    var row = document.createElement('div');
+    row.style.cssText = 'display:flex; gap:8px; align-items:center;';
+    row.innerHTML = '<input type="text" name="custom_key_name" placeholder="key_name" style="width:160px;">'
+      + '<input type="password" name="custom_key_value" placeholder="value" style="flex:1;">'
+      + '<button type="button" onclick="this.parentElement.remove()" class="btn btn-sm btn-danger" style="flex-shrink:0;">\u2715</button>';
+    wrap.appendChild(row);
+  }
+  // Deep link: /admin/?inscribe=<slug> opens that vessel's Runes dialog (old Runes page links land here).
+  document.addEventListener('DOMContentLoaded', function () {
+    var slug = new URLSearchParams(window.location.search).get('inscribe');
+    if (slug) openModal('inscribe-modal-' + slug);
+  });
+</script>
 <script>
   function openModal(id) {
     var el = document.getElementById(id);

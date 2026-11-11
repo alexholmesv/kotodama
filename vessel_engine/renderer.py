@@ -42,6 +42,19 @@ def is_nd_mode(person: dict | None) -> bool:
     return bool(person) and person.get('accessibility_mode') == ND_ACCESSIBILITY_MODE
 
 
+def language_switcher_enabled(forced, locales: list) -> bool:
+    """Whether the navbar language switcher shows.
+
+    Args:
+        forced: the allow_multilang rune: True/False force it, None = auto.
+        locales: languages available to the vessel (base language included).
+
+    Returns:
+        bool: forced value, or (when auto) True once two or more languages exist.
+    """
+    return len(locales) >= 2 if forced is None else bool(forced)
+
+
 def _get_vessel_supported_locales(slug: str) -> list:
     """Scan vessel translations directory for compiled locale .mo files.
 
@@ -211,7 +224,7 @@ def render_vessel_template(template_name: str, **context) -> str:
         _locales = [_base_lang] + _locales
 
     context.setdefault('vessel_current_locale', _active_locale)
-    context.setdefault('vessel_allow_multilang', bool(config.get('allow_multilang', False)))
+    context.setdefault('vessel_allow_multilang', language_switcher_enabled(config.get('allow_multilang'), _locales))
     context.setdefault('vessel_base_language', _base_lang)
     context.setdefault('vessel_supported_locales', _locales)
     person = getattr(g, 'current_person', None)

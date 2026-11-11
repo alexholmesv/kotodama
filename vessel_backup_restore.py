@@ -150,7 +150,25 @@ def backup_vessel(project_root: str, slug: str) -> dict:
     }
 
 
-def restore_vessel(project_root: str, slug: str, backup_filename: str, skip_git: bool = True) -> dict:
+# Database files that carry a vessel's rows (people, classes, ...). Skipped on a clean seed.
+DATABASE_SUFFIXES = ('.db', '.db-wal', '.db-shm', '.sqlite', '.sqlite3')
+
+
+def list_database_files(archive_path: str) -> list:
+    """Names of database files inside a .7z backup (empty list = no data inside).
+
+    Raises:
+        RuntimeError: the archive cannot be read.
+    """
+    try:
+        with py7zr.SevenZipFile(archive_path, 'r') as archive:
+            return [n for n in archive.getnames() if n.lower().endswith(DATABASE_SUFFIXES)]
+    except Exception as e:
+        raise RuntimeError(f"Cannot read backup: {e}")
+
+
+def restore_vessel(project_root: str, slug: str, backup_filename: str, skip_git: bool = True,
+                   include_data: bool = True) -> dict:
     """Restore a vessel from a backup file.
 
     Extracts backup into instances/[slug]/ (creates folder if needed).
@@ -161,6 +179,8 @@ def restore_vessel(project_root: str, slug: str, backup_filename: str, skip_git:
         slug: Vessel slug
         backup_filename: Backup filename (e.g., 'slug_20260604_120000.7z')
         skip_git: If True, .git folder is not restored (preserves submodule)
+        include_data: If False, database files (see DATABASE_SUFFIXES) are skipped so the
+            vessel keeps a clean database. Default True keeps normal restore behaviour.
 
     Returns:
         Dict with 'status', 'files_restored', 'timestamp'
@@ -189,8 +209,10 @@ def restore_vessel(project_root: str, slug: str, backup_filename: str, skip_git:
             # NOTE: use archive.extract() (supports `targets`) NOT archive.extractall()
             # (extractall only accepts `path` and `callback` — no targets param).
             namelist = archive.getnames()
-            files_to_extract = namelist if not skip_git else [
-                n for n in namelist if not n.startswith('.git')
+            files_to_extract = [
+                n for n in namelist
+                if not (skip_git and n.startswith('.git'))
+                and (include_data or not n.lower().endswith(DATABASE_SUFFIXES))
             ]
             archive.extract(path=instance_path, targets=files_to_extract)
             files_restored = len(files_to_extract)
