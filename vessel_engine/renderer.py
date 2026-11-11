@@ -140,6 +140,40 @@ def render_vessel_template(template_name: str, **context) -> str:
 
     env.filters['date_long'] = _date_long
 
+    _DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+    _MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+    def _loc_text(value):
+        """Localise weekday names and 'DD Mon' dates inside server-built labels (no-op for English).
+
+        Weekday names go through gettext (msgids 'Monday'...'Sunday'); in Japanese 'TUE 10 Nov' -> '11/10(火)'
+        and '09 Nov' -> '11/9'. Anything else is returned unchanged.
+        """
+        import re as _re
+        text = str(value or '')
+        try:
+            from flask_babel import get_locale as _gl, gettext as _gt
+            lang = str(_gl() or 'en')
+        except Exception:
+            return text
+        if lang.startswith('en'):
+            return text
+        jp = lang.startswith('ja')
+        short = {d[:3].upper(): _gt(d) for d in _DAYS}
+
+        def _ds(m):  # 'TUE 10 Nov'
+            mon = _MONTHS.index(m.group(3)) + 1
+            return f"{mon}/{int(m.group(2))}({short[m.group(1).upper()][:1]})" if jp else m.group(0)
+        text = _re.sub(r'\b(MON|TUE|WED|THU|FRI|SAT|SUN) (\d{1,2}) (' + '|'.join(_MONTHS) + r')\b', _ds, text, flags=_re.I)
+        if jp:
+            text = _re.sub(r'\b(\d{1,2}) (' + '|'.join(_MONTHS) + r')\b',
+                           lambda m: f"{_MONTHS.index(m.group(2)) + 1}/{int(m.group(1))}", text)
+        for d in _DAYS:
+            text = _re.sub(r'\b' + d + r'\b', _gt(d), text)
+        return text
+
+    env.filters['loc_text'] = _loc_text
+
     # Expose feature_enabled(tenant, feature_id) to every template so nav
     # partials can gate links by module registry state (see
     # vessel_engine/modules/_registry.py). Set directly on the per-request
@@ -234,13 +268,22 @@ def render_vessel_template(template_name: str, **context) -> str:
     context.setdefault('is_stage_manager', active_role == 'stage_manager')
     # Owners and stage managers can switch views; preserve that flag while previewing
     context.setdefault('is_sm_user', active_role == 'stage_manager' or is_sm_admin)
+    # What the CURRENT view should show. is_sm_user stays true while an owner/SM previews
+    # teacher/student (so the switcher keeps working); view_as_sm follows the previewed role,
+    # so menus and buttons match exactly what that user type sees.
+    view_as_sm = active_role in ('stage_manager', 'owner', 'manager', '')
+    context.setdefault('view_as_sm', view_as_sm)
+    context.setdefault('view_as_teacher', active_role == 'teacher')
+    context.setdefault('view_as_student', active_role == 'student')
     # Owners inherit unconditional finance visibility regardless of their identity
     # row's can_view_finances flag — avoids self-referential lock where an owner
     # must possess the flag before they can grant it to others.
     context.setdefault(
         'can_view_finances',
-        bool(is_owner or (identity and identity.get('can_view_finances'))),
+        bool((is_owner or (identity and identity.get('can_view_finances')))
+             and not (identity and identity.get('previewing'))),
     )
+    context.setdefault('view_can_finances', bool(view_as_sm and context.get('can_view_finances')))
 
     # ── Forced password change flag + inbox unread count ─────────────────────
     # Both read from the vessel DB keyed by person.email.  Bundled into one
@@ -266,8 +309,17 @@ def render_vessel_template(template_name: str, **context) -> str:
     context.setdefault('inbox_unread_count', inbox_unread_init)
 
     # ── Permissions ─────────────────────────────────────────────────────────
-    context.setdefault('is_superadmin', False)
-    context.setdefault('superadmin_email', '')
+    # Tenant-aware default so every template gets the real value, not just
+    # the 2-3 that call _build_bigyes_context() directly (see
+    # vessel_engine/context.py: get_superadmin_emails/is_superadmin_email).
+    from vessel_engine.context import is_superadmin_email as _is_superadmin_email
+    _current_email = (person['email'] if person else '') or ''
+    _tenant_for_perms = getattr(g, 'tenant', None)
+    context.setdefault(
+        'is_superadmin',
+        _is_superadmin_email(_tenant_for_perms, _current_email) if _tenant_for_perms else False,
+    )
+    context.setdefault('superadmin_email', _current_email if context.get('is_superadmin') else '')
     context.setdefault('user', person)
 
     # ── Vessel-wide data defaults (routes override with real data) ───────────

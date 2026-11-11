@@ -16,6 +16,14 @@ DEFAULT_CONFIG = {
     # exposes the navbar language selector when cast True.
     "base_language": "en",
     "allow_multilang": False,
+    # Per-vessel superadmin emails, in ADDITION to the legacy hardcoded
+    # _SUPERADMIN_EMAILS set in vessel_engine/context.py (that set stays as
+    # a backward-compat fallback for BigYes's existing 3 accounts -- never
+    # remove entries from it without a real migration). New vessels should
+    # configure their own superadmin accounts here via
+    # update_tenant_config(slug, {"superadmin_emails": [...]}) instead of
+    # editing engine code. See vessel_engine.context.is_superadmin_email().
+    "superadmin_emails": [],
     "features": {
         "wealth_tapestry": True,
         "client_crud": True,

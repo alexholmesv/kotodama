@@ -1,0 +1,77 @@
+{#
+  profile.html — Improvazilla Student Profile
+  Route: vessel_engine/routes/settings.py::profile()
+  Context (checked against the route, not guessed): user, student_id,
+  classes (list of {title,schedule,teacher_name,teacher_email}), shows_json,
+  trophies (rows: name, icon, description, awarded_at), contacts_json,
+  points_breakdown ({attendance_count, attendance_pts, challenges_count,
+  challenges_wins, challenge_pts, shifts_claimed, shift_pts, total_pts}),
+  active_page.
+  The mockup's "Live Challenge available" banner needs data this route does
+  not provide (no active-challenge lookup here) — omitted rather than
+  fabricated; flagged in SESSION_STATE as a deferred wire-up.
+#}
+{% extends "base.html" %}
+{% block title %}Improvazilla — Profile{% endblock %}
+{% block content %}
+<div style="max-width:1080px;margin:0 auto;">
+  <h1 class="im-display" style="font-size:30px;margin:0 0 20px;">PROFILE</h1>
+
+  <section class="im-ribbon" style="display:grid;grid-template-columns:1.2fr 1fr 1fr 1fr 1fr;gap:16px;margin-bottom:24px;">
+    <div>
+      <p style="margin:0;font-family:var(--im-f-mono);font-size:10px;font-weight:700;letter-spacing:.15em;color:var(--im-ink-300);">YES-AND POINTS</p>
+      <p class="im-display" style="font-size:40px;margin:0;color:var(--im-gold-500);">{{ points_breakdown.total_pts }}</p>
+      <p style="font-size:12px;color:var(--im-ink-300);margin:0;">Lifetime</p>
+    </div>
+    <div>
+      <p style="margin:0;font-family:var(--im-f-mono);font-size:10px;font-weight:700;letter-spacing:.15em;color:var(--im-ink-300);">ATTENDANCE</p>
+      <p class="im-display" style="font-size:24px;margin:0;">{{ points_breakdown.attendance_count }} sessions</p>
+    </div>
+    <div>
+      <p style="margin:0;font-family:var(--im-f-mono);font-size:10px;font-weight:700;letter-spacing:.15em;color:var(--im-ink-300);">VOLUNTEER SHIFTS</p>
+      <p class="im-display" style="font-size:24px;margin:0;">{{ points_breakdown.shifts_claimed }} shifts</p>
+    </div>
+    <div>
+      <p style="margin:0;font-family:var(--im-f-mono);font-size:10px;font-weight:700;letter-spacing:.15em;color:var(--im-ink-300);">CHALLENGES</p>
+      <p class="im-display" style="font-size:24px;margin:0;">{{ points_breakdown.challenges_wins }} won</p>
+    </div>
+    <div>
+      <p style="margin:0;font-family:var(--im-f-mono);font-size:10px;font-weight:700;letter-spacing:.15em;color:var(--im-ink-300);">BALANCE</p>
+      <p class="im-display" style="font-size:24px;margin:0;">{{ points_breakdown.total_pts }} pts</p>
+    </div>
+  </section>
+
+  <section style="margin-bottom:24px;">
+    <h2 class="im-display" style="font-size:20px;margin:0 0 12px;">MY CLASSES</h2>
+    {% if not classes %}
+    <div class="im-empty"><p style="margin:0;color:var(--im-ink-500);">Not enrolled in any classes yet.</p></div>
+    {% else %}
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+      {% for c in classes %}
+      <div class="im-panel">
+        <span class="im-badge im-badge-teal">ACTIVE</span>
+        <h3 style="margin:8px 0 4px;font-size:16px;">{{ c.title }}</h3>
+        <p style="margin:0;font-size:13px;color:var(--im-ink-500);">{{ c.schedule }} &middot; {{ c.teacher_name }}</p>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </section>
+
+  <section>
+    <h2 class="im-display" style="font-size:20px;margin:0 0 12px;">ACHIEVEMENTS</h2>
+    {% if not trophies %}
+    <p style="margin:0;color:var(--im-ink-500);font-size:14px;">No trophies yet &mdash; keep showing up!</p>
+    {% else %}
+    <div style="display:flex;gap:16px;flex-wrap:wrap;">
+      {% for t in trophies %}
+      <div style="text-align:center;" title="{{ t.description }}">
+        <div class="im-achv" aria-hidden="true">{{ t.icon }}</div>
+        <p style="margin:6px 0 0;font-size:11px;color:var(--im-ink-500);max-width:72px;">{{ t.name }}</p>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

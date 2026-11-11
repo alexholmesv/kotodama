@@ -34,11 +34,12 @@ from vessel_engine.db import (
     get_recurring_expenses_summary,
     get_reporting_kpi,
     get_shifts,
-    get_shows,
     mark_member_payment_status,
     mark_payment_status,
     update_client_extended,
 )
+from vessel_engine.modules import feature_enabled
+from vessel_engine.modules.shows.db import get_shows
 from vessel_engine.renderer import render_vessel_template
 from vessel_engine.routes import vessel_bp
 
@@ -46,6 +47,23 @@ from vessel_engine.routes import vessel_bp
 # ---------------------------------------------------------------------------
 # Financials (owner + finance-access gated)
 # ---------------------------------------------------------------------------
+
+def _parse_fee(raw) -> float:
+    """Parse a free-text class fee ("¥12,000", "€40", "$25.50") into a float.
+
+    Currency-agnostic: drops everything except digits and the decimal point, so a
+    yen fee no longer reads as 0 (the old parser only stripped the euro sign).
+    Comma is treated as a thousands separator; a European decimal comma ("12,50")
+    would be misread — fees are entered by the vessel, so keep that convention.
+    Returns 0.0 for blank/unparseable input.
+    """
+    import re
+    cleaned = re.sub(r'[^0-9.]', '', str(raw or ''))
+    try:
+        return float(cleaned) if cleaned else 0.0
+    except ValueError:
+        return 0.0
+
 
 @vessel_bp.route('/financials')
 @require_finance_access
@@ -270,8 +288,18 @@ def backstage_reports():
     return render_vessel_template('reports.html', active_page='reports')
 
 
+def _nd_classes(tenant):
+    """Class/roster/session data for the ND payment flow; never lets a data problem break the page."""
+    try:
+        from datetime import date
+        from vessel_engine.db.finance_nd import nd_classes
+        return nd_classes(tenant, date.today().isoformat())
+    except Exception:
+        return []
+
+
 @vessel_bp.route('/backstage/finances')
-@require_vessel_auth
+@require_finance_access
 def backstage_finances():
     """Render the BigYes finances summary with class and show balances."""
     ledger = get_ledger(g.tenant)
@@ -280,8 +308,15 @@ def backstage_finances():
     filter_date_from = request.args.get('date_from', '')
     filter_date_to   = request.args.get('date_to', '')
 
-    total_gross    = sum(e['amount'] for e in ledger if e['entry_type'] == 'revenue')
-    total_expenses = sum(e['amount'] for e in ledger if e['entry_type'] == 'expense')
+    # The ledger table only holds manual entries made via the separate
+    # /financials/new form — it is not where BigYes's real class/show
+    # revenue lives, so it alone cannot drive the summary cards. Those
+    # come from the same enrollment/fee- and ticket-derived numbers used
+    # for the class_balances/show_balances detail tables below, plus
+    # whatever manual ledger entries exist, so the two reconcile instead
+    # of showing independent (and inconsistent) totals.
+    ledger_revenue  = sum(e['amount'] for e in ledger if e['entry_type'] == 'revenue')
+    total_expenses  = sum(e['amount'] for e in ledger if e['entry_type'] == 'expense')
 
     # Build enrollment count per class for revenue estimation
     all_users_fin  = get_clients_as_users(g.tenant)
@@ -293,11 +328,7 @@ def backstage_finances():
     class_balances = []
     for c in get_classes(g.tenant):
         enrolled = enroll_map_fin.get(c['id'], 0)
-        fee_str  = c.get('fee') or ''
-        try:
-            fee_val = float(fee_str.replace('€', '').replace(',', '').strip())
-        except (ValueError, AttributeError):
-            fee_val = 0.0
+        fee_val  = _parse_fee(c.get('fee'))
         gross = fee_val * enrolled
         class_balances.append({
             'id':          c['id'],
@@ -310,7 +341,7 @@ def backstage_finances():
         })
 
     show_balances = []
-    for s in get_shows(g.tenant):
+    for s in (get_shows(g.tenant) if feature_enabled(g.tenant, 'shows') else []):
         tickets    = s.get('tickets_sold') or 0
         gross      = float(s.get('revenue_override') or 0)
         cost_str   = s.get('cost') or ''
@@ -329,12 +360,43 @@ def backstage_finances():
             'net':          gross if gross else ticket_price * tickets,
         })
 
+    # Real payments (who paid what, per session): collected vs expected, student balances, churn.
+    pay_ledger, student_rows, churn = [], [], {"students": [], "by_class": []}
+    collected_total = 0.0
+    class_expenses_total = 0.0
+    try:
+        from vessel_engine.db import class_payments as _cp
+        collected = _cp.collected_by_class(g.tenant)
+        class_exp = _cp.expenses_by_class(g.tenant)
+        for cb in class_balances:
+            cb['collected'] = collected.get(cb['id'], 0.0)
+            cb['fees'] = class_exp.get(cb['id'], 0.0)          # class expenses (admin-entered per session)
+            cb['net'] = cb['collected'] - cb['fees']
+        collected_total = sum(collected.values())
+        class_expenses_total = sum(class_exp.values())
+        pay_ledger = _cp.ledger(g.tenant, 100)
+        bal = _cp.balances(g.tenant)
+        _names = {u['id']: u.get('name') or u.get('full_name') for u in all_users_fin}
+        student_rows = sorted(({'id': k, 'name': _names.get(k) or '—', **v} for k, v in bal.items()),
+                              key=lambda r: -r['balance'])
+        churn = _cp.churn_risk(g.tenant)
+    except Exception:
+        for cb in class_balances:
+            cb.setdefault('collected', 0.0)
+
+    classes_gross = collected_total      # real money in (payments or manual session takings), not the fee x enrolled estimate
+    total_expenses += class_expenses_total
+    shows_gross   = sum(s['gross'] for s in show_balances)
+    total_gross   = ledger_revenue + classes_gross + shows_gross
+
     return render_vessel_template(
         'finances.html',
         ledger=ledger, kpi=kpi,
         total_gross=total_gross, total_expenses=total_expenses,
         net_balance=total_gross - total_expenses,
         class_balances=class_balances, show_balances=show_balances,
+        pay_ledger=pay_ledger, student_rows=student_rows, churn=churn, collected_total=collected_total,
+        nd_classes=_nd_classes(g.tenant),
         filter_date_from=filter_date_from, filter_date_to=filter_date_to,
         active_page='backstage_finances',
     )
@@ -426,7 +488,7 @@ def api_reports_show_efficiency():
                 (s.get("tickets_sold") or 0) / max(s.get("capacity") or 1, 1) * 100, 1
             ),
         }
-        for s in get_shows(g.tenant)
+        for s in (get_shows(g.tenant) if feature_enabled(g.tenant, 'shows') else [])
     ]
     return jsonify({"ok": True, "shows": shows})
 
@@ -466,9 +528,24 @@ def api_reports_volunteer_metrics():
     claimed     = sum(1 for s in all_shifts if s.get('student_id'))
     open_shifts = len(all_shifts) - claimed
     role_shortage = [{"role": "Open Shifts", "shortage": open_shifts}] if open_shifts > 0 else []
+
+    # Per-volunteer claimed-shift counts. Previously hardcoded to 0 for every
+    # volunteer regardless of real data, even though all_shifts (fetched just
+    # above) already carries this — the reports.html "Volunteer Metrics" card
+    # showed every volunteer as having claimed nothing no matter how many
+    # shifts they'd actually signed up for.
+    shifts_by_volunteer: dict = {}
+    for s in all_shifts:
+        sid = s.get('student_id')
+        if sid:
+            shifts_by_volunteer[sid] = shifts_by_volunteer.get(sid, 0) + 1
+
     return jsonify({
         "ok":                     True,
-        "volunteers":             [{"id": u["id"], "name": u["name"], "shifts_claimed": 0} for u in vols],
+        "volunteers":             [
+            {"id": u["id"], "name": u["name"], "shifts_claimed": shifts_by_volunteer.get(u["id"], 0)}
+            for u in vols
+        ],
         "role_shortage_analysis": role_shortage,
         "total_volunteers":       len(vols),
     })

@@ -1,0 +1,90 @@
+{#
+  callboard.html — Improvazilla Callboard
+  Route: vessel_engine/routes/comms.py::backstage_callboard()
+  Context: all_classes (list of {id,title,schedule}), all_members, mail_logs,
+  preset_member.
+  Composer POSTs to the real /api/comms/send-blast endpoint. Real contract
+  (checked against comms.py::api_comms_send_blast, not guessed):
+  JSON {target_group, subject, message_body} -> {ok, status, count, log_id, message}.
+  target_group is one of 'all_members' | 'all_students' | 'all_teachers' |
+  a class UUID | 'u<client UUID>'. The mockup's free-text "To a name or
+  email" field needs a name->id lookup BigYes resolves via its own JS
+  roster search — not wired here yet (kept visible, disabled, with a note)
+  to avoid guessing an endpoint for it. Broadcast-to-group and class-blast
+  are both fully real and wired.
+#}
+{% extends "base.html" %}
+{% block title %}Improvazilla — Callboard{% endblock %}
+{% block content %}
+<h1 class="im-display" style="font-size:28px;margin:0 0 4px;">THE CALLBOARD</h1>
+<p style="margin:0 0 20px;font-size:14px;color:var(--im-ink-500);">Break the news to everyone at once &mdash; one message, every inbox it needs, simultaneously.</p>
+
+<div style="display:grid;grid-template-columns:1.1fr 1fr;gap:16px;">
+  <div class="im-panel">
+    <h2 class="im-display" style="font-size:18px;margin:0 0 16px;">THE DIRECTIVE COMPOSER</h2>
+    <form id="callboard-form" onsubmit="return imCallboardSend(event)">
+      <label class="im-form-label" for="cb-to">TO A NAME OR EMAIL (coming soon &mdash; use Broadcast To below)</label>
+      <input class="im-input" id="cb-to" name="to" type="text" placeholder="Type a name or email" disabled style="opacity:.5;">
+      <label class="im-form-label" for="cb-broadcast">BROADCAST TO</label>
+      <select class="im-select" id="cb-broadcast" name="target_group">
+        <option value="all_members">All Members</option>
+        <option value="all_students">All Students</option>
+        <option value="all_teachers">All Instructors</option>
+        {% for c in all_classes %}
+        <option value="{{ c.id }}">{{ c.title }}</option>
+        {% endfor %}
+      </select>
+      <label class="im-form-label" for="cb-subject">SUBJECT</label>
+      <input class="im-input" id="cb-subject" name="subject" type="text" placeholder="e.g. Rehearsal room change" required>
+      <label class="im-form-label" for="cb-msg">MESSAGE</label>
+      <textarea class="im-textarea" id="cb-msg" name="message_body" rows="4" placeholder="e.g. Rehearsal moved to Room B &mdash; here we go" required></textarea>
+      <button type="submit" class="im-btn-danger">TRANSMIT</button>
+      <div id="cb-status" style="margin-top:10px;font-size:13px;"></div>
+    </form>
+  </div>
+  <div class="im-panel">
+    <h2 class="im-display" style="font-size:18px;margin:0 0 16px;">TRANSMISSION LOG</h2>
+    {% if not mail_logs %}
+    <div style="font-size:13px;color:var(--im-ink-300);">No transmissions yet.</div>
+    {% endif %}
+    {% for log in mail_logs %}
+    <div style="display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--im-line);font-size:13px;">
+      <span>{{ log.subject | default('(no subject)') | truncate(48) }}</span>
+      <span class="im-badge im-badge-teal">{{ log.status | default('SENT') | upper }}</span>
+    </div>
+    <div style="font-size:11px;color:var(--im-ink-300);margin:-8px 0 8px;">{{ log.created_at | default('') }} &middot; to {{ log.recipient_count | default('?') }} inbox(es)</div>
+    {% endfor %}
+  </div>
+</div>
+
+<script>
+async function imCallboardSend(ev) {
+  ev.preventDefault();
+  const status = document.getElementById('cb-status');
+  const target_group = document.getElementById('cb-broadcast').value;
+  const subject = document.getElementById('cb-subject').value.trim();
+  const message_body = document.getElementById('cb-msg').value.trim();
+  status.textContent = 'Sending…';
+  status.style.color = 'var(--im-ink-500)';
+  try {
+    const res = await fetch('/api/comms/send-blast', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ target_group, subject, message_body }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.ok) {
+      status.textContent = data.message || 'Sent.';
+      status.style.color = 'var(--im-teal-600)';
+      document.getElementById('callboard-form').reset();
+    } else {
+      status.textContent = data.error || 'Could not send.';
+      status.style.color = 'var(--im-red-600)';
+    }
+  } catch (e) {
+    status.textContent = 'Network error.';
+    status.style.color = 'var(--im-red-600)';
+  }
+  return false;
+}
+</script>
+{% endblock %}

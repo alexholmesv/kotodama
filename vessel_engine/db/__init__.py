@@ -84,6 +84,7 @@ from vessel_engine.db.comms import (
     mark_inbox_message_read,
     mark_all_inbox_messages_read,
     add_inbox_reply,
+    delete_inbox_messages,
 )
 
 # ── Activity ──────────────────────────────────────────────────────────────────
@@ -101,26 +102,6 @@ from vessel_engine.db.activity import (
     _ensure_email_templates_schema,
     get_email_templates,
     upsert_email_template,
-)
-
-# ── BigYes — Shows ────────────────────────────────────────────────────────────
-from vessel_engine.db.bigyes.shows import (
-    _DEFAULT_SHIFT_ROLES,
-    get_show_types,
-    get_shows,
-    get_show,
-    create_show,
-    update_show,
-    delete_show,
-    delete_all_shows,
-)
-
-from vessel_engine.db.bigyes.ticket_tiers import (
-    get_ticket_tiers,
-    get_ticket_tier,
-    add_ticket_tier,
-    update_ticket_tier,
-    delete_ticket_tier,
 )
 
 # ── BigYes — Shifts ───────────────────────────────────────────────────────────
@@ -187,18 +168,13 @@ __all__ = [
     # comms
     '_ensure_inbox_schema', 'send_inbox_message', 'get_inbox_messages',
     'get_inbox_unread_count', 'mark_inbox_message_read', 'mark_all_inbox_messages_read', 'add_inbox_reply',
+    'delete_inbox_messages',
     # activity
     'log_action', 'get_activity_log', '_ensure_callboard_log_schema',
     'save_callboard_log', 'get_callboard_logs', 'get_callboard_log_detail',
     'get_inbox_activity', '_ensure_email_log_schema', 'save_email_log',
     'get_email_logs', '_ensure_email_templates_schema', 'get_email_templates',
     'upsert_email_template',
-    # bigyes — shows
-    '_DEFAULT_SHIFT_ROLES', 'get_show_types', 'get_shows', 'get_show', 'create_show',
-    'update_show', 'delete_show', 'delete_all_shows',
-    # bigyes — ticket tiers
-    'get_ticket_tiers', 'get_ticket_tier', 'add_ticket_tier',
-    'update_ticket_tier', 'delete_ticket_tier',
     # bigyes — shifts
     '_ensure_shift_status_col', '_ensure_bar_slots', 'get_shifts',
     'assign_shift', 'respond_shift', 'get_student_shifts',

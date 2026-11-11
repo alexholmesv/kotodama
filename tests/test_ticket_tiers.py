@@ -5,7 +5,7 @@ Ticket tiers persistence (Phase 6.12b).
 """
 import pytest
 
-from vessel_engine.db import (
+from vessel_engine.modules.shows.db import (
     add_ticket_tier,
     create_show,
     delete_all_shows,
@@ -105,8 +105,21 @@ def owner_client(client, vessel_owner):
 
 @pytest.fixture()
 def api_show_id(flask_app, provisioned_vessel):
-    tenant, _ = provisioned_vessel
+    """Create a show for the HTTP-layer tests below.
+
+    These routes are gated with @require_feature('shows') as of Phase 14.2
+    (vessel_engine/modules/shows/) — a freshly provisioned vessel has no
+    Rune flags for optional modules by default (shows is not in
+    tenant_service.DEFAULT_CONFIG, and nothing yet wires create_tenant()'s
+    config_overrides for it; that is Phase 14.3's job). Explicitly enabling
+    it here mirrors what BigYes's real production Runes must also have set
+    (see MASTER_PLAN Phase 14.2) for its shows pages to keep working.
+    """
+    tenant, slug = provisioned_vessel
     with flask_app.app_context():
+        from shared_backend.services.tenant_service import get_tenant_config, update_tenant_config
+        existing_features = get_tenant_config(tenant).get('features', {})
+        update_tenant_config(slug, {'features': {**existing_features, 'shows': True}})
         return create_show(tenant, title='API Improv')
 
 

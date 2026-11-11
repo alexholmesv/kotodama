@@ -184,28 +184,6 @@ CREATE TABLE IF NOT EXISTS {prefix}_attendance (
     checked_in_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE TABLE IF NOT EXISTS {prefix}_show_types (
-    id TEXT PRIMARY KEY,
-    title TEXT NOT NULL UNIQUE,
-    poster_url TEXT,
-    description TEXT,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE TABLE IF NOT EXISTS {prefix}_shows (
-    id TEXT PRIMARY KEY,
-    title TEXT NOT NULL,
-    day TEXT,
-    time TEXT,
-    show_type_id TEXT REFERENCES {prefix}_show_types(id),
-    date TEXT,
-    cost TEXT,
-    capacity INTEGER DEFAULT 0,
-    tickets_sold INTEGER DEFAULT 0,
-    revenue_override REAL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-
 CREATE TABLE IF NOT EXISTS {prefix}_enrollments (
     id TEXT PRIMARY KEY,
     client_id TEXT NOT NULL REFERENCES {prefix}_clients(id),
@@ -232,12 +210,6 @@ CREATE TABLE IF NOT EXISTS {prefix}_volunteer_shifts (
     role TEXT NOT NULL,
     student_id TEXT REFERENCES {prefix}_clients(id) ON DELETE SET NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE TABLE IF NOT EXISTS {prefix}_show_cast (
-    show_id TEXT NOT NULL REFERENCES {prefix}_shows(id) ON DELETE CASCADE,
-    performer_id TEXT NOT NULL REFERENCES {prefix}_clients(id) ON DELETE CASCADE,
-    PRIMARY KEY (show_id, performer_id)
 );
 
 CREATE TABLE IF NOT EXISTS {prefix}_member_payments (

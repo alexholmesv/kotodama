@@ -1,0 +1,43 @@
+{#
+  activity_log.html — Improvazilla Activity Log
+  Route: vessel_engine/routes/settings.py::backstage_activity_log()
+  Context: entries (list of {timestamp, actor_name, actor_role, message}),
+  filter_role, filter_name, filter_date_from, filter_date_to, active_page.
+#}
+{% extends "base.html" %}
+{% block title %}Improvazilla — Activity Log{% endblock %}
+{% block content %}
+<h1 class="im-display" style="font-size:28px;margin:0 0 4px;">ACTIVITY LOG</h1>
+<p style="margin:0 0 20px;font-size:14px;color:var(--im-ink-500);">Every action, every stage &mdash; a live record of what's changed.</p>
+
+<form method="get" class="im-filterbar" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px;">
+  <input type="search" name="name" value="{{ filter_name }}" placeholder="Search by name&hellip;" style="flex:1;min-width:200px;">
+  <select name="role">
+    <option value="">All roles</option>
+    {% for r in ['stage_manager', 'teacher', 'student', 'owner'] %}
+    <option value="{{ r }}" {% if filter_role == r %}selected{% endif %}>{{ r | replace('_',' ') | title }}</option>
+    {% endfor %}
+  </select>
+  <input type="date" name="date_from" value="{{ filter_date_from }}">
+  <input type="date" name="date_to" value="{{ filter_date_to }}">
+  <button type="submit" class="im-btn-outline">FILTER</button>
+</form>
+
+{% if not entries %}
+<div class="im-empty"><div class="im-display" style="font-size:18px;">NO ACTIVITY YET</div></div>
+{% else %}
+<table class="im-table">
+  <thead><tr><th>Date &amp; time</th><th>Who</th><th>Role</th><th>Action</th></tr></thead>
+  <tbody>
+    {% for e in entries %}
+    <tr>
+      <td style="font-family:var(--im-f-mono);font-size:12px;">{{ e.timestamp }}</td>
+      <td>{{ e.actor_name }}</td>
+      <td>{{ e.actor_role | default('') | replace('_',' ') | title }}</td>
+      <td style="font-family:var(--im-f-mono);font-size:12px;">{{ e.message }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}

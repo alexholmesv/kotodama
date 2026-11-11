@@ -26,6 +26,7 @@ from database import fetch_one
 from vessel_engine.db import _db, _p, get_attendance_for_class, get_classes, log_action
 from vessel_engine.auth import require_vessel_auth
 from vessel_engine.modules import require_feature
+from vessel_engine.modules.class_tracker.session_dates import NOT_A_SESSION, is_real_session
 from vessel_engine.modules.class_tracker.db import (
     SELF_EVAL_QUESTIONS,
     add_student_note,
@@ -87,6 +88,8 @@ def api_class_tracker_session():
     if not _teacher_owns_class(class_id):
         return jsonify({"ok": False, "error": "Not your class."}), 403
 
+    if not is_real_session(g.tenant, class_id, session_date):
+        return jsonify({"ok": False, "error": NOT_A_SESSION}), 400
     sess = get_or_create_session(g.tenant, class_id, session_date)
     note = get_session_note(g.tenant, sess['id'])
     return jsonify({"ok": True, "session": sess, "note": note})
@@ -111,6 +114,8 @@ def api_class_tracker_session_note():
     if not _teacher_owns_class(class_id):
         return jsonify({"ok": False, "error": "Not your class."}), 403
 
+    if not is_real_session(g.tenant, class_id, session_date):
+        return jsonify({"ok": False, "error": NOT_A_SESSION}), 400
     sess   = get_or_create_session(g.tenant, class_id, session_date)
     person = g.current_person
     note_id = upsert_session_note(
@@ -148,6 +153,8 @@ def api_class_tracker_student_note():
     if not _teacher_owns_class(class_id):
         return jsonify({"ok": False, "error": "Not your class."}), 403
 
+    if not is_real_session(g.tenant, class_id, session_date):
+        return jsonify({"ok": False, "error": NOT_A_SESSION}), 400
     sess   = get_or_create_session(g.tenant, class_id, session_date)
     person = g.current_person
     try:
@@ -312,9 +319,20 @@ def class_reports():
             'student_notes_by_student': list(notes_by_student.values()),
         })
 
+    # Money per class — only for owners / can_view_finances.
+    class_money = None
+    _ident = g.current_identity or {}
+    from vessel_engine.auth import has_finance_access
+    if has_finance_access(_ident):
+        try:
+            from vessel_engine.db import class_payments as _cp
+            class_money = _cp.class_money(g.tenant)
+        except Exception:
+            class_money = {}
     return render_vessel_template(
         'class_reports.html',
         report_classes=report_classes,
+        class_money=class_money,
         is_unrestricted_viewer=is_unrestricted,
         active_page='class_reports',
     )

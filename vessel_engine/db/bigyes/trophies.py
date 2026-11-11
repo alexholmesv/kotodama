@@ -251,10 +251,19 @@ def _check_and_award_trophies(tenant: dict, client_email: str) -> list[dict]:
         )
     }
 
-    ch_won_row = fetch_one(
-        f"SELECT COUNT(*) AS cnt FROM {p}_challenges WHERE winner_email = ? AND is_resolved = 1",
-        (client_email,), db=db
-    )
+    try:  # co-winners of a tie live in the winners table; older wins only have winner_email
+        from vessel_engine.modules.challenges.voting import ensure_winners_table
+        ensure_winners_table(tenant)
+        ch_won_row = fetch_one(
+            f"SELECT COUNT(*) AS cnt FROM {p}_challenges c WHERE c.is_resolved = 1 AND (c.winner_email = ? "
+            f"OR c.id IN (SELECT challenge_id FROM {p}_challenge_winners WHERE email = ?))",
+            (client_email, client_email), db=db
+        )
+    except Exception:
+        ch_won_row = fetch_one(
+            f"SELECT COUNT(*) AS cnt FROM {p}_challenges WHERE winner_email = ? AND is_resolved = 1",
+            (client_email,), db=db
+        )
     challenges_won = ch_won_row['cnt'] if ch_won_row else 0
 
     resp_row = fetch_one(

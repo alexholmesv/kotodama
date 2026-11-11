@@ -18,13 +18,44 @@ from vessel_engine.db import (
     get_classes,
     get_clients_as_users,
     get_shifts,
-    get_shows,
-    get_show_types,
 )
+from vessel_engine.modules import feature_enabled
+from vessel_engine.modules.shows.db import get_show_types, get_shows
 
 # ── Module Constants ────────────────────────────────────────────────────────
 
 _SUPERADMIN_EMAILS: set[str] = {'admin@bigyes.com', 'ella@bigyes.com', 'kiva@bigyes.com'}
+
+
+def get_superadmin_emails(tenant: dict) -> set[str]:
+    """Return every superadmin email for this vessel.
+
+    Unions the legacy hardcoded _SUPERADMIN_EMAILS (BigYes's existing 3
+    accounts -- kept so nothing already live silently loses access) with
+    this vessel's own configured list, read from Runes
+    (config['superadmin_emails'], see DEFAULT_CONFIG in
+    shared_backend/services/tenant_service.py). New vessels (e.g.
+    Improvazilla) should add their admin accounts via
+    update_tenant_config(slug, {"superadmin_emails": [...]}) rather than
+    editing this hardcoded set.
+
+    Args:
+        tenant: vessel tenant dict (g.tenant)
+
+    Returns:
+        set[str]: every email with superadmin privileges on this vessel
+    """
+    from shared_backend.services.tenant_service import get_tenant_config
+    configured = set(get_tenant_config(tenant).get('superadmin_emails') or [])
+    return _SUPERADMIN_EMAILS | configured
+
+
+def is_superadmin_email(tenant: dict, email: str) -> bool:
+    """Check whether `email` has superadmin privileges on this vessel.
+
+    See get_superadmin_emails() for where that set comes from.
+    """
+    return bool(email) and email in get_superadmin_emails(tenant)
 
 _STUDIO_SCHEDULE: list[dict] = [
     {"id": "ss001", "days": "Mon & Wed", "time": "7–9 PM", "level": "L1",
@@ -69,18 +100,20 @@ def _build_bigyes_context(tenant: dict, **overrides) -> dict:
 
     all_users = get_clients_as_users(tenant, include_inactive=True)
     all_classes = get_classes(tenant)
-    all_shows = get_shows(tenant)
+    shows_on = feature_enabled(tenant, 'shows')
+    all_shows = get_shows(tenant) if shows_on else []
     all_shifts = get_shifts(tenant)
-    all_show_types = get_show_types(tenant)
+    all_show_types = get_show_types(tenant) if shows_on else []
 
     # Hide ghost owner-client rows from non-superadmin viewers so owners can
     # assign themselves to classes / volunteer pools without leaking their
     # admin address into every roster.
     person = getattr(g, 'current_person', None)
     person_email = (person['email'] if person else '') or ''
-    is_superadmin = person_email in _SUPERADMIN_EMAILS
+    is_superadmin = is_superadmin_email(tenant, person_email)
     if not is_superadmin:
-        all_users = [u for u in all_users if u['email'] not in _SUPERADMIN_EMAILS]
+        _vessel_superadmins = get_superadmin_emails(tenant)
+        all_users = [u for u in all_users if u['email'] not in _vessel_superadmins]
 
     today = _date.today()
     week_start = today - _td(days=today.weekday())
@@ -101,6 +134,28 @@ def _build_bigyes_context(tenant: dict, **overrides) -> dict:
         for i in range(7)
     ]
 
+    # Enrollment count per class, derived from each user's enrolled_classes
+    # (same approach already used for the Finances and Ensemble Room pages).
+    # This used to be hardcoded to 0 below, so the Dashboard's "This Week"
+    # calendar showed "0 enrolled" on every class regardless of real roster
+    # size, while Classes & Cohorts — built from the same all_classes/
+    # all_users data — showed the correct counts.
+    _enrolled_count_by_class: dict = {}
+    for u in all_users:
+        for ec in (u.get('enrolled_classes') or []):
+            cid = ec.get('id')
+            if cid:
+                _enrolled_count_by_class[cid] = _enrolled_count_by_class.get(cid, 0) + 1
+
+    # Meetup-cancelled sessions stay on the strip but flagged (status comes from Meetup only).
+    try:
+        from vessel_engine.db.session_rsvps import get_calendar_sessions
+        _cancelled = {(r['class_id'], r['date']) for r in
+                      get_calendar_sessions(tenant, week_start.isoformat(), week_end.isoformat())
+                      if r['status'] == 'cancelled'}
+    except Exception:
+        _cancelled = set()
+
     week_sessions = []
     for cls in all_classes:
         day = cls.get('schedule_day') or ''
@@ -108,12 +163,13 @@ def _build_bigyes_context(tenant: dict, **overrides) -> dict:
             continue
         cls_day = week_start + _td(days=_day_idx[day])
         week_sessions.append({
+            "cancelled": (cls.get('id'), cls_day.isoformat()) in _cancelled,
             "id":       cls.get('id'),
             "day":      day[:3],
             "date":     cls_day.strftime("%-d %b"),
             "time":     cls.get('schedule_time') or '—',
             "title":    cls.get('name') or '',
-            "count":    0,
+            "count":    _enrolled_count_by_class.get(cls.get('id'), 0),
             "is_today": cls_day == today,
         })
 
@@ -165,7 +221,7 @@ def _build_bigyes_context(tenant: dict, **overrides) -> dict:
             if u.get("role_type") in {"Company_Player", "Mocatriz"}
         ]),
         "is_superadmin":           is_superadmin,
-        "superadmin_email":        next(iter(_SUPERADMIN_EMAILS)),
+        "superadmin_email":        person_email if is_superadmin else '',
         "box_office_json":         json.dumps(_BOX_OFFICE),
         "scene_library_json":      json.dumps([]),
         "studio_schedule_json":    json.dumps(_STUDIO_SCHEDULE),

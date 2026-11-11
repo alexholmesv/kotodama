@@ -1,0 +1,112 @@
+{% if must_change_password %}
+<!-- ═══════════════ FORCED PASSWORD CHANGE MODAL ═══════════════ -->
+<div id="modal-force-pw"
+     class="fixed inset-0 z-[200] flex items-center justify-center"
+     style="background: rgba(20,18,16,0.72);">
+  <div class="relative w-full max-w-md mx-4"
+       style="background: var(--im-surface-100); border: 2px solid var(--im-ink-900);
+              box-shadow: 6px 6px 0 0 var(--im-ink-900);">
+
+    <!-- Header stripe -->
+    <div class="px-6 py-4" style="background: var(--im-gold-500); border-bottom: 2px solid var(--im-ink-900);">
+      <div class="im-eyebrow mb-1" style="color: var(--im-ink-700);">Yes, And…</div>
+      <h2 class="im-display text-[22px]" style="color: var(--im-ink-900); line-height: 1.1;">
+        New Password Required
+      </h2>
+    </div>
+
+    <!-- Body -->
+    <div class="px-6 py-5">
+      <p class="text-sm leading-relaxed mb-4" style="color: var(--im-ink-700); font-family: var(--im-f-sans);">
+        Before you step on stage, you need to set your own password.
+        <strong style="color: var(--im-ink-900);">Yes, And</strong> — make it something only you know.
+        Minimum 6 characters.
+      </p>
+
+      <div class="space-y-3">
+        <div>
+          <label class="block text-[11px] font-bold uppercase tracking-widest mb-1.5"
+                 style="color: var(--im-ink-500); font-family: var(--im-f-mono);">
+            New Password
+          </label>
+          <input type="password" id="fpw-new" placeholder="••••••••" autocomplete="new-password"
+                 class="w-full border px-3 py-2.5 text-sm focus:outline-none"
+                 style="border-color: var(--im-ink-900); color: var(--im-ink-700); background: var(--im-surface-100);" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold uppercase tracking-widest mb-1.5"
+                 style="color: var(--im-ink-500); font-family: var(--im-f-mono);">
+            Confirm Password
+          </label>
+          <input type="password" id="fpw-confirm" placeholder="••••••••" autocomplete="new-password"
+                 class="w-full border px-3 py-2.5 text-sm focus:outline-none"
+                 style="border-color: var(--im-ink-900); color: var(--im-ink-700); background: var(--im-surface-100);" />
+        </div>
+
+        <div id="fpw-error" class="hidden px-3 py-2 text-sm font-medium text-center"
+             style="background: var(--im-warning-bg); color: var(--im-warning-text); border: 1px solid var(--im-warning-text);"></div>
+
+        <button onclick="fpwSubmit()"
+                class="w-full py-3 text-sm font-bold uppercase tracking-wider mt-1"
+                style="background: var(--im-gold-500); border: 2px solid var(--im-ink-900);
+                       color: var(--im-ink-900); font-family: var(--im-f-display);
+                       box-shadow: 3px 3px 0 0 var(--im-ink-900); cursor: pointer;
+                       transition: box-shadow 100ms ease, transform 100ms ease;"
+                onmouseover="this.style.boxShadow='1px 1px 0 0 var(--im-ink-900)';this.style.transform='translate(2px,2px)'"
+                onmouseout="this.style.boxShadow='3px 3px 0 0 var(--im-ink-900)';this.style.transform='translate(0,0)'">
+          Set My Password →
+        </button>
+      </div>
+
+      <p class="mt-4 text-[11px] text-center" style="color: var(--im-ink-300); font-family: var(--im-f-mono);">
+        This scene doesn't start until you do.
+      </p>
+    </div>
+  </div>
+</div>
+
+<script>
+  async function fpwSubmit() {
+    const newPw  = document.getElementById('fpw-new').value.trim();
+    const confirm = document.getElementById('fpw-confirm').value.trim();
+    const errEl  = document.getElementById('fpw-error');
+
+    errEl.classList.add('hidden');
+
+    if (newPw.length < 6) {
+      errEl.textContent = 'Password must be at least 6 characters.';
+      errEl.classList.remove('hidden');
+      return;
+    }
+    if (newPw !== confirm) {
+      errEl.textContent = "Passwords don't match — try again.";
+      errEl.classList.remove('hidden');
+      return;
+    }
+
+    try {
+      const res  = await fetch('/api/profile/forced-password-change', {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify({ new_password: newPw }),
+      });
+      const data = await res.json();
+      if (data.ok) {
+        document.getElementById('modal-force-pw').remove();
+      } else {
+        errEl.textContent = data.error || 'Something went wrong.';
+        errEl.classList.remove('hidden');
+      }
+    } catch (_) {
+      errEl.textContent = 'Network error — please try again.';
+      errEl.classList.remove('hidden');
+    }
+  }
+
+  ['fpw-new', 'fpw-confirm'].forEach(id => {
+    document.getElementById(id).addEventListener('keydown', e => {
+      if (e.key === 'Enter') fpwSubmit();
+    });
+  });
+</script>
+{% endif %}

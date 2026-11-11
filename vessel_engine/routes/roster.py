@@ -22,7 +22,7 @@ from flask import abort, g, jsonify, redirect, request, url_for
 from database import fetch_one, get_platform_db, revive_soft_deleted_person
 from shared_backend.services.tenant_service import get_tenant_config
 from shared_backend.utils.parsers import parse_bulk_upload_file
-from vessel_engine.auth import require_vessel_auth, require_owner_access
+from vessel_engine.auth import require_vessel_auth, require_owner_access, require_sm_access
 from vessel_engine.context import _SUPERADMIN_EMAILS, _build_bigyes_context
 from vessel_engine.db import (
     create_client,
@@ -32,7 +32,6 @@ from vessel_engine.db import (
     get_clients_as_users,
     get_clients_with_payment_info,
     get_member_payments,
-    get_show_types,
     get_trainers,
     log_action,
     restore_bulk,
@@ -359,7 +358,7 @@ def trainer_edit(trainer_id):
 # ---------------------------------------------------------------------------
 
 @vessel_bp.route('/performers')
-@require_vessel_auth
+@require_sm_access
 def performers():
     """Render the BigYes performers roster on admin.html."""
     ctx = _build_bigyes_context(
@@ -376,7 +375,7 @@ def performers():
 # ---------------------------------------------------------------------------
 
 @vessel_bp.route('/api/members/bulk-delete', methods=['POST'])
-@require_vessel_auth
+@require_sm_access
 def api_members_bulk_delete():
     """Soft-delete a list of member IDs (restorable within 24 hours).
 
@@ -413,7 +412,7 @@ def api_members_bulk_delete():
 
 
 @vessel_bp.route('/api/person/delete', methods=['POST'])
-@require_vessel_auth
+@require_sm_access
 def api_person_delete():
     """Soft-delete a single member (owners, finance users, stage managers only).
 
@@ -449,7 +448,7 @@ def api_person_delete():
 
 
 @vessel_bp.route('/api/bulk-restore', methods=['POST'])
-@require_vessel_auth
+@require_sm_access
 def api_bulk_restore():
     """Restore soft-deleted members within the 24-hour window.
 
@@ -468,22 +467,11 @@ def api_bulk_restore():
 
 
 # ---------------------------------------------------------------------------
-# API — Show types
-# ---------------------------------------------------------------------------
-
-@vessel_bp.route('/api/show-types', methods=['GET'])
-@require_vessel_auth
-def api_show_types():
-    """Return all show types for the current vessel."""
-    return jsonify(get_show_types(g.tenant))
-
-
-# ---------------------------------------------------------------------------
 # API — Volunteer pool
 # ---------------------------------------------------------------------------
 
 @vessel_bp.route('/api/volunteer/designate', methods=['POST'])
-@require_vessel_auth
+@require_sm_access
 def api_volunteer_designate():
     """Add a member to the volunteer pool.  Stage manager / owner only."""
     if not _can_switch_view(g.current_identity):
@@ -497,7 +485,7 @@ def api_volunteer_designate():
 
 
 @vessel_bp.route('/api/volunteer/remove', methods=['POST'])
-@require_vessel_auth
+@require_sm_access
 def api_volunteer_remove():
     """Remove a member from the volunteer pool.  Stage manager / owner only."""
     if not _can_switch_view(g.current_identity):
@@ -515,7 +503,7 @@ def api_volunteer_remove():
 # ---------------------------------------------------------------------------
 
 @vessel_bp.route('/api/person/create', methods=['POST'])
-@require_vessel_auth
+@require_sm_access
 def api_person_create():
     """Create a new vessel member and provision platform auth credentials.
 
@@ -567,7 +555,7 @@ def api_person_create():
 
 
 @vessel_bp.route('/api/person/update-details', methods=['POST'])
-@require_vessel_auth
+@require_sm_access
 def api_person_update_details():
     """Update name, bio, and (superadmin-only) email for a vessel member.
 
@@ -640,7 +628,7 @@ def api_person_update_details():
 
 
 @vessel_bp.route('/api/person/set-role', methods=['POST'])
-@require_vessel_auth
+@require_sm_access
 def api_person_set_role():
     """Update a member's identity and/or role_type.
 
@@ -695,7 +683,7 @@ def api_person_set_role():
 
 
 @vessel_bp.route('/api/person/set-active', methods=['POST'])
-@require_vessel_auth
+@require_sm_access
 def api_person_set_active():
     """Toggle is_active for a vessel member.
 
@@ -734,7 +722,7 @@ def api_person_set_financial_access():
 
 
 @vessel_bp.route('/api/person/request-password-change', methods=['POST'])
-@require_vessel_auth
+@require_sm_access
 def api_person_request_password_change():
     """Flag a member's account for a password change on next login.
 
@@ -750,7 +738,7 @@ def api_person_request_password_change():
 
 
 @vessel_bp.route('/api/person/bulk-upload', methods=['POST'])
-@require_vessel_auth
+@require_sm_access
 def api_person_bulk_upload():
     """Process a CSV/XLSX file upload or JSON array of people.
 
@@ -819,17 +807,32 @@ def api_person_bulk_upload():
     if not (filename.endswith('.csv') or filename.endswith('.xlsx')):
         return jsonify({"ok": False, "error": "Unsupported file type. Upload a .csv or .xlsx file."}), 400
 
-    created, skipped = [], []
+    created, skipped, warnings = [], [], []
     try:
         rows = list(parse_bulk_upload_file(f))
     except Exception as exc:
         return jsonify({"ok": False, "error": f"Could not parse file: {exc}"}), 400
+
+    # {prefix}_clients has no UNIQUE(email) in practice, so the IntegrityError rescue
+    # below never fires: re-importing a sheet duplicated everyone. Check explicitly
+    # (active + inactive, case-insensitive), and track emails added during this run.
+    seen_emails = {(u.get('email') or '').lower()
+                   for u in get_clients_as_users(g.tenant, include_inactive=True)}
 
     for row in rows:
         name  = row['name']
         email = row['email'] or None
         if not name:
             skipped.append({"row": row, "reason": "Missing name"}); continue
+        if not email:
+            skipped.append({"row": row, "reason": "Missing email (needed for login)"}); continue
+        if row['identity'] not in {'student', 'teacher', 'stage_manager'}:
+            skipped.append({"row": row, "reason": f"Unknown identity '{row['identity']}' "
+                                                  "(use student, teacher or stage_manager)"}); continue
+
+        if email.lower() in seen_emails:
+            skipped.append({"row": row, "reason": f"Email already exists: {email}"}); continue
+        seen_emails.add(email.lower())
 
         client_id = None
         if email:
@@ -855,6 +858,13 @@ def api_person_bulk_upload():
                                full_name=name, role_type=row['role_type'],
                                identity=row['identity'], is_active=1, must_change_password=1)
         raw_pw, _ = _bulk_resolve_password(row)
+        # 2026-11-09: file imports never created platform logins, so imported
+        # people could not sign in. Provision persons+identities first
+        # (INSERT OR IGNORE), then apply the password hash.
+        try:
+            _provision_platform_person(g.tenant, name, email, row['identity'], raw_pw)
+        except Exception as exc:
+            warnings.append({"row": row, "reason": f"Login provisioning failed: {exc}"})
         _bulk_apply_password(email, raw_pw)
         user = next(
             (u for u in get_clients_as_users(g.tenant, include_inactive=True)
@@ -863,7 +873,10 @@ def api_person_bulk_upload():
         )
         created.append(user)
 
-    return jsonify({"ok": True, "created": created, "skipped": skipped})
+    ae, an, ar = _actor()
+    log_action(g.tenant, ae, an, ar, 'roster_imported',
+               f'Imported {len(created)} members, skipped {len(skipped)}', request.remote_addr)
+    return jsonify({"ok": True, "created": created, "skipped": skipped, "warnings": warnings})
 
 
 # ---------------------------------------------------------------------------
@@ -871,7 +884,7 @@ def api_person_bulk_upload():
 # ---------------------------------------------------------------------------
 
 @vessel_bp.route('/api/class/enroll', methods=['POST'])
-@require_vessel_auth
+@require_sm_access
 def api_class_enroll():
     """Enroll a student in a class.
 
@@ -906,7 +919,7 @@ def api_class_enroll():
 
 
 @vessel_bp.route('/api/classes/unenroll', methods=['POST'])
-@require_vessel_auth
+@require_sm_access
 def api_classes_unenroll():
     """Remove a student from a class enrollment.
 

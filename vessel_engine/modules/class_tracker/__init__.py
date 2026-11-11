@@ -8,6 +8,7 @@ areas/class-tracker-feature.md in project memory for the full design doc.
 from vessel_engine.modules.class_tracker.db import _ensure_class_tracker_schema
 # Import routes to trigger @vessel_bp.route decorators and register HTTP endpoints
 import vessel_engine.modules.class_tracker.routes  # noqa: F401
+import vessel_engine.modules.class_tracker.routes_notes  # noqa: F401
 
 MODULE_ID = "class_tracker"
 

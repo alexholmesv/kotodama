@@ -1,0 +1,33 @@
+{#
+  reports.html — Improvazilla Reports & Analytics
+  Route: vessel_engine/routes/finance.py::backstage_reports() renders with
+  minimal context (active_page only) — real numbers come client-side from
+  /api/reports/seasonal-trends, /api/reports/show-efficiency,
+  /api/reports/top-spenders, /api/reports/volunteer-metrics (same contract
+  as BigYes's reports.html). This page ships the shell + cards; wiring the
+  four async fetches is deferred (flagged in SESSION_STATE) rather than
+  guessing their response shape under time pressure.
+#}
+{% extends "base.html" %}
+{% block title %}Improvazilla — Reports{% endblock %}
+{% block content %}
+<h1 class="im-display" style="font-size:28px;margin:0;">THE NUMBERS NEVER LIE.</h1>
+<p class="im-display" style="font-size:16px;color:var(--im-red-700);margin:0 0 20px;">THE STAGE MANAGER MIGHT.</p>
+
+<div class="im-statgrid" style="grid-template-columns:repeat(3,1fr);margin-bottom:20px;">
+  <div class="im-statcard"><p class="im-stat-label">REVENUE</p><p class="im-stat-value" id="rep-revenue">&mdash;</p></div>
+  <div class="im-statcard"><p class="im-stat-label">ATTENDANCE RATE</p><p class="im-stat-value" id="rep-attendance">&mdash;</p></div>
+  <div class="im-statcard"><p class="im-stat-label">RETURNING PATRONS</p><p class="im-stat-value" id="rep-returning">&mdash;</p></div>
+</div>
+
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+  <div class="im-panel" id="card-alpha">
+    <h2 class="im-display" style="font-size:18px;margin:0 0 8px;">VIP PATRONS &amp; CHURN RISK</h2>
+    <p style="margin:0;font-size:13px;color:var(--im-ink-500);">Top spenders, and who hasn't booked in 60 days.</p>
+  </div>
+  <div class="im-panel" id="card-beta">
+    <h2 class="im-display" style="font-size:18px;margin:0 0 8px;">PRODUCTION MARGIN &amp; ROI</h2>
+    <p style="margin:0;font-size:13px;color:var(--im-ink-500);">Cost-to-stage versus box office, per production.</p>
+  </div>
+</div>
+{% endblock %}

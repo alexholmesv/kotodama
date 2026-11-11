@@ -100,10 +100,35 @@ def get_classes(tenant: dict, include_inactive: bool = False) -> list[dict]:
         List of class row dicts.
     """
     p, db = _p(tenant), _db(tenant)
+    conds = [] if include_inactive else ["is_active = 1"]
+    if _class_cols(db, p) & {'deleted_at'}:
+        conds.append("deleted_at IS NULL")  # soft-deleted classes never listed
     sql = f"SELECT * FROM {p}_classes"
-    sql += "" if include_inactive else " WHERE is_active = 1"
+    sql += (" WHERE " + " AND ".join(conds)) if conds else ""
     sql += " ORDER BY schedule_day, schedule_time"
     return fetch_all(sql, db=db)
+
+
+def _class_cols(db, p: str) -> set:
+    """Column names of {p}_classes (tolerates vessels that lack newer columns)."""
+    return {r[1] for r in db.execute(f"PRAGMA table_info({p}_classes)")}
+
+
+def ensure_min_attendees(tenant: dict) -> None:
+    """Additive, idempotent: add classes.min_attendees (sign-ups needed to run)."""
+    p, db = _p(tenant), _db(tenant)
+    if "min_attendees" not in _class_cols(db, p):
+        db.execute(f"ALTER TABLE {p}_classes ADD COLUMN min_attendees INTEGER")
+
+
+def remove_class(tenant: dict, class_id: str) -> None:
+    """Soft-delete: hide the class (deleted_at set, is_active 0). Sessions/attendance are kept."""
+    from datetime import datetime, timezone
+    p, db = _p(tenant), _db(tenant)
+    if "deleted_at" not in _class_cols(db, p):
+        db.execute(f"ALTER TABLE {p}_classes ADD COLUMN deleted_at TEXT")
+    execute(f"UPDATE {p}_classes SET deleted_at = ?, is_active = 0 WHERE id = ?",
+            (datetime.now(timezone.utc).isoformat(timespec="seconds"), class_id), db=db)
 
 
 def get_class(tenant: dict, class_id: str) -> dict | None:
@@ -154,10 +179,12 @@ def update_class(tenant: dict, class_id: str, **fields) -> None:
     """
     p, db = _p(tenant), _db(tenant)
     allowed = {'name', 'title', 'instructor', 'instructor_id',
-               'schedule_day', 'schedule_time', 'capacity', 'is_active', 'term_id'}
+               'schedule_day', 'schedule_time', 'capacity', 'is_active', 'term_id', 'min_attendees'}
     fields = {k: v for k, v in fields.items() if k in allowed}
     if not fields:
         return
+    if 'min_attendees' in fields:
+        ensure_min_attendees(tenant)
     set_clause = ', '.join(f"{k} = ?" for k in fields)
     execute(
         f"UPDATE {p}_classes SET {set_clause} WHERE id = ?",

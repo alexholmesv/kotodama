@@ -154,9 +154,10 @@ def get_pending_challenges(tenant: dict, student_email: str = None,
     now = datetime.now(timezone.utc).isoformat(timespec='seconds')
 
     # Lazy resolution: close expired-but-still-open challenges
-    expired = fetch_all(
+    from vessel_engine.modules.challenges.voting import voting_cutoff_now
+    expired = fetch_all(  # voting runs 24h past the answer window; only then does a challenge end by itself
         f"SELECT id FROM {p}_challenges WHERE is_resolved = 0 AND expires_at <= ?",
-        (now,), db=db
+        (voting_cutoff_now(),), db=db
     )
     for row in expired:
         result = resolve_challenge_winner(tenant, row['id'])
@@ -417,67 +418,10 @@ def rate_challenge_response(tenant: dict, challenge_id: str,
         return False
 
 
-def resolve_challenge_winner(tenant: dict, challenge_id: str) -> dict | None:
-    """Resolve an expired challenge by selecting the most-voted response.
-
-    Tied leaders are broken randomly. Awards the challenge's ``points`` to the
-    winner's client record, marks the challenge is_resolved=1, is_active=0.
-
-    Args:
-        tenant:       Vessel tenant dict.
-        challenge_id: ID of the challenge to resolve.
-    Returns:
-        Dict with challenge_id, winner_email, winner_name, points_awarded, and
-        response keys; or None if not expired, already resolved, or no responses.
-    """
-    import random as _random
-    _ensure_challenge_schema(tenant)
-    p, db = _p(tenant), _db(tenant)
-
-    ch = fetch_one(
-        f"SELECT * FROM {p}_challenges WHERE id = ? AND is_resolved = 0",
-        (challenge_id,), db=db
-    )
-    if not ch:
-        return None
-
-    now = datetime.now(timezone.utc).isoformat(timespec='seconds')
-    if now < ch['expires_at']:
-        return None  # challenge still running
-
-    responses = get_challenge_responses(tenant, challenge_id)
-    if not responses:
-        execute(
-            f"UPDATE {p}_challenges SET is_resolved = 1, is_active = 0 WHERE id = ?",
-            (challenge_id,), db=db
-        )
-        return None
-
-    max_votes = max(r['favorite_count'] for r in responses)
-    tied = [r for r in responses if r['favorite_count'] == max_votes]
-    winner_resp = _random.choice(tied)
-
-    winner_email = winner_resp['student_email']
-    winner_name  = winner_resp['student_name']
-    points       = ch.get('points') or 20
-
-    execute(
-        f"UPDATE {p}_clients SET points = COALESCE(points, 0) + ? WHERE email = ?",
-        (points, winner_email), db=db
-    )
-    execute(
-        f"UPDATE {p}_challenges "
-        f"SET is_resolved = 1, is_active = 0, winner_email = ?, winner_name = ? "
-        f"WHERE id = ?",
-        (winner_email, winner_name, challenge_id), db=db
-    )
-    return {
-        'challenge_id':   challenge_id,
-        'winner_email':   winner_email,
-        'winner_name':    winner_name,
-        'points_awarded': points,
-        'response':       winner_resp,
-    }
+def resolve_challenge_winner(tenant: dict, challenge_id: str, force: bool = False) -> dict | None:
+    """End voting: the answer(s) with the most votes win (see voting.py). None if not time yet or no votes."""
+    from vessel_engine.modules.challenges.voting import resolve
+    return resolve(tenant, challenge_id, force)
 
 
 def close_challenge(tenant: dict, challenge_id: str) -> bool:

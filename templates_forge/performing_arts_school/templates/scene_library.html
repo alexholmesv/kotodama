@@ -1,0 +1,24 @@
+{#
+  scene_library.html — Improvazilla Scene Library
+  Route: vessel_engine/routes/bigyes.py::backstage_scene_library() — always
+  renders scenes=[], items=[], categories=[], counts={} (stub backend, same
+  as live BigYes today, per [[scene-library-feature]]). The mockup's own
+  empty state matches this real state exactly — no guessing needed.
+#}
+{% extends "base.html" %}
+{% block title %}Improvazilla — Scene Library{% endblock %}
+{% block content %}
+<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:8px;">
+  <h1 class="im-display" style="font-size:28px;margin:0;">SCENE LIBRARY</h1>
+  <button class="im-btn-primary" disabled title="Backend not built yet — see scene-library-feature spec">+ ADD PROMPT</button>
+</div>
+<p style="margin:0 0 20px;font-size:14px;color:var(--im-ink-500);">Prompt pool used for Live Challenge deployment in the Teaching group.</p>
+
+<div class="im-empty">
+  <div class="im-display" style="font-size:22px;">NO PROMPTS YET</div>
+  <p style="margin:0;max-width:420px;color:var(--im-ink-500);font-size:14px;">
+    Carried over from Big Yes as an empty state &mdash; same as the live vessel today. The
+    backend for this feature is spec'd but not built yet; adding a prompt isn't wired up.
+  </p>
+</div>
+{% endblock %}

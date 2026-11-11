@@ -1,0 +1,57 @@
+{#
+  backstage_volunteer_shifts.html — Improvazilla Volunteer Shifts (stage manager admin)
+  Route: vessel_engine/modules/shifts/routes.py::backstage_volunteer_shifts()
+  (/backstage/volunteer-shifts)
+  Context (verified via _build_bigyes_context + the route's override):
+  shows (ordered ASC by date for this page), shifts (vs.* + student_name,
+  fields include id, show_id, role, status, student_id, student_name),
+  users, roster_json, active_page.
+  Improvazilla has no shows/shifts seeded by default — this renders its
+  real empty state until shows exist, not a stub.
+#}
+{% extends "base.html" %}
+{% block title %}Volunteer Shifts · Improvazilla{% endblock %}
+{% block content %}
+<div style="max-width:1100px;margin:0 auto;">
+  <h1 class="im-display" style="font-size:28px;margin:0 0 20px;">VOLUNTEER SHIFTS</h1>
+
+  {% set total_shifts = shifts | length %}
+  {% set staffed = shifts | selectattr('status', 'equalto', 'accepted') | list | length %}
+  <section class="im-statgrid" style="margin-bottom:24px;">
+    <div class="im-statcard">
+      <p class="im-stat-label">TOTAL SHIFTS</p>
+      <p class="im-stat-value">{{ total_shifts }}</p>
+    </div>
+    <div class="im-statcard">
+      <p class="im-stat-label">FULLY STAFFED</p>
+      <p class="im-stat-value" style="color:var(--im-teal-600,#2E7D6B);">{{ staffed }}</p>
+    </div>
+    <div class="im-statcard">
+      <p class="im-stat-label">OPEN SLOTS</p>
+      <p class="im-stat-value" style="color:var(--im-red-600);">{{ total_shifts - staffed }}</p>
+    </div>
+  </section>
+
+  {% if not shows %}
+  <div class="im-empty"><p style="margin:0;color:var(--im-ink-500);">No shows booked yet &mdash; volunteer shifts are created automatically when a show is added.</p></div>
+  {% else %}
+  {% for show in shows %}
+  <div class="im-shiftcard" style="margin-bottom:16px;">
+    <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:12px;">
+      <div>
+        <div style="font-weight:700;">{{ show.title }}</div>
+        <div style="font-size:13px;color:var(--im-ink-500);">{{ show.day }}{% if show.date %} &middot; {{ show.date }}{% endif %}{% if show.time %} &middot; {{ show.time }}{% endif %}</div>
+      </div>
+    </div>
+    <div style="display:flex;gap:16px;flex-wrap:wrap;font-size:13px;">
+      {% for sh in shifts if sh.show_id == show.id %}
+      <div><span class="im-badge {{ 'im-badge-teal' if sh.status == 'accepted' else 'im-badge-gold' }}">{{ sh.status | upper }}</span> {{ sh.role }}{% if sh.student_name %} &mdash; {{ sh.student_name }}{% endif %}</div>
+      {% else %}
+      <p style="margin:0;color:var(--im-ink-500);">No shift slots for this show.</p>
+      {% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+  {% endif %}
+</div>
+{% endblock %}

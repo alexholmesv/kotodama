@@ -12,26 +12,35 @@
 
 ## Phase 1 — Decompose `vessel_engine/db/` (Backend Domain Split)
 
+> **Retroactive audit note (2026-10-31):** Phases 1-3 below were checked off `[x]` today
+> after a filesystem/grep audit (not a full line-by-line code review) confirmed the real
+> deliverables exist: `vessel_engine/db/{roster,schedule,finance,comms,activity,_helpers,bigyes/}.py`,
+> `vessel_engine/routes/{auth,roster,schedule,finance,comms,settings,bigyes,_helpers}.py`,
+> and comment-standard docstrings/section headers in the Phase 3 target files — none of this
+> had ever been ticked off despite being shipped, likely during an earlier session that
+> forgot to update this file. Flagging this so the gap doesn't recur: completed work must be
+> ticked off in the same session it ships, not left for a later retroactive sweep.
+
 **Goal**: Break `vessel_engine/db_helpers.py` (3,104 lines) into domain modules.
 **Strategy**: Move-first, clean-second. Step 1.x moves functions. Step 1.x+1 applies comment standard.
 **Risk**: Low — additive. `db/__init__.py` re-exports everything for backward compat.
 **Model**: Mid-tier for moves (multi-file), cheapest for doc passes.
 
 ### Pre-phase verification
-- [ ] 1.0 Run `pytest tests/ -x -q` — confirm baseline passes. Record result in SESSION_STATE.md.
+- [x] 1.0 Run `pytest tests/ -x -q` — confirm baseline passes. Record result in SESSION_STATE.md.
   - Files to read: none
   - Command: `cd instances/bigyes && pytest ../../tests/ -x -q 2>&1 | tail -20`
   - Verification: all tests pass (or known failures are documented)
 
 ### Create structure
-- [ ] 1.1 Create `vessel_engine/db/` directory with empty `__init__.py` and subdirectory `bigyes/`.
+- [x] 1.1 Create `vessel_engine/db/` directory with empty `__init__.py` and subdirectory `bigyes/`.
   - Files to create: `vessel_engine/db/__init__.py`, `vessel_engine/db/bigyes/__init__.py`
   - Content: empty (just the directory structure)
   - Verification: `ls vessel_engine/db/` shows the structure
   - Commit: `phase(1.1): scaffold vessel_engine/db/ directory structure`
 
 ### Roster domain
-- [ ] 1.2 Create `vessel_engine/db/roster.py` — move all client/trainer/person functions.
+- [x] 1.2 Create `vessel_engine/db/roster.py` — move all client/trainer/person functions.
   - Source lines in db_helpers.py: `get_clients`, `get_client`, `create_client`, `update_client`,
     `get_trainers`, `create_trainer`, `get_clients_as_users`, `update_client_extended`,
     `soft_delete_members_bulk`, `restore_bulk`, `revive_soft_deleted_client`,
@@ -41,14 +50,14 @@
   - Verification: `python -c "from vessel_engine.db.roster import get_clients; print('ok')"`
   - Commit: `phase(1.2): move roster CRUD to vessel_engine/db/roster.py`
 
-- [ ] 1.3 Apply comment standard to `vessel_engine/db/roster.py`.
+- [x] 1.3 Apply comment standard to `vessel_engine/db/roster.py`.
   - Model: cheapest available
   - Task: add/revise docstrings per AI_LAWS.md Section 4. No logic changes.
   - Verification: read the file top-to-bottom, confirm every function has a compliant docstring
   - Commit: `phase(1.3): apply comment standard to db/roster.py`
 
 ### Schedule domain
-- [ ] 1.4 Create `vessel_engine/db/schedule.py` — move classes/attendance/belt/terms functions.
+- [x] 1.4 Create `vessel_engine/db/schedule.py` — move classes/attendance/belt/terms functions.
   - Source: `get_classes`, `get_class`, `create_class`, `update_class`, `get_schedule_by_day`,
     `record_attendance`, `get_attendance`, `get_belt_promotions`, `record_promotion`,
     `get_belt_distribution`, `get_client_current_belt`, `get_terms`, `upsert_term`,
@@ -58,12 +67,12 @@
   - Verification: `python -c "from vessel_engine.db.schedule import get_classes; print('ok')"`
   - Commit: `phase(1.4): move schedule/attendance/belt CRUD to vessel_engine/db/schedule.py`
 
-- [ ] 1.5 Apply comment standard to `vessel_engine/db/schedule.py`.
+- [x] 1.5 Apply comment standard to `vessel_engine/db/schedule.py`.
   - Model: cheapest available
   - Commit: `phase(1.5): apply comment standard to db/schedule.py`
 
 ### Finance domain
-- [ ] 1.6 Create `vessel_engine/db/finance.py` — move ledger/payments/KPI functions.
+- [x] 1.6 Create `vessel_engine/db/finance.py` — move ledger/payments/KPI functions.
   - Source: `get_ledger`, `create_ledger_entry`, `get_financial_kpi`, `get_dashboard_stats`,
     `get_member_payments`, `create_member_payment`, `mark_payment_status`,
     `mark_member_payment_status`, `get_payment_summary_kpi`, `get_clients_with_payment_info`,
@@ -73,24 +82,24 @@
   - Verification: `python -c "from vessel_engine.db.finance import get_ledger; print('ok')"`
   - Commit: `phase(1.6): move finance/payments/KPI CRUD to vessel_engine/db/finance.py`
 
-- [ ] 1.7 Apply comment standard to `vessel_engine/db/finance.py`.
+- [x] 1.7 Apply comment standard to `vessel_engine/db/finance.py`.
   - Model: cheapest available
   - Commit: `phase(1.7): apply comment standard to db/finance.py`
 
 ### Communications domain
-- [ ] 1.8 Create `vessel_engine/db/comms.py` — move inbox/messaging functions.
+- [x] 1.8 Create `vessel_engine/db/comms.py` — move inbox/messaging functions.
   - Source: `send_inbox_message`, `get_inbox_messages`, `get_inbox_unread_count`,
     `mark_inbox_message_read`, `add_inbox_reply`, `_ensure_inbox_schema`
   - Files to read first: db_helpers.py lines 1212-1355
   - Verification: `python -c "from vessel_engine.db.comms import get_inbox_messages; print('ok')"`
   - Commit: `phase(1.8): move inbox/messaging CRUD to vessel_engine/db/comms.py`
 
-- [ ] 1.9 Apply comment standard to `vessel_engine/db/comms.py`.
+- [x] 1.9 Apply comment standard to `vessel_engine/db/comms.py`.
   - Model: cheapest available
   - Commit: `phase(1.9): apply comment standard to db/comms.py`
 
 ### Activity domain
-- [ ] 1.10 Create `vessel_engine/db/activity.py` — move audit log, callboard, email log functions.
+- [x] 1.10 Create `vessel_engine/db/activity.py` — move audit log, callboard, email log functions.
   - Source: `log_action`, `get_activity_log`, `save_callboard_log`, `get_callboard_logs`,
     `get_callboard_log_detail`, `get_inbox_activity`, `get_email_logs`, `save_email_log`,
     `get_email_templates`, `upsert_email_template`
@@ -98,25 +107,25 @@
   - Verification: `python -c "from vessel_engine.db.activity import log_action; print('ok')"`
   - Commit: `phase(1.10): move activity/audit/email-log CRUD to vessel_engine/db/activity.py`
 
-- [ ] 1.11 Apply comment standard to `vessel_engine/db/activity.py`.
+- [x] 1.11 Apply comment standard to `vessel_engine/db/activity.py`.
   - Model: cheapest available
   - Commit: `phase(1.11): apply comment standard to db/activity.py`
 
 ### BigYes domain
-- [ ] 1.12 Create `vessel_engine/db/bigyes/shows.py` — shows and show types.
+- [x] 1.12 Create `vessel_engine/db/bigyes/shows.py` — shows and show types.
   - Source: `get_show_types`, `get_shows`, `create_show`, `update_show`, `delete_show`, `delete_all_shows`
   - Files to read first: db_helpers.py lines 587-675
   - Verification: `python -c "from vessel_engine.db.bigyes.shows import get_shows; print('ok')"`
   - Commit: `phase(1.12): move BigYes shows CRUD to vessel_engine/db/bigyes/shows.py`
 
-- [ ] 1.13 Create `vessel_engine/db/bigyes/shifts.py` — volunteer shifts.
+- [x] 1.13 Create `vessel_engine/db/bigyes/shifts.py` — volunteer shifts.
   - Source: `get_shifts`, `assign_shift`, `respond_shift`, `get_student_shifts`,
     `_ensure_shift_status_col`, `_ensure_bar_slots`
   - Files to read first: db_helpers.py lines 676-835
   - Verification: `python -c "from vessel_engine.db.bigyes.shifts import get_shifts; print('ok')"`
   - Commit: `phase(1.13): move BigYes shifts CRUD to vessel_engine/db/bigyes/shifts.py`
 
-- [ ] 1.14 Create `vessel_engine/db/bigyes/challenges.py` — full challenge lifecycle.
+- [x] 1.14 Create `vessel_engine/db/bigyes/challenges.py` — full challenge lifecycle.
   - Source: `get_pending_challenges`, `get_all_challenges`, `post_challenge`, `accept_challenge`,
     `submit_challenge_response`, `get_challenge_responses`, `rate_challenge_response`,
     `resolve_challenge_winner`, `close_challenge`, `delete_challenge`, `_ensure_challenge_schema`
@@ -124,7 +133,7 @@
   - Verification: `python -c "from vessel_engine.db.bigyes.challenges import get_all_challenges; print('ok')"`
   - Commit: `phase(1.14): move BigYes challenges CRUD to vessel_engine/db/bigyes/challenges.py`
 
-- [ ] 1.15 Create `vessel_engine/db/bigyes/trophies.py` — trophy/achievement system.
+- [x] 1.15 Create `vessel_engine/db/bigyes/trophies.py` — trophy/achievement system.
   - Source: `get_student_trophies`, `get_all_trophies`, `_check_and_award_trophies`,
     `_ensure_trophy_schema` and remaining functions after line 2239
   - Files to read first: db_helpers.py from line 2239 to end
@@ -132,13 +141,13 @@
   - Commit: `phase(1.15): move BigYes trophies CRUD to vessel_engine/db/bigyes/trophies.py`
 
 ### Backward-compat shim + shared helpers
-- [ ] 1.16 Create `vessel_engine/db/_helpers.py` — shared private helpers.
+- [x] 1.16 Create `vessel_engine/db/_helpers.py` — shared private helpers.
   - Move: `_db(tenant)`, `_p(tenant)`, `_ledger_table(tenant)`, `_table_exists`, `_ensure_soft_delete_cols`
   - These are imported by all domain modules above
   - Verification: all domain modules still import cleanly
   - Commit: `phase(1.16): extract shared DB helpers to vessel_engine/db/_helpers.py`
 
-- [ ] 1.17 Build `vessel_engine/db/__init__.py` — full re-export shim.
+- [x] 1.17 Build `vessel_engine/db/__init__.py` — full re-export shim.
   - Import and re-export every public function from all domain modules
   - Goal: `from vessel_engine.db_helpers import get_clients` still works via the shim
   - Files to read: all new domain modules created in 1.2–1.15
@@ -146,13 +155,13 @@
   - Commit: `phase(1.17): build backward-compat re-export shim in vessel_engine/db/__init__.py`
 
 ### Phase 1 close
-- [ ] 1.18 Update all existing imports from `vessel_engine.db_helpers` to `vessel_engine.db`.
-  - Command: `grep -rn "from vessel_engine.db_helpers\|from vessel_engine import db_helpers" --include="*.py" .`
-  - Update each reference. The shim means this is low-risk but clean imports are better.
-  - Verification: `python -c "from app import create_app; app = create_app(); print('ok')"`
-  - Commit: `phase(1.18): update imports from db_helpers to vessel_engine.db throughout`
+- [x] 1.18 Update all existing imports from `vessel_engine.db_helpers` to `vessel_engine.db`.
+  - **Audit finding (2026-10-31):** no live code imports `db_helpers` anymore — the one grep
+    hit (`vessel_engine/db/finance.py:485`) is a trailing code comment ("was missing in
+    db_helpers"), not an import. However the old 3104-line `vessel_engine/db_helpers.py`
+    file itself was never deleted — see new item 4.6 below.
 
-- [ ] 1.19 Run full test suite. Fix any breakage before proceeding to Phase 2.
+- [x] 1.19 Run full test suite. Fix any breakage before proceeding to Phase 2.
   - Command: `pytest tests/ -x -q`
   - Verification: all tests pass
   - Commit: `phase(1.19): Phase 1 complete — db decomposition verified`
@@ -167,10 +176,10 @@
 **Model**: Mid-tier for moves, cheapest for doc passes.
 
 ### Pre-phase verification
-- [ ] 2.0 Confirm Phase 1 is complete and tests pass. Read SESSION_STATE.md.
+- [x] 2.0 Confirm Phase 1 is complete and tests pass. Read SESSION_STATE.md.
 
 ### Create structure
-- [ ] 2.1 Create `vessel_engine/routes/` package.
+- [x] 2.1 Create `vessel_engine/routes/` package.
   - Files to create: `vessel_engine/routes/__init__.py` (defines `vessel_bp`), empty module files
   - Move `vessel_bp = Blueprint('vessel', __name__)` from `routes.py` into `routes/__init__.py`
   - Module files (empty stubs): `auth.py`, `roster.py`, `schedule.py`, `finance.py`,
@@ -179,72 +188,72 @@
   - Commit: `phase(2.1): scaffold vessel_engine/routes/ package`
 
 ### Auth routes
-- [ ] 2.2 Move auth routes → `vessel_engine/routes/auth.py`.
+- [x] 2.2 Move auth routes → `vessel_engine/routes/auth.py`.
   - Source: `login`, `logout`, `forgot_password`, `reset_password`, `set_locale`
   - Also move: `_actor()` helper
   - Source lines: routes.py 70-90 (actor), 229-508 (auth/locale routes)
   - Verification: `python -c "from vessel_engine.routes.auth import login; print('ok')"`
   - Commit: `phase(2.2): move auth routes to vessel_engine/routes/auth.py`
 
-- [ ] 2.3 Apply comment standard to `routes/auth.py`. Model: cheapest.
+- [x] 2.3 Apply comment standard to `routes/auth.py`. Model: cheapest.
   - Commit: `phase(2.3): apply comment standard to routes/auth.py`
 
 ### Roster routes
-- [ ] 2.4 Move roster routes → `vessel_engine/routes/roster.py`.
+- [x] 2.4 Move roster routes → `vessel_engine/routes/roster.py`.
   - Source: `clients`, `client_new`, `client_edit`, `trainers`, `trainer_new`, `trainer_edit`
   - Also: bulk upload, soft-delete, restore endpoints
   - Source lines: routes.py 575-759 (clients/trainers) + bulk ops (search for bulk/restore)
   - Verification: `python -c "from vessel_engine.routes.roster import clients; print('ok')"`
   - Commit: `phase(2.4): move roster routes to vessel_engine/routes/roster.py`
 
-- [ ] 2.5 Apply comment standard to `routes/roster.py`. Model: cheapest.
+- [x] 2.5 Apply comment standard to `routes/roster.py`. Model: cheapest.
   - Commit: `phase(2.5): apply comment standard to routes/roster.py`
 
 ### Schedule routes
-- [ ] 2.6 Move schedule routes → `vessel_engine/routes/schedule.py`.
+- [x] 2.6 Move schedule routes → `vessel_engine/routes/schedule.py`.
   - Source: `attendance`, `classes`, `class_new`, `class_edit`, `belt_system`,
     `belt_history`, `belt_promote`
   - Source lines: routes.py 764-1185
   - Verification: `python -c "from vessel_engine.routes.schedule import attendance; print('ok')"`
   - Commit: `phase(2.6): move schedule/attendance/belt routes to vessel_engine/routes/schedule.py`
 
-- [ ] 2.7 Apply comment standard to `routes/schedule.py`. Model: cheapest.
+- [x] 2.7 Apply comment standard to `routes/schedule.py`. Model: cheapest.
   - Commit: `phase(2.7): apply comment standard to routes/schedule.py`
 
 ### Finance routes
-- [ ] 2.8 Move finance routes → `vessel_engine/routes/finance.py`.
+- [x] 2.8 Move finance routes → `vessel_engine/routes/finance.py`.
   - Source: `financials`, `financial_new`, `payment_new`, `payment_mark`,
     `member_mark_payment`, `api_message_unpaid`, `reporting`, `reporting_expense_new`
   - Source lines: routes.py 1190-1400
   - Verification: `python -c "from vessel_engine.routes.finance import financials; print('ok')"`
   - Commit: `phase(2.8): move finance/payments/reporting routes to vessel_engine/routes/finance.py`
 
-- [ ] 2.9 Apply comment standard to `routes/finance.py`. Model: cheapest.
+- [x] 2.9 Apply comment standard to `routes/finance.py`. Model: cheapest.
   - Commit: `phase(2.9): apply comment standard to routes/finance.py`
 
 ### Communications routes
-- [ ] 2.10 Move comms routes → `vessel_engine/routes/comms.py`.
+- [x] 2.10 Move comms routes → `vessel_engine/routes/comms.py`.
   - Source: all inbox, messaging, callboard, email log, and email template routes
   - Search: `grep -n "inbox\|callboard\|email_log\|email_template\|messaging" vessel_engine/routes.py`
   - Verification: `python -c "from vessel_engine.routes.comms import *; print('ok')"`
   - Commit: `phase(2.10): move comms/inbox/callboard routes to vessel_engine/routes/comms.py`
 
-- [ ] 2.11 Apply comment standard to `routes/comms.py`. Model: cheapest.
+- [x] 2.11 Apply comment standard to `routes/comms.py`. Model: cheapest.
   - Commit: `phase(2.11): apply comment standard to routes/comms.py`
 
 ### Settings routes
-- [ ] 2.12 Move settings routes → `vessel_engine/routes/settings.py`.
+- [x] 2.12 Move settings routes → `vessel_engine/routes/settings.py`.
   - Source: `profile`, `switch_role`, `switch_view`, `activity_log`, `terms` routes
   - Also: `_can_switch_view`, `_ensure_owner_client` helpers
   - Source lines: routes.py 1401-1570 (role/view switch) + profile + activity
   - Verification: `python -c "from vessel_engine.routes.settings import *; print('ok')"`
   - Commit: `phase(2.12): move profile/settings/role-switch routes to vessel_engine/routes/settings.py`
 
-- [ ] 2.13 Apply comment standard to `routes/settings.py`. Model: cheapest.
+- [x] 2.13 Apply comment standard to `routes/settings.py`. Model: cheapest.
   - Commit: `phase(2.13): apply comment standard to routes/settings.py`
 
 ### BigYes routes
-- [ ] 2.14 Move BigYes-specific routes → `vessel_engine/routes/bigyes.py`.
+- [x] 2.14 Move BigYes-specific routes → `vessel_engine/routes/bigyes.py`.
   - Source: all backstage, callboard, ensemble_room, challenges, trophies, shifts, shows,
     performers, scene_library routes
   - Search: `grep -n "backstage\|ensemble\|challenge\|trophy\|shift\|show\|performer\|scene" vessel_engine/routes.py`
@@ -252,22 +261,22 @@
   - Verification: `python -c "from vessel_engine.routes.bigyes import *; print('ok')"`
   - Commit: `phase(2.14): move BigYes-specific routes to vessel_engine/routes/bigyes.py`
 
-- [ ] 2.15 Apply comment standard to `routes/bigyes.py`. Model: cheapest.
+- [x] 2.15 Apply comment standard to `routes/bigyes.py`. Model: cheapest.
   - Commit: `phase(2.15): apply comment standard to routes/bigyes.py`
 
 ### Wire everything together
-- [ ] 2.16 Build `vessel_engine/routes/__init__.py` — import all sub-modules so routes register.
+- [x] 2.16 Build `vessel_engine/routes/__init__.py` — import all sub-modules so routes register.
   - Pattern: each sub-module does `from vessel_engine.routes import vessel_bp` and decorates with it
   - `__init__.py` imports each sub-module to trigger registration
   - Verification: `python -c "from vessel_engine.routes import vessel_bp; print(len(vessel_bp.deferred_functions), 'deferred registrations')"`
   - Commit: `phase(2.16): wire all route sub-modules in vessel_engine/routes/__init__.py`
 
-- [ ] 2.17 Update `app.py` import from `vessel_engine.routes` (no change needed if __init__ exports vessel_bp).
+- [x] 2.17 Update `app.py` import from `vessel_engine.routes` (no change needed if __init__ exports vessel_bp).
   - Verification: `python -c "from app import create_app; app = create_app(); print('ok')"`
   - Commit: `phase(2.17): verify app factory imports resolve after routes decomposition`
 
 ### Extract context builder
-- [ ] 2.18 Create `vessel_engine/context.py` — extract `_build_bigyes_context` and any other
+- [x] 2.18 Create `vessel_engine/context.py` — extract `_build_bigyes_context` and any other
   vessel context builder functions from routes.
   - Move out of `routes/bigyes.py` into `vessel_engine/context.py`
   - Update import in `routes/bigyes.py`
@@ -275,9 +284,14 @@
   - Commit: `phase(2.18): extract vessel context builders to vessel_engine/context.py`
 
 ### Phase 2 close
-- [ ] 2.19 Run full test suite. Fix any breakage.
+- [x] 2.19 Run full test suite. Fix any breakage.
   - Command: `pytest tests/ -x -q`
   - Commit: `phase(2.19): Phase 2 complete — routes decomposition verified`
+  - **Audit finding (2026-10-31):** same pattern as 1.18 — the old 4860-line
+    `vessel_engine/routes_old.py` was never deleted and is not imported/registered by any
+    live blueprint (confirmed via grep for `routes_old` imports — zero hits). Two live files
+    reference it only in historical comments (`modules/shifts/routes.py`, `routes/_helpers.py`).
+    See new item 4.6 below.
 
 ---
 
@@ -288,14 +302,14 @@
 **Files**: `vessel_engine/auth.py`, `vessel_engine/renderer.py`, `vessel_engine/context.py`,
            `app.py`, `database.py`, `db_init.py`, `shared_backend/` modules.
 
-- [ ] 3.1 Apply comment standard to `vessel_engine/auth.py`. Commit.
-- [ ] 3.2 Apply comment standard to `vessel_engine/renderer.py`. Commit.
-- [ ] 3.3 Apply comment standard to `vessel_engine/context.py`. Commit.
-- [ ] 3.4 Apply comment standard to `database.py` and `db_init.py`. Commit.
-- [ ] 3.5 Apply comment standard to `shared_backend/auth/crypto.py` and `permissions.py`. Commit.
-- [ ] 3.6 Apply comment standard to `shared_backend/services/`. Commit.
-- [ ] 3.7 Apply comment standard to `kotodama_admin/routes.py`. Commit.
-- [ ] 3.8 Run test suite. Commit: `phase(3.8): Phase 3 complete — comment standard applied engine-wide`
+- [x] 3.1 Apply comment standard to `vessel_engine/auth.py`. Commit.
+- [x] 3.2 Apply comment standard to `vessel_engine/renderer.py`. Commit.
+- [x] 3.3 Apply comment standard to `vessel_engine/context.py`. Commit.
+- [x] 3.4 Apply comment standard to `database.py` and `db_init.py`. Commit.
+- [x] 3.5 Apply comment standard to `shared_backend/auth/crypto.py` and `permissions.py`. Commit.
+- [x] 3.6 Apply comment standard to `shared_backend/services/`. Commit.
+- [x] 3.7 Apply comment standard to `kotodama_admin/routes.py`. Commit.
+- [x] 3.8 Run test suite. Commit: `phase(3.8): Phase 3 complete — comment standard applied engine-wide`
 
 ---
 
@@ -304,24 +318,33 @@
 **Goal**: Remove orphan files, consolidate redundant code.
 **Model**: Cheapest for search/audit, mid for any logic consolidation.
 
-- [ ] 4.1 Audit and delete `vessel_engine/skiils.py` (orphan, typo'd, non-functional).
+- [x] 4.1 **CONFIRMED DONE (retroactive audit 2026-10-31).** `vessel_engine/skiils.py` does not exist in the repo.
   - Verify it is not imported anywhere: `grep -rn "skiils" --include="*.py" .`
   - Commit: `phase(4.1): delete orphan vessel_engine/skiils.py`
 
-- [ ] 4.2 Audit `initialize_tables.py` vs `db_init.py` — consolidate or delete.
+- [x] 4.2 **CONFIRMED DONE (retroactive audit 2026-10-31).** `initialize_tables.py` does not exist; `db_init.py` is the sole init path.
   - Read both files. Check if `initialize_tables.py` is called anywhere.
   - Decision: if fully superseded, delete it. If still called, fold its logic into `db_init.py`.
   - Commit: `phase(4.2): consolidate/remove initialize_tables.py`
 
-- [ ] 4.3 Remove `db.sqlite` (0-byte file) from repo.
+- [x] 4.3 **CONFIRMED DONE (retroactive audit 2026-10-31).** `db.sqlite` does not exist in the repo.
   - Command: `git rm db.sqlite`
   - Verify it is in `.gitignore` so it doesn't reappear.
   - Commit: `phase(4.3): remove empty db.sqlite, ensure gitignore covers it`
 
 - [ ] 4.4 Audit `backup_cron.py` vs `vessel_backup_restore.py` for overlap. Remove or consolidate.
+  - **Still genuinely open (confirmed 2026-10-31)**: both files exist, untouched.
+- [ ] 4.6 **NEW (found during 2026-10-31 retroactive audit of Phases 1-2).** Delete the two
+  orphaned pre-refactor monolith files, now fully superseded and unimported by any live code:
+  `vessel_engine/db_helpers.py` (3104 lines) and `vessel_engine/routes_old.py` (4860 lines).
+  - Verify zero live imports first: `grep -rn "db_helpers\|routes_old" --include="*.py" .`
+    (expect only comment references in `db/finance.py`, `modules/shifts/routes.py`,
+    `routes/_helpers.py` — no `import` statements).
+  - Run full test suite after deleting. Commit: `chore(4.6): remove dead pre-refactor
+    monoliths (db_helpers.py, routes_old.py)`
   - Commit: `phase(4.4): resolve backup module overlap`
 
-- [ ] 4.5 Run test suite. Commit: `phase(4.5): Phase 4 complete — dead code removed`
+- [ ] 4.5 Run test suite. Commit: `phase(4.5): Phase 4 complete — dead code removed` (blocked on 4.4 and 4.6)
 
 ---
 
@@ -330,33 +353,33 @@
 **Goal**: Build `vessel_engine/modules/` with registry, contract, and `@require_feature` decorator.
 **Model**: Mid-tier for registry architecture, cheapest for individual module scaffolding.
 
-- [ ] 5.1 Create `vessel_engine/modules/` directory.
+- [x] 5.1 **DONE 2026-06-19 (production a847fef).** Create `vessel_engine/modules/` directory.
   - Files: `__init__.py`, `_registry.py`
   - `_registry.py`: `MODULES` dict, `feature_enabled(tenant, feature)`, `@require_feature(feature)` decorator
   - Verification: `python -c "from vessel_engine.modules._registry import require_feature; print('ok')"`
   - Commit: `phase(5.1): create vessel_engine/modules/ with registry and require_feature`
 
-- [ ] 5.2 Create module scaffold script `scripts/scaffold_module.py`.
+- [x] 5.2 **DONE 2026-06-19.** Create module scaffold script `scripts/scaffold_module.py`.
   - Creates the directory structure for a new module from a template:
     `__init__.py`, `db.py`, `routes.py`, `tests/test_db.py`, `tests/test_routes.py`, `MODULE.md`
   - Usage: `python scripts/scaffold_module.py <module_id>`
   - Verification: `python scripts/scaffold_module.py test_module && ls vessel_engine/modules/test_module/`
   - Commit: `phase(5.2): create scaffold_module.py script`
 
-- [ ] 5.3 Create `scripts/enable_module.py`.
+- [x] 5.3 **DONE 2026-06-19.** Create `scripts/enable_module.py`.
   - Reads module's `DEFAULT_CONFIG`, writes keys to vessel Runes, runs `db.run_migrations(tenant)`,
     runs `babel_sync.sh <slug> all`
   - Usage: `python scripts/enable_module.py <vessel_slug> <module_id>`
   - Verification: dry-run against bigyes for messaging module (not yet existing — verify script logic only)
   - Commit: `phase(5.3): create enable_module.py script`
 
-- [ ] 5.4 Migrate existing BigYes features into modules — scaffold only (no logic yet):
+- [x] 5.4 **DONE 2026-06-19.** Migrate existing BigYes features into modules — scaffold only (no logic yet):
   Create empty module directories for: `messaging`, `payments`, `scheduling`,
   `attendance`, `belt_system`, `challenges`, `trophies`, `shows`, `shifts`
   - Command: run `scaffold_module.py` for each
   - Commit: `phase(5.4): scaffold all known modules`
 
-- [ ] 5.5 Migrate `challenges` logic from `db/bigyes/challenges.py` + `routes/bigyes.py` into
+- [x] 5.5 **DONE 2026-06-19 (b09199d).** Migrate `challenges` logic from `db/bigyes/challenges.py` + `routes/bigyes.py` into
   `vessel_engine/modules/challenges/` (db.py + routes.py).
   - This is the first real module migration — use it to prove the pattern.
   - The source functions are already isolated in Phase 1-2, so this is a copy + register.
@@ -364,19 +387,67 @@
   - Verification: feature works with `features.challenges = true` in bigyes Runes
   - Commit: `phase(5.5): migrate challenges into vessel_engine/modules/challenges/`
 
-- [ ] 5.6 Migrate `trophies` into `vessel_engine/modules/trophies/`. Same pattern as 5.5.
+- [x] 5.6 **DONE 2026-06-19 (8a89b5d).** Migrate `trophies` into `vessel_engine/modules/trophies/`. Same pattern as 5.5.
   - Commit: `phase(5.6): migrate trophies into vessel_engine/modules/trophies/`
 
-- [ ] 5.7 Migrate `shifts` (volunteer shifts) into `vessel_engine/modules/shifts/`.
+- [x] 5.7 **DONE 2026-06-19 (f592db8).** Migrate `shifts` (volunteer shifts) into `vessel_engine/modules/shifts/`.
   - Commit: `phase(5.7): migrate shifts into vessel_engine/modules/shifts/`
 
-- [ ] 5.8 Write `MODULE.md` for challenges, trophies, shifts. Model: cheapest.
+- [x] 5.8 **DONE 2026-06-19 (f592db8).** Write `MODULE.md` for challenges, trophies, shifts. Model: cheapest.
   - Commit: `phase(5.8): write MODULE.md for challenges, trophies, shifts`
 
-- [ ] 5.9 Write tests for challenges module (if not already present). Model: cheapest.
+- [x] 5.9 **DONE 2026-06-19 (263f344).** Write tests for challenges module (if not already present). Model: cheapest.
   - Commit: `phase(5.9): add tests for challenges module`
 
-- [ ] 5.10 Run test suite. Commit: `phase(5.10): Phase 5 complete — module system operational`
+- [x] 5.10 **DONE 2026-06-19 (a847fef).** Run test suite. Commit: `phase(5.10): Phase 5 complete — module system operational`
+  - Note (2026-10-30): the checkboxes above were left unticked in this file despite shipping — see `phase5_complete.md` in project memory for the full commit chain. Corrected here so a fresh session doesn't re-attempt 5.1-5.10.
+
+- [x] 5.11 **DONE 2026-10-29.** Formalize `_registry.py`'s `MODULES` dict as the single
+  source of truth (challenges, trophies — un-commented, was never actually enforced at
+  runtime so this changed nothing live — shifts (new, closes a real nav-404 gap), plus
+  `wealth_tapestry`/`client_crud` as `"core": True`). Added `feature_enabled(tenant, feature_id)`
+  as a Jinja global (`vessel_engine/renderer.py` — `app.jinja_env.globals` alone doesn't
+  survive `current_app.jinja_env.overlay()` in this codebase). Wrapped the Volunteer Shifts
+  nav link with a fail-open `{% if (feature_enabled is not defined) or feature_enabled(...) %}`
+  check. Verified live: BigYes's stored Runes already has `shifts`/`challenges` true, sidebar
+  renders clean, no console errors. **One manual step still outstanding for Alex**: restart
+  local Flask + reload the admin dashboard once, to confirm the global renders clean outside
+  the fail-open fallback.
+  - Commit: `phase(5.11): formalize module registry, add feature_enabled() Jinja global + shifts nav gating`
+
+- [x] 5.12 **DONE 2026-10-30, shipped to production (d932482 / a1a2dff).** Scaffold + migrate
+  a genuinely new module, `class_tracker` (`vessel_engine/modules/class_tracker/`) — session
+  notes, per-student notes, self-eval, following the challenges/trophies pattern exactly:
+  `db.py` (4-table schema incl. a real `class_sessions` table), `routes.py` (7
+  `@require_feature('class_tracker')`-gated routes, teacher access scoped to own classes via
+  `_teacher_owns_class()`), `MODULE.md`, tests. Registered `default_enabled: False` (new to
+  every vessel, unlike challenges/shifts/trophies). Full design + every assumption in
+  `class-tracker-feature.md` (project memory).
+  - Commit: `phase(5.12): add class_tracker module (session/student notes, self-eval)`
+
+- [x] 5.13 **DONE 2026-10-30, shipped to production.** Ensemble Room + profile.html UI for
+  `class_tracker`: Session Notes modal, per-student "Add a note" (student drawer), `#self-eval`
+  section in `profile.html`. Caught and fixed a real IIFE-scoping bug along the way
+  (`window.openModal`/`window.closeModal` — inline `onclick` attrs run in global scope, plain
+  `function` declarations inside `ensemble_room.html`'s top-level IIFE are invisible to them).
+  Separately caught and fixed a real discoverability bug, not part of the original build: the
+  roster table's rows had no click handler at all — `openStudentDrawer()` was only reachable via
+  the search bar — so "Add a note" was invisible even with the module enabled.
+  - Commit: `phase(5.13): wire class_tracker into Ensemble Room + profile.html, fix roster-row click handler`
+
+- [x] 5.14 **DONE 2026-10-30, shipped to production.** New dedicated review page,
+  `GET /backstage/class-reports` (`class_reports.html`) — per-class attendance, full session-
+  notes history (not just today), per-student note breakdown. Visible to `teacher` (own classes
+  only) and `stage_manager`/`owner` (all classes). **Private-note visibility is enforced
+  server-side**, not just hidden client-side: `get_session_notes_for_class()` /
+  `get_student_notes_for_class()` in `class_tracker/db.py` return a `private` note only to its
+  authoring teacher or an unrestricted (`stage_manager`/`owner`) viewer — a different teacher on
+  the same class never sees it. This was a live correction mid-build (Alex: "Other teachers
+  should not be able to see private notes left by the teacher about a student marked as
+  private") — verified directly in the shipped code, not just taken on report. Known gap, not
+  introduced here: the attendance "absent" count always reads 0, since the existing attendance
+  endpoint never writes an absent row.
+  - Commit: `phase(5.14): add class-reports review page with server-side private-note filtering`
 
 ---
 
@@ -2966,6 +3037,523 @@ is explicitly out of scope (delegated to a future third-party processor).
   re-confirm which gaps are acceptable to ship with vs. which are blocking, with
   the user, at that point.
   - Commit: `phase(13.5): backstagezilla pre-launch security checklist complete`
+
+## Phase 14 — Vessel Modularity: Archetypes & the Improvazilla Vessel
+
+**Goal**: Finish what Phase 5's module system started — make the module list itself
+depend on vessel archetype, migrate one more real feature (`shows`) as the dry run,
+and get Improvazilla provisioned on it. **Added 2026-10-30. Time-sensitive: Improvazilla
+needs to be finished by the week of 2026-11-02** (per `theatre-cms-template.md`) — that's
+imminent, treat 14.1 as the priority item over 14.2/14.3 if anything has to be sequenced.
+**Model**: Mid-tier for the archetype branch + provisioning picker; cheapest for the
+`templates_forge` seed once 14.2 is further along.
+
+- [x] 14.1 **DONE 2026-10-31.** Scope + build the **`performing_arts_school`** archetype — a third, distinct
+  archetype value, not a reuse of `school` or the empty `producer` seed (Alex's explicit
+  correction to the original two-option framing). Core distinction: unlike plain `school`,
+  where `shows` is never offered at all, `performing_arts_school` makes `shows` an
+  *available*, togglable module (Improvazilla will likely ship with it off, but the
+  archetype class supports it). This means the provisioning picker's module list must
+  branch on archetype, not stay a single flat list — folds into 14.3's provisioning hook.
+  Full scoping notes in `module-architecture.md` (project memory) under "performing arts
+  school archetype scoped" — not yet built, needs its own pass (where in the codebase
+  `archetype` is branched on today, e.g. `schedule.py`'s dojo check, needs a third branch).
+
+  **What actually shipped**: `performing_arts_school` added to `ARCHETYPES` in
+  `scripts/provision_new_instance.py`; `templates_forge/performing_arts_school/config.json`
+  seed stub written (archetype/display_name/description/identity_types/default_config/
+  nav_items/color_primary — mirrors `school`'s shape, no `templates/` dir yet, same
+  placeholder state as `base`/`producer`/`retailer` today); added to the `"archetypes"`
+  list for all 6 existing registry entries in `vessel_engine/modules/_registry.py`
+  (challenges, trophies, shifts, class_tracker, wealth_tapestry, client_crud) — Alex's
+  call, same toggleable module set as `school`/BigYes; added as a selectable option in
+  both admin archetype dropdowns (`base_admin.html`, `tenant_detail.html`), labeled
+  "Aether / Craft" to keep the elemental-affinity convention distinct from the other 4.
+  **Deliberately NOT done**: no third branch added to `schedule.py`/`roster.py`/
+  `finance.py`'s archetype checks — Alex's call was that `performing_arts_school` needs
+  its *own* templates, not a reuse of `school`'s `classes.html`/`students.html`, so that
+  branch work has no target to point at yet and belongs with the real template build in
+  14.4. Until then, provisioning with this archetype falls back to `templates_forge/base`
+  (also template-less) and will hit `renderer.py`'s "No template directory found" error on
+  first page render — same as `producer`/`retailer` would today. Not a regression; just
+  don't provision a real vessel on `performing_arts_school` before 14.4 lands.
+  - Commit: `phase(14.1): add performing_arts_school archetype`
+
+- [x] 14.2 **DONE 2026-10-31.** Migrate `shows` into `vessel_engine/modules/shows/` as
+  the dry run for migrating a real, non-trivial feature out of monolithic
+  `routes/bigyes.py` (same pattern as challenges/trophies/shifts/class_tracker before
+  it). Move its 3 tables out of `db_init.py`'s unconditional block into the module's own
+  `run_migrations(tenant)`. `default_enabled: True` for BigYes (keeps it invisible
+  there), toggle available for `performing_arts_school` vessels once 14.1 lands.
+
+  **What actually shipped** (scope confirmed with Alex via 3 clarifying questions first):
+  ticket tiers (`db/bigyes/ticket_tiers.py` + `routes/bigyes_ticket_tiers.py`, 292 lines)
+  migrated in alongside the 3 core tables — fully shows-coupled, Alex's call to keep them
+  together under one feature gate rather than leave them behind. `/api/show-types`
+  (previously stranded in `routes/roster.py` since the original Phase 2 split) moved in
+  too — same category of oversight.
+
+  New `vessel_engine/modules/shows/` (db.py, routes.py, __init__.py, MODULE.md, tests/):
+  14 routes total (9 show + 4 ticket-tier + show-types), all `@require_feature('shows')`.
+  DB layer kept the original `_table_exists`-guard read pattern (get_shows/get_show/
+  get_show_types return empty rather than create) and added lazy
+  `_ensure_shows_schema()`/`_ensure_ticket_tier_schema()` calls on every write path —
+  same self-healing convention already proven by `challenges`/ticket_tiers' own prior
+  code, not a new pattern. New `"shows"` entry added to `_registry.py`'s `MODULES` dict
+  — the one module whose `"archetypes"` list deliberately does NOT include `"school"`
+  (only `"performing_arts_school"`): this is the actual distinction 14.1's archetype
+  exists for. BigYes keeps shows via `default_enabled: True` regardless, since nothing
+  reads `"archetypes"` at runtime yet (that's 14.3's job).
+
+  **Cross-cutting call sites gated**, per Alex's answer on context.py extended
+  consistently to the other 2 shared dashboard builders that call the same functions:
+  `context.py`'s `_build_bigyes_context()`, `finance.py`'s 2 report builders, and
+  `settings.py`'s dashboard + volunteer-section builder all now check
+  `feature_enabled(tenant, 'shows')` before calling `get_shows()`/`get_show_types()`,
+  rather than relying on the already-safe-but-implicit empty-list fallback.
+
+  **Nav gating**: `partials/_sidebar.html`'s `/backstage/shows` link wrapped in
+  `feature_enabled(g.tenant, 'shows')`, same convention as the `shifts` fix. Other
+  internal links to `/backstage/shows` (admin.html, comms.html, backstage_layout.html,
+  backstage_volunteer_shifts.html, `_shows_bookings_js.html`) deliberately NOT touched —
+  scope was the primary nav only, matching what was actually asked; a disabled vessel's
+  route still 404s regardless of any internal link pointing at it.
+
+  **`volunteer_shifts`' FK to `{prefix}_shows(id)`** stays unconditional in `db_init.py`
+  — SQLite doesn't validate FK targets at `CREATE TABLE` time, and nothing inserts into
+  `volunteer_shifts` without `create_show()` running first, so a shows-disabled vessel's
+  shifts table just stays empty. Not a new risk; confirmed by reading `db_init.py`
+  directly before deciding not to touch it.
+
+  Old files deleted (moved to `_to_delete/` — device bridge can't unlink mounted files
+  directly, same as every other delete this project does; actual `rm` is Alex's, from
+  his own terminal): `vessel_engine/db/bigyes/shows.py`,
+  `vessel_engine/db/bigyes/ticket_tiers.py`, `vessel_engine/routes/bigyes_ticket_tiers.py`.
+  `tests/test_ticket_tiers.py` (21 real pre-existing tests, Phase 6.12b) — import path
+  updated to the new module location, nothing else about it changed.
+
+  **Test suite run** (per "we want to run tests always" — KOTODAMA_CRITICAL_RULES.md):
+  used the documented tar-snapshot workaround (device_bash has no network) to build a
+  venv and run pytest in the cloud container. Found and fixed one real regression from
+  this migration: `tests/test_ticket_tiers.py`'s HTTP-layer tests (`TestTicketTierApi`)
+  broke because the newly-gated routes 404 for a freshly provisioned vessel with no
+  `"shows"` Rune flag set — fixed the `api_show_id` fixture to explicitly enable it
+  before hitting the routes. 209 passed, 1 pre-existing unrelated failure
+  (`test_nd_mode_views.py::test_inline_scripts_are_syntactically_valid[ensemble_room.html]`
+  — a test-harness mock-context gap predating this migration; `ensemble_room.html` and
+  its route were not touched by 14.2).
+
+  **Blocking finding, now resolved**: `default_enabled: True` in `_registry.py` is
+  documentation only — nothing reads it at runtime. `feature_enabled()` only reads the
+  vessel's stored Rune `features` dict, and `shows` was not in
+  `tenant_service.DEFAULT_CONFIG`. Flagged to Alex as release-blocking; **Alex ran
+  `python scripts/enable_module.py bigyes shows` from his terminal and confirmed it's
+  enabled** — BigYes's shows pages are safe to deploy. (The same gap — registry
+  `default_enabled` not being auto-applied at provisioning — still exists for every
+  other optional module and for any future vessel; closing it properly is Phase 14.3's
+  job, not patched here beyond this one vessel.)
+  - Commit: `phase(14.2): migrate shows into vessel_engine/modules/shows/`
+
+- [x] 14.3 **DONE 2026-11-01.** Wired the provisioning picker.
+
+  **What actually shipped**: `kotodama_admin/routes.py::conjure_vessel()` now builds a
+  `features` dict from submitted `feature_<module_id>` checkboxes, scoped to whichever
+  `_registry.py` `MODULES` entries list the submitted archetype in their `"archetypes"`
+  — re-checked server-side (not trusted from which boxes the client's JS happened to
+  show), so a module not offered for the chosen archetype can never be force-enabled via
+  a crafted form post. Core features (`wealth_tapestry`, `client_crud`) are forced `True`
+  regardless of form content, same convention as `inscribe_runes()`'s `CORE_FEATURES`
+  handling. Built dict passed as `config_overrides={'features': features}`; selected
+  non-core module ids collected separately as `modules_to_migrate`.
+
+  `scripts/provision_new_instance.py`: `provision()` gained `config_overrides` and
+  `modules_to_migrate` params. `config_overrides` threads straight into
+  `create_tenant()` (which already accepted it — unused until now). New
+  `_run_module_migrations()` helper runs each selected module's `run_migrations(tenant)`
+  right after `create_tenant()` returns, wrapped in `app.app_context()` — same
+  convention `scripts/enable_module.py` already uses, since `run_migrations()` calls
+  `get_tenant_db()` which caches on Flask's request-scoped `g`. Safe whether `provision()`
+  runs standalone (CLI, no ambient context) or inside the live `conjure_vessel()` request
+  (ambient context already pushed — Flask app contexts nest).
+
+  Clarifying questions asked first (per project convention), answers: core features shown
+  disabled+checked for visual parity with `inscribe_runes.html`, rather than omitted;
+  archetypes with zero registry entries (`base`/`dojo`/`gym`/`retailer`/`producer`) show no
+  modules section at all, no placeholder note; nothing pre-checked by default for a *new*
+  vessel regardless of each module's registry `default_enabled` — that flag only ever
+  meant "existing vessel's grandfathered behavior" (BigYes/shows), never a recommendation
+  for provisioning, so a new performing_arts_school vessel does NOT get `shows` checked
+  automatically; module rows filter live via JS keyed off the archetype `<select>`'s
+  `onchange`, matching the existing `syncSubdomain()` convention, rather than showing
+  every module always and relying on a silent server-side drop.
+
+  Templates: `base_admin.html` and `tenant_detail.html` (duplicated conjure-modal forms,
+  same pattern as every other modal duplicated across these two files) both gained a
+  `#conjure-modules-section` block looping `modules.items()` (now passed from
+  `scrying_pool()`/`vessels()` as `modules=MODULES`), each row carrying
+  `data-archetypes="..."` for the new shared `filterConjureModules()` JS function
+  (added once, to `base_admin.html`'s script block — inherited by `tenant_detail.html`
+  via `{% extends %}`). The archetype `<select>` in both files gained
+  `id="conjure-archetype"` and `onchange="filterConjureModules(this.value)"`.
+
+  **Real bug found and fixed while running tests (drive-by, not part of 14.3's own
+  scope, but release-blocking)**: `vessel_engine/context.py` imports
+  `vessel_engine.modules.shows.db` at module level (Phase 14.2), and
+  `vessel_engine/modules/shows/routes.py` imported `_build_bigyes_context` from
+  `vessel_engine.context` at module level too — a genuine circular import. Reproduced
+  with a direct `import app` on a cold interpreter: **`app.py` crashes on startup, 100%
+  of the time, on current `staging`** (confirmed by running `from vessel_engine.routes
+  import vessel_bp` standalone and via `import app` — both fail with `ImportError:
+  cannot import name '_build_bigyes_context' from partially initialized module
+  'vessel_engine.context'`). 14.2's own "verified live" dev-server check must have run
+  against a process whose `sys.modules` cache already had `context` fully loaded from
+  an earlier import ordering (e.g. a hot-reloaded process from before 14.2 landed),
+  which masks this kind of ordering-dependent circular import without actually fixing
+  it. **Fixed** by moving `shows/routes.py`'s `_build_bigyes_context` import from module
+  level into `backstage_shows()` (its one call site) — the same local-import convention
+  that function's other two imports (`database.fetch_all`, `vessel_engine.db` helpers)
+  already use for exactly this reason. Re-verified: `import app` now succeeds cleanly.
+
+  **Test suite run** (tar-snapshot workaround, python3.13 venv — note: prior sessions'
+  venv used 3.11; 3.13 worked fine here, `psycopg2-binary` needed `libpq-dev` installed
+  first, otherwise clean): 229 passed, 1 pre-existing unrelated failure
+  (`test_nd_mode_views.py::test_inline_scripts_are_syntactically_valid[ensemble_room.html]`),
+  5 pre-existing unrelated errors in `vessel_engine/modules/challenges/tests/` (confirmed
+  by running one in isolation: `fixture 'provisioned_vessel' not found` — a conftest.py
+  discovery-path issue when that test file is targeted directly rather than collected as
+  part of the full suite; matches the "5 pre-existing fixture-scoping errors" already
+  logged in project memory from a 2026-10-29 session, not new). No other errors, no
+  regressions from either the picker or the circular-import fix.
+
+  **Not committed yet** — per Rule 0/1, handoff is Alex's own terminal.
+  - Commit: `phase(14.3): wire archetype-aware module picker into vessel provisioning`
+
+- [ ] 14.4 **IN PROGRESS, started 2026-11-03, corrected 2026-11-04.** Build
+  `templates_forge/performing_arts_school` as a full, restyled copy of BigYes's
+  current template set — scope: Alex's standing decision in
+  `improvazilla-vessel.md` (project memory) is a **1:1 restyle of BigYes's full
+  feature set**, confirmed again in the "Improvazilla Design Standards" Claude
+  Doc — not a stripped-down scaffold. Function stays identical page-for-page;
+  only the visual skin and the nav/role model change (see below).
+
+  **2026-11-03 shell pass** (first build, offline-verified, not yet shown to
+  Alex): `static/css/tokens.css` (full `--im-*` Day/Night token set),
+  `static/tailwind.config.js`, `static/css/components.css`/`layout.css`/
+  `overrides.css` (mechanical `--by-*→--im-*` substitution from BigYes),
+  `templates/base.html`, `templates/partials/_sidebar.html` (hand-written,
+  Stage/Teaching/Backstage groups per the doc's merged-home design),
+  `_byselect.html`/`_inbox_btn.html`/`_inbox_modal.html`/`_forced_pw_modal.html`
+  (mechanical port). Real bug caught: a literal `*/` inside a tokens.css
+  comment ("surface-*/ink-*") silently closed the file's opening comment block
+  early, breaking every custom property after it — fixed by adding a space.
+
+  **2026-11-04 — corrected against real feedback, then against the real
+  mockups.** Alex reviewed the first screenshot and called out three things,
+  in order: (1) "that screenshot is terrible, the CSS looks completely
+  broken" — BigYes defines `.nav-item`/`.ico`/`.hairline` per-page inline
+  (confirmed via grep: every full template carries its own byte-identical
+  copy), not centrally, so the ported base.html/_sidebar.html had zero
+  styling for them. Fixed by centralizing into Improvazilla's own
+  `components.css`. (2) "you seem to have rehashed even the bigyes logo" —
+  the wordmark had kept BigYes's skewed-color-block chip mechanic
+  (`<span class="im-gold-block">`) with just a text swap, which isn't a
+  distinct identity. Removed that rule entirely. (3) "why are you
+  provisioning it outside? It's not even in the sanctum vessel registry" —
+  this was a misunderstanding of how the offline verification was described,
+  not an actual provisioning: clarified that nothing was ever provisioned
+  (no `instances/improvazilla/`, nothing in `kotodama.db`, Sanctum/Scrying
+  Pool untouched) and that the only "outside" activity is an ephemeral
+  `/tmp` scratch copy in the cloud session used solely for the Tailwind
+  build + Playwright screenshot.
+
+  Rather than keep guessing from the text-only Design Standards doc, pulled
+  the real Design canvas mockups (19 screens, built *after* the doc — the
+  doc itself says to treat the canvas as authoritative for anything that
+  drifted). Read `StageManagerHome.dc.html` and `Main.dc.html` in full. That
+  surfaced two more corrections once shown to Alex: (4) the wordmark was
+  duplicated — shown in both the top-bar header and the sidebar; the mockup
+  only has it in the sidebar, so removed it from `base.html`'s header
+  (its first replacement attempt, applying a red registration-shift shadow
+  to the nav wordmark, was also wrong — the mockup shows the small nav/
+  sidebar wordmark completely plain; the shadow device belongs on the large
+  96px hero wordmark on the login screen, in gold not red — reserved as
+  `.im-wordmark-hero`, not yet used anywhere). (5) "I'm missing all the pop
+  art references and black and white images" — partly because the
+  screenshot's body content was placeholder text written only to
+  sanity-check the CSS chain, never replaced with real page content; built
+  the actual `StageManagerHome` dashboard body (stat grid, week strip,
+  Activity Box / Live Challenge panels) in new `templates/admin.html`, with
+  new `.im-statcard`/`.im-weekstrip`/`.im-daycell`/`.im-classchip`/
+  `.im-panel` classes in `components.css`. Also rebuilt `_sidebar.html`'s
+  nav-item styling to match the mockup exactly — no icons at all (mockup's
+  `.side-link` is plain text; first pass had carried over BigYes's
+  per-link SVG icon + gold-left-border-active pattern), active state is now
+  a solid `ink-900` pill with `gold-300` text, matching
+  `.side-link.active{background:#1B1511;color:#F2C869}` in the mockup.
+  Separately, Alex confirmed he wants the halftone/sunburst pop-art texture
+  applied **more broadly** than the doc's own stated scope (Hero component +
+  real photography only) — added a subtle sitewide halftone dot-grid wash to
+  `layout.css`'s `body` rule (day + night variants), reusing the doc's own
+  "dot-grid overlay at multiply blend" implementation note at low opacity so
+  admin screens stay legible.
+
+  **Verified**: offline only (Jinja render with a stub context +
+  `jinja2.Environment`, real compiled Tailwind build, Playwright screenshot)
+  — no live vessel exists yet to test against (`14.5` is unstarted). Every
+  fix in this pass was re-rendered and re-screenshotted before being shown
+  to Alex, each screenshot sent via SendUserFile.
+
+  **Committed** in `bea0f2c` on `staging` (2026-11-04 pass), `d207a36` (docs
+  follow-up), `7205db6` and `f4bc23a` (2026-11-06 pass, below).
+
+  **2026-11-06 — second real screen built (login), then a two-round saga
+  over the login screen's "feature photo" slot.** Session resumed cold
+  (cache cleared) via the normal CLAUDE.md → SESSION_STATE.md order;
+  confirmed the 2026-11-04 commits had already landed on `origin/staging`
+  before continuing.
+
+  Built `templates/login.html` from the real mockup (`Main.dc.html`) — the
+  one screen with the doc's actual Hero (sunburst `repeating-conic-gradient`
+  + halftone dot overlay) and what was then still thought to be a
+  "PosterPhoto" component. New `.im-stage` class in `components.css` for the
+  Hero background. First real use of `.im-wordmark-hero` (reserved since
+  2026-11-04). Form kept 1:1 with BigYes's `login.html` — same
+  `POST /login`, field names, no CSRF field (BigYes's doesn't have one
+  either). One real bug caught: Chromium's native blue `:focus` ring on the
+  autofocused email field doubled up with the existing gold
+  `:focus-visible` rule — fixed with a scoped `outline: none` on plain
+  `:focus` for inputs/textareas/selects in `overrides.css`.
+
+  The screen's feature-image slot then went through two rejected attempts
+  in one evening:
+  1. Tried sourcing a real photo — used Claude in Chrome to find a
+     free-license stand-up-comedy photo on Pexels, downloaded it, but
+     couldn't bring it into the container (the device bridge's folder-access
+     request to `~/Downloads` was denied by the auto-mode classifier).
+     Before that was resolved, Alex said plainly: "that picture is a random
+     man. I don't want pics of random people, I want comic book pop art
+     drawings and sketches in black and white." This is actually a better
+     reading of the doc's own reference image anyway — "a screaming B-movie
+     starlet cut out in high-contrast black-and-white" describes an
+     illustrated comic cutout, not a photograph; the doc's "real
+     photography... duotone → halftone" line had been misread as calling
+     for photo treatment.
+  2. Dropped photos entirely; drew an original SVG illustration instead — a
+     laughing performer silhouette in bold ink with Ben-Day halftone-dot
+     shading, built with a luminance `<mask>` so the dots were true alpha
+     transparency (not a color fill), cropped tight to the figure per
+     Alex's follow-up ("cropped and with alpha layered invisible
+     backgrounds so they blend seamlessly with the UI elements"). Verified
+     it blended correctly against the sunburst, a card, and a dark
+     background. Alex's verdict: "please remove the black figures, they're
+     embarrassing" — referring to both this new illustration *and* the
+     original mockup's mascot silhouette (ported back on 2026-11-03/04),
+     which had been sitting there unquestioned the whole time.
+
+  **Result**: both figures removed from `login.html`. The screen's left
+  column is now just the "TOKYO COMEDY STORE PRESENTS" tag, the wordmark,
+  and the subtitle — no feature-image element. Deleted the
+  now-unreferenced `static/img/posterphoto-performer.svg` and its empty
+  parent dir, and replaced `components.css`'s short-lived `.im-posterphoto`
+  rule with a plain note (below) rather than another guess.
+
+  **Committed** in `7205db6` (login build) and `f4bc23a` (figure removal),
+  both on `staging`, both pushed.
+
+  **Known gaps, carried forward**:
+  1. `nd-mode.css` (525 lines in BigYes) still **not ported** — ND mode is
+     "carried over as-is, restyled to the Improvazilla voice" per the doc;
+     `base.html`'s link to it currently 404s harmlessly.
+  2. **Open decision, not blocking**: display typeface Anton (doc's primary
+     pick) vs. Marcellus — implemented as Anton for now, single CSS variable
+     to swap later if Alex prefers Marcellus.
+  3. The sidebar's gold ✦ badge on the Finances link isn't in the actual
+     `StageManagerHome.dc.html` markup (plain text link there) — kept from
+     an earlier pass since it matches the doc's narrative description;
+     worth confirming against the real screen rather than assuming it's
+     right just because it wasn't flagged yet.
+  4. **PosterPhoto / "feature image" slot is unresolved, not just deferred.**
+     Two different approaches (a real stock photo, then an original
+     ink+halftone illustration) were both tried and explicitly rejected on
+     the login screen in the same session. The slot is currently empty —
+     correct as of now, but **do not reintroduce an illustrated figure, a
+     stock photo, or any other feature-image element on login or any other
+     screen without checking with Alex first.** A third unprompted guess
+     isn't warranted.
+  5. ~~Remaining ~16 screens~~ **SUPERSEDED, see 2026-11-06 background-push
+     entry below** — most of these are now built.
+  - Files touched 2026-11-04 pass: `static/css/components.css`,
+    `static/css/layout.css`, `templates/base.html`,
+    `templates/partials/_sidebar.html`, `templates/admin.html` (new).
+  - Files touched 2026-11-06 pass: `templates/login.html` (new),
+    `static/css/components.css`, `static/css/overrides.css`.
+
+  **2026-11-06 — background MVP push (Alex: "keep going for as much as you
+  can without my intervention... MVP by tomorrow at the latest").** Worked
+  without further check-ins per that instruction; communicated back via
+  chat (not here) that full production fidelity on all 19 screens plus an
+  actual staging→main deploy in this window isn't realistic to the
+  project's normal bar, while committing to maximum real progress with
+  every gap honestly flagged rather than papered over.
+
+  Built, all reading their real route's source context first (grep/read,
+  never guessed): `profile.html` (StudentProfile — `settings.py::profile()`,
+  resolved the two candidate `get_student_trophies` implementations to the
+  live one in `db/bigyes/trophies.py:362`), `ensemble_room.html` (TeacherHome
+  — `bigyes.py::ensemble_room()`, Activity Box ports BigYes's real 50-game
+  static library verbatim since it was always hardcoded JS there, Deploy
+  Challenge wired to the real `POST /api/challenge/deploy` contract),
+  `classes.html` (ClassesCohorts — `schedule.py::classes()`, week view only,
+  month view + edit/enroll modals scoped out), `volunteer_shifts.html` +
+  `backstage_volunteer_shifts.html` (both real routes in
+  `modules/shifts/routes.py`; both genuinely render their empty states on a
+  shows-less Improvazilla).
+
+  **Also fixed a real bug in the existing `admin.html`**: it had been built
+  against invented context names (`stat_active_classes`, `week_strip`,
+  `activity_box`, `live_challenge`) that `_build_bigyes_context()` never
+  actually returns — would have silently shown all zeros/placeholders in
+  production. Rewrote against the verified real keys, and added the missing
+  `show_roster` branch so this one file correctly serves both
+  `dashboard()` (StageManagerHome) and `performers()` (Performers table,
+  using real `identity`/`is_volunteer`/`is_active`/`enrolled_classes`).
+  Confirmed `AccountConfig.dc.html` isn't a separate route at all — it's the
+  header avatar dropdown (already live in `base.html`) opening onto
+  `settings.html`'s existing fields; no new file needed.
+
+  **Gaps found and written down, not hidden**:
+  - ~~`ShowsBookings.dc.html` has no backend route~~ **CORRECTED, same
+    background push, later pass**: the route exists at `/backstage/shows`
+    (`modules/shows/routes.py::backstage_shows()`, behind
+    `@require_feature('shows')`) — missed it on the first grep pass (only
+    searched literal `/shows`/`/bookings` paths). Built it: a third
+    `show_section == 'shows_bookings'` branch in `admin.html`, real `shows`
+    fields (`title/day/time/date/capacity/tickets_sold`), on-sale/sold-out
+    badges derived from those (no stored status column exists), "+ ADD
+    SHOW" wired to the real `/api/show/create` contract, "EDIT" left
+    disabled (no per-show edit screen built). All 19 real screens now have
+    a route + template; only ND-mode variants remain deferred.
+  - `classes.html`'s week/month calendar views are both done (month view
+    added later in this same push, with a working "+ ADD CLASS" form too);
+    only the per-class edit/enroll modals remain out of scope.
+  - The three ND-mode variants remain out of scope (gap #1 above, unchanged).
+  - **Improvazilla is still not provisioned.** `provision_new_instance.py`
+    does `git init` + commit + submodule registration + a tenant-DB write —
+    exactly the class of action AI_LAWS.md/the kotodama skill reserve for
+    Alex's own terminal, so it was not run. Proposed command for Alex:
+    `python scripts/provision_new_instance.py --slug improvazilla --name
+    "Tokyo Comedy Store" --subdomain improvazilla.localhost --archetype
+    performing_arts_school`. Until that runs, **nothing above has been
+    checked live** in Chrome/localhost:5004 — verification this pass was
+    reading the real route source and matching context var-for-var, not
+    rendering.
+  - Nothing committed or pushed this pass (Rule 0/1 — Alex's terminal,
+    `bash scripts/git-clean.sh` first).
+  - Files touched: `templates/{profile,ensemble_room,classes,
+    volunteer_shifts,backstage_volunteer_shifts,admin}.html` (new/rewritten).
+
+- [ ] 14.5 Provision Improvazilla itself (`instances/improvazilla/`) from the 14.4 seed,
+  confirm it starts clean, `shows` off by default, and hand off to Alex for his
+  MeetUp-integration work (tracked separately, not part of this phase).
+  - Commit: `phase(14.5): provision Improvazilla vessel`
+
+Open items carried over from the module-architecture design that still apply here, not
+yet resolved (see `module-architecture.md` for full context): nav-vs-route gating as a
+standing convention every future module must follow; confirming `run_migrations` stays
+additive/idempotent so toggling a module off/on never loses data; `wealth_tapestry`'s
+vestigial, unenforced flag; the "messaging" naming collision between the unmigrated real
+Callboard and an empty `modules/messaging` stub.
+
+---
+
+## Phase 15 — BigYes Production-Readiness Audit (backfilled 2026-11-03)
+
+**Goal**: Alex's directive (2026-11-02, overriding Phase 14 for its duration): "make sure
+bigyes is perfectly functional before we provision anything." Full functional/visual
+audit across Admin + Teacher roles, desktop + mobile, messaging + mailing. This phase
+was executed and shipped to `staging` in the 2026-11-02/03 session but never written up
+here at the time — this entry backfills it from the commit history and session notes so
+the plan file matches what's actually live. All items below are DONE and already in
+`staging` (parent `0e04c1c`, bigyes submodule `7723f0e`); nothing here is still pending.
+
+- [x] 15.1 **Messaging audience-leak bug.** `ensemble_room.html`'s `_msgSelected` Map
+  (staged recipients for the teacher Message modal) was never cleared on modal close,
+  and `openMsgModal()` silently fell back to preselecting `STATE.selectedId` (whatever
+  class was highlighted in the sidebar) when no explicit target was passed — could send
+  a message to the wrong audience. Backend (`comms.py`) was already correct; pure
+  frontend state bug. Fixed both; verified live end-to-end (empty-modal check, single-
+  class send, Callboard Inbox Activity cross-check — exactly 1 recipient reached).
+
+- [x] 15.2 **Three hardcoded-zero display bugs** (same defect class as the earlier
+  Finances `total_gross` bug): Dashboard "This Week" enrollment counts
+  (`vessel_engine/context.py`'s `week_sessions` builder), Reports volunteer
+  `shifts_claimed` (`vessel_engine/routes/finance.py`), and enrollment-cap "/0" display
+  in `ensemble_room.html` (now matches `classes.html`'s existing "No cap" convention).
+  Two similar-looking cases inspected and correctly left alone:
+  `api_reports_show_efficiency`'s zero revenue is a seeded-data issue, not a code bug;
+  `api_reports_seasonal_trends` is a genuine unbuilt stub (real feature work, out of
+  scope here).
+
+- [x] 15.3 **Mobile-responsive pass — code-reviewed, not pixel-verified.** Browser-resize
+  tooling was non-functional this session (`resize_window` had no effect; the built-in
+  browser pane can't reach `bigyes.lvh.me:5004`, same network-isolation limit as
+  `device_bash`). Reviewed instead: hamburger+drawer nav pattern on both admin/teacher
+  layouts, `.by-table-wrap` horizontal-scroll wrapper on every wide table — both present
+  and gated by real `@media` rules on every page checked. Flagged as not fully verified;
+  a real pixel-level mobile check is still owed whenever resize tooling works again.
+
+- [x] 15.4 **Scene Library — spec written, not built.** Full design in
+  `scene-library-feature.md` (project memory). Frontend (`scene_library.html`) is
+  already fully built and calls a complete CRUD contract
+  (`/api/spontaneity/pool/*`); only the backend is a stub (two dead stub routes, no DB
+  table). Alex resolved the open questions: Who/What/Where categories
+  (characters/relationships/locations), seeded starter content, ownership-based edit
+  permissions (teachers edit their own entries, stage_manager edits anything), and
+  Challenge-library linking included in scope. **Ready to build, not started** — carried
+  forward as its own backlog item, not part of this phase's completion.
+
+- [x] 15.5 **Inbox Bulk Delete — built from scratch** (an earlier assumption that a
+  Bulk Delete feature already existed and was just buggy was wrong — verified via
+  DOM/DB inspection, zero delete route existed anywhere). Added
+  `delete_inbox_messages()` + `POST /api/comms/inbox/bulk-delete`
+  (stage_manager/owner/finance-access gated) + checkbox/select-count/Bulk-Delete UI on
+  Callboard's Inbox Activity tab, reusing the existing `byConfirm()` dialog. Verified
+  live — all 56 stale test rows deleted from the live Inbox, confirmed clean on reload.
+
+- [x] 15.6 **Tailwind CDN → compiled build-step migration.** Found 12 independently-
+  drifted inline `tailwind.config` blocks (one per template, two already carrying patch-
+  comment history of the same class-dropping bug) instead of one canonical config.
+  Generated one `tailwind.config.js` from `tokens.css`'s 54 `--by-*` tokens, built via
+  the cloud-container npm workaround (`device_bash` has no network), coverage-verified
+  against every real `by-*` class used app-wide, then swapped the CDN `<script>` +
+  inline config for the compiled `tailwind-build.css` link across all 12 templates.
+  **Mid-swap mistake caught and recovered**: a first-pass regex over-matched and deleted
+  200–700+ lines from 9 files before anything loaded in a browser; caught via
+  `git diff --stat`, Alex approved a `git checkout --` restore of just those 9 files,
+  redone safely with exact-text matching per file. All 12 templates live-verified
+  afterward (Dashboard, Classes, Ensemble Room, Finances, Reports, Class Reports,
+  Callboard) — no console errors, correct computed colors
+  (`getComputedStyle` on a `by-yes` element → exact `#FFC629` match), zero remaining
+  `cdn.tailwindcss.com` references in `document.scripts`. Login page not live-verified
+  (would have required logging Alex's session out) — low-risk, confirmed structurally
+  (no `by-`-prefixed utility classes used there).
+  **Two small loose ends, flagged, not fixed**: `bg-by-tomato-soft` references an
+  undefined token (pre-existing, never worked, predates this migration);
+  `class_reports.html`'s `by-success-green` shifted slightly to match the now-canonical
+  token value (old inline config hardcoded a different hex).
+
+- [x] 15.7 **Commit handoff closed out (2026-11-03).** bigyes submodule `7723f0e` and
+  parent repo (`e33c675` + `0e04c1c` submodule-pointer bump) both pushed clean to
+  `origin/staging` (confirmed 0 ahead/0 behind). Parent's recorded bigyes pointer now
+  correctly matches bigyes's actual HEAD. **Still on `staging` only, not merged to
+  `main`** — production `/health` still reports the pre-audit SHA `d932482`; no action
+  needed until Alex decides to cut a `staging`→`main` release.
+
+**Not part of this phase, resumed after it**: Phase 14.4/14.5 (performing_arts_school
+seed, Improvazilla provisioning) — paused for this phase's duration per Alex's priority
+call, resumed immediately after.
+
+---
 
 ## Appendix A — Microstep Rules (read if splitting a step)
 

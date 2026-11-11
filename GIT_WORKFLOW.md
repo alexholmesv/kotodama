@@ -9,6 +9,40 @@
 
 ---
 
+## Rule 0 — Who commits and pushes (read this before ANY git step)
+
+**The AI never runs `git commit` or `git push`.** It hands Alex exact copy-pasteable
+commands and Alex runs them in his own terminal. The only exception: Alex explicitly asks
+the AI to commit or push ("you commit", "commit it for me"). He does that only when he is on
+mobile. When he is on his Mac, HE commits.
+
+- "Let's commit now", "commit plan" or just "commit" is NOT an explicit ask. It means
+  "give me the commands".
+- **Every handoff block starts with `bash scripts/git-clean.sh` as its first line, every
+  time, no exception.** Never a block that starts at `cd instances/<vessel>`.
+- Vessel first, then parent. Both on `staging`. Never `main`.
+- No Claude/Anthropic references or attribution trailers in commit messages or PR text.
+- Slip on 2026-11-09: the AI committed five times itself and left `git-clean.sh` out of a
+  push block. Do not repeat it.
+
+Handoff block shape:
+
+```bash
+bash scripts/git-clean.sh
+
+cd instances/<vessel>
+git add <specific files>
+git commit -m "type(scope): description"
+git push origin staging
+
+cd ../..
+git add <specific files> instances/<vessel>
+git commit -m "type(scope): description"
+git push origin staging
+```
+
+---
+
 ## The Core Problem This Document Solves
 
 Changes that never reach production. Commits sitting on a branch that nobody

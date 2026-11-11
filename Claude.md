@@ -4,6 +4,20 @@
 
 ---
 
+## Step 0 — Mandatory reads at the START OF EVERY CHAT (before anything else, no exceptions)
+
+Read these three before any other file, command or answer, and say so in your first message:
+
+1. `Claude.md` (this file)
+2. `GIT_WORKFLOW.md` — especially **Rule 0** (who commits) at the top
+3. The project's critical-rules memory file `KOTODAMA_CRITICAL_RULES.md` (Projects/memory)
+
+**Rule 0, in one line:** the AI never runs `git commit`/`git push` unless Alex explicitly asks
+(he asks only from mobile; on his Mac he commits). Every commit handoff block begins with
+`bash scripts/git-clean.sh`. "Let's commit now" means "give me the commands".
+
+---
+
 ## Step 1 — Read AI_LAWS.md (mandatory, every session)
 
 `AI_LAWS.md` contains the universal law file for this project.
@@ -61,6 +75,8 @@ Vessel submodules under `instances/`:
 | rayfitness | github.com/alexholmesv/vessel-rayfitness |
 
 ## Git Rules — Non-Negotiable
+
+**Rule 0 (see `GIT_WORKFLOW.md`): the AI hands Alex the commit/push commands (first line `bash scripts/git-clean.sh`); it never runs `git commit`/`git push` unless he explicitly asks.**
 
 Full rules and the release procedure live in `GIT_WORKFLOW.md`. Read that file
 for anything git-related. The two laws every AI must know from memory:

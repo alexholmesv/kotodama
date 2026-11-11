@@ -17,12 +17,12 @@ Covers:
 import json
 
 import bcrypt
-from flask import Response, abort, g, jsonify, redirect, request, url_for
+from flask import Response, abort, g, jsonify, redirect, request, session, url_for
 
 from database import fetch_one, fetch_all, get_platform_db
 from shared_backend.services.tenant_service import get_tenant_config
 from vessel_engine.auth import require_vessel_auth
-from vessel_engine.context import _SUPERADMIN_EMAILS, _build_bigyes_context
+from vessel_engine.context import get_superadmin_emails, is_superadmin_email, _build_bigyes_context
 from vessel_engine.db import (
     get_activity_log,
     get_attendance_stats,
@@ -34,7 +34,6 @@ from vessel_engine.db import (
     get_dashboard_stats,
     get_payment_summary_kpi,
     get_shifts,
-    get_shows,
     get_student_trophies,
     get_students_for_messaging,
     get_terms,
@@ -42,6 +41,8 @@ from vessel_engine.db import (
     seed_default_terms,
     update_client_extended,
 )
+from vessel_engine.modules import feature_enabled
+from vessel_engine.modules.shows.db import get_shows
 from vessel_engine.renderer import render_vessel_template
 from vessel_engine.routes import vessel_bp
 from vessel_engine.routes._helpers import _actor, _can_switch_view
@@ -98,7 +99,6 @@ def _ensure_owner_client(tenant: dict, person: dict, target_role: str) -> None:
     all_students blast, etc.) naturally includes the owner.
 
     Side-effects when switching to 'student':
-      - is_volunteer is set to 1 (they can claim shifts)
       - the owner is enrolled in every active class so they receive challenges
         targeted at any class
 
@@ -152,12 +152,7 @@ def _ensure_owner_client(tenant: dict, person: dict, target_role: str) -> None:
             (client_id, full_name, email, identity, 'Company_Player'), db=db
         )
 
-    # Mark as volunteer in student mode so the shift pool is accessible
-    if target_role == 'student':
-        _exec(
-            f"UPDATE {p}_clients SET is_volunteer = 1 WHERE id = ?",
-            (client_id,), db=db
-        )
+    # No volunteer flag here: Improvazilla has no volunteers, and previewing a role must not label the owner as one.
 
     # Enroll in all active classes when acting as student or teacher so they
     # can receive/deploy challenges in any class context.
@@ -207,7 +202,7 @@ def dashboard():
             show_section=None,
             active_page='dashboard',
         )
-        ctx['shows'] = get_shows(g.tenant, upcoming_only=True)
+        ctx['shows'] = get_shows(g.tenant, upcoming_only=True) if feature_enabled(g.tenant, 'shows') else []
         return render_vessel_template('admin.html', **ctx)
 
     belt_dist = get_belt_distribution(g.tenant)
@@ -369,14 +364,20 @@ def profile():
             f"WHERE e.client_id = ? ORDER BY c.name",
             (student_id,), db=db
         )
-        # Build a name→email map for teachers so we can pass teacher_email to the template
+        # Build a name→email map for instructors so we can pass teacher_email to the template.
+        # Any active client can instruct (an admin may also teach); real teachers win name clashes.
         _teacher_email_map: dict[str, str] = {}
         for _t in fetch_all(
             f"SELECT full_name, email FROM {_p(g.tenant)}_clients "
-            f"WHERE identity = 'teacher' AND is_active = 1 AND email IS NOT NULL",
+            f"WHERE is_active = 1 AND email IS NOT NULL AND email != '' "
+            f"ORDER BY CASE WHEN identity = 'teacher' THEN 1 ELSE 0 END",
             db=_db(g.tenant)
         ):
             _teacher_email_map[(_t['full_name'] or '').strip()] = _t['email'] or ''
+
+        # An instructor with no client record or email (e.g. the owner who also teaches) is
+        # reached through this vessel's own admin inbox, never BigYes's hardcoded accounts.
+        _admin_inbox = next(iter(sorted(get_tenant_config(g.tenant).get('superadmin_emails') or [])), '')
 
         for c in rows:
             day = c.get('schedule_day') or ''
@@ -394,13 +395,13 @@ def profile():
                 'schedule': f"{day} {time}".strip() or 'TBD',
                 'teacher_name': instructor,
                 'teacher_initials': initials,
-                'teacher_email': _teacher_email_map.get(instructor.strip(), ''),
+                'teacher_email': _teacher_email_map.get(instructor.strip(), '') or _admin_inbox,
                 'start_date': '',
                 'end_date': '',
             })
 
     # Build shows + shifts for volunteer section
-    all_shows = get_shows(g.tenant)
+    all_shows = get_shows(g.tenant) if feature_enabled(g.tenant, 'shows') else []
     all_shifts = get_shifts(g.tenant)
 
     def _initials(name: str) -> str:
@@ -436,11 +437,11 @@ def profile():
     # Fetch trophies and contacts for the current student
     _check_and_award_trophies(g.tenant, person['email'])
     trophies = get_student_trophies(g.tenant, person['email'])
-    _caller_is_superadmin = person.get('email', '') in _SUPERADMIN_EMAILS
+    _caller_is_superadmin = is_superadmin_email(g.tenant, person.get('email', ''))
     _caller_identity = (g.current_identity or {}).get('identity_type', 'student')
     contacts = get_students_for_messaging(
         g.tenant, person['email'],
-        hidden_emails=None if _caller_is_superadmin else _SUPERADMIN_EMAILS,
+        hidden_emails=None if _caller_is_superadmin else get_superadmin_emails(g.tenant),
         classmates_only=(_caller_identity == 'student'),
     )
 
@@ -457,16 +458,16 @@ def profile():
         attendance_count = row['n'] if row else 0
 
         row = fetch_one(
-            f"SELECT COUNT(*) AS n FROM {p}_challenge_responses WHERE student_id = ?",
-            (student_id,), db=db
+            f"SELECT COUNT(*) AS n FROM {p}_challenge_responses WHERE student_email = ?",
+            (person['email'],), db=db
         )
         challenges_count = row['n'] if row else 0
 
         row = fetch_one(
             f"SELECT COUNT(*) AS n FROM {p}_challenge_ratings r "
             f"JOIN {p}_challenge_responses cr ON cr.id = r.response_id "
-            f"WHERE cr.student_id = ? AND r.is_favorite = 1",
-            (student_id,), db=db
+            f"WHERE cr.student_email = ? AND r.is_favorite = 1",
+            (person['email'],), db=db
         )
         challenges_wins = row['n'] if row else 0
 
@@ -501,8 +502,19 @@ def profile():
         'total_bar':         min(total_pts % 100 or (100 if total_pts >= 100 else 0), 100),
     }
 
+    my_payments = None
+    if student_id:
+        try:
+            from vessel_engine.db import class_payments as _cp
+            my_payments = _cp.student_history(g.tenant, student_id)
+            if not my_payments['payments'] and not my_payments['owed']:
+                my_payments = None
+        except Exception:
+            my_payments = None
+
     return render_vessel_template(
         'profile.html',
+        my_payments=my_payments,
         user=user,
         student_id=student_id,
         classes=shaped_classes,
@@ -520,7 +532,18 @@ def profile():
 
 @vessel_bp.route('/privacy')
 def privacy():
-    """Render the privacy policy page (public — no auth required)."""
+    """Render the privacy policy page (public — no auth required).
+
+    A signed-in visitor goes through require_vessel_auth so the page knows who they are
+    (name, avatar, role sidebar); a logged-out visitor still sees the public page.
+    """
+    if session.get('vessel_person_id') and session.get('vessel_slug') == g.tenant['vessel_slug']:
+        return _privacy_signed_in()
+    return render_vessel_template('privacy.html', active_page='privacy')
+
+
+@require_vessel_auth
+def _privacy_signed_in():
     return render_vessel_template('privacy.html', active_page='privacy')
 
 

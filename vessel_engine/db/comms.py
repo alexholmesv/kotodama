@@ -170,6 +170,35 @@ def mark_all_inbox_messages_read(tenant: dict, recipient_email: str) -> None:
     )
 
 
+def delete_inbox_messages(tenant: dict, message_ids: list[str]) -> int:
+    """Permanently delete inbox messages (and their replies) by id.
+
+    Hard delete, no undo -- used by the Callboard's Inbox Activity bulk-delete
+    tool so a stage manager can clear out test/stale messages.
+
+    Args:
+        tenant:      Vessel tenant dict.
+        message_ids: List of inbox row UUIDs to remove.
+    Returns:
+        Number of inbox rows actually deleted (ids that didn't exist are
+        silently skipped).
+    """
+    _ensure_inbox_schema(tenant)
+    ids = [m for m in (message_ids or []) if m]
+    if not ids:
+        return 0
+    p, db = _p(tenant), _db(tenant)
+    placeholders = ','.join('?' for _ in ids)
+    row = fetch_one(
+        f"SELECT COUNT(*) AS cnt FROM {p}_inbox WHERE id IN ({placeholders})",
+        ids, db=db,
+    )
+    deleted = row['cnt'] if row else 0
+    execute(f"DELETE FROM {p}_inbox_replies WHERE message_id IN ({placeholders})", ids, db=db)
+    execute(f"DELETE FROM {p}_inbox WHERE id IN ({placeholders})", ids, db=db)
+    return deleted
+
+
 def add_inbox_reply(tenant: dict, message_id: str,
                     sender_email: str, sender_name: str, body: str) -> str:
     """Append a reply to an inbox thread.

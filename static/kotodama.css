@@ -510,16 +510,35 @@ table.kt .num{font-family:var(--ff-mono);font-variant-numeric:tabular-nums;text-
   border:2px solid var(--line-ink);border-radius:var(--r-card);
   box-shadow:var(--shadow-modal);
   animation:dialogIn .35s cubic-bezier(.2,.7,.2,1) both;
+  /* FIX 2026-11-07: taller forms (Conjure New Vessel) had no height cap or
+     scroll at all, so on a short viewport the dialog grew past the bottom
+     of the screen and .dialog-foot's buttons were pushed off, unreachable
+     with no scrollbar anywhere. .dialog is now a column flexbox capped to
+     the viewport; only .dialog-body scrolls, so dialog-head and
+     dialog-foot always stay visible/pinned. The per-vessel Inscribe Runes
+     modal had patched around this with an inline style on its own
+     .dialog-body (max-height:60vh) — removed that now that the fix is
+     shared, so every current and future dialog gets it for free. */
+  max-height:85vh;display:flex;flex-direction:column;
 }
 @keyframes dialogIn{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}
 .dialog::after{content:"";position:absolute;inset:5px;border:1px solid var(--line-2);border-radius:2px;pointer-events:none}
 .dialog-head{
   padding:18px 22px 14px;border-bottom:1.5px solid var(--line-ink);
   display:flex;align-items:flex-start;justify-content:space-between;gap:16px;
+  flex:none;
 }
 .dialog-title{font-family:var(--ff-display);font-size:21px;font-weight:400;letter-spacing:.01em;color:var(--ink-0)}
-.dialog-body{padding:20px 22px;color:var(--ink-1)}
-.dialog-foot{padding:14px 22px 18px;display:flex;gap:10px;justify-content:flex-end}
+.dialog-body{padding:20px 22px;color:var(--ink-1);overflow-y:auto;flex:1 1 auto;min-height:0;}
+.dialog-foot{padding:14px 22px 18px;display:flex;gap:10px;justify-content:flex-end;flex:none;border-top:1px solid var(--line-2);}
+/* Several dialogs (Conjure New Vessel, Inscribe Runes) wrap .dialog-body +
+   .dialog-foot in a <form> rather than having them as direct .dialog
+   children — without this, .dialog's flex column above only sees
+   .dialog-head and the <form> as its two items, so .dialog-body's
+   flex-grow/scroll never had a bounded parent to scroll within. Making the
+   form itself a flex column (filling the space left after .dialog-head)
+   passes the sizing down correctly. */
+.dialog > form{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;}
 .dialog-x{width:30px;height:30px;display:grid;place-items:center;border:1px solid var(--line-2);
   border-radius:var(--r-control);color:var(--ink-mid);flex:none}
 .dialog-x:hover{border-color:var(--line-ink);color:var(--ink-0);background:var(--paper-2)}

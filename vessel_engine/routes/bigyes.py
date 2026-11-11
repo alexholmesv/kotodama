@@ -1,87 +1,53 @@
 """vessel_engine/routes/bigyes.py — BigYes-specific routes.
 
 Covers:
-  - /backstage/shows           — show management page
   - /backstage/scene-library   — scene library page
   - /ensemble-room             — teacher ensemble room
-  - /api/backstage/shows       — shows listing JSON
-  - /api/show/*                — show CRUD + finances stubs
-                                 (ticket tiers: routes/bigyes_ticket_tiers.py)
 
 Note: Challenge routes moved to vessel_engine/modules/challenges/routes.py
       Trophy routes moved to vessel_engine/modules/trophies/routes.py
+      Show routes (/backstage/shows, show CRUD, ticket tiers, show finances
+      stubs) moved to vessel_engine/modules/shows/routes.py (Phase 14.2).
       Scraper-backed sync endpoints (sync-classes, box-office/sync, sync-booking)
       live in schedule.py since they were placed there during the initial split.
 """
 
 import json
-import uuid as _uuid_mod
 
-from flask import g, jsonify, request
+from flask import g
 
 from vessel_engine.auth import require_vessel_auth
-from vessel_engine.context import DAYS_ORDER, _build_bigyes_context
+from vessel_engine.context import DAYS_ORDER
 from vessel_engine.db import (
-    create_show,
-    delete_all_shows,
-    delete_show,
     get_classes,
     get_clients_as_users,
-    get_shows,
-    log_action,
-    update_show,
 )
 from vessel_engine.renderer import render_vessel_template
 from vessel_engine.routes import vessel_bp
-from vessel_engine.routes._helpers import _actor
 
 
 # ---------------------------------------------------------------------------
 # Page routes — Backstage
 # ---------------------------------------------------------------------------
 
-@vessel_bp.route('/backstage/shows')
-@require_vessel_auth
-def backstage_shows():
-    """Render the BigYes show management page.
-
-    Builds a shows-with-cast JSON blob for the bookings panel.  Falls back
-    gracefully when the ``<p>_show_cast`` table does not yet exist.
-    """
-    from database import fetch_all as _fetch_all
-    from vessel_engine.db import _db, _p, _table_exists
-
-    ctx = _build_bigyes_context(
-        g.tenant,
-        show_roster=False,
-        show_section='shows_bookings',
-        active_page='shows',
-    )
-    p, db = _p(g.tenant), _db(g.tenant)
-
-    shows_with_cast = []
-    for show in ctx.get('shows', []):
-        cast = []
-        if _table_exists(db, f'{p}_show_cast'):
-            rows = _fetch_all(
-                f"SELECT sc.performer_id, c.full_name "
-                f"FROM {p}_show_cast sc LEFT JOIN {p}_clients c ON c.id = sc.performer_id "
-                f"WHERE sc.show_id = ?",
-                (show['id'],), db=db,
-            )
-            cast = [{'id': r['performer_id'], 'name': r['full_name'] or ''} for r in rows]
-        shows_with_cast.append({**dict(show), 'cast': cast})
-
-    ctx['shows_with_cast_json'] = json.dumps(shows_with_cast)
-    return render_vessel_template('admin.html', **ctx)
-
-
 @vessel_bp.route('/backstage/scene-library')
 @require_vessel_auth
 def backstage_scene_library():
-    """Render the BigYes scene library page."""
+    """Render the scene library page (prompt pool; BigYes's template ignores `prompts`)."""
+    from vessel_engine.db import _db, _p
+    from vessel_engine.db import scene_prompts as _sp
+    try:
+        prompts = _sp.list_prompts(_db(g.tenant), _p(g.tenant), with_owner=True)
+        _pid = (g.current_person or {}).get('id')
+        for _x in prompts:
+            _x['can_change'] = _sp.can_change(g.current_identity, _pid, _x.get('created_by'))
+            _x.pop('created_by', None)
+    except Exception:
+        prompts = []
     return render_vessel_template(
         'scene_library.html',
+        prompts=prompts,
+        categories_list=list(_sp.CATEGORIES),
         scenes=[],
         items=[],
         categories=[],
@@ -213,8 +179,25 @@ def ensemble_room():
     except Exception:
         pass  # challenges table may not exist yet on all vessels
 
+    # Calendar data for the week/month views (sessions two months back to a year ahead).
+    from vessel_engine.db.session_rsvps import get_calendar_sessions
+    calendar_json = json.dumps({
+        'classes': [{'id': c['id'], 'title': c['title'], 'day': c['schedule_day'],
+                     'time': c['schedule_time']} for c in active_classes],
+        'sessions': get_calendar_sessions(
+            g.tenant, (_today - _td(days=62)).isoformat(), (_today + _td(days=366)).isoformat()),
+    })
+
+    try:
+        from vessel_engine.db import _db as _sdb, _p as _sp_p, scene_prompts as _sp
+        scene_prompts_json = json.dumps([x for x in _sp.list_prompts(_sdb(g.tenant), _sp_p(g.tenant), include_inactive=False)])
+    except Exception:
+        scene_prompts_json = '[]'
+
     return render_vessel_template(
         'ensemble_room.html',
+        calendar_json=calendar_json,
+        scene_prompts_json=scene_prompts_json,
         classes=shaped,
         active_classes=active_classes,
         future_classes=[],
@@ -227,141 +210,3 @@ def ensemble_room():
         recent_challenges_json=json.dumps(recent_challenges),
         active_page='ensemble_room',
     )
-
-
-# ---------------------------------------------------------------------------
-# API — Shows listing
-# ---------------------------------------------------------------------------
-
-@vessel_bp.route('/api/backstage/shows')
-@require_vessel_auth
-def api_shows_list():
-    """Return all shows for the current tenant as a JSON array."""
-    shows = get_shows(g.tenant)
-    return jsonify({"ok": True, "shows": [dict(s) for s in shows]})
-
-
-# ---------------------------------------------------------------------------
-# API — Show CRUD
-# ---------------------------------------------------------------------------
-
-@vessel_bp.route('/api/show/create', methods=['POST'])
-@require_vessel_auth
-def api_show_create():
-    """Create a new show.
-
-    Expects JSON: {title, day (opt), time (opt), show_type_id (opt),
-                   date (opt), cost (opt), capacity (opt), cast_ids (opt)}.
-
-    Returns:
-        JSON {ok, show_id}.
-    """
-    data  = request.get_json(silent=True) or {}
-    title = (data.get('title') or '').strip()
-    if not title:
-        return jsonify({"ok": False, "error": "Title is required."}), 400
-
-    show_id = create_show(
-        g.tenant,
-        title=title,
-        day=data.get('day') or None,
-        time=data.get('time') or None,
-        show_type_id=data.get('show_type_id') or None,
-        date=data.get('date') or None,
-        cost=data.get('cost') or None,
-        capacity=int(data['capacity']) if data.get('capacity') else 0,
-        cast_ids=data.get('cast_ids') or [],
-    )
-    ae, an, ar = _actor()
-    log_action(g.tenant, ae, an, ar, 'show_created', f'Show "{title}" created', request.remote_addr)
-    return jsonify({"ok": True, "show_id": show_id})
-
-
-@vessel_bp.route('/api/show/update/<show_id>', methods=['POST'])
-@require_vessel_auth
-def api_show_update(show_id):
-    """Update mutable fields on a show.
-
-    Expects JSON with any subset of: {title, day, time, show_type_id, date,
-    cost, capacity, tickets_sold, revenue_override}.
-
-    Returns:
-        JSON {ok}.
-    """
-    data   = request.get_json(silent=True) or {}
-    fields = {k: v for k, v in data.items()
-              if k in {'title', 'day', 'time', 'show_type_id', 'date', 'cost',
-                       'capacity', 'tickets_sold', 'revenue_override'}}
-    if 'capacity' in fields and fields['capacity'] is not None:
-        fields['capacity'] = int(fields['capacity'])
-    if 'tickets_sold' in fields and fields['tickets_sold'] is not None:
-        fields['tickets_sold'] = int(fields['tickets_sold'])
-    update_show(g.tenant, show_id, **fields)
-    return jsonify({"ok": True})
-
-
-@vessel_bp.route('/api/show/delete/<show_id>', methods=['POST'])
-@require_vessel_auth
-def api_show_delete(show_id):
-    """Delete a single show and log the action.
-
-    Returns:
-        JSON {ok}.
-    """
-    ae, an, ar = _actor()
-    log_action(g.tenant, ae, an, ar, 'show_deleted', f'Show {show_id} deleted', request.remote_addr)
-    delete_show(g.tenant, show_id)
-    return jsonify({"ok": True})
-
-
-@vessel_bp.route('/api/shows/delete-all', methods=['POST'])
-@require_vessel_auth
-def api_shows_delete_all():
-    """Delete every show for the current tenant.
-
-    Returns:
-        JSON {ok, deleted: int}.
-    """
-    count = delete_all_shows(g.tenant)
-    return jsonify({"ok": True, "deleted": count})
-
-
-# ---------------------------------------------------------------------------
-# API — Show finances (stubs)
-# Ticket tiers live in routes/bigyes_ticket_tiers.py (persisted since 6.12b).
-# ---------------------------------------------------------------------------
-
-@vessel_bp.route('/api/show/<show_id>/finances', methods=['GET'])
-@require_vessel_auth
-def api_show_finances(show_id):
-    """Return fee ledger entries for a show (stub)."""
-    return jsonify({"ok": True, "entries": [], "total": 0})
-
-
-@vessel_bp.route('/api/show/<show_id>/finances/fee', methods=['POST'])
-@require_vessel_auth
-def api_show_finances_fee(show_id):
-    """Add an ad-hoc fee line to a show (stub — returns synthesised object).
-
-    Expects JSON: {title, fee_amount}.
-
-    Returns:
-        JSON {ok, fee}.
-    """
-    data = request.get_json(silent=True) or {}
-    fee  = {
-        "id":         str(_uuid_mod.uuid4()),
-        "title":      (data.get('title') or '').strip(),
-        "fee_amount": float(data.get('fee_amount') or 0),
-    }
-    return jsonify({"ok": True, "fee": fee})
-
-
-@vessel_bp.route('/api/finances/fee/delete/<fee_id>', methods=['POST'])
-@require_vessel_auth
-def api_finances_fee_delete(fee_id):
-    """Delete a finances fee entry (stub)."""
-    return jsonify({"ok": True})
-
-
-

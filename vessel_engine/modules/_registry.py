@@ -30,14 +30,14 @@ MODULES = {
     "challenges": {
         "name": "Challenges",
         "description": "Challenge posting, submission, and rating system",
-        "archetypes": ["school"],
+        "archetypes": ["school", "performing_arts_school"],
         "default_enabled": True,
         "gated": True,
     },
     "trophies": {
         "name": "Trophies",
         "description": "Achievement and trophy system",
-        "archetypes": ["school"],
+        "archetypes": ["school", "performing_arts_school"],
         # Trophies' UI (profile.html trophy grid) and data have been live
         # for existing vessels regardless of this registry entry (it was
         # previously commented out here, which only affected this dict's
@@ -50,15 +50,39 @@ MODULES = {
     "shifts": {
         "name": "Volunteer Shifts",
         "description": "Volunteer shift assignment, claiming, and roster management",
-        "archetypes": ["school"],
-        # The /volunteer-shifts and /backstage/volunteer-shifts page views are
-        # NOT feature-gated today (auth-only, by design — see
-        # vessel_engine/modules/shifts/routes.py's own docstring). Only the
-        # API endpoints (claim/drop/respond/admin-assign) are gated via
-        # @require_feature('shifts'). default_enabled=True matches shifts'
-        # actual current always-on behavior for existing vessels.
+        "archetypes": ["school", "performing_arts_school"],
+        # UPDATED 2026-11-08: the /volunteer-shifts and /backstage/volunteer-shifts
+        # page views are now ALSO gated via @require_feature('shifts'), same as the
+        # API endpoints — previously they were auth-only by design, which left them
+        # reachable by direct URL on any vessel regardless of the Runes flag (found
+        # via a real leak on Improvazilla, which explicitly drops this feature).
+        # default_enabled=True preserves existing behavior for vessels that already
+        # have it on (e.g. BigYes) — this does not newly turn anything off for them.
         "default_enabled": True,
         "gated": True,
+    },
+    "messaging": {
+        "name": "Messaging & Callboard",
+        "description": (
+            "Student/teacher P2P inbox, teacher bulk-message-to-class, and "
+            "stage-manager/admin callboard blasts (vessel_engine/routes/comms.py)"
+        ),
+        "archetypes": ["school", "performing_arts_school"],
+        # Fully built, functioning routes (comms.py) with ZERO @require_feature
+        # gating anywhere in that file today — this entry only makes it a real
+        # checkbox in the Conjure New Vessel modal and gets recorded into a
+        # NEW vessel's Runes features config via provision(); it does NOT yet
+        # enforce anything. default_enabled=True preserves existing live
+        # behavior (BigYes etc. all have working messaging today, with no
+        # features.messaging key in their Runes at all -- feature_enabled()
+        # defaults missing keys to False, so gating comms.py's routes BEFORE
+        # backfilling every existing vessel via `python scripts/enable_module.py
+        # <slug> messaging` would silently 404 messaging for all of them.
+        # Wiring real @require_feature('messaging') enforcement is a separate,
+        # deliberate follow-up -- not done here. See SESSION_STATE.md
+        # 2026-11-07 entry.
+        "default_enabled": True,
+        "gated": False,
     },
     # Always-on "core" features — not modules with their own routes/tables,
     # but existing admin-UI toggles (see kotodama_admin/routes.py's
@@ -69,7 +93,7 @@ MODULES = {
     "wealth_tapestry": {
         "name": "Finances",
         "description": "Financial tracking and reporting (core, always enabled)",
-        "archetypes": ["school"],
+        "archetypes": ["school", "performing_arts_school"],
         "default_enabled": True,
         "gated": False,
         "core": True,
@@ -77,7 +101,7 @@ MODULES = {
     "class_tracker": {
         "name": "Class Tracker",
         "description": "Teacher session notes, per-student notes, and student self-evaluations",
-        "archetypes": ["school"],
+        "archetypes": ["school", "performing_arts_school"],
         # New module, not yet enabled on any vessel. default_enabled=False
         # is correct here (unlike challenges/shifts/trophies above, which
         # default_enabled=True to preserve existing live behavior) — this
@@ -90,10 +114,27 @@ MODULES = {
     "client_crud": {
         "name": "Client Management",
         "description": "Roster / client record management (core, always enabled)",
-        "archetypes": ["school"],
+        "archetypes": ["school", "performing_arts_school"],
         "default_enabled": True,
         "gated": False,
         "core": True,
+    },
+    "shows": {
+        "name": "Shows",
+        "description": "Show scheduling, cast assignment, and ticket tiers",
+        # Deliberately NOT "school" here, unlike every other entry above —
+        # this is the headline distinction performing_arts_school exists
+        # for (areas/module-architecture.md): plain school/dojo/gym never
+        # offer shows at all, it isn't just toggled off. BigYes is the one
+        # live exception: it's archetype=school but has shipped shows since
+        # before the module system existed (default_enabled=True below
+        # preserves that regardless of this list — nothing reads
+        # "archetypes" at runtime yet; it's metadata for 14.3's picker).
+        # Not retroactively relabeling BigYes as performing_arts_school —
+        # out of scope for this migration, flagged in module-architecture.md.
+        "archetypes": ["performing_arts_school"],
+        "default_enabled": True,
+        "gated": True,
     },
 }
 
