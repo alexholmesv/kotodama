@@ -3,10 +3,10 @@
 KamiSama-only operations for managing tenants and creating first accounts.
 """
 import uuid
-import secrets
 from datetime import datetime
 from database import open_platform_db, open_tenant_db
 from shared_backend.auth.permissions import get_audit_actor
+from shared_backend.services.password_setup import issue_setup_token, unusable_password_hash
 
 
 def get_all_tenants() -> list[dict]:
@@ -172,15 +172,13 @@ def summon_vessel_owner(
     """
     Provision an owner account for a vessel.
 
-    New email: creates the account and returns the one-time temp password.
-    KamiSama must display it immediately — it is not stored in plaintext.
+    New email: creates a locked account (random unknown password) and returns the
+    raw one-time set-password token. The caller emails it; nobody sees a password.
 
     Email already on the platform: links that account as owner of this vessel and
     returns None (the person signs in with their existing password). Refuses the
     KamiSama account and anyone who already has access to this vessel.
     """
-    import bcrypt
-
     db = open_platform_db()
     existing = db.execute(
         "SELECT id, email, role FROM persons WHERE LOWER(email) = LOWER(?)", (email,)
@@ -199,21 +197,20 @@ def summon_vessel_owner(
         )
         return None
 
-    temp_password = secrets.token_urlsafe(12)
-    password_hash = bcrypt.hashpw(temp_password.encode(), bcrypt.gensalt(rounds=12)).decode()
     person_id = str(uuid.uuid4())
     identity_id = str(uuid.uuid4())
     now = datetime.utcnow().isoformat()
 
     db.execute(
         "INSERT INTO persons (id, email, password_hash, full_name, role, is_active, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        (person_id, email, password_hash, full_name, 'tenant_admin', 1, now)
+        (person_id, email, unusable_password_hash(), full_name, 'tenant_admin', 1, now)
     )
     db.execute(
         """INSERT INTO identities (id, person_id, tenant_slug, identity_type, can_view_finances, is_owner, created_at)
            VALUES (?, ?, ?, 'owner', 1, 1, ?)""",
         (identity_id, person_id, tenant_slug, now)
     )
+    raw_token = issue_setup_token(db, person_id)
     db.commit()
     db.close()
 
@@ -223,7 +220,40 @@ def summon_vessel_owner(
         tenant_slug=tenant_slug,
         details=f"Owner provisioned: {email} ({full_name})",
     )
-    return temp_password
+    return raw_token
+
+
+def send_owner_password_link(tenant_slug: str, person_id: str, actor_person: dict) -> dict:
+    """Issue a fresh one-time set-password token for an existing owner of this vessel.
+
+    Returns {'token', 'email', 'full_name'} so the caller can email the link.
+    The old password keeps working until the owner uses the link.
+
+    Raises ValueError if the person is not an owner of this vessel, or is KamiSama.
+    """
+    db = open_platform_db()
+    try:
+        row = db.execute(
+            """SELECT p.id, p.email, p.full_name, p.role FROM identities i
+               JOIN persons p ON p.id = i.person_id
+               WHERE i.person_id = ? AND i.tenant_slug = ? AND i.is_owner = 1""",
+            (person_id, tenant_slug),
+        ).fetchone()
+        if not row:
+            raise ValueError("No owner identity found for this person in this vessel.")
+        if row['role'] == 'kotodama_admin':
+            raise ValueError("The KamiSama account cannot be reset from here.")
+        raw_token = issue_setup_token(db, row['id'])
+        db.commit()
+    finally:
+        db.close()
+    log_platform_audit(
+        actor_email=get_audit_actor(actor_person),
+        action="send_owner_password_link",
+        tenant_slug=tenant_slug,
+        details=f"Set-password link issued for {row['email']}",
+    )
+    return {'token': raw_token, 'email': row['email'], 'full_name': row['full_name']}
 
 
 def dismiss_vessel_owner(tenant_slug: str, person_id: str, actor_person: dict) -> None:

@@ -78,6 +78,7 @@ TEACHER_CTX = dict(
     COMMON_CTX,
     active_classes=[], future_classes=[], past_classes=[],
     week_days=[], today_label="Mon",
+    recent_challenges_json="[]",  # the real route (routes/bigyes.py) always supplies this
 )
 STUDENT_CTX = dict(
     COMMON_CTX,

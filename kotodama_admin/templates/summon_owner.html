@@ -15,24 +15,6 @@
     <span style="color:var(--accent-soft);">Summon Owner</span>
   </div>
 
-  <!-- One-time credential display -->
-  {% if temp_password %}
-  <div style="background:rgba(194,150,43,.12); border:1.5px solid rgba(194,150,43,.40);
-              border-radius:var(--r-card); padding:20px; margin-bottom:22px;">
-    <p style="font-family:var(--ff-mono); font-size:10.5px; font-weight:600; letter-spacing:.20em;
-              text-transform:uppercase; color:var(--warn); margin-bottom:10px;">⚠ One-Time Credential — Copy Now</p>
-    <p class="caption" style="margin-bottom:14px;">
-      This temporary password will not be shown again. Copy it before navigating away.
-    </p>
-    <div class="panel" style="padding:12px 16px; display:flex; align-items:center; justify-content:space-between; gap:12px;">
-      <code style="font-family:var(--ff-mono); font-size:14px; letter-spacing:.08em; color:var(--ink-0);">{{ temp_password }}</code>
-      <button onclick="navigator.clipboard.writeText('{{ temp_password }}')"
-              class="btn btn-sm btn-ghost" style="flex-shrink:0;">Copy</button>
-    </div>
-    <p class="caption" style="margin-top:10px; color:var(--ink-lo);">Owner must change this on first login.</p>
-  </div>
-  {% endif %}
-
   <!-- Error -->
   {% if error %}
   <div class="flash err" style="margin-bottom:18px;">
@@ -59,7 +41,7 @@
         </button>
       </form>
       <p class="caption" style="margin-top:14px;">
-        A temporary password will be generated. An invitation email will be dispatched via Resend if configured. If the email already has a Kotodama account (other than KamiSama), that account is linked as owner instead and keeps its existing password.
+        No password is created or shown here. The owner is emailed a one-time link (expires in 72 hours) to choose their own password. If the email already has a Kotodama account (other than KamiSama), that account is linked as owner instead and keeps its existing password.
       </p>
     </div>
 
@@ -70,8 +52,8 @@
         {% for item in [
           ('Creates a <strong>persons</strong> record with role <code>tenant_admin</code>',),
           ('Creates an <strong>identity</strong> in <code>' ~ tenant.vessel_slug ~ '</code> with <code>is_owner=1</code> and <code>can_view_finances=1</code>',),
-          ('Generates a one-time temporary password (bcrypt-hashed)',),
-          ('Dispatches an owner invite email with login credentials',),
+          ('Creates the account locked; the owner sets their own password via a one-time link',),
+          ('Emails the one-time set-password link (no credentials in the email)',),
           ('Logs the action as <code>Kotodama Admin</code> in the platform audit trail',),
         ] %}
         <li class="flex gap-3">
