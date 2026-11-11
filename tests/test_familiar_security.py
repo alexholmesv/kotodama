@@ -111,7 +111,8 @@ class TestUploadHygiene:
         folder_real = os.path.realpath(provisioned_familiar['folder_path'])
         assert os.path.dirname(os.path.realpath(saved_path)) == folder_real
 
-    def test_unknown_slug_is_rejected(self):
+    def test_unknown_slug_is_rejected(self, seeded_platform):
+        # seeded_platform gives an isolated, initialised platform DB (the machine's own DB is not guaranteed).
         from shared_backend.services.familiar_edit_service import save_uploaded_file
 
         with pytest.raises(ValueError, match='No Familiar found'):
