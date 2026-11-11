@@ -48,7 +48,7 @@ def api_rsvp_import():
     class_id, day = (data.get('class_id') or '').strip(), (data.get('date') or '').strip()
     if not class_id or not day:
         return jsonify({"ok": False, "error": "class_id and date required"}), 400
-    names = ma.names_from_csv(data.get('csv') or '')
+    names = ma.entries_from_csv(data.get('csv') or '')
     if not names:
         return jsonify({"ok": False, "error": "No names found in that file."}), 400
     p, db = _p(g.tenant), _db(g.tenant)

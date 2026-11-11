@@ -62,3 +62,12 @@ def test_summary_validation_and_missing(owner_client, setup):
 
 def test_summary_requires_login(client, setup):
     assert client.get(f"/api/class/{setup['class_id']}/summary", headers=HOST).status_code in (401, 302, 403)
+
+
+def test_summary_counts_guests_in_headcount(owner_client, setup):
+    owner_client.post('/api/backstage/rsvp-import', headers=HOST,
+                      json={'class_id': setup['class_id'], 'date': DAY, 'csv': 'Name,Guests\nAya Sato,1\nNick Name,\n'})
+    data = _get(owner_client, setup['class_id']).get_json()
+    by_name = {a['name']: a for a in data['attendees']}
+    assert by_name['Aya Sato']['guests'] == 1 and by_name['Nick Name']['guests'] == 0
+    assert data['headcount'] == 3

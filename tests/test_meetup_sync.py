@@ -199,3 +199,92 @@ class TestScraperSelection:
         assert _scraper({'vessel_slug': 'bigyes'}).__name__ == 'scrape_bigyes'
         assert _scraper().__name__ == 'scrape_bigyes'
         assert _scraper({'vessel_slug': 'unknown-vessel'}).__name__ == 'scrape_bigyes'
+
+
+# --- full attendee list (gql2) ------------------------------------------------------------
+
+def _node(name, guests=0, status='YES'):
+    return {'node': {'status': status, 'guestsCount': guests, 'member': {'name': name}}}
+
+
+class _Resp:
+    def __init__(self, payload):
+        self._p = payload
+
+    def raise_for_status(self):
+        pass
+
+    def json(self):
+        return self._p
+
+
+def _page(edges, more=False, cursor=None):
+    return _Resp({'data': {'event': {'rsvps': {
+        'edges': edges, 'pageInfo': {'hasNextPage': more, 'endCursor': cursor}}}}})
+
+
+class TestFetchRsvps:
+    def test_paginates_parses_guests_and_filters_non_yes(self):
+        pages = [_page([_node('Alexander Holmes', 1), _node('Waiter', status='WAITLIST')], True, 'c1'),
+                 _page([_node('Aya Sato')])]
+        sent = []
+
+        def post(url, json=None, **kw):
+            sent.append(json['variables'])
+            return pages.pop(0)
+
+        got = sync.fetch_event_rsvps('2', post=post)
+        assert got == [{'name': 'Alexander Holmes', 'guests': 1}, {'name': 'Aya Sato', 'guests': 0}]
+        assert [v['after'] for v in sent] == [None, 'c1']
+
+    def test_graphql_errors_raise(self):
+        post = lambda *a, **k: _Resp({'errors': [{'message': 'nope'}]})
+        with pytest.raises(ValueError):
+            sync.fetch_event_rsvps('2', post=post)
+
+    def test_runaway_pagination_raises(self):
+        post = lambda *a, **k: _page([_node('A')], True, 'again')
+        with pytest.raises(ValueError):
+            sync.fetch_event_rsvps('2', post=post)
+
+
+class TestAttachRsvps:
+    def test_skips_cancelled_past_and_shows_and_counts_failures(self):
+        events = _events()
+        calls = []
+
+        def fetch(eid):
+            calls.append(eid)
+            if eid == '3':
+                raise RuntimeError('blocked')
+            return [{'name': 'A', 'guests': 0}]
+
+        failures = sync.attach_rsvps(events, fetch=fetch)
+        by_id = {e['id']: e for e in events}
+        assert sorted(calls) == ['2', '3'] and failures == 1
+        assert by_id['2']['rsvps'] == [{'name': 'A', 'guests': 0}] and by_id['3']['rsvps'] is None
+
+
+class TestSyncFullList:
+    def _sync(self, tenant, rsvps, attendees=None):
+        events = _events()
+        for e in events:
+            if e['id'] == '2':
+                e['rsvps'] = rsvps
+                if attendees is not None:
+                    e['attendees'] = attendees
+        return sync.sync_events_into(tenant, events)
+
+    def test_full_list_mirrors_meetup_with_guests_and_removes_cancellations(self, tenant):
+        self._sync(tenant, [{'name': 'Alexander Holmes', 'guests': 1}, {'name': 'Aya Sato', 'guests': 0}])
+        rows = _rows(tenant, 'SELECT meetup_name, guests FROM ' + P(tenant) + '_session_attendees ORDER BY meetup_name')
+        assert [(r['meetup_name'], r['guests']) for r in rows] == [('Alexander Holmes', 1), ('Aya Sato', 0)]
+        stats = self._sync(tenant, [{'name': 'Alexander Holmes', 'guests': 1}])
+        assert stats['signups_removed'] == 1
+        assert len(_rows(tenant, 'SELECT id FROM ' + P(tenant) + '_session_attendees')) == 1
+
+    def test_failed_fetch_keeps_existing_and_never_prunes(self, tenant):
+        self._sync(tenant, [{'name': 'Alexander Holmes', 'guests': 1}, {'name': 'Aya Sato', 'guests': 0}])
+        stats = self._sync(tenant, None, attendees=['Alexander Holmes'])
+        assert stats['signups_removed'] == 0
+        assert len(_rows(tenant, 'SELECT id FROM ' + P(tenant) + '_session_attendees')) == 2

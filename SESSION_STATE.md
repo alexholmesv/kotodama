@@ -8,6 +8,17 @@
 
 ---
 
+## 2026-11-11 (switcher fix) — Removed the 'Owner' entry from the role switcher menu (Improvazilla + performing_arts_school base.html). Owner is a hidden role; menu = Stage Manager / Teacher / Student only. `/switch-role/owner` route kept (clears override).
+
+## 2026-11-11 (meetup scraper) — Full attendee list + guests (UNCOMMITTED until released)
+
+Cause: the group events page only embeds the first 5 RSVP names per event, so most members (incl. the owner) never synced.
+Fix: `scripts/scrape_improvazilla.py` `fetch_event_rsvps` pages through `POST https://www.meetup.com/gql2` (anonymous, `after` cursor, status YES, `guestsCount`). `attach_rsvps` fills `ev["rsvps"]`; a failed fetch leaves None -> falls back to first-5 names and NEVER prunes. A full list mirrors Meetup (`prune=True` removes cancelled `source='meetup'` rows only; CSV rows are kept).
+Guests: `session_attendees.guests` (additive ALTER); shown as "Name +N" in the class summary modal, `headcount` = sum(1+guests). CSV import accepts an optional `Guests` column.
+Files: `vessel_engine/db/meetup_attendees.py`, `vessel_engine/routes/{meetup_signups,class_summary}.py`, `instances/improvazilla/templates/partials/_class_summary_modal.html` (submodule: commit to its staging first).
+Tests: added in `tests/test_meetup_sync.py`, `test_meetup_signups.py`, `test_class_summary.py`. Full suite green.
+Next: release, press Sync on production, confirm "Alexander Holmes +1", link the alias. Risk: Meetup may change the gql2 interface; the fallback + CSV import cover that.
+
 ## 2026-11-11 (role switcher) — Owners see all views; only owners add Stage Managers (UNCOMMITTED)
 
 Cause: Improvazilla/archetype `base.html` showed the role switcher only when `is_superadmin` (email listed in vessel Runes), so real owners never saw it.

@@ -28,8 +28,11 @@ def ensure_schema(db, p: str) -> None:
     db.execute(f"""CREATE TABLE IF NOT EXISTS {p}_session_attendees (
         id TEXT PRIMARY KEY, class_id TEXT NOT NULL, session_date TEXT NOT NULL,
         meetup_name TEXT NOT NULL, name_key TEXT NOT NULL, client_id TEXT,
-        source TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        source TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP, guests INTEGER NOT NULL DEFAULT 0,
         UNIQUE (class_id, session_date, name_key))""")
+    attendee_cols = {r[1] for r in db.execute(f"PRAGMA table_info({p}_session_attendees)")}
+    if "guests" not in attendee_cols:
+        db.execute(f"ALTER TABLE {p}_session_attendees ADD COLUMN guests INTEGER NOT NULL DEFAULT 0")
     cols = {r[1] for r in db.execute(f"PRAGMA table_info({p}_clients)")}
     if "meetup_name" not in cols:
         db.execute(f"ALTER TABLE {p}_clients ADD COLUMN meetup_name TEXT")
@@ -63,38 +66,71 @@ def _enroll(db, p: str, client_id: str, class_id: str) -> None:
                    (str(uuid.uuid4()), client_id, class_id))
 
 
-def record_attendees(db, p: str, class_id: str, session_date: str, names: list[str],
-                     source: str = "meetup") -> dict:
+def _entry(raw) -> tuple[str, int]:
+    """(name, guests) from a plain name or a {"name", "guests"} dict."""
+    if isinstance(raw, dict):
+        return (raw.get("name") or "").strip(), max(int(raw.get("guests") or 0), 0)
+    return (raw or "").strip(), 0
+
+
+def _prune_missing(db, p: str, class_id: str, session_date: str, keep_keys: set) -> int:
+    """Drop Meetup-sourced sign-ups for this session that are no longer on Meetup (cancelled RSVPs).
+
+    CSV / manual rows are never touched. Returns how many were removed.
+    """
+    removed = 0
+    for row_id, key in db.execute(
+            f"SELECT id, name_key FROM {p}_session_attendees "
+            f"WHERE class_id = ? AND session_date = ? AND source = 'meetup'",
+            (class_id, session_date)).fetchall():
+        if key not in keep_keys:
+            db.execute(f"DELETE FROM {p}_session_attendees WHERE id = ?", (row_id,))
+            removed += 1
+    return removed
+
+
+def record_attendees(db, p: str, class_id: str, session_date: str, names: list,
+                     source: str = "meetup", prune: bool = False) -> dict:
     """Upsert sign-ups for one session and match them. Existing manual links are kept.
 
+    Args:
+        names: plain names, or {"name", "guests"} dicts (guests = extra seats the person booked).
+        prune: when True, Meetup-sourced rows missing from `names` are removed (use only
+               after a complete, successful fetch).
+
     Returns:
-        {"added": int, "matched": int, "unmatched": int} for the names passed in.
+        {"added": int, "matched": int, "unmatched": int, "removed": int} for the names passed in.
     """
     ensure_schema(db, p)
     lookup = _lookup(db, p)
-    stats = {"added": 0, "matched": 0, "unmatched": 0}
+    stats = {"added": 0, "matched": 0, "unmatched": 0, "removed": 0}
+    seen_keys = set()
     for raw in names:
-        name = (raw or "").strip()
+        name, guests = _entry(raw)
         key = norm(name)
         if not key:
             continue
+        seen_keys.add(key)
         row = db.execute(f"SELECT id, client_id FROM {p}_session_attendees "
                          f"WHERE class_id = ? AND session_date = ? AND name_key = ?",
                          (class_id, session_date, key)).fetchone()
         client_id = (row[1] if row else None) or lookup.get(key)
         if row:
+            db.execute(f"UPDATE {p}_session_attendees SET guests = ? WHERE id = ?", (guests, row[0]))
             if client_id and not row[1]:
                 db.execute(f"UPDATE {p}_session_attendees SET client_id = ? WHERE id = ?", (client_id, row[0]))
         else:
             db.execute(f"INSERT INTO {p}_session_attendees (id, class_id, session_date, meetup_name, "
-                       f"name_key, client_id, source) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                       (str(uuid.uuid4()), class_id, session_date, name, key, client_id, source))
+                       f"name_key, client_id, source, guests) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                       (str(uuid.uuid4()), class_id, session_date, name, key, client_id, source, guests))
             stats["added"] += 1
         if client_id:
             _enroll(db, p, client_id, class_id)
             stats["matched"] += 1
         else:
             stats["unmatched"] += 1
+    if prune:
+        stats["removed"] = _prune_missing(db, p, class_id, session_date, seen_keys)
     return stats
 
 
@@ -169,14 +205,27 @@ def alias_overview(db, p: str) -> list[dict]:
         f"ORDER BY c.full_name").fetchall()]
 
 
-def names_from_csv(text: str) -> list[str]:
-    """Names from a Meetup attendee export (a 'Name' column) or a plain one-name-per-line list."""
-    text = (text or "").lstrip("﻿")
+def entries_from_csv(text: str) -> list[dict]:
+    """{"name", "guests"} rows from a Meetup attendee export (a 'Name' column, optional
+    'Guests' column) or a plain one-name-per-line list (no guests)."""
+    text = (text or "").lstrip("\ufeff")
     rows = list(csv.reader(io.StringIO(text)))
     if not rows:
         return []
     header = [h.strip().casefold() for h in rows[0]]
-    if "name" in header:
-        i = header.index("name")
-        return [r[i].strip() for r in rows[1:] if len(r) > i and r[i].strip()]
-    return [r[0].strip() for r in rows if r and r[0].strip()]
+    if "name" not in header:
+        return [{"name": r[0].strip(), "guests": 0} for r in rows if r and r[0].strip()]
+    name_col = header.index("name")
+    guest_col = header.index("guests") if "guests" in header else None
+    out = []
+    for r in rows[1:]:
+        if len(r) <= name_col or not r[name_col].strip():
+            continue
+        raw_guests = r[guest_col].strip() if guest_col is not None and len(r) > guest_col else ""
+        out.append({"name": r[name_col].strip(), "guests": int(raw_guests) if raw_guests.isdigit() else 0})
+    return out
+
+
+def names_from_csv(text: str) -> list[str]:
+    """Names only, from a Meetup attendee export or a plain one-name-per-line list."""
+    return [e["name"] for e in entries_from_csv(text)]

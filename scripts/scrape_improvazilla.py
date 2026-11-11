@@ -40,6 +40,16 @@ SHOW_TITLE_PATTERN = re.compile(r"\bshows?\b|table reservation", re.I)
 # A class only runs when this many people have signed up (owner rule, 2026-11-09).
 MIN_ATTENDEES = 6
 CURRENCY = {"JPY": "¥", "USD": "$", "EUR": "€", "GBP": "£"}
+# Full attendee list per event: Meetup's public GraphQL endpoint (the events page only embeds the
+# first 5 RSVPs). Read anonymously, no login. Unofficial: if it breaks, the CSV import is the fallback.
+GQL_URL = "https://www.meetup.com/gql2"
+RSVP_PAGE_SIZE = 100
+MAX_RSVP_PAGES = 10
+RSVP_TIMEOUT_SECONDS = 10
+RSVP_YES = "YES"
+RSVP_QUERY = ("query($id: ID!, $after: String) { event(id: $id) { rsvps(first: %d, after: $after) "
+              "{ pageInfo { hasNextPage endCursor } edges { node { status guestsCount "
+              "member { name } } } } } }" % RSVP_PAGE_SIZE)
 _NEXT_DATA = re.compile(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', re.S)
 
 
@@ -231,12 +241,25 @@ def _upsert_shows(db, p: str, shows: dict, stats: dict) -> None:
                 stats["new_shows"] += 1
 
 
+def _record_signups(db, p: str, class_id: str, ev: dict, stats: dict) -> None:
+    """Store one event's sign-ups. The full list mirrors Meetup (cancellations removed); the
+    few names embedded in the page are only a fallback and never remove anyone."""
+    full = ev.get("rsvps")
+    names = full if full is not None else ev.get("attendees")
+    if not names:
+        return
+    r = meetup_attendees.record_attendees(db, p, class_id, ev["date"], names, prune=full is not None)
+    stats["signups_matched"] += r["matched"]
+    stats["signups_unmatched"] += r["unmatched"]
+    stats["signups_removed"] += r["removed"]
+
+
 def sync_events_into(tenant: dict, events: list[dict]) -> dict:
     """Write parsed events into the vessel DB in one transaction. Idempotent."""
     p = _prefix(tenant)
     stats = dict.fromkeys(("new_classes", "updated_classes", "new_sessions", "updated_sessions",
                            "new_shows", "updated_shows", "skipped_shows", "restored_classes",
-                           "ignored_past", "signups_matched", "signups_unmatched"), 0)
+                           "ignored_past", "signups_matched", "signups_unmatched", "signups_removed"), 0)
     # Past events are not wanted for now (owner, 2026-11-09): only upcoming + cancelled upcoming.
     upcoming = [e for e in events if e["status"] != "PAST"]
     stats["ignored_past"] = len(events) - len(upcoming)
@@ -251,10 +274,7 @@ def sync_events_into(tenant: dict, events: list[dict]) -> dict:
             if class_id:
                 _upsert_sessions(db, p, class_id, evs, stats, now)
                 for ev in evs:
-                    if ev.get("attendees"):
-                        r = meetup_attendees.record_attendees(db, p, class_id, ev["date"], ev["attendees"])
-                        stats["signups_matched"] += r["matched"]
-                        stats["signups_unmatched"] += r["unmatched"]
+                    _record_signups(db, p, class_id, ev, stats)
         _upsert_shows(db, p, show_series, stats)
         db.commit()
     except Exception:
@@ -263,6 +283,54 @@ def sync_events_into(tenant: dict, events: list[dict]) -> dict:
     finally:
         db.close()
     return {"ok": True, "events_found": len(events), "synced_at": now, **stats}
+
+
+def fetch_event_rsvps(event_id: str, post=None) -> list[dict]:
+    """Everyone going to one Meetup event: [{"name", "guests"}], guests = extra seats they booked.
+
+    Pages through the whole list. Raises on HTTP errors or GraphQL errors so the caller can fall
+    back (never returns a silently partial list).
+    """
+    if post is None:
+        import requests
+        post = requests.post
+    entries, cursor = [], None
+    for _ in range(MAX_RSVP_PAGES):
+        resp = post(GQL_URL, json={"query": RSVP_QUERY, "variables": {"id": event_id, "after": cursor}},
+                    headers=HEADERS, timeout=RSVP_TIMEOUT_SECONDS)
+        resp.raise_for_status()
+        payload = resp.json()
+        if payload.get("errors"):
+            raise ValueError(f"Meetup RSVP query failed: {payload['errors'][0].get('message')}")
+        rsvps = (((payload.get("data") or {}).get("event") or {}).get("rsvps")) or {}
+        for edge in rsvps.get("edges") or []:
+            node = edge.get("node") or {}
+            name = (node.get("member") or {}).get("name")
+            if name and str(node.get("status") or RSVP_YES).upper() == RSVP_YES:
+                entries.append({"name": name.strip(), "guests": int(node.get("guestsCount") or 0)})
+        page = rsvps.get("pageInfo") or {}
+        if not page.get("hasNextPage"):
+            return entries
+        cursor = page.get("endCursor")
+    raise ValueError("Meetup RSVP list has too many pages to read safely.")
+
+
+def attach_rsvps(events: list[dict], fetch=fetch_event_rsvps) -> int:
+    """Set ev["rsvps"] (full list) on every active class event. Returns how many fetches failed.
+
+    A failed fetch leaves ev["rsvps"] = None, so the sync keeps what it already has and falls
+    back to the few names embedded in the page.
+    """
+    failures = 0
+    for ev in events:
+        if ev["status"] != "ACTIVE" or SHOW_TITLE_PATTERN.search(ev["title"]):
+            continue
+        try:
+            ev["rsvps"] = fetch(ev["id"])
+        except Exception:  # network, blocked, or Meetup changed the interface
+            ev["rsvps"] = None
+            failures += 1
+    return failures
 
 
 def fetch_html(url: str = GROUP_URL) -> str:
@@ -278,7 +346,10 @@ def scrape_classes_into(tenant: dict) -> dict:
         events = parse_events(fetch_html())
     except Exception as exc:  # network error, 403/blocked, layout change
         return {"ok": False, "error": f"Could not read Meetup: {exc}"}
-    return sync_events_into(tenant, events)
+    failures = attach_rsvps(events)
+    result = sync_events_into(tenant, events)
+    result["attendee_fetch_failed"] = failures
+    return result
 
 
 def main() -> None:

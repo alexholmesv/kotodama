@@ -58,11 +58,11 @@ def api_class_summary(class_id):
     if day:
         ma.ensure_schema(db, p)
         for r in db.execute(
-                f"SELECT a.meetup_name, a.client_id, c.full_name FROM {p}_session_attendees a "
+                f"SELECT a.meetup_name, a.client_id, a.guests, c.full_name FROM {p}_session_attendees a "
                 f"LEFT JOIN {p}_clients c ON c.id = a.client_id "
                 f"WHERE a.class_id = ? AND a.session_date = ? ORDER BY COALESCE(c.full_name, a.meetup_name)",
                 (class_id, day)):
-            attendees.append({"client_id": r["client_id"] or "", "name": r["full_name"] or r["meetup_name"], "matched": bool(r["client_id"]),
+            attendees.append({"client_id": r["client_id"] or "", "name": r["full_name"] or r["meetup_name"], "matched": bool(r["client_id"]), "guests": r["guests"] or 0,
                               "handle": r["meetup_name"] if r["client_id"] and r["full_name"] != r["meetup_name"] else "",
                               "status": marks.get(r["client_id"], "") if r["client_id"] else ""})
     source = "signups"
@@ -73,8 +73,10 @@ def api_class_summary(class_id):
                 f"WHERE e.class_id = ? ORDER BY c.full_name", (class_id,)):
             attendees.append({"client_id": r["id"], "name": r["full_name"], "matched": True, "handle": "", "status": marks.get(r["id"], "")})
 
+    headcount = sum(1 + a.get("guests", 0) for a in attendees)
     return jsonify({
         "ok": True,
+        "headcount": headcount,
         "class": {"id": class_id, "name": cls.get("name") or "", "instructor": cls.get("instructor") or "",
                   "day": cls.get("schedule_day") or "", "time": cls.get("schedule_time") or "",
                   "capacity": cls.get("capacity") or None, "min_attendees": minimum,
