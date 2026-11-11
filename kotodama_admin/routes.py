@@ -18,7 +18,7 @@ from shared_backend.auth.permissions import require_kamisama, get_audit_actor
 from shared_backend.services.superuser_service import (
     get_all_tenants, get_tenant_by_slug, get_audit_log,
     log_platform_audit, suspend_tenant, reactivate_tenant,
-    summon_vessel_owner, get_vessel_owners, dismiss_vessel_owner,
+    summon_vessel_owner, send_owner_password_link, get_vessel_owners, dismiss_vessel_owner,
 )
 from shared_backend.services.tenant_service import get_tenant_config, update_tenant_config
 from vessel_engine.modules._registry import MODULES
@@ -682,69 +682,86 @@ def inscribe_runes(slug):
 
 # ── Owner Provisioning ─────────────────────────────────────────────────────
 
+def _email_setup_link(tenant: dict, email: str, full_name: str, raw_token: str) -> None:
+    """Email the owner a one-time set-password link for this vessel."""
+    from shared_backend.services.email_service import send_owner_invite
+    from shared_backend.services.password_setup import INVITE_TTL_MINUTES, MINUTES_PER_HOUR
+
+    send_owner_invite(
+        to_email=email,
+        full_name=full_name,
+        tenant_name=tenant['name'],
+        setup_url=f"https://{tenant['subdomain']}/reset-password/{raw_token}",
+        expiry_hours=INVITE_TTL_MINUTES // MINUTES_PER_HOUR,
+    )
+
+
 @admin_bp.route('/vessels/<slug>/summon-owner', methods=['GET', 'POST'])
 @require_kamisama
 def summon_owner(slug):
     """Provision a first owner account for a vessel.
 
     Form params: email, full_name.
-    POST: Generate one-time temp password (not stored), send invite email.
+    POST: create a locked account and email a one-time set-password link.
+    No password is generated for, or shown to, KamiSama.
 
     Returns:
-        Rendered summon_owner.html with temp password (GET/POST)
+        Rendered summon_owner.html (GET/POST)
     """
-    from shared_backend.services.email_service import send_owner_invite
-
     tenant = get_tenant_by_slug(slug)
     if not tenant:
         abort(404)
 
-    temp_password = None
     error = None
-
     if request.method == 'POST':
         email = request.form.get('email', '').strip()
         full_name = request.form.get('full_name', '').strip()
-
         if not email or not full_name:
             error = 'Email and full name are both required.'
         else:
             try:
-                temp_password = summon_vessel_owner(
-                    tenant_slug=slug,
-                    email=email,
-                    full_name=full_name,
+                raw_token = summon_vessel_owner(
+                    tenant_slug=slug, email=email, full_name=full_name,
                     actor_person=g.current_person,
                 )
-                if temp_password is None:
+                if raw_token is None:
                     flash(
                         f'Existing account {email} linked as owner of "{tenant["name"]}". '
                         'They sign in with their existing password.',
                         'success'
                     )
                 else:
-                    send_owner_invite(
-                        to_email=email,
-                        full_name=full_name,
-                        tenant_name=tenant['name'],
-                        temp_password=temp_password,
-                        login_url=f"https://{tenant['subdomain']}",
-                    )
+                    _email_setup_link(tenant, email, full_name, raw_token)
                     flash(
-                        f'Owner account summoned for "{tenant["name"]}". '
-                        'Temporary password shown below — copy it now, it will not appear again.',
+                        f'Owner account created for "{tenant["name"]}". '
+                        f'A one-time set-password link was emailed to {email}.',
                         'success'
                     )
             except ValueError as exc:
                 error = str(exc)
 
-    return render_template(
-        'summon_owner.html',
-        tenant=tenant,
-        temp_password=temp_password,
-        error=error,
-        section='vessels',
-    )
+    return render_template('summon_owner.html', tenant=tenant, error=error, section='vessels')
+
+
+@admin_bp.route('/vessels/<vessel_slug>/owner/send-password-link', methods=['POST'])
+@require_kamisama
+def send_owner_link(vessel_slug):
+    """Email an existing owner a fresh one-time set-password link.
+
+    Form param: person_id. KamiSama never sees the link or any credential.
+    """
+    tenant = get_tenant_by_slug(vessel_slug)
+    if not tenant:
+        abort(404)
+
+    person_id = request.form.get('person_id', '').strip()
+    try:
+        issued = send_owner_password_link(vessel_slug, person_id, g.current_person)
+        _email_setup_link(tenant, issued['email'], issued['full_name'], issued['token'])
+        flash(f'Set-password link emailed to {issued["email"]}.', 'success')
+    except ValueError as exc:
+        flash(str(exc), 'error')
+    return redirect(url_for('admin.vessel_detail', slug=vessel_slug))
 
 
 # ── Template Forge (Archetype Management) ───────────────────────────────────

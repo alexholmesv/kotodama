@@ -267,43 +267,45 @@ def send_owner_invite(
     to_email: str,
     full_name: str,
     tenant_name: str,
-    temp_password: str,
-    login_url: str,
+    setup_url: str,
+    expiry_hours: int,
     vessel_config: dict | None = None,
 ) -> bool:
-    """Send provisional owner credentials to a newly summoned vessel owner.
+    """Send a one-time set-password link to a vessel owner.
+
+    No credential is ever included: the owner chooses their own password via
+    the link, which works once and expires.
 
     Args:
         to_email:      Recipient address.
         full_name:     Owner's display name.
         tenant_name:   Human-readable vessel name.
-        temp_password: One-time password to be changed on first login.
-        login_url:     Direct login URL for the vessel.
+        setup_url:     Fully-qualified one-time set-password URL.
+        expiry_hours:  Link lifetime shown in the email (server enforces it).
         vessel_config: Decrypted vessel config for Runes key resolution.
     """
-    subject = f"Your owner account for {tenant_name} is ready"
+    subject = f"Set your password for {tenant_name}"
     html = f"""
     <div style="font-family: sans-serif; max-width: 520px; margin: 0 auto; padding: 32px;">
       <h2 style="color: #1e1e2e;">Hello, {full_name}</h2>
-      <p>Your owner account for <strong>{tenant_name}</strong> has been provisioned.</p>
-      <table style="background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px;
-                    padding: 16px 20px; margin: 20px 0; width: 100%;">
-        <tr>
-          <td style="color: #6b7280; font-size: 13px; padding: 4px 0;">Login URL</td>
-          <td style="font-size: 13px; padding: 4px 0;">{login_url}</td>
-        </tr>
-        <tr>
-          <td style="color: #6b7280; font-size: 13px; padding: 4px 0;">Email</td>
-          <td style="font-size: 13px; padding: 4px 0;">{to_email}</td>
-        </tr>
-        <tr>
-          <td style="color: #6b7280; font-size: 13px; padding: 4px 0;">Temporary Password</td>
-          <td style="font-size: 13px; padding: 4px 0; font-family: monospace; font-weight: bold;">{temp_password}</td>
-        </tr>
-      </table>
-      <p style="color: #dc2626; font-size: 13px;">⚠ Change your password immediately after first login.</p>
+      <p>Your owner account for <strong>{tenant_name}</strong> is ready.
+         Choose your password with the button below.</p>
+      <div style="text-align: center; margin: 28px 0;">
+        <a href="{setup_url}"
+           style="background: #4f46e5; color: #fff; text-decoration: none;
+                  padding: 12px 28px; border-radius: 8px; font-weight: 600;
+                  font-size: 14px; display: inline-block;">
+          Set My Password
+        </a>
+      </div>
+      <p style="color: #6b7280; font-size: 13px;">
+        This link works once and expires in <strong>{expiry_hours} hours</strong>.
+        Your sign-in email is {to_email}.
+      </p>
       <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 24px 0;"/>
-      <p style="color: #6b7280; font-size: 12px;">Sent by the Kotodama platform administrator.</p>
+      <p style="color: #6b7280; font-size: 12px;">
+        Never share this link. No one at Kotodama can see or set your password.
+      </p>
     </div>
     """
     return _send(to_email, subject, html, vessel_config)

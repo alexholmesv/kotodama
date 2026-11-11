@@ -130,7 +130,12 @@
             {% endif %}
           </td>
           <td style="color:var(--ink-mid); font-size:13px;">{{ owner.created_at[:10] if owner.created_at else '—' }}</td>
-          <td>
+          <td style="display:flex; gap:8px;">
+            <form method="POST"
+                  action="{{ url_for('admin.send_owner_link', vessel_slug=tenant.vessel_slug) }}">
+              <input type="hidden" name="person_id" value="{{ owner.id }}">
+              <button type="submit" class="btn btn-sm btn-ghost">Send Password Link</button>
+            </form>
             <form method="POST"
                   action="{{ url_for('admin.dismiss_owner', vessel_slug=tenant.vessel_slug) }}"
                   onsubmit="return confirm('Dismiss {{ owner.full_name }} as owner? This removes their identity and platform account for this vessel.');">

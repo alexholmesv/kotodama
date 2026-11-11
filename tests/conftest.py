@@ -141,15 +141,22 @@ def vessel_owner(provisioned_vessel, seeded_platform):
     tenant, _ = provisioned_vessel
     from shared_backend.services.superuser_service import summon_vessel_owner, get_kamisama_person
     kami = get_kamisama_person()
-    temp_pw = summon_vessel_owner(
+    summon_vessel_owner(
         tenant_slug=tenant['vessel_slug'],
         email='owner@testschool.local',
         full_name='Test Owner',
         actor_person=kami,
     )
 
+    import bcrypt
     from database import open_platform_db
+    temp_pw = 'TestOwnerPass123!'
     db = open_platform_db()
+    db.execute(
+        "UPDATE persons SET password_hash = ? WHERE email = 'owner@testschool.local'",
+        (bcrypt.hashpw(temp_pw.encode(), bcrypt.gensalt()).decode(),),
+    )
+    db.commit()
     person = dict(db.execute("SELECT * FROM persons WHERE email = 'owner@testschool.local'").fetchone())
     identity = dict(db.execute(
         "SELECT * FROM identities WHERE person_id = ? AND tenant_slug = ?",

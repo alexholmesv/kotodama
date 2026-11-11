@@ -1,6 +1,6 @@
 """summon_vessel_owner: creating a new owner vs. linking an existing platform account.
 
-- New email            -> account created, one-time temp password returned
+- New email            -> account created locked, one-time set-password token returned
 - Existing email       -> account linked as owner of the vessel, returns None, password untouched
 - Email match          -> case-insensitive (no duplicate person for A@x.com vs a@x.com)
 - KamiSama email       -> refused (vessel logins exclude it), nothing written
@@ -45,10 +45,10 @@ def _summon(slug: str, email: str):
     )
 
 
-def test_new_email_creates_account_and_returns_temp_password(provisioned_vessel, seeded_platform):
+def test_new_email_creates_locked_account_and_returns_setup_token(provisioned_vessel, seeded_platform):
     tenant, _ = provisioned_vessel
-    temp_password = _summon(tenant['vessel_slug'], 'brand.new@testschool.local')
-    assert isinstance(temp_password, str) and temp_password
+    token = _summon(tenant['vessel_slug'], 'brand.new@testschool.local')
+    assert isinstance(token, str) and token
 
     db = open_platform_db()
     person = db.execute("SELECT * FROM persons WHERE email = 'brand.new@testschool.local'").fetchone()
