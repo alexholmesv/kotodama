@@ -1,0 +1,628 @@
+/* ═════════════════════════════════════════════════════════════
+   IMPROVAZILLA COMPONENTS
+   ═════════════════════════════════════════════════════════════
+   Reusable component classes and form-control resets. Loaded after
+   tokens.css, before layout.css, in base.html's CSS chain.
+
+   Moved from templates/base.html's inline <style> block (2026-07-16, phase 6.9).
+
+   2026-11-08 — REDESIGN. Alex's words: "it is UGLY and looks almost
+   exactly like bigyes." He was right: this file's shape language —
+   thick ink border + small 2-4px radius + hard UNBLURRED offset
+   shadow on every button/card/badge/modal — is structurally BigYes's
+   own .by-panel/.by-hard-shadow recipe with different hex values
+   dropped in (the "Moved from..." line above is almost certainly
+   literal copy-paste from BigYes's own file history; Improvazilla
+   didn't exist in July 2026). Fixed below:
+     - Hard offset shadows (--im-shadow-md/-lg as a default "lift")
+       are GONE from this file. Replaced with --im-ambient, a soft
+       blurred shadow — the literal opposite of the old "no blur,
+       ever" rule, which was the single biggest tell.
+     - Small-everywhere border-radius is gone from buttons/badges/
+       tabs. They're now asymmetric "ticket stub" shapes (two sharp
+       corners, two rounded) — nobody confuses a ticket for a SaaS
+       button.
+     - Cards/panels/modals get a folded-corner dog-ear (::before)
+       instead of a shadow, plus a faint paper-grain texture.
+     - Buttons/badges/tabs rest at a slight tilt and straighten on
+       hover/focus — a stamped/pasted-up motion signature BigYes
+       doesn't have.
+     - ND mode (nd-mode.css) flattens all of this back to plain
+       rectangles/no-tilt, since calm/declutter is the point there.
+   ═════════════════════════════════════════════════════════════ */
+
+/* ─────────────────────────────────────────────────────────────
+   Typography utilities
+   ───────────────────────────────────────────────────────────── */
+
+.im-display {
+  font-family: var(--im-f-display);
+  font-weight: 900;
+  line-height: 0.88;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+}
+
+.im-eyebrow {
+  font-family: var(--im-f-mono);
+  font-size: var(--im-t-eyebrow);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--im-ink-500);
+}
+
+/* Wordmark. Checked against the real Design canvas mockups
+   (StageManagerHome.dc.html, Main.dc.html) on 2026-11-04 after Alex's
+   "rehashed the BigYes logo" feedback - that first pass had already
+   removed BigYes's skewed-color-block mechanic (--im-gold-block,
+   removed above), but then wrongly applied a shadow effect to EVERY
+   wordmark instance. The mockups show two distinct treatments:
+     - Nav/sidebar wordmark (small, ~20-22px): PLAIN text, no effect.
+       .im-wordmark covers this case - intentionally a no-op rule.
+     - Hero/marquee wordmark (large, e.g. the 96px sign-in title):
+       the screen-print registration-shift shadow, gold not red
+       (--im-gold-300), see .im-wordmark-hero below. Not in use yet -
+       reserved for the login screen build. */
+.im-wordmark {
+}
+
+.im-wordmark-hero {
+  text-shadow: 4px 4px 0 var(--im-gold-300);
+}
+
+/* ─────────────────────────────────────────────────────────────
+   Dropdown menu items (role switcher, profile menu)
+   ───────────────────────────────────────────────────────────── */
+
+.im-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px;
+  font-family: var(--im-f-sans);
+  font-size: 14px;
+  color: var(--im-ink-700);
+  text-decoration: none;
+  transition: background var(--im-snap);
+}
+.im-menu-item:hover { background: var(--im-surface-200); }
+.im-menu-item.danger { color: var(--im-red-600); }
+.im-menu-item.danger:hover { background: var(--im-surface-200); }
+
+/* ─────────────────────────────────────────────────────────────
+   Select reset — BigYes design on all dropdowns
+   ───────────────────────────────────────────────────────────── */
+
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  background-color: var(--im-surface-100);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23141210'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  border: var(--im-bd-thick);
+  color: var(--im-ink-900);
+  font-family: var(--im-f-sans);
+  font-size: var(--im-t-body);
+  padding: 6px 32px 6px 10px;
+  cursor: pointer;
+  outline: none;
+}
+select:focus {
+  box-shadow: 0 0 0 2px var(--im-gold-500);
+}
+select:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   Checkbox reset — high-visibility roster checkboxes
+   Forces yellow fill (#FACC15) on :checked, hard black border at all
+   times, and an explicit dark focus ring so controls never vanish into
+   the parchment or zebra-stripe backgrounds. sr-only checkboxes
+   (toggle peers) are excluded.
+   ───────────────────────────────────────────────────────────── */
+
+input[type="checkbox"]:not(.sr-only) {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  border: 2px solid #000;
+  border-radius: 3px;
+  background: var(--im-surface-100);
+  cursor: pointer;
+  position: relative;
+  transition: background var(--im-snap), box-shadow var(--im-snap);
+  vertical-align: middle;
+}
+input[type="checkbox"]:not(.sr-only):checked {
+  background: #FACC15;
+  border-color: #000;
+}
+/* checkmark drawn as a rotated L-shape */
+input[type="checkbox"]:not(.sr-only):checked::after {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 0px;
+  width: 5px;
+  height: 9px;
+  border: 2.5px solid #000;
+  border-top: none;
+  border-left: none;
+  transform: rotate(45deg);
+}
+input[type="checkbox"]:not(.sr-only):focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px #fff, 0 0 0 4px #000;
+}
+input[type="checkbox"]:not(.sr-only):hover:not(:checked) {
+  background: var(--im-surface-300);
+}
+
+/* ─────────────────────────────────────────────────────────────
+   Select reset + BigYes chevron wrapper (legacy — kept for compat)
+   ───────────────────────────────────────────────────────────── */
+
+.im-select-wrap { position: relative; }
+.im-select-wrap > select {
+  background-image: none !important;
+  padding-right: 32px;
+}
+.im-select-wrap::after {
+  content: '';
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  width: 0; height: 0;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 5px solid var(--im-ink-500);
+}
+
+/* ─────────────────────────────────────────────────────────────
+   Sidebar nav item + hairline — centralized here (Phase 14.4b),
+   then corrected 2026-11-04 against the real Design canvas mockup
+   (StageManagerHome.dc.html: .side-link / .side-link.active).
+   ─────────────────────────────────────────────────────────────
+   First pass ported BigYes's own nav-item shape verbatim: an SVG
+   icon per link, a gold left-border active indicator, hover tint.
+   That's BigYes's device, not Improvazilla's — the mockup has no
+   icons at all (plain text links) and marks the active item with a
+   solid ink-900 pill + gold-300 text, not a border accent. Rebuilt
+   to match the mockup exactly rather than BigYes's pattern.
+   ───────────────────────────────────────────────────────────── */
+
+.hairline { border-color: var(--im-ink-900); }
+
+.nav-item {
+  display: block;
+  padding: .5rem .625rem;
+  margin-bottom: 2px;
+  border-radius: 2px;
+  color: var(--im-ink-900);
+  font-family: var(--im-f-sans);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background var(--im-snap), color var(--im-snap);
+}
+.nav-item:hover {
+  background: var(--im-surface-200);
+}
+.nav-item.active {
+  background: var(--im-ink-900);
+  color: var(--im-gold-300);
+}
+
+/* ─────────────────────────────────────────────────────────────
+   Merged Stage-Manager/Teacher home — stat grid, week strip,
+   teaching-tools panels. Ported from the real Design canvas mockup
+   (StageManagerHome.dc.html, 2026-11-04) rather than hand-designed -
+   same structure/values, centralized as classes instead of the
+   mockup's per-element inline styles.
+   ───────────────────────────────────────────────────────────── */
+
+.im-statgrid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--im-sp-4, 16px);
+}
+@media (max-width: 900px) {
+  .im-statgrid { grid-template-columns: repeat(2, 1fr); }
+}
+
+.im-statcard {
+  position: relative;
+  background: var(--im-surface-200);
+  background-image: var(--im-grain);
+  border: var(--im-bd-thick);
+  border-radius: 2px 18px 2px 2px;
+  box-shadow: var(--im-ambient);
+  padding: 16px;
+  overflow: hidden;
+}
+.im-statcard::before {
+  content: '';
+  position: absolute;
+  top: 0; right: 0;
+  width: 0; height: 0;
+  border-style: solid;
+  border-width: 0 16px 16px 0;
+  border-color: transparent var(--im-surface-100) transparent transparent;
+  filter: drop-shadow(-1px 1px 0 var(--im-line-strong));
+}
+.im-statcard .im-stat-label {
+  margin: 0;
+  font-family: var(--im-f-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .15em;
+  color: var(--im-ink-500);
+}
+.im-statcard .im-stat-value {
+  margin: 4px 0 0;
+  font-family: var(--im-f-display);
+  font-size: 36px;
+  color: var(--im-ink-900);
+}
+.im-statcard .im-stat-value.im-accent { color: var(--im-red-600); }
+
+.im-weekstrip {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 8px;
+}
+@media (max-width: 900px) {
+  .im-weekstrip { grid-template-columns: repeat(2, 1fr); }
+}
+
+.im-daycell {
+  background: var(--im-surface-200);
+  border: 1.5px solid var(--im-line-strong, rgba(27,21,17,.42));
+  border-radius: 4px;
+  padding: 8px;
+  min-height: 90px;
+  box-sizing: border-box;
+}
+.im-daycell.im-today {
+  background: var(--im-gold-300);
+}
+.im-daycell .im-day-label {
+  font-family: var(--im-f-mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--im-ink-500);
+}
+.im-daycell.im-today .im-day-label { color: var(--im-red-700); }
+
+.im-classchip {
+  background: var(--im-gold-500);
+  border: 1px solid var(--im-ink-900);
+  border-radius: 2px;
+  padding: 4px 6px;
+  font-size: 12px;
+  margin-bottom: 4px;
+  color: var(--im-ink-900);
+}
+
+.im-panel {
+  position: relative;
+  background: var(--im-surface-200);
+  background-image: var(--im-grain);
+  border: var(--im-bd-thick);
+  border-radius: 2px 22px 2px 2px;
+  box-shadow: var(--im-ambient);
+  padding: 24px;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.im-panel::before {
+  content: '';
+  position: absolute;
+  top: 0; right: 0;
+  width: 0; height: 0;
+  border-style: solid;
+  border-width: 0 20px 20px 0;
+  border-color: transparent var(--im-surface-100) transparent transparent;
+  filter: drop-shadow(-1px 1px 0 var(--im-line-strong));
+}
+.im-panel.im-panel-alert { border-color: var(--im-red-700); }
+
+/* ─────────────────────────────────────────────────────────────
+   Hero — the Design Standards doc's sunburst/halftone background,
+   used on the login screen only. Ported from the real Design canvas
+   mockup (Main.dc.html) 2026-11-06. Everywhere else (admin/dashboard
+   screens) only gets the toned-down sitewide wash in layout.css's
+   body rule - this is the full-strength version.
+   ───────────────────────────────────────────────────────────── */
+
+.im-stage {
+  min-height: 900px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 64px 24px;
+  box-sizing: border-box;
+  /* WHY: owner 2026-11-09 wants the red/gold sunburst back on the login stage (plain gold removed it by mistake). */
+  background-image:
+    repeating-conic-gradient(from 0deg at 50% 38%, var(--im-red-600) 0deg 9deg, var(--im-gold-500) 9deg 18deg),
+    radial-gradient(circle, rgba(27, 21, 17, .35) 1px, transparent 1.3px);
+  background-size: auto, 6px 6px;
+  background-blend-mode: normal, multiply;
+  overflow: hidden;
+}
+
+/* PosterPhoto — still an open question as of 2026-11-06. Two attempts
+   on the login screen's feature-image slot were both rejected: a real
+   stock photo ("I don't want pics of random people"), then an original
+   comic-ink + halftone-dot illustration of a performer ("remove the
+   black figures, they're embarrassing"). The login screen currently
+   has no feature-image element at all - removed outright rather than
+   guessing a third time. No component/class for this exists right now;
+   resolve what (if anything) goes here with Alex before reintroducing
+   one. */
+
+
+/* ─────────────────────────────────────────────────────────────
+   Phase 14.4 continued (2026-11-06, background MVP push) — shared
+   table/badge/button/card primitives needed by the remaining
+   screens (Performers, Classes, Callboard, Finances, Reports,
+   Class Reports, Activity Log, Scene Library, Shows, Shifts,
+   Account Config, Student Profile). Values/shapes ported directly
+   from the real Design canvas mockups (one class per repeated
+   pattern across mockups), not hand-invented.
+   ───────────────────────────────────────────────────────────── */
+
+.im-btn-outline, .im-btn-primary, .im-btn-danger {
+  display: inline-block;
+  font-family: var(--im-f-mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  cursor: pointer;
+  white-space: nowrap;
+  border: var(--im-bd-thick);
+  border-radius: 2px 14px 2px 14px;
+  transform: rotate(var(--im-tilt-1));
+  transition: transform var(--im-snap), filter var(--im-snap);
+}
+.im-btn-outline {
+  background: var(--im-surface-200);
+  padding: 8px 14px;
+  color: var(--im-ink-900);
+}
+.im-btn-primary {
+  background: var(--im-gold-500);
+  padding: 8px 16px;
+  color: var(--im-on-gold);
+}
+.im-btn-danger {
+  background: var(--im-red-600);
+  padding: 10px 18px;
+  letter-spacing: .08em;
+  color: var(--im-on-red);
+}
+.im-btn-outline:hover, .im-btn-primary:hover, .im-btn-danger:hover {
+  transform: rotate(0deg) translateY(-2px);
+  filter: brightness(1.04);
+}
+.im-btn-outline:active, .im-btn-primary:active, .im-btn-danger:active {
+  transform: rotate(0deg) translateY(1px);
+  filter: brightness(0.97);
+}
+.im-btn-outline:focus-visible, .im-btn-primary:focus-visible, .im-btn-danger:focus-visible {
+  outline: none;
+  box-shadow: var(--im-shadow-glow-gold);
+}
+
+.im-table { width: 100%; border-collapse: collapse; background: var(--im-surface-200); border: var(--im-bd-thick); box-shadow: var(--im-ambient); border-radius: var(--im-r-md); overflow: hidden; }
+.im-table th { text-align: left; font-family: var(--im-f-mono); font-size: 11px; font-weight: 700; letter-spacing: .12em; color: var(--im-ink-500); background: var(--im-surface-300); padding: 10px 14px; border-bottom: 2px dashed var(--im-line-strong); }
+.im-table td { padding: 12px 14px; border-bottom: 1px solid var(--im-line); font-size: 14px; }
+.im-table tr:last-child td { border-bottom: none; }
+
+.im-badge { font-family: var(--im-f-mono); font-size: 11px; font-weight: 700; letter-spacing: .08em; padding: 3px 9px; border-radius: 1px 8px 1px 8px; border: 1.5px solid var(--im-ink-900); display: inline-block; transform: rotate(var(--im-tilt-1)); }
+.im-badge-teal { background: var(--im-teal-600); color: #fff; border-color: var(--im-ink-900); }
+.im-badge-gold { background: var(--im-gold-300); color: var(--im-ink-900); }
+.im-badge-surface { background: var(--im-surface-200); color: var(--im-ink-900); }
+.im-badge-red { background: var(--im-red-600); color: #fff; border-color: var(--im-ink-900); }
+.im-status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 999px; margin-right: 6px; }
+
+.im-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: var(--im-surface-200); border: 2px dashed var(--im-line-strong); border-radius: var(--im-r-md); padding: 64px 24px; text-align: center; }
+
+.im-shiftcard { background: var(--im-surface-200); background-image: var(--im-grain); border: var(--im-bd-thick); box-shadow: var(--im-ambient); border-radius: 2px 16px 2px 2px; padding: 16px; }
+
+.im-tab { font-family: var(--im-f-mono); font-size: 12px; font-weight: 700; letter-spacing: .08em; padding: 8px 14px; border-radius: 2px 10px 2px 10px; border: 1.5px solid var(--im-ink-900); background: var(--im-surface-200); display: inline-block; transition: transform var(--im-snap); }
+.im-tab.active { background: var(--im-ink-900); color: var(--im-gold-300); }
+
+.im-filterbar input, .im-filterbar select { font-family: var(--im-f-sans); font-size: 13px; padding: 8px 10px; border: var(--im-bd-soft, 1.5px solid var(--im-line-strong)); border: 1.5px solid var(--im-line-strong); border-radius: var(--im-r-sm); background: #fff; }
+
+.im-ribbon { background: var(--im-night); color: var(--im-night-on); border-radius: 2px 20px 2px 2px; padding: 24px; box-shadow: var(--im-ambient); }
+.im-achv { width: 56px; height: 56px; border-radius: 999px; background: var(--im-gold-300); border: var(--im-bd-thick); display: flex; align-items: center; justify-content: center; font-family: var(--im-f-display); font-size: 20px; }
+
+.im-form-label { font-family: var(--im-f-mono); font-size: var(--im-t-label, 12px); font-weight: 700; letter-spacing: .1em; color: var(--im-ink-700); display: block; margin-bottom: 6px; }
+/* 2026-11-08 — was a hardcoded 10px that ignored --im-t-label entirely, so ND
+   mode's type-ramp override (nd-mode.css, --im-t-label: 13px) had no effect on
+   labels anywhere in the app -- Alex: "text is EXTREMELY small right now,
+   unreadable." Now reads the var (12px default, up from the old flat 10px;
+   15px under ND mode -- see nd-mode.css's bumped --im-t-label below). */
+.im-input, .im-textarea, .im-select {
+  width: 100%; box-sizing: border-box; font-family: var(--im-f-sans); font-size: 14px;
+  padding: 10px; border: 1.5px solid var(--im-line-strong); border-radius: var(--im-r-sm);
+  background: #fff; margin-bottom: 14px; color: var(--im-ink-900);
+}
+
+/* ─────────────────────────────────────────────────────────────
+   Slide-over panel (im-slideover) — right-edge panel that slides
+   in from off-screen, same mechanism as BigYes's .by-panel/
+   .by-panel-inner (see nd-wizard.js, which this vessel's copy also
+   targets via .im-slideover-inner). Added 2026-11-07 for the Add
+   Performer drawer; reusable for any future right-side form panel.
+   Under ND mode, nd-mode.css overrides this into a centered modal
+   instead of a side slide-over — see that file's own comment.
+   ───────────────────────────────────────────────────────────── */
+.im-slideover {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  overflow: hidden;
+}
+.im-slideover-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(27, 21, 17, .5);
+}
+.im-slideover-inner {
+  position: absolute;
+  top: 0; right: 0; bottom: 0;
+  width: 100%;
+  max-width: 440px;
+  display: flex;
+  flex-direction: column;
+  background: var(--im-surface-200);
+  background-image: var(--im-grain);
+  border-left: var(--im-bd-thick);
+  box-shadow: var(--im-ambient);
+  transform: translateX(100%) rotate(0deg);
+  transition: transform 260ms cubic-bezier(.2,.8,.2,1.2);
+}
+.im-slideover.open .im-slideover-inner {
+  transform: translateX(0) rotate(0deg);
+  animation: im-tape-settle 320ms cubic-bezier(.2,.8,.2,1.2);
+}
+@keyframes im-tape-settle {
+  0%   { transform: translateX(0) rotate(var(--im-tilt-2)); }
+  100% { transform: translateX(0) rotate(0deg); }
+}
+/* "taped to the wall" corner accents */
+.im-slideover-inner::before,
+.im-slideover-inner::after {
+  content: '';
+  position: absolute;
+  width: 46px;
+  height: 20px;
+  background: rgba(242, 200, 105, .55);
+  border: 1px solid rgba(27, 21, 17, .25);
+  z-index: 1;
+  pointer-events: none;
+}
+.im-slideover-inner::before {
+  top: -8px; left: 28px;
+  transform: rotate(-5deg);
+}
+.im-slideover-inner::after {
+  top: -8px; right: 28px;
+  transform: rotate(4deg);
+}
+
+
+/* ── Sign-up progress bar (classes: progress toward the minimum attendees) ── */
+.im-progress { height: 8px; min-width: 96px; margin: 4px 0 6px; background: var(--im-surface-200); border: 1.5px solid var(--im-ink-900); border-radius: 4px; overflow: hidden; }
+.im-progress > span { display: block; height: 100%; background: var(--im-gold-500); }
+.im-progress.is-confirmed > span { background: var(--im-teal-600, #2E7D6B); }
+
+/* ── App-native confirm / alert dialogs (im-dialog.js) ── */
+.im-dialog-overlay {
+  position: fixed; inset: 0; z-index: 10000;
+  display: flex; align-items: center; justify-content: center; padding: 16px;
+  background: rgba(27, 21, 17, .55);
+}
+.im-dialog {
+  width: 100%; max-width: 420px; box-sizing: border-box;
+  background: var(--im-paper-100, #FBF0D2); color: var(--im-ink-900);
+  border: 2px solid var(--im-ink-900); border-radius: 6px; padding: 22px 22px 18px;
+  box-shadow: 6px 6px 0 var(--im-ink-900);
+}
+.im-dialog-title { margin: 0 0 8px; font-family: var(--im-f-display); font-size: 20px; }
+.im-dialog-msg { margin: 0 0 18px; font-size: 14px; line-height: 1.5; white-space: pre-wrap; }
+.im-dialog-actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
+.im-dialog-actions > button { min-height: 44px; }
+
+/* ── Top-bar logo: heavy lettering over a red/gold sunburst ── */
+.im-logo {
+  display: inline-flex; align-items: center; flex-shrink: 1; min-width: 0;
+  height: 44px; padding: 0 16px; margin: 0 12px 0 0; overflow: hidden;
+  border: var(--im-bd-thick); border-radius: 3px; box-shadow: var(--im-shadow-sm);
+  text-decoration: none;
+  background: repeating-conic-gradient(from -3deg at 50% 150%,
+              var(--im-red-600) 0deg 6deg, var(--im-gold-500) 6deg 12deg);
+}
+.im-logo-text {
+  font-family: var(--im-f-display); font-size: 26px; line-height: 1; letter-spacing: .05em;
+  white-space: nowrap; color: var(--im-ink-900);
+  -webkit-text-stroke: 3px var(--im-paper-100, #FBF0D2); paint-order: stroke fill;
+  text-shadow: 2px 2px 0 rgba(27, 21, 17, .45);
+  transform: skewX(-7deg) rotate(-1.5deg);
+  filter: url(#im-rough);
+}
+.im-logo:hover { box-shadow: var(--im-shadow-md); transform: translate(-1px, -1px); }
+.im-logo:focus-visible { outline: 3px solid var(--im-ink-900); outline-offset: 2px; }
+@media (max-width: 640px) {
+  .im-logo { height: 36px; padding: 0 10px; margin-right: 8px; }
+  .im-logo-text { font-size: 18px; -webkit-text-stroke-width: 2.5px; }
+}
+@media (prefers-reduced-motion: reduce) { .im-logo:hover { transform: none; } }
+
+/* Language switcher (top bar): EN | 日本語 segmented toggle */
+.im-lang { display: inline-flex; border: var(--im-bd-thick); background: var(--im-surface-100); }
+.im-lang-opt { padding: 5px 10px; font-family: var(--im-f-mono); font-size: 11px; font-weight: 700; letter-spacing: .08em;
+  color: var(--im-ink-900); text-decoration: none; line-height: 1; min-height: 28px; display: inline-flex; align-items: center; }
+.im-lang-opt + .im-lang-opt { border-left: var(--im-bd-thick); }
+.im-lang-opt:hover { background: var(--im-gold-300, #F2C869); }
+.im-lang-opt.is-active { background: var(--im-ink-900); color: var(--im-surface-100); }
+/* Session toggle under a class name: a real, bordered, tappable pill */
+.im-pillbtn { white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; padding: 6px 14px; min-height: 36px;
+  font-family: var(--im-f-mono); font-size: 13px; font-weight: 700; letter-spacing: .04em; cursor: pointer;
+  color: var(--im-ink-900); background: var(--im-surface-100); border: var(--im-bd-thick); border-radius: 999px; }
+.im-pillbtn:hover, .im-pillbtn:focus-visible { background: var(--im-gold-300, #F2C869); }
+.im-pillbtn[aria-expanded="true"] { background: var(--im-ink-900); color: var(--im-surface-100); }
+
+.im-pillbtn .im-chev { font-size: 18px; line-height: 1; font-weight: 700; }
+
+/* Buttons never get tiny: a floor on click/touch target size (text size is left as designed). */
+button, [role="button"], .im-btn-primary, .im-btn-outline { min-height: 32px; }
+
+
+/* Spontaneity Engine (Ensemble Room) — modelled on the BigYes warm-up draw */
+.im-spont-icon { width: 32px; height: 32px; display: grid; place-items: center; border: var(--im-bd); border-radius: 6px; background: var(--im-gold-300, #F2C869); font-size: 16px; }
+.im-spont-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 20px; margin-top: 16px; }
+@media (max-width: 760px) { .im-spont-grid { grid-template-columns: minmax(0, 1fr); } }  /* plain 1fr let long lines push the board off a phone screen */
+.im-spont-board { border: 1.5px solid var(--im-line-strong); background: var(--im-surface-100); padding: 16px; }
+.im-spont-people { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 6px 0 14px; min-height: 40px; }
+.im-spont-person { display: inline-flex; align-items: center; gap: 8px; font-family: var(--im-f-display); font-size: 20px; }
+.im-spont-amp { font-family: var(--im-f-display); font-size: 18px; color: var(--im-ink-300); }
+.im-spont-empty { font-size: 14px; color: var(--im-ink-500); }
+.im-av { width: 34px; height: 34px; border-radius: 50%; display: inline-grid; place-items: center; border: 1.5px solid var(--im-ink-900); font-family: var(--im-f-mono); font-size: 12px; font-weight: 700; color: var(--im-ink-900); }
+.im-av-a { background: linear-gradient(135deg, #FBBF24, #F472B6); }
+.im-av-b { background: linear-gradient(135deg, #818CF8, #FBBF24); }
+.im-spont-row { padding: 10px 0; border-top: 1px dashed var(--im-line-strong); }
+.im-spont-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.im-reel-slot { flex: 1; min-width: 0; height: 38px; overflow: hidden; }
+.im-reel-slot-text { height: auto; min-height: 38px; }
+.im-reel { transition: transform .9s cubic-bezier(.2, .8, .2, 1); }
+.im-reel-item { height: 38px; line-height: 38px; font-family: var(--im-f-display); font-size: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.im-reel-final, .im-reel-slot-text .im-reel-item { height: auto; line-height: 1.3; white-space: normal; font-size: 20px; }
+.im-spont-reroll { width: 36px; height: 36px; flex: none; cursor: pointer; font-size: 18px; border: 1.5px solid var(--im-ink-900); border-radius: 50%; background: var(--im-surface-200); color: var(--im-ink-900); }
+.im-spont-reroll:hover, .im-spont-reroll:focus-visible { background: var(--im-gold-300, #F2C869); }
+.im-spont-filters { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.im-spont-check { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; font-size: 15px; }
+.im-spont-history { list-style: none; margin: 8px 0 0; padding: 0; font-size: 14px; color: var(--im-ink-500); display: grid; gap: 4px; }
+.im-spont-history li { overflow-wrap: anywhere; }  /* wrap, never clip: these lines are the point */
+@media (prefers-reduced-motion: reduce) { .im-reel { transition: none; } }
+
+/* Paid / unpaid / free toggles in the class summary */
+.im-pay { min-height: 32px; padding: 4px 12px; border-radius: 999px; border: var(--im-bd); background: var(--im-surface-100); color: var(--im-ink-900);
+  font-family: var(--im-f-mono); font-size: 13px; font-weight: 700; letter-spacing: .04em; cursor: pointer; white-space: nowrap; }
+.im-pay:hover, .im-pay:focus-visible { background: var(--im-gold-300, #F2C869); }
+.im-pay.is-paid { background: var(--im-teal-600, #2E7D6B); color: #fff; }
+.im-pay.is-free { background: var(--im-gold-300, #F2C869); }
+.im-pay.is-part { border-style: dashed; }
+.im-pay.is-small { font-size: 12px; padding: 4px 10px; opacity: .85; }
+
+.im-pay.im-fp[aria-pressed="true"] { background: var(--im-ink-900); color: var(--im-surface-100); }
