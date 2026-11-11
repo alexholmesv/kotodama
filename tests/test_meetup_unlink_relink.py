@@ -50,3 +50,12 @@ def test_unlink_frees_signup_named_like_the_member_so_it_can_move(world):
     data = _aliases(c)
     assert [p for p in data['people'] if p['id'] == me][0]['signups'] == 0
     assert any(u['meetup_name'] == 'Alexander Holmes' for u in data['unmatched'])
+
+
+def test_release_frees_full_name_signups_when_no_alias_is_set(world):
+    """Owner bug 2b: already-unlinked member whose sign-up is held by their real name can still release it."""
+    c, cid, me = world
+    c.post('/api/backstage/rsvp-import', headers=HOST, json={'class_id': cid, 'date': DAY, 'csv': 'Name,Guests\nAlexander Holmes,0\n'})
+    assert _post(c, '/api/person/meetup-name', {'person_id': me, 'meetup_name': ''})['detached'] == 0   # plain save never detaches
+    assert _post(c, '/api/person/meetup-name', {'person_id': me, 'meetup_name': '', 'release': True})['detached'] == 1
+    assert any(u['meetup_name'] == 'Alexander Holmes' for u in _aliases(c)['unmatched'])

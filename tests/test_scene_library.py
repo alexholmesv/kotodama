@@ -63,3 +63,37 @@ def test_teacher_changes_only_own_prompts():
     assert not c({'identity_type': 'student'}, 'p1', 'p1')
     # an owner previewing Teacher gets teacher rights, not owner rights
     assert not c({'identity_type': 'teacher', 'is_owner': 1}, 'p1', 'p2')
+
+
+def test_seed_prompts_is_idempotent_and_ownerless(db):
+    items = [{'category': 'Location', 'text': 'Elevator ride'}, {'category': 'Emotion', 'text': 'Smug'}]
+    sp.add_prompt(db, 'x', 'elevator  RIDE', 'Location', 'someone')
+    assert sp.seed_prompts(db, 'x', items) == {'added': 1, 'skipped': 1}
+    assert sp.seed_prompts(db, 'x', items) == {'added': 0, 'skipped': 2}
+    owners = {r['text']: r.get('created_by') for r in sp.list_prompts(db, 'x', with_owner=True)}
+    assert owners['Smug'] is None
+
+
+def test_improvazilla_seed_file_is_valid():
+    import os
+    items = sp.load_seed_file(os.path.join('instances', 'improvazilla'))
+    assert len(items) == 64 and not {i['text'] for i in items} & {'Elevator', 'Frenemies'}
+    assert sp.seed_prompts(sqlite3.connect(':memory:'), 'x', items)['added'] == 64   # every entry passes validation
+
+
+def test_seed_route_without_a_seed_file_is_404(owner_client):
+    assert owner_client.post('/api/scenes/seed-starter', headers=HOST).status_code == 404
+
+
+def test_bulk_delete_and_seed_only_into_empty_library(db):
+    ids = [sp.add_prompt(db, 'x', f'p{i}', 'Prompt') for i in range(3)]
+    assert sp.delete_prompts(db, 'x', ids[:2] + ['ghost', ids[0]]) == 2
+    assert [r['text'] for r in sp.list_prompts(db, 'x')] == ['p2']
+
+
+def test_bulk_delete_route_and_validation(owner_client):
+    a = owner_client.post('/api/scenes/add', headers=HOST, json={'text': 'One', 'category': 'Prompt'}).get_json()['id']
+    b = owner_client.post('/api/scenes/add', headers=HOST, json={'text': 'Two', 'category': 'Prompt'}).get_json()['id']
+    assert owner_client.post('/api/scenes/bulk-delete', headers=HOST, json={'ids': []}).status_code == 400
+    assert owner_client.post('/api/scenes/bulk-delete', headers=HOST, json={'ids': [a, b]}).get_json()['deleted'] == 2
+    assert owner_client.get('/api/scenes', headers=HOST).get_json()['prompts'] == []

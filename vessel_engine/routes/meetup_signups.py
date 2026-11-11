@@ -71,7 +71,7 @@ def api_person_meetup_name():
     if not db.execute(f"SELECT 1 FROM {p}_clients WHERE id = ?", (pid,)).fetchone():
         return jsonify({"ok": False, "error": "Person not found."}), 404
     alias = (data.get('meetup_name') or '').strip()
-    result = ma.set_alias(db, p, pid, alias)
+    result = ma.set_alias(db, p, pid, alias, release=bool(data.get('release')))
     db.commit()
     ae, an, ar = _actor()
     log_action(g.tenant, ae, an, ar, 'meetup_alias_set' if alias else 'meetup_alias_cleared',

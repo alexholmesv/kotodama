@@ -168,16 +168,16 @@ def link_attendee(db, p: str, attendee_id: str, client_id: str) -> bool:
     return True
 
 
-def set_alias(db, p: str, client_id: str, alias: str) -> dict:
+def set_alias(db, p: str, client_id: str, alias: str, release: bool = False) -> dict:
     """Set (or, if blank, clear) a member's Meetup alias and re-match waiting sign-ups.
 
-    Blank = unlink. Returns {"matched": n sign-ups newly linked, "detached": n sign-ups sent back to review}.
+    Blank = unlink; `release` also frees full-name matches when no alias is set. Returns {"matched": n sign-ups newly linked, "detached": n sign-ups sent back to review}.
     """
     ensure_schema(db, p)
     alias = (alias or "").strip()
     old = db.execute(f"SELECT meetup_name, full_name FROM {p}_clients WHERE id = ?", (client_id,)).fetchone()
     out = {"matched": 0, "detached": 0}
-    if old and not alias and (old[0] or "").strip():
+    if old and not alias and (release or (old[0] or "").strip()):
         # Explicit unlink: every sign-up held by the old alias OR the member's real name goes back to
         # review, so the handle can be claimed by someone else (e.g. a name that equals a login name).
         keys = {norm(old[0]), norm(old[1])} - {""}

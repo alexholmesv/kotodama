@@ -3,6 +3,8 @@
 One table per vessel, created on first use (additive, idempotent). Callers pass an open sqlite
 connection `db` and prefix `p` (same convention as meetup_attendees) and commit.
 """
+import json
+import os
 import uuid
 
 CATEGORIES = ("Prompt", "Location", "Relationship", "Emotion", "Object")
@@ -85,3 +87,39 @@ def delete_prompt(db, p: str, prompt_id: str) -> bool:
     ensure_schema(db, p)
     cur = db.execute(f"DELETE FROM {p}_scene_prompts WHERE id = ?", (prompt_id,))
     return cur.rowcount > 0
+
+
+SEED_FILENAME = "scene_prompts_seed.json"
+
+
+def load_seed_file(vessel_dir: str) -> list[dict]:
+    """Starter prompts a vessel ships as `scene_prompts_seed.json` ([{category, text}]); [] if it has none."""
+    path = os.path.join(vessel_dir, SEED_FILENAME)
+    if not os.path.isfile(path):
+        return []
+    with open(path, encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def seed_prompts(db, p: str, items: list[dict]) -> dict:
+    """Insert starter prompts (no owner), skipping any whose category + text already exist."""
+    ensure_schema(db, p)
+    have = {(c, " ".join(t.split()).casefold()) for c, t in
+            db.execute(f"SELECT category, text FROM {p}_scene_prompts")}
+    added = skipped = 0
+    for it in items:
+        text, category = _clean(it.get("text"), it.get("category"))
+        if (category, text.casefold()) in have:
+            skipped += 1
+            continue
+        add_prompt(db, p, text, category, None)
+        have.add((category, text.casefold()))
+        added += 1
+    return {"added": added, "skipped": skipped}
+
+
+def delete_prompts(db, p: str, prompt_ids: list[str]) -> int:
+    """Delete several prompts at once; returns how many existed."""
+    ensure_schema(db, p)
+    ids = [i for i in dict.fromkeys(prompt_ids) if isinstance(i, str) and i]
+    return sum(db.execute(f"DELETE FROM {p}_scene_prompts WHERE id = ?", (i,)).rowcount for i in ids)
