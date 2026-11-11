@@ -33,10 +33,12 @@
       <p class="caption">Language switcher in the navbar. Auto = shown when the vessel has 2+ languages compiled.</p>
     </div>
 {% set _ml = rune_cfg.get('allow_multilang') %}
-    <select name="allow_multilang" class="rune" style="max-width:120px;">
-      <option value="auto" {% if _ml is none %}selected{% endif %}>Auto</option>
-      <option value="on" {% if _ml is sameas true %}selected{% endif %}>On</option>
-      <option value="off" {% if _ml is sameas false %}selected{% endif %}>Off</option>
-    </select>
+    <div class="field" style="margin:0; width:120px; flex-shrink:0;">
+      <select name="allow_multilang" aria-label="Language switcher">
+        <option value="auto" {% if _ml is none %}selected{% endif %}>Auto</option>
+        <option value="on" {% if _ml is sameas true %}selected{% endif %}>On</option>
+        <option value="off" {% if _ml is sameas false %}selected{% endif %}>Off</option>
+      </select>
+    </div>
   </div>
 </div>
