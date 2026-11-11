@@ -1,0 +1,409 @@
+/* ═══════════════════════════════════════════════════════════════
+   ND MODE — Improvazilla
+   ═══════════════════════════════════════════════════════════════
+   Ported from instances/bigyes/static/css/nd-mode.css (2026-11-07),
+   as part of fixing the Add Performer drawer + discovering this
+   whole pipeline was missing (base.html linked this file and
+   static/js/nd-wizard.js/nd-celebrate.js, but none of the three
+   existed in this vessel's static/ folder until now).
+
+   SCOPE OF THIS PORT — read before adding to this file:
+   This covers the three PORTABLE pieces of BigYes's nd-mode.css —
+   reduced motion, calm-visuals token overrides (--im-* instead of
+   --by-*), and the step-by-step wizard (nd-wizard.js's .nd-step-*
+   classes + the centered-modal override for slide-over panels).
+
+   NOT ported, deliberately — BigYes's "dashboard declutter" system
+   (#nd-action-box, #nd-chrome-controls, hiding #main-sidebar/
+   #sticky-header, the mobile hamburger, #nd-main-col centered-card
+   wrapper for non-dashboard pages, #inbox-panel ND sizing). All of
+   that is keyed to BigYes-specific DOM ids/JS (admin.html sets
+   data-nd-declutter="1" on <body>, builds #nd-chrome-controls,
+   etc.) that Improvazilla's admin.html/base.html don't have at all.
+   Porting it means building that markup+JS first, not just this
+   CSS — a real follow-up, not done here. Until then, ND mode on
+   Improvazilla gives calm visuals + the step wizard, but pages keep
+   their normal sidebar/layout instead of BigYes's floating-card
+   declutter treatment.
+   ═══════════════════════════════════════════════════════════════ */
+
+/* ── Reduced motion ──────────────────────────────────────────── */
+[data-mode="nd"] *,
+[data-mode="nd"] *::before,
+[data-mode="nd"] *::after {
+  transition-duration: 0.01ms !important;
+  transition-delay: 0s !important;
+  animation-duration: 0.01ms !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  scroll-behavior: auto !important;
+}
+
+[data-mode="nd"] {
+  --im-snap:  0.01ms linear;
+  --im-stamp: 0.01ms linear;
+}
+
+/* ── Calm visuals: soften, keep brand (same decision as BigYes's
+   Phase 7.4b, applied to Improvazilla's own token set) ──────────── */
+[data-mode="nd"] {
+  --im-gold-500: #C99A3F;
+  --im-gold-700: #A98530;
+  --im-gold-300: #E8D1A0;
+
+  --im-red-600: #A54A3A;
+  --im-red-700: #85392C;
+  --im-red-400: #C67A6A;
+
+  --im-ink-900: #2E2821;
+
+  --im-shadow-sm: 0 2px 6px rgba(27, 21, 17, 0.14);
+  --im-shadow-md: 0 2px 10px rgba(27, 21, 17, 0.16);
+  --im-shadow-lg: 0 2px 14px rgba(27, 21, 17, 0.18);
+
+  --im-bd:       1px solid #6B5A42;
+  --im-bd-thick: 1.5px solid #6B5A42;
+}
+
+/* ── Type ramp: bump every named size up a notch for readability.
+   Improvazilla's sizes are CSS custom properties consumed directly
+   (font-size: var(--im-t-body) in components.css), not Tailwind
+   arbitrary classes like BigYes — so this is a handful of variable
+   overrides instead of dozens of per-class selector overrides. ── */
+[data-mode="nd"] {
+  --im-t-body-lg:  22px;
+  --im-t-body:     19px;
+  --im-t-caption:  16px;
+  --im-t-eyebrow:  15px;
+  --im-t-label:    15px;
+  --im-t-button:   17px;
+}
+
+/* 2026-11-08 — Alex: "text is EXTREMELY small right now, unreadable."
+   The var overrides above only reach the handful of components that
+   consume --im-t-* custom properties directly; most of the app's small
+   mono microcopy (.im-form-label is the big one; it used to hardcode
+   10px and ignore --im-t-label entirely -- fixed at the source in
+   components.css too) and form controls don't. Force the worst
+   offenders up directly under ND mode rather than chasing every call
+   site. */
+[data-mode="nd"] .im-input,
+[data-mode="nd"] .im-textarea,
+[data-mode="nd"] .im-select {
+  font-size: 17px !important;
+  padding: 13px !important;
+}
+[data-mode="nd"] .im-btn-outline,
+[data-mode="nd"] .im-btn-primary,
+[data-mode="nd"] .im-btn-danger {
+  font-size: 15px !important;
+  padding: 12px 18px !important;
+}
+[data-mode="nd"] .im-badge,
+[data-mode="nd"] .im-tab,
+[data-mode="nd"] .im-classchip,
+[data-mode="nd"] .im-statcard .im-stat-label,
+[data-mode="nd"] .im-daycell .im-day-label,
+[data-mode="nd"] .im-table th {
+  font-size: 13px !important;
+  letter-spacing: .05em !important;
+}
+
+/* ── The step-by-step wizard itself (see nd-wizard.js) — same
+   mechanism as BigYes, vars swapped to --im-*. ── */
+[data-mode="nd"] .nd-step-hide {
+  display: none !important;
+}
+[data-mode="nd"] .nd-step-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 4px;
+  padding-top: 16px;
+  border-top: 1px dashed var(--im-line, #D4C9B3);
+}
+[data-mode="nd"] .nd-step-progress {
+  font-family: var(--im-f-mono);
+  font-size: 13px;
+  color: var(--im-ink-500);
+  flex-shrink: 0;
+}
+[data-mode="nd"] .nd-step-nav-btns {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+[data-mode="nd"] .nd-step-invalid {
+  outline: 2px solid var(--im-red-600) !important;
+  outline-offset: 4px !important;
+  transition: outline-color 150ms ease !important;
+}
+
+/* ── Slide-over panels become centered modals under ND mode —
+   same "no sliding menus, everything in a central modal" rule as
+   BigYes's .by-panel-inner override, applied to Improvazilla's own
+   .im-slideover-inner (see admin.html's modal-add-person). ── */
+[data-mode="nd"] .im-slideover-inner {
+  position: fixed !important;
+  top: 50% !important;
+  left: 50% !important;
+  right: auto !important;
+  bottom: auto !important;
+  transform: translate(-50%, -46%) !important;
+  width: min(560px, calc(100vw - 48px)) !important;
+  max-width: none !important;
+  max-height: calc(100vh - 96px) !important;
+  border-left: none !important;
+  border: var(--im-bd-thick) !important;
+  box-shadow: var(--im-shadow-lg) !important;
+  opacity: 0;
+  transition: transform 220ms ease, opacity 220ms ease !important;
+}
+[data-mode="nd"] .im-slideover.open .im-slideover-inner {
+  transform: translate(-50%, -50%) !important;
+  opacity: 1;
+}
+[data-mode="nd"] .im-slideover > .im-slideover-overlay {
+  backdrop-filter: blur(4px);
+}
+
+/* ── 2026-11-08 — the main redesign's tilt/dog-ear/tape-corner
+   "stamped poster" details are a deliberate bit of visual noise;
+   that's the opposite of what ND mode is for. Flatten them back
+   to plain rectangles, no rotation, no tape, under ND mode. ── */
+[data-mode="nd"] .im-btn-outline,
+[data-mode="nd"] .im-btn-primary,
+[data-mode="nd"] .im-btn-danger,
+[data-mode="nd"] .im-badge,
+[data-mode="nd"] .im-tab,
+[data-mode="nd"] .im-statcard,
+[data-mode="nd"] .im-panel,
+[data-mode="nd"] .im-ribbon,
+[data-mode="nd"] .im-shiftcard {
+  border-radius: 4px !important;
+  transform: none !important;
+}
+[data-mode="nd"] .im-btn-outline:hover,
+[data-mode="nd"] .im-btn-primary:hover,
+[data-mode="nd"] .im-btn-danger:hover {
+  transform: none !important;
+}
+[data-mode="nd"] .im-statcard::before,
+[data-mode="nd"] .im-panel::before,
+[data-mode="nd"] .im-slideover-inner::before,
+[data-mode="nd"] .im-slideover-inner::after {
+  display: none !important;
+}
+[data-mode="nd"] .im-slideover.open .im-slideover-inner {
+  animation: none !important;
+}
+
+
+/* ═══════════════════════════════════════════════════════════════
+   ND DECLUTTER + ACTION BOX (2026-11-08)
+   Alex: "The ND flow has to be exactly as it is in BigYes, it's not
+   just a substitution for modals." Ported from BigYes's
+   #nd-chrome-controls / #nd-action-box mechanism — see base.html
+   (chrome controls + sessionStorage toggle JS) and admin.html
+   (#im-nd-action-box markup + intent matching JS). Scoped entirely
+   to [data-nd-declutter="1"] on <body>, which base.html only sets
+   when nd_mode is on AND the page is /dashboard — every other page
+   keeps its normal chrome under ND mode, same as before this port.
+   ═══════════════════════════════════════════════════════════════ */
+
+/* ── Hide the global header + sidebar by default; reveal only when the
+   person explicitly asks via the chrome-controls "more options" menu
+   (data-nd-sidebar/data-nd-navbar="visible" on <body>, set by
+   imNdToggleChrome() in base.html). ── */
+body[data-nd-declutter="1"] #im-sticky-header {
+  display: none;
+}
+body[data-nd-declutter="1"][data-nd-navbar="visible"] #im-sticky-header {
+  display: block;
+}
+body[data-nd-declutter="1"] #im-main-shell {
+  display: block !important;
+  padding-top: 0 !important;
+}
+body[data-nd-declutter="1"][data-nd-navbar="visible"] #im-main-shell {
+  padding-top: 64px !important;
+}
+body[data-nd-declutter="1"] #im-main-shell > #main-sidebar,
+body[data-nd-declutter="1"] #im-main-shell > aside {
+  display: none;
+}
+body[data-nd-declutter="1"][data-nd-sidebar="visible"] #im-main-shell {
+  display: grid !important;
+}
+body[data-nd-declutter="1"][data-nd-sidebar="visible"] #im-main-shell > #main-sidebar,
+body[data-nd-declutter="1"][data-nd-sidebar="visible"] #im-main-shell > aside {
+  display: flex;
+  /* 2026-11-08 — on the Dashboard route #im-nd-action-box is a
+     position:fixed; inset:0 overlay (z-index:100) sitting on top of
+     #im-main-shell. Without its own stacking context above that, a
+     freshly-revealed sidebar painted BELOW the overlay and was
+     invisible even though the display/grid toggling above was working
+     correctly -- Alex: "show sidebar button is broken." Giving the
+     revealed sidebar a z-index (above the action-box, below the
+     always-reachable chrome-controls strip) fixes it on every page,
+     dashboard included. No position change -- #main-sidebar is already
+     `sticky` (its own Tailwind class), which is enough to establish a
+     stacking context once z-index is set; overriding position here
+     would have broken its sticky-on-scroll behavior for no reason. */
+  z-index: 110;
+}
+body[data-nd-declutter="1"][data-nd-navbar="visible"] #im-sticky-header {
+  position: fixed;
+  z-index: 110;
+}
+
+/* ── Floating chrome-controls strip (always visible on a declutter
+   page — the only way back to the full dashboard / sidebar). ── */
+#im-nd-chrome-controls {
+  position: fixed;
+  top: 14px;
+  right: 16px;
+  z-index: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transition: top 180ms ease;
+}
+/* 2026-11-08 — the real header is 64px tall (h-16); without this, revealing
+   it via "Show navbar" left it sitting directly under the chrome-controls
+   strip, which never moved out of the way -- Alex: "show navbar collides
+   with hamburger menu" (the strip's "more options" button, #im-nd-menu-btn,
+   is the hamburger in question). Bump the strip below the header exactly
+   like BigYes's own #nd-chrome-controls/--nd-navbar-h rule does. */
+body[data-nd-declutter="1"][data-nd-navbar="visible"] #im-nd-chrome-controls {
+  top: 78px;
+}
+#im-nd-mode-switch-floating {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 14px;
+  border: var(--im-bd-thick);
+  border-radius: 4px;
+  background: var(--im-surface-100);
+  font-family: var(--im-f-mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .05em;
+  color: var(--im-ink-900);
+  cursor: pointer;
+  box-shadow: var(--im-shadow-sm);
+}
+#im-nd-mode-switch-floating .im-nd-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--im-gold-500);
+  flex-shrink: 0;
+}
+#im-nd-menu-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: var(--im-bd-thick);
+  border-radius: 4px;
+  background: var(--im-surface-100);
+  color: var(--im-ink-900);
+  cursor: pointer;
+  box-shadow: var(--im-shadow-sm);
+}
+#im-nd-extra-menu {
+  position: absolute;
+  top: 46px;
+  right: 0;
+  min-width: 160px;
+  border: var(--im-bd-thick);
+  background: var(--im-surface-100);
+  box-shadow: var(--im-shadow-md);
+}
+#im-nd-extra-menu button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 10px 14px;
+  border: none;
+  background: none;
+  font-family: var(--im-f-sans);
+  font-size: 13px;
+  color: var(--im-ink-900);
+  cursor: pointer;
+}
+#im-nd-extra-menu button:hover {
+  background: var(--im-surface-200);
+}
+
+/* ── The "What do you want to do today?" card itself. ── */
+#im-nd-action-box {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--im-surface-300);
+}
+.im-nd-modal-card {
+  width: 100%;
+  border: var(--im-bd-thick);
+  background: var(--im-surface-100);
+  background-image: var(--im-grain);
+  box-shadow: var(--im-shadow-lg);
+  border-radius: 6px;
+  padding: 44px 36px;
+  text-align: center;
+}
+.im-nd-backdrop {
+  opacity: .35;
+  filter: blur(1.5px);
+  pointer-events: none;
+}
+/* WHY: the fixed chrome strip (top 14px, 40px tall) covered each page's primary buttons
+   (+ ADD PERFORMER, + ADD CLASS). Reserve its height when the header is hidden. */
+body[data-nd-declutter="1"]:not([data-nd-navbar="visible"]) #im-main-shell > main {
+  padding-top: 64px;
+}
+body[data-nd-declutter="1"] footer {
+  display: none;
+}
+
+/* ── Teacher ND home: same card, fonts and buttons as the stage-manager modal (im-nd-modal-card,
+   im-btn-*). Only layout and reward pieces live here. ── */
+.im-ndt { position: fixed; inset: 0; z-index: 100; display: flex; align-items: flex-start; justify-content: center; padding: 80px 16px 24px; background: var(--im-surface-300); overflow-y: auto; }
+/* WHY: centring with align-items:center cut the top of tall cards (progress bar, step title) off-screen
+   and under the fixed ND header on a phone; margin:auto centres short cards and lets tall ones scroll. */
+.im-ndt > .im-ndt-card { margin: auto; width: 100%; box-sizing: border-box; }
+.im-ndt [hidden] { display: none !important; }
+.im-ndt-count { margin: 0 0 10px; font-family: var(--im-f-mono); font-size: 14px; font-weight: 700; color: var(--im-teal-600); }
+.im-ndt-none, .im-ndt-sub { color: var(--im-ink-500); font-size: 16px; }
+.im-ndt-choices { display: flex; flex-direction: column; gap: 10px; }
+.im-ndt-choice { width: 100%; min-height: 52px; font-size: 16px; }
+.im-ndt-choice.is-on { background: var(--im-teal-600); color: var(--im-surface-100); animation: im-ndt-pop .35s ease; }
+.im-ndt-err { min-height: 20px; color: var(--im-red-600); font-size: 15px; margin: 8px 0 0; }
+.im-ndt-bar { height: 12px; background: var(--im-surface-300); border: 2px solid var(--im-ink-900); border-radius: 999px; overflow: hidden; margin-bottom: 14px; }
+.im-ndt-bar i { display: block; height: 100%; width: 0; background: var(--im-teal-600); transition: width .35s ease; }
+.im-ndt-pulse { animation: im-ndt-glow .5s ease; }
+.im-ndt-step { margin: 0; font-family: var(--im-f-mono); font-size: 13px; letter-spacing: .1em; color: var(--im-ink-500); }
+.im-ndt-field { width: 100%; box-sizing: border-box; font-size: 16px; }
+.im-ndt-bigcard { background: var(--im-surface-100); border: var(--im-bd-thick); border-radius: 6px; padding: 18px; margin-bottom: 12px; }
+.im-ndt-bigcard p { margin: 0 0 8px; font-size: 16px; }
+.im-ndt-big { font-size: 22px !important; font-weight: 700; }
+.im-ndt-nav { display: flex; justify-content: space-between; gap: 10px; margin-top: 16px; }
+.im-ndt-check { width: 88px; height: 88px; margin: 0 auto 8px; border-radius: 50%; background: var(--im-teal-600); color: var(--im-surface-100); font-size: 52px; line-height: 88px; animation: im-ndt-pop .5s ease; }
+.im-ndt-line { font-size: 16px; margin: 0 0 18px; }
+@keyframes im-ndt-pop { 0% { transform: scale(.85); } 60% { transform: scale(1.08); } 100% { transform: scale(1); } }
+@keyframes im-ndt-glow { 0% { box-shadow: 0 0 0 0 var(--im-teal-600); } 100% { box-shadow: 0 0 0 14px transparent; } }
+@media (prefers-reduced-motion: reduce) { .im-ndt *, .im-ndt-check { animation: none !important; transition: none !important; } }
+
+/* BACK / START OVER row inside ND cards. */
+.im-nd-exit { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; margin-top: 22px; }
+.im-nd-exit [hidden] { display: none; }

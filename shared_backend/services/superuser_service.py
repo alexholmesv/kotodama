@@ -135,23 +135,69 @@ def reactivate_tenant(slug: str, actor_person: dict):
     )
 
 
+def _link_existing_person_as_owner(db, person, tenant_slug: str) -> None:
+    """Give an existing platform account an owner identity in one more vessel.
+
+    Raises ValueError for the KamiSama account (vessel logins exclude it) and for
+    anyone who already has an identity in this vessel (login picks one identity
+    per vessel, so a second one would be ambiguous).
+    """
+    if person['role'] == 'kotodama_admin':
+        raise ValueError(
+            f"'{person['email']}' is the KamiSama account and cannot own a vessel. "
+            "Use a different email."
+        )
+    has_access = db.execute(
+        "SELECT identity_type FROM identities WHERE person_id = ? AND tenant_slug = ?",
+        (person['id'], tenant_slug),
+    ).fetchone()
+    if has_access:
+        raise ValueError(
+            f"'{person['email']}' already has access to this vessel "
+            f"as {has_access['identity_type']}."
+        )
+    db.execute(
+        """INSERT INTO identities (id, person_id, tenant_slug, identity_type, can_view_finances, is_owner, created_at)
+           VALUES (?, ?, ?, 'owner', 1, 1, ?)""",
+        (str(uuid.uuid4()), person['id'], tenant_slug, datetime.utcnow().isoformat()),
+    )
+
+
 def summon_vessel_owner(
     tenant_slug: str,
     email: str,
     full_name: str,
     actor_person: dict,
-) -> str:
+) -> str | None:
     """
-    Provision an owner account for a vessel. Returns the one-time temp password.
+    Provision an owner account for a vessel.
+
+    New email: creates the account and returns the one-time temp password.
     KamiSama must display it immediately — it is not stored in plaintext.
+
+    Email already on the platform: links that account as owner of this vessel and
+    returns None (the person signs in with their existing password). Refuses the
+    KamiSama account and anyone who already has access to this vessel.
     """
     import bcrypt
 
     db = open_platform_db()
-    existing = db.execute("SELECT id FROM persons WHERE email = ?", (email,)).fetchone()
+    existing = db.execute(
+        "SELECT id, email, role FROM persons WHERE LOWER(email) = LOWER(?)", (email,)
+    ).fetchone()
     if existing:
-        db.close()
-        raise ValueError(f"An account with email '{email}' already exists.")
+        try:
+            _link_existing_person_as_owner(db, existing, tenant_slug)
+            db.commit()
+        finally:
+            db.close()
+        log_platform_audit(
+            actor_email=get_audit_actor(actor_person),
+            action="link_vessel_owner",
+            tenant_slug=tenant_slug,
+            details=f"Existing account linked as owner: {existing['email']}",
+        )
+        return None
 
     temp_password = secrets.token_urlsafe(12)
     password_hash = bcrypt.hashpw(temp_password.encode(), bcrypt.gensalt(rounds=12)).decode()

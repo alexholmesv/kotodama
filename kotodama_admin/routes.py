@@ -716,18 +716,25 @@ def summon_owner(slug):
                     full_name=full_name,
                     actor_person=g.current_person,
                 )
-                send_owner_invite(
-                    to_email=email,
-                    full_name=full_name,
-                    tenant_name=tenant['name'],
-                    temp_password=temp_password,
-                    login_url=f"https://{tenant['subdomain']}",
-                )
-                flash(
-                    f'Owner account summoned for "{tenant["name"]}". '
-                    'Temporary password shown below — copy it now, it will not appear again.',
-                    'success'
-                )
+                if temp_password is None:
+                    flash(
+                        f'Existing account {email} linked as owner of "{tenant["name"]}". '
+                        'They sign in with their existing password.',
+                        'success'
+                    )
+                else:
+                    send_owner_invite(
+                        to_email=email,
+                        full_name=full_name,
+                        tenant_name=tenant['name'],
+                        temp_password=temp_password,
+                        login_url=f"https://{tenant['subdomain']}",
+                    )
+                    flash(
+                        f'Owner account summoned for "{tenant["name"]}". '
+                        'Temporary password shown below — copy it now, it will not appear again.',
+                        'success'
+                    )
             except ValueError as exc:
                 error = str(exc)
 

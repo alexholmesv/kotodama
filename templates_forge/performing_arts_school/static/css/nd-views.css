@@ -1,0 +1,34 @@
+/* ═══════════════════════════════════════════════════════════════
+   nd-views.css — ND-mode simplified section views (2026-11-09)
+
+   Alex: "when clicking the sections on the menu, the views in ND mode need
+   to be simplified and less crowded."
+
+   ND mode already hides the sidebar/header by default (nd-mode.css). This
+   file thins out what each section shows once you are inside it: secondary
+   panels, calendars, filters and table columns are hidden, the primary
+   action and the core list stay.
+
+   Everything is scoped to body[data-nd-declutter="1"], so Standard mode is
+   untouched. Hide things by adding `nd-hide` to the element, or a table-
+   specific class (nd-t-*) to the <table> for column trimming.
+   ═══════════════════════════════════════════════════════════════ */
+
+/* WHY !important: several of the elements carry an inline style="display:flex|grid",
+   which beats any stylesheet rule. This utility must win over inline display. */
+body[data-nd-declutter="1"] .nd-hide { display: none !important; }
+
+/* ── Table column trimming (nth-child, so rows need no per-cell markup).
+   Keep the identifying first column, the status and the action column. ── */
+/* Performers: Name · Role · [Classes] · Status · action */
+body[data-nd-declutter="1"] .nd-t-roster :is(th, td):nth-child(3),
+/* Classes: Class · Schedule · [Instructor · Enrolled] · Status · action */
+body[data-nd-declutter="1"] .nd-t-classes :is(th, td):nth-child(n+3):nth-child(-n+4),
+/* Finances (classes): Class · Enrolled · Gross · [Fees] · Net */
+body[data-nd-declutter="1"] .nd-t-fin-classes :is(th, td):nth-child(4),
+/* Finances (shows): Show · Date · [Tickets · Gross] · Net */
+body[data-nd-declutter="1"] .nd-t-fin-shows :is(th, td):nth-child(n+3):nth-child(-n+4),
+/* Activity log: Date · Who · [Role] · Action */
+body[data-nd-declutter="1"] .nd-t-log :is(th, td):nth-child(3) {
+  display: none;
+}
