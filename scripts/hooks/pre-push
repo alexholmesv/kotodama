@@ -21,6 +21,12 @@ FAILED=0
 REMOTE="$1"
 REFSPEC="$2"
 
+# git feeds "<local ref> <local sha> <remote ref> <remote sha>" lines on stdin
+PUSHING_MAIN=0
+while read -r _local_ref _local_sha remote_ref _remote_sha; do
+    [ "$remote_ref" = "refs/heads/main" ] && PUSHING_MAIN=1
+done
+
 echo "[pre-push] Verifying submodule SHAs exist on their remotes..."
 
 while IFS= read -r line; do
@@ -79,5 +85,20 @@ if [ "$FAILED" -ne 0 ]; then
     exit 1
 fi
 
-echo "[pre-push] All submodule SHAs verified. Proceeding with push."
+echo "[pre-push] All submodule SHAs verified."
+
+# Production gate: a push to main (which deploys on Render) must pass the test suite.
+# Emergency bypass: SKIP_PREPUSH_TESTS=1 git push origin main
+if [ "$PUSHING_MAIN" -eq 1 ] && [ -z "$SKIP_PREPUSH_TESTS" ]; then
+    PY="$REPO_ROOT/venv/bin/python"
+    [ -x "$PY" ] || PY="python3"
+    echo "[pre-push] Pushing main: running test suite..."
+    if ! (cd "$REPO_ROOT" && "$PY" -m pytest -q -x); then
+        echo "[pre-push] Tests failed. Push to main aborted (nothing deployed)."
+        exit 1
+    fi
+    echo "[pre-push] Tests passed."
+fi
+
+echo "[pre-push] Proceeding with push."
 exit 0

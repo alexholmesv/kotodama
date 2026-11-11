@@ -1,10 +1,15 @@
 """Tests for Challenges module: DB layer and API routes."""
-import json
 import pytest
-from unittest.mock import patch
 
 
-def test_challenge_schema_bootstrap(provisioned_vessel):
+@pytest.fixture()
+def app_ctx(flask_app):
+    """DB helpers cache connections on flask.g, so DB-layer tests need an app context."""
+    with flask_app.app_context():
+        yield
+
+
+def test_challenge_schema_bootstrap(app_ctx, provisioned_vessel):
     """Verify challenge schema is created on module enable."""
     tenant, prefix = provisioned_vessel
 
@@ -30,7 +35,7 @@ def test_challenge_schema_bootstrap(provisioned_vessel):
         assert result is not None, f"Table {table} not created"
 
 
-def test_post_challenge(provisioned_vessel):
+def test_post_challenge(app_ctx, provisioned_vessel):
     """Test challenge posting (DB function)."""
     tenant, prefix = provisioned_vessel
 
@@ -53,7 +58,7 @@ def test_post_challenge(provisioned_vessel):
     assert len(ch_id) > 0
 
 
-def test_accept_and_submit_challenge(provisioned_vessel):
+def test_accept_and_submit_challenge(app_ctx, provisioned_vessel):
     """Test full challenge flow: post → accept → submit."""
     tenant, prefix = provisioned_vessel
 
@@ -97,41 +102,21 @@ def test_accept_and_submit_challenge(provisioned_vessel):
     assert ok is True
 
 
-@pytest.mark.parametrize("feature_enabled", [True, False])
-def test_api_challenge_pending_feature_gated(flask_app, provisioned_vessel, feature_enabled):
-    """Test that /api/challenge/pending respects @require_feature('challenges')."""
-    tenant, prefix = provisioned_vessel
-
-    # Update Runes to enable/disable challenges
+@pytest.mark.parametrize("feature_enabled, expected_status", [(True, 200), (False, 404)])
+def test_api_challenge_pending_feature_gated(
+    client, vessel_owner, provisioned_vessel, feature_enabled, expected_status
+):
+    """/api/challenge/pending is served when the feature is on and 404 when it is off."""
     from shared_backend.services.tenant_service import update_tenant_config
-    config = {"features": {"challenges": feature_enabled}}
-    update_tenant_config(tenant, config)
 
-    # Create a test user
-    from db_init import init_tenant_db
-    from vessel_engine.db import create_client
+    tenant, _ = provisioned_vessel
+    _, _, password = vessel_owner
+    update_tenant_config(tenant['vessel_slug'], {"features": {"challenges": feature_enabled}})
 
-    init_tenant_db(tenant['vessel_slug'], prefix)
-    create_client(
-        tenant,
-        full_name="Test Student",
-        email="student@test.local",
-        identity="student",
-    )
-
-    # Login as student
-    with flask_app.test_client() as client:
-        # Simulate auth by setting g.tenant and g.current_person
-        with client.session_transaction() as sess:
-            sess['tenant_slug'] = tenant['vessel_slug']
-
-        # Mock the vessel middleware to inject tenant
-        with patch('vessel_engine.routes.require_active_vessel') as mock_auth:
-            mock_auth.return_value = None
-
-            # Try to access the route
-            # Note: In a real test, you'd need proper auth setup
-            # This is a simplified test showing the pattern
+    host = {'Host': tenant['subdomain']}
+    client.post('/login', data={'email': 'owner@testschool.local', 'password': password}, headers=host)
+    response = client.get('/api/challenge/pending', headers=host)
+    assert response.status_code == expected_status
 
 
 def test_challenges_module_enabled_in_registry():

@@ -8,6 +8,23 @@
 
 ---
 
+## 2026-11-11 (owner access) — Owner credentials only via emailed one-time link (UNCOMMITTED)
+
+Why: EU/security concern. No staff member (incl. KamiSama) may see or set an owner password.
+- Rolled back the unreleased "Reset Password" (temp password shown on screen) feature. Nothing of it was committed.
+- `shared_backend/services/password_setup.py` (new): constants, `unusable_password_hash`, `issue_setup_token` (stores SHA-256 hash + expiry in persons.reset_token/_expiry, 72h).
+- `summon_vessel_owner` now creates a LOCKED account and returns the raw token (None when an existing account is linked). `send_owner_password_link` (new) issues a fresh link for an existing owner.
+- `send_owner_invite` emails a set-password link (no credential). Routes: summon-owner (no temp password page) and `POST /vessels/<slug>/owner/send-password-link` + "Send Password Link" button in vessel_detail.html.
+- Link is consumed by the existing `/reset-password/<token>` route. Vessels without the page (Improvazilla, BigYes) now fall back to `templates_forge/base/templates/{reset,forgot}_password.html` (neutral, unstyled).
+- Tests: `tests/test_owner_setup_link.py` (new); conftest `vessel_owner` fixture now sets a known test password directly. `tests/test_reset_owner_password.py` is an emptied leftover: delete it.
+- NOT yet run on the Mac. NOT verified: real email delivery on Render (needs SMTP/Resend env), link domain `https://<vessel subdomain>`.
+- Known debt: kotodama_admin/routes.py is ~1127 lines (Law 2, was 1110 before); existing Dismiss button still uses native confirm() (ENGINE_DESIGN rule); fallback pages unstyled and not branded.
+- Next: run tests, commit to staging, release; then consider CSRF/MFA from the security discussion.
+- Automated testing (same day, UNCOMMITTED): `.github/workflows/tests.yml` (pytest on push to staging/main + PRs; needs repo secret SUBMODULE_TOKEN; Python 3.11 is an ASSUMPTION), `scripts/hooks/pre-push` now runs pytest before any push to main (bypass: SKIP_PREPUSH_TESTS=1; re-run `bash scripts/install-hooks.sh`), `scripts/route_test_gaps.py` (static heuristic: 150 routes with no test text, biggest: roster 24, schedule 22, kotodama_admin 22, comms 19), `scripts/smoke_test.py` (post-deploy: /health SHA + vessel login + its CSS/JS), `pytest-cov==5.0.0` added to requirements-dev (verify version installs).
+- SECURITY NOTE: app.py exposes a public `/debug-env` route (pid, paths, git SHA). Review/remove or gate before relying on it.
+
+---
+
 ## 2026-11-09 (meetup) — Improvazilla: Meetup sync of classes, sessions and RSVP counts (UNCOMMITTED, needs restart)
 
 Source: Meetup group `tcs-in-the-moment-improv-program` ("The Improvazilla Improv Dojo"). Page embeds Apollo state in
