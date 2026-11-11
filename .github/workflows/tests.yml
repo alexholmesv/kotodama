@@ -1,6 +1,7 @@
 # Runs the full pytest suite on every push to staging/main and on pull requests.
-# Vessels are private git submodules: add a repo secret SUBMODULE_TOKEN (fine-grained PAT,
-# Contents: read on each vessel-* repo) or the checkout step fails.
+# Vessels are private git submodules. The main repo is checked out with the default token;
+# only the submodule clone uses the repo secret SUBMODULE_TOKEN (fine-grained PAT,
+# Repository permissions: Contents = Read-only, on each vessel-* repo).
 name: tests
 
 on:
@@ -13,9 +14,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-          token: ${{ secrets.SUBMODULE_TOKEN }}
+      - name: Fetch private vessel submodules
+        env:
+          SUBMODULE_TOKEN: ${{ secrets.SUBMODULE_TOKEN }}
+        run: |
+          test -n "$SUBMODULE_TOKEN" || { echo "::error::Repo secret SUBMODULE_TOKEN is missing"; exit 1; }
+          git config --global url."https://x-access-token:${SUBMODULE_TOKEN}@github.com/".insteadOf "https://github.com/"
+          git submodule update --init --recursive
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
