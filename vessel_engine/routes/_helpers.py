@@ -10,6 +10,8 @@ from flask import g
 # Role-switch constants
 # ─────────────────────────────────────────────────────────────
 _CAN_SWITCH: set[str] = {'owner', 'stage_manager'}
+# Roles only a vessel owner may hand out (a stage manager cannot create another one)
+OWNER_ONLY_IDENTITIES: set[str] = {'stage_manager'}
 
 
 def _actor() -> tuple[str, str, str]:
@@ -29,6 +31,17 @@ def _actor() -> tuple[str, str, str]:
         p.get('full_name', ''),
         i.get('identity_type', ''),
     )
+
+
+def _may_assign_identity(identity_type: str) -> bool:
+    """Return True if the signed-in user may create members with this identity.
+
+    Student and teacher can be created by owners and stage managers; stage_manager
+    only by an owner. Checks the real owner flag, which a role preview never clears.
+    """
+    if identity_type in OWNER_ONLY_IDENTITIES:
+        return bool((getattr(g, 'current_identity', None) or {}).get('is_owner'))
+    return True
 
 
 def _can_switch_view(identity: dict) -> bool:
