@@ -36,6 +36,7 @@ def backstage_scene_library():
     """Render the scene library page (prompt pool; BigYes's template ignores `prompts`)."""
     from vessel_engine.db import _db, _p
     from vessel_engine.db import scene_prompts as _sp
+    from vessel_engine.routes.scene_library import vessel_seed_items as _seed_items
     try:
         prompts = _sp.list_prompts(_db(g.tenant), _p(g.tenant), with_owner=True)
         _pid = (g.current_person or {}).get('id')
@@ -47,6 +48,7 @@ def backstage_scene_library():
     return render_vessel_template(
         'scene_library.html',
         prompts=prompts,
+        can_seed=not prompts and _sp.can_change(g.current_identity, None, None) and bool(_seed_items()),
         categories_list=list(_sp.CATEGORIES),
         scenes=[],
         items=[],
