@@ -17,7 +17,7 @@ Covers:
 import json
 
 import bcrypt
-from flask import Response, abort, g, jsonify, redirect, request, url_for
+from flask import Response, abort, g, jsonify, redirect, request, session, url_for
 
 from database import fetch_one, fetch_all, get_platform_db
 from shared_backend.services.tenant_service import get_tenant_config
@@ -532,7 +532,18 @@ def profile():
 
 @vessel_bp.route('/privacy')
 def privacy():
-    """Render the privacy policy page (public — no auth required)."""
+    """Render the privacy policy page (public — no auth required).
+
+    A signed-in visitor goes through require_vessel_auth so the page knows who they are
+    (name, avatar, role sidebar); a logged-out visitor still sees the public page.
+    """
+    if session.get('vessel_person_id') and session.get('vessel_slug') == g.tenant['vessel_slug']:
+        return _privacy_signed_in()
+    return render_vessel_template('privacy.html', active_page='privacy')
+
+
+@require_vessel_auth
+def _privacy_signed_in():
     return render_vessel_template('privacy.html', active_page='privacy')
 
 

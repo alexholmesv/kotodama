@@ -157,3 +157,41 @@ a dev-only convenience). For production backups, add a **Render Cron Job**:
 | Render dashboard | `https://dashboard.render.com` |
 | Render logs | Dashboard → service → Logs tab |
 | Render shell | Dashboard → service → Shell tab |
+
+---
+
+## How a vessel gets to production (added 2026-11-10)
+
+Read from `render.yaml`, `start.sh`, `.gitmodules`, `scripts/provision_new_instance.py` and
+`kotodama_admin/routes.py`. Items marked UNTESTED have not been confirmed on the live Render service.
+
+**Linking a vessel repo to Kotodama.** Two things in the PARENT repo tie it together:
+1. `.gitmodules` maps `instances/<slug>` to the vessel repo URL. Use the `https://github.com/...`
+   form: Render's build rewrites only https URLs with `GITHUB_TOKEN`, so an SSH URL cannot be fetched.
+2. The parent commit records one exact vessel commit (the "pointer"). Advance it with
+   `git add instances/<slug>` and a `vessel(<slug>): advance submodule pointer` commit.
+   Push the vessel first, then the parent; the pre-push hook blocks a parent push whose pointer SHA is
+   not on the vessel's remote.
+The fine-grained `GITHUB_TOKEN` in Render must include each vessel repo (Contents: read).
+
+**What a deploy does.** Push to the parent's `main` -> Render build fetches the submodules at the
+recorded commits -> `start.sh` copies each vessel's files onto `/var/data/instances/<slug>/`, skipping
+`*.db` (databases are never overwritten) -> gunicorn starts.
+
+**Code vs. data.** Code/design come from git. The vessel's database and platform registration come from
+Conjure (Scrying Pool): it copies the archetype template, creates the empty database, registers the
+vessel and subdomain. Conjure refuses an existing folder unless `force_clean` is ticked. The Conjure form
+also has an optional `.7z` seed-backup upload (UNTESTED: not yet confirmed whether it restores the `.db`).
+
+**Archetypes ship with the code.** Conjure can only offer an archetype that exists in
+`templates_forge/` on the deployed branch. `performing_arts_school` exists on staging only until
+staging is merged to main; before that, production's Conjure does not list it.
+
+**First production release of a new vessel (UNTESTED on Render):**
+1. Merge staging -> main (the archetype and vessel pointer must be on main first).
+2. After the deploy, Conjure the vessel with `force_clean` (the deploy already created its folder).
+3. Redeploy/restart once so `start.sh` copies the vessel's real files over the archetype copy.
+4. Summon Owner (one-time temporary password, shown once; the invite email needs the Resend key).
+5. Smoke test. Start with an empty database; do not upload a local `.db` that holds test data.
+Rollback: redeploy the previous good deploy in Render; in git use `git revert -m 1 <merge sha>`.
+Code rollbacks never touch the databases on `/var/data`.
