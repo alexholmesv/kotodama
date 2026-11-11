@@ -59,3 +59,16 @@ def test_release_frees_full_name_signups_when_no_alias_is_set(world):
     assert _post(c, '/api/person/meetup-name', {'person_id': me, 'meetup_name': ''})['detached'] == 0   # plain save never detaches
     assert _post(c, '/api/person/meetup-name', {'person_id': me, 'meetup_name': '', 'release': True})['detached'] == 1
     assert any(u['meetup_name'] == 'Alexander Holmes' for u in _aliases(c)['unmatched'])
+
+
+def test_release_frees_signups_even_after_the_member_was_renamed(world, provisioned_vessel, flask_app):
+    """Owner bug 2c (production): member renamed after matching, alias already cleared; sign-up kept an old name."""
+    c, cid, me = world
+    c.post('/api/backstage/rsvp-import', headers=HOST, json={'class_id': cid, 'date': DAY, 'csv': 'Name,Guests\nAlexander Holmes,1\n'})
+    assert [p for p in _aliases(c)['people'] if p['id'] == me][0]['signups'] == 1
+    # the member is renamed (as happened on production), so neither alias nor full name matches the sign-up
+    from vessel_engine.db import update_client
+    with flask_app.app_context():
+        update_client(provisioned_vessel[0], me, full_name='KamiSama')
+    assert _post(c, '/api/person/meetup-name', {'person_id': me, 'meetup_name': '', 'release': True})['detached'] == 1
+    assert any(u['meetup_name'] == 'Alexander Holmes' for u in _aliases(c)['unmatched'])

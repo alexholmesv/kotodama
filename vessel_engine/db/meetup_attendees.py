@@ -171,26 +171,31 @@ def link_attendee(db, p: str, attendee_id: str, client_id: str) -> bool:
 def set_alias(db, p: str, client_id: str, alias: str, release: bool = False) -> dict:
     """Set (or, if blank, clear) a member's Meetup alias and re-match waiting sign-ups.
 
-    Blank = unlink; `release` also frees full-name matches when no alias is set. Returns {"matched": n sign-ups newly linked, "detached": n sign-ups sent back to review}.
+    Blank = unlink; `release` frees every sign-up of the member. Returns {"matched": n sign-ups newly linked, "detached": n sign-ups sent back to review}.
     """
     ensure_schema(db, p)
     alias = (alias or "").strip()
     old = db.execute(f"SELECT meetup_name, full_name FROM {p}_clients WHERE id = ?", (client_id,)).fetchone()
     out = {"matched": 0, "detached": 0}
-    if old and not alias and (release or (old[0] or "").strip()):
-        # Explicit unlink: every sign-up held by the old alias OR the member's real name goes back to
-        # review, so the handle can be claimed by someone else (e.g. a name that equals a login name).
-        keys = {norm(old[0]), norm(old[1])} - {""}
-    elif old and (old[0] or "").strip() and norm(old[0]) != norm(alias):
-        # Alias changed: only sign-ups linked by the old alias (not by the real name) go back to the queue.
-        keys = {norm(old[0])} - {norm(old[1])}
-    else:
-        keys = set()
-    for key in keys:
-        for aid, in db.execute(f"SELECT id FROM {p}_session_attendees WHERE client_id = ? AND name_key = ?",
-                               (client_id, key)).fetchall():
+    if old and release and not alias:
+        # Explicit release (UNLINK on a member with no alias): every sign-up held by this member goes back
+        # to review, whatever name it carries (the member may have been renamed since it was matched).
+        for aid, in db.execute(f"SELECT id FROM {p}_session_attendees WHERE client_id = ?", (client_id,)).fetchall():
             db.execute(f"UPDATE {p}_session_attendees SET client_id = NULL WHERE id = ?", (aid,))
             out["detached"] += 1
+    else:
+        keys = set()
+        if old and not alias and (old[0] or "").strip():
+            # Unlink: sign-ups held by the old alias OR the member's real name go back to review.
+            keys = {norm(old[0]), norm(old[1])} - {""}
+        elif old and (old[0] or "").strip() and norm(old[0]) != norm(alias):
+            # Alias changed: only sign-ups linked by the old alias (not by the real name) go back to the queue.
+            keys = {norm(old[0])} - {norm(old[1])}
+        for key in keys:
+            for aid, in db.execute(f"SELECT id FROM {p}_session_attendees WHERE client_id = ? AND name_key = ?",
+                                   (client_id, key)).fetchall():
+                db.execute(f"UPDATE {p}_session_attendees SET client_id = NULL WHERE id = ?", (aid,))
+                out["detached"] += 1
     db.execute(f"UPDATE {p}_clients SET meetup_name = ? WHERE id = ?", (alias or None, client_id))
     if alias:
         for aid, class_id in db.execute(
