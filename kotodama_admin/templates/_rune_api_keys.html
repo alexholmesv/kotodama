@@ -1,0 +1,45 @@
+{#- API keys & integrations section of the single Runes editor (Scrying Pool dialog).
+    Expects `rune_cfg` (current Runes), `api_key_fields`, and `rune_slug` (vessel slug, keeps ids unique). -#}
+{% set stored_keys = rune_cfg.get('api_keys', {}) %}
+{% set known_ids = api_key_fields | map(attribute=0) | list %}
+<div class="panel" style="padding:14px 16px; margin-top:12px;">
+  <p class="label" style="margin-bottom:4px;">API Keys &amp; Integrations</p>
+  <p class="caption" style="margin-bottom:12px;">Stored encrypted. Leave blank to keep the existing value; tick Clear to remove a key. Email (Resend): with no vessel key set, the platform key is used automatically.</p>
+
+  {% for field_id, label, hint in api_key_fields %}
+  {% set has_value = stored_keys.get(field_id) %}
+  <div style="padding-bottom:12px; margin-bottom:12px; border-bottom:1px solid var(--line);">
+    <div class="flex items-start justify-between gap-4">
+      <div class="field" style="flex:1; min-width:0; margin-bottom:0;">
+        <label>{{ label }}{% if has_value %}<span style="color:var(--teal); margin-left:8px;">✓ set</span>{% endif %}</label>
+        {% if hint %}<p class="hint" style="margin-bottom:6px;">{{ hint }}</p>{% endif %}
+        <input type="password" name="api_key_{{ field_id }}" autocomplete="off" class="rune"
+               placeholder="{{ '••••••••  (leave blank to keep)' if has_value else 'Enter value…' }}" />
+      </div>
+      {% if has_value %}
+      <label class="flex items-center gap-2 mt-6 shrink-0" style="cursor:pointer; font-size:10px; letter-spacing:.14em; text-transform:uppercase; color:var(--ink-lo);">
+        <input type="checkbox" name="api_key_{{ field_id }}_clear" value="1" style="accent-color:var(--vermilion);"> Clear
+      </label>
+      {% endif %}
+    </div>
+  </div>
+  {% endfor %}
+
+  {% for key, val in stored_keys.items() %}{% if key not in known_ids %}
+  <div style="padding-bottom:12px; margin-bottom:12px; border-bottom:1px solid var(--line);">
+    <div class="flex items-start justify-between gap-4">
+      <div class="field" style="flex:1; min-width:0; margin-bottom:0;">
+        <label>{{ key }}<span style="color:var(--teal); margin-left:8px;">✓ set</span></label>
+        <input type="password" name="api_key_{{ key }}" autocomplete="off" class="rune" placeholder="••••••••  (leave blank to keep)" />
+      </div>
+      <label class="flex items-center gap-2 mt-6 shrink-0" style="cursor:pointer; font-size:10px; letter-spacing:.14em; text-transform:uppercase; color:var(--ink-lo);">
+        <input type="checkbox" name="custom_clear_{{ key }}" value="1" style="accent-color:var(--vermilion);"> Clear
+      </label>
+    </div>
+  </div>
+  {% endif %}{% endfor %}
+
+  <p class="label" style="margin-bottom:8px;">Add Custom Key</p>
+  <div id="custom-key-rows-{{ rune_slug }}" style="display:flex; flex-direction:column; gap:8px;"></div>
+  <button type="button" onclick="addCustomKeyRow('{{ rune_slug }}')" class="btn btn-sm sigil-btn" style="margin-top:8px;">+ Add Another Key</button>
+</div>

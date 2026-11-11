@@ -15,7 +15,7 @@ DEFAULT_CONFIG = {
     # i18n runes — base_language sets the primary locale; allow_multilang
     # exposes the navbar language selector when cast True.
     "base_language": "en",
-    "allow_multilang": False,
+    "allow_multilang": None,   # None = auto (on when the vessel has 2+ languages); True/False = forced
     # Per-vessel superadmin emails, in ADDITION to the legacy hardcoded
     # _SUPERADMIN_EMAILS set in vessel_engine/context.py (that set stays as
     # a backward-compat fallback for BigYes's existing 3 accounts -- never

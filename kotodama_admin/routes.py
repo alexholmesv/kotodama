@@ -10,7 +10,7 @@ import json
 import bcrypt
 from flask import (
     Blueprint, render_template, request, session,
-    redirect, url_for, g, flash, current_app, abort
+    redirect, url_for, g, flash, current_app, abort, jsonify
 )
 from extensions import limiter
 from database import fetch_one
@@ -124,10 +124,63 @@ def scrying_pool():
             config = {}
         tenants.append({**t, '_config': config})
     audit = get_audit_log(limit=20)
-    return render_template('base_admin.html', tenants=tenants, audit=audit, section='scrying_pool', modules=MODULES)
+    return render_template('base_admin.html', tenants=tenants, audit=audit, section='scrying_pool',
+                           modules=MODULES, api_key_fields=API_KEY_FIELDS)
 
 
 # ── Vessel Provisioning (Conjure) ──────────────────────────────────────────
+
+API_KEY_FIELDS = [
+    ('resend_api_key',            'Resend API Key',             'Transactional email sender'),
+    ('google_drive_credentials',  'Google Drive Credentials JSON', 'Service-account JSON for automated backups'),
+]
+
+# Language switcher: 'auto' (None) shows it when the vessel has 2+ languages; 'on'/'off' force it.
+LANG_SWITCH_CHOICES = {'auto': None, 'on': True, '1': True, 'off': False}
+CORE_RUNE_KEYS = ('use_multirole_views', 'base_language', 'allow_multilang')
+BASE_LANGUAGE_PATTERN = r'^[a-z]{2,3}([_-][a-zA-Z]{2,4})?$'
+
+
+def _core_runes_from_form(form) -> dict:
+    """Read the shared core Runes (multi-role matrix + localisation) from a posted form.
+
+    Args:
+        form: request.form carrying the fields of templates/_rune_toggles.html.
+
+    Returns:
+        {"use_multirole_views": bool, "base_language": str, "allow_multilang": bool | None (None = auto)}
+    """
+    import re as _re
+    raw_lang = form.get('base_language', '').strip().lower()
+    return {
+        'use_multirole_views': 'use_multirole_views' in form,
+        'base_language': raw_lang if _re.match(BASE_LANGUAGE_PATTERN, raw_lang) else 'en',
+        'allow_multilang': LANG_SWITCH_CHOICES.get(form.get('allow_multilang', 'auto').strip().lower()),
+    }
+
+
+@admin_bp.route('/conjure/scan-seed', methods=['POST'])
+@require_kamisama
+def scan_seed_backup():
+    """Tell the Conjure form whether an uploaded .7z contains database files.
+
+    Returns:
+        JSON {"ok": bool, "has_database": bool, "files": [names]} (nothing is stored).
+    """
+    import tempfile
+    from vessel_backup_restore import list_database_files
+    upload = request.files.get('seed_backup')
+    if not upload or not upload.filename.endswith('.7z'):
+        return jsonify({'ok': False, 'error': 'Choose a .7z backup.'}), 400
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, 'scan.7z')
+        upload.save(path)
+        try:
+            files = list_database_files(path)
+        except RuntimeError as exc:
+            return jsonify({'ok': False, 'error': str(exc)}), 400
+    return jsonify({'ok': True, 'has_database': bool(files), 'files': files})
+
 
 @admin_bp.route('/conjure', methods=['POST'])
 @require_kamisama
@@ -187,7 +240,9 @@ def conjure_vessel():
         features[module_id] = enabled
         if enabled:
             modules_to_migrate.append(module_id)
-    config_overrides = {'features': features} if features else None
+    config_overrides = _core_runes_from_form(request.form)
+    if features:
+        config_overrides['features'] = features
 
     # Validate optional seed backup before doing any heavy work
     seed_file = request.files.get('seed_backup')
@@ -223,8 +278,11 @@ def conjure_vessel():
                 vessel_backup_dir = get_vessel_backup_dir(current_app.root_path, slug)
                 backup_path = os.path.join(vessel_backup_dir, safe_filename)
                 seed_file.save(backup_path)
-                restore_vessel(current_app.root_path, slug, safe_filename, skip_git=True)
-                seed_note = f' Files seeded from backup {safe_filename}.'
+                include_data = 'seed_include_data' in request.form  # default OFF: new vessels start with a clean database
+                restore_vessel(current_app.root_path, slug, safe_filename, skip_git=True,
+                               include_data=include_data)
+                seed_note = (f' Files seeded from backup {safe_filename}'
+                             f"{' (database included)' if include_data else ' (database NOT imported, starts clean)'}.")
             except Exception as seed_exc:
                 flash(f'Vessel {mode} but backup seeding failed: {seed_exc}', 'warning')
 
@@ -595,21 +653,13 @@ def inscribe_runes(slug):
     except Exception:
         config = {}
 
-    API_KEY_FIELDS = [
-        ('resend_api_key',            'Resend API Key',             'Transactional email sender'),
-        ('google_drive_credentials',  'Google Drive Credentials JSON', 'Service-account JSON for automated backups'),
-    ]
-
     if request.method == 'POST':
-        use_multirole = 'use_multirole_views' in request.form
-
-        # ── Localisation runes ──────────────────────────────────────────────
-        # base_language: BCP-47 code (e.g. 'en', 'es', 'ca'). Defaults to 'en'.
-        # allow_multilang: boolean — enables per-session locale switching.
-        import re as _re
-        raw_lang = request.form.get('base_language', '').strip().lower()
-        base_language = raw_lang if _re.match(r'^[a-z]{2,3}([_-][a-zA-Z]{2,4})?$', raw_lang) else 'en'
-        allow_multilang = 'allow_multilang' in request.form
+        # Core Runes (multi-role + localisation) are only applied when the form actually carried
+        # them (marker field); a form without them keeps the stored values instead of resetting them.
+        if 'core_runes_present' in request.form:
+            core_runes = _core_runes_from_form(request.form)
+        else:
+            core_runes = {k: config[k] for k in CORE_RUNE_KEYS if k in config}
 
         # Core features are permanently active — their checkboxes are disabled
         # in the UI, so browsers never submit them.  Pinning them here ensures
@@ -658,9 +708,7 @@ def inscribe_runes(slug):
                 api_keys.pop(key, None)
 
         update_tenant_config(slug, {
-            'use_multirole_views': use_multirole,
-            'base_language': base_language,
-            'allow_multilang': allow_multilang,
+            **core_runes,
             'features': features,
             'api_keys': api_keys,
         })
@@ -668,16 +716,14 @@ def inscribe_runes(slug):
             actor_email=get_audit_actor(g.current_person),
             action='inscribe_runes',
             tenant_slug=slug,
-            details=f'multirole={use_multirole} base_language={base_language} allow_multilang={allow_multilang} features={json.dumps(features)} api_keys={list(api_keys.keys())}',
+            details=f'core_runes={json.dumps(core_runes)} features={json.dumps(features)} api_keys={list(api_keys.keys())}',
             ip_address=request.remote_addr,
         )
         flash(f'Runes inscribed for "{tenant["name"]}".', 'success')
-        return redirect(url_for('admin.inscribe_runes', slug=slug))
+        return redirect(url_for('admin.scrying_pool'))
 
-    return render_template('inscribe_runes.html',
-                           tenant=tenant, config=config,
-                           api_key_fields=API_KEY_FIELDS,
-                           section='vessels')
+    # One Runes editor only: the Scrying Pool dialog. Old links land there with the dialog open.
+    return redirect(url_for('admin.scrying_pool', inscribe=slug))
 
 
 # ── Owner Provisioning ─────────────────────────────────────────────────────
