@@ -30,11 +30,16 @@ def owner_client(client, vessel_owner):
 
 
 @pytest.fixture()
-def sm_client(owner_client, flask_app):
+def sm_client(owner_client):
+    """The same test client, re-signed in as a Stage Manager the owner just created.
+
+    One client is reused on purpose: a second client opened while the first one's
+    request context is still alive finds the cached tenant DB already closed.
+    """
     assert _create(owner_client, SM_EMAIL, 'stage_manager').status_code == 200
-    with flask_app.test_client() as client:
-        _login(client, SM_EMAIL, SM_PASSWORD)
-        yield client
+    owner_client.get('/logout', headers=HOST)
+    _login(owner_client, SM_EMAIL, SM_PASSWORD)
+    return owner_client
 
 
 @pytest.mark.parametrize('identity', ['student', 'teacher', 'stage_manager'])
