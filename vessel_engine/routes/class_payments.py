@@ -1,7 +1,8 @@
 """Who paid what, per student per class session (owner/finance access only).
 
   GET  /api/class-payments?class_id=&date=      — fee + each student's payments for that session
-  POST /api/class-payments/add                   — {class_id, session_date, client_id, amount, paid_on, note, is_comp}
+  POST /api/class-payments/add                   — {class_id, session_date, client_id, amount, paid_on, note, is_comp,
+                                                    kind: 'member'|'guest', seats}  (guest = seats the member brought)
   POST /api/class-payments/<id>/update           — {amount, paid_on, note, is_comp}
   POST /api/class-payments/<id>/delete
   GET  /api/backstage/balances                   — {client_id: {paid, owed, balance}} (performer rows, reports)
@@ -14,6 +15,7 @@ from flask import Response, g, jsonify, request
 
 from vessel_engine.auth import require_finance_access, require_vessel_auth
 from vessel_engine.db import _db, _p, get_class, log_action
+from vessel_engine.db import class_guest_payments as cg
 from vessel_engine.db import class_payments as cp
 from vessel_engine.routes import vessel_bp
 from vessel_engine.routes._helpers import _actor
@@ -37,8 +39,10 @@ def api_class_payments():
     if not cls or cls.get('deleted_at'):
         return _err("Class not found.", 404)
     p, db = _p(g.tenant), _db(g.tenant)
-    return jsonify({"ok": True, "fee": cp.parse_fee(cls.get('fee')), "fee_text": cls.get('fee') or '',
+    fee = cp.parse_fee(cls.get('fee'))
+    return jsonify({"ok": True, "fee": fee, "fee_text": cls.get('fee') or '',
                     "by_client": cp.session_payments(db, p, class_id, day),
+                    "guests_by_client": cg.session_guests(db, p, class_id, day, fee),
                     "session": cp.session_finance(db, p, class_id, day)})
 
 
@@ -55,15 +59,24 @@ def api_class_payment_add():
     p, db = _p(g.tenant), _db(g.tenant)
     if not db.execute(f"SELECT 1 FROM {p}_clients WHERE id = ?", (client_id,)).fetchone():
         return _err("Student not found.", 404)
+    kind = (d.get('kind') or cp.KIND_MEMBER).strip()
+    seats = d.get('seats') or 1
+    if kind == cp.KIND_GUEST:
+        try:
+            problem = cg.guest_seat_check(db, p, class_id, day, client_id, int(seats))
+        except (TypeError, ValueError):
+            problem = "Seats must be a whole number."
+        if problem:
+            return _err(problem)
     ae, an, ar = _actor()
     try:
         pid = cp.add_payment(db, p, class_id, day, client_id, d.get('amount'), d.get('paid_on'),
-                             d.get('note') or '', bool(d.get('is_comp')), created_by=ae)
+                             d.get('note') or '', bool(d.get('is_comp')), created_by=ae, kind=kind, seats=seats)
     except ValueError as exc:
         return _err(str(exc))
     log_action(g.tenant, ae, an, ar, 'class_payment_added',
-               f"Payment {pid}: {client_id} {class_id} {day} amount={d.get('amount')} comp={bool(d.get('is_comp'))}",
-               request.remote_addr)
+               f"Payment {pid}: {kind} {client_id} {class_id} {day} amount={d.get('amount')} "
+               f"seats={seats} comp={bool(d.get('is_comp'))}", request.remote_addr)
     return jsonify({"ok": True, "id": pid})
 
 
