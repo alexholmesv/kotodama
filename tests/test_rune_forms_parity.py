@@ -99,3 +99,10 @@ def test_conjure_defaults_to_multirole_on_and_auto_language():
 def test_language_switcher_flag(forced, locales, expected):
     from vessel_engine.renderer import language_switcher_enabled
     assert language_switcher_enabled(forced, locales) is expected
+
+
+def test_language_select_sits_inside_a_styled_field_wrapper():
+    """kotodama.css only styles selects inside .field; a bare select shows the browser default."""
+    html = PARTIAL.read_text()
+    before = html[:html.index('<select name="allow_multilang"')]
+    assert before.rstrip().endswith('>') and before.rfind('class="field"') > before.rfind('</div>')
