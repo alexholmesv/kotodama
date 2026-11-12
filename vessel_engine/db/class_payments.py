@@ -14,6 +14,7 @@ import uuid
 from datetime import date, datetime, timedelta, timezone
 
 from vessel_engine.db._helpers import _db, _p
+from vessel_engine.db.staff_exempt import exempt_client_ids
 
 KIND_MEMBER, KIND_GUEST = "member", "guest"
 LAPSED_DAYS = 21   # owner chose tighter rules 2026-11-09 (was 30 / 3)
@@ -207,10 +208,13 @@ def balances(tenant: dict) -> dict:
     ensure_schema(db, p)
     comped = {(r["client_id"], r["class_id"], r["session_date"]) for r in
               db.execute(f"SELECT client_id, class_id, session_date FROM {p}_class_payments WHERE is_comp = 1 AND kind = 'member'")}
+    exempt = exempt_client_ids(tenant)   # Stage Managers / owners: own seat is always free
     out: dict = {}
     for r in _attended(db, p):
         e = out.setdefault(r["client_id"], {"paid": 0.0, "owed": 0.0})
-        if (r["client_id"], r["class_id"], r["day"]) not in comped:
+        if r["client_id"] in exempt:
+            e["exempt"] = True
+        elif (r["client_id"], r["class_id"], r["day"]) not in comped:
             e["owed"] += parse_fee(r["fee"])
     for r in db.execute(f"SELECT client_id, COUNT(DISTINCT class_id || session_date) AS n FROM {p}_class_payments "
                         f"WHERE is_comp = 1 AND kind = 'member' GROUP BY client_id"):

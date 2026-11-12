@@ -17,6 +17,7 @@ from vessel_engine.auth import require_finance_access, require_vessel_auth
 from vessel_engine.db import _db, _p, get_class, log_action
 from vessel_engine.db import class_guest_payments as cg
 from vessel_engine.db import class_payments as cp
+from vessel_engine.db.staff_exempt import exempt_client_ids
 from vessel_engine.routes import vessel_bp
 from vessel_engine.routes._helpers import _actor
 
@@ -43,6 +44,7 @@ def api_class_payments():
     return jsonify({"ok": True, "fee": fee, "fee_text": cls.get('fee') or '',
                     "by_client": cp.session_payments(db, p, class_id, day),
                     "guests_by_client": cg.session_guests(db, p, class_id, day, fee),
+                    "exempt": sorted(exempt_client_ids(g.tenant)),
                     "session": cp.session_finance(db, p, class_id, day)})
 
 

@@ -10068,3 +10068,10 @@ Queued after launch: step-engine refactor for the three ND partials; Fix/Delete 
 - Bug: production owner Chris Wells absent from Performers (no roster row) until he used the role switcher; KamiSama only appeared because they had switched.
 - Fix: `vessel_engine/db/owner_clients.py::ensure_owner_listed` (insert-only, identity stage_manager, never touches existing rows incl. inactive) called once per session from `require_vessel_auth` for owners (`_list_owner_once`). Tests: tests/test_owner_listed.py.
 - Side effect to know: once listed, Meetup sign-ups named "Chris Wells" (host, on every session) match his full name on the next sync and enroll him in those classes.
+
+## Session (staff-free fees, calendar, Attendance page, deploy data safety)
+- Deploy bug (root cause of vanished member): `improvazilla.db` + `improvazilla.db-wal` were tracked in the vessel repo and start.sh rsync copied the stale `-wal` over the live one. Fixed: start.sh excludes `*.db-*`/`*.sqlite*`. STILL TO DO: untrack both files in instances/improvazilla (git rm --cached + .gitignore), then add scripts/backup_databases.py + pre-deploy snapshot in start.sh + CI guard test (drafts saved in the Claude session scratch, not in repo).
+- Owners listed: `ensure_vessel_owners_listed` (db/owner_clients.py) runs once per session for any signed-in member (session key `vessel_owners_listed`).
+- Stage Managers and owners never owe for their own seat (db/staff_exempt.py, real platform role, ignores switcher preview); guests keep paying, own Free toggle. UI shows "STAFF: FREE".
+- Dashboard week-strip chips open the class summary (context.py adds `iso`).
+- Attendance page `/attendance` (templates/attendance.html): one row per class instance per week, prev/next/this week, roster per session, Present/Late/Absent per person + "Mark everyone present" (POST /api/attendance-sheet/bulk). Teachers: own classes only. Ensemble Room's old roll-call replaced by a link. Sidebar entry under Ensemble Room. Backend: routes/attendance_sheet.py, db/attendance_week.py. Tests: tests/test_attendance_sheet.py, tests/test_staff_exempt.py. Suite: 429 passed.

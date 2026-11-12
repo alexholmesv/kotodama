@@ -77,9 +77,9 @@ class TestRollCall:
 
     def test_days_are_independent(self, owner_client, roster):
         _mark(owner_client, roster, 'a', 'present', date='2026-11-10')
-        _mark(owner_client, roster, 'a', 'absent', date='2026-11-17')
+        _mark(owner_client, roster, 'a', 'absent', date='2026-11-03')
         assert _day(owner_client, roster, '2026-11-10')['statuses'][roster['a']] == 'present'
-        assert _day(owner_client, roster, '2026-11-17')['statuses'][roster['a']] == 'absent'
+        assert _day(owner_client, roster, '2026-11-03')['statuses'][roster['a']] == 'absent'
         assert _day(owner_client, roster, '2026-11-24')['statuses'] == {}
 
     def test_validation(self, owner_client, roster):
