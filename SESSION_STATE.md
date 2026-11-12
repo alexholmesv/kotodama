@@ -10063,3 +10063,8 @@ Queued after launch: step-engine refactor for the three ND partials; Fix/Delete 
 - Tests: `tests/test_meetup_unlink_relink.py` (4). Full suite 409 passed.
 - Next: after release, user re-links their Meetup ID. Guest-fee follow-ups: Class Reports guest totals; editing guest payment amounts.
 - Follow-up (prod): UNLINK on a member with no alias released only sign-ups keyed by old alias/current full name. Production member had been RENAMED (Alexander Holmes -> KamiSama) after matching, so its sign-up kept the old name key and stayed attached. `set_alias(release=True)` now frees ALL of the member's sign-ups. Test: test_release_frees_signups_even_after_the_member_was_renamed. Needs re-release; then UNLINK KamiSama again.
+
+## Session (owner ghost fix)
+- Bug: production owner Chris Wells absent from Performers (no roster row) until he used the role switcher; KamiSama only appeared because they had switched.
+- Fix: `vessel_engine/db/owner_clients.py::ensure_owner_listed` (insert-only, identity stage_manager, never touches existing rows incl. inactive) called once per session from `require_vessel_auth` for owners (`_list_owner_once`). Tests: tests/test_owner_listed.py.
+- Side effect to know: once listed, Meetup sign-ups named "Chris Wells" (host, on every session) match his full name on the next sync and enroll him in those classes.

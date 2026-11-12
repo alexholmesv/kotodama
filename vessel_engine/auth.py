@@ -2,6 +2,7 @@
 
 Enforces active identity validation, vessel ownership checks, and finance access.
 """
+import logging
 from functools import wraps
 from flask import session, g, redirect, url_for, request, abort
 from database import fetch_one
@@ -86,8 +87,25 @@ def require_vessel_auth(f):
 
         g.current_person = person
         g.current_identity = identity
+        _list_owner_once(person, identity)
         return f(*args, **kwargs)
     return decorated
+
+
+def _list_owner_once(person, identity) -> None:
+    """Give a vessel owner their roster row on the first request of a session (no more ghost owners)."""
+    if not identity.get('is_owner'):
+        return
+    flag = f"{g.tenant['vessel_slug']}:{person['id']}"
+    if session.get('vessel_owner_listed') == flag:
+        return
+    from vessel_engine.db.owner_clients import ensure_owner_listed
+    try:
+        ensure_owner_listed(g.tenant, person)
+    except Exception:
+        logging.getLogger(__name__).exception("Could not list owner %s on %s", person.get('id'), flag)
+        return
+    session['vessel_owner_listed'] = flag
 
 
 def require_owner_access(f):
