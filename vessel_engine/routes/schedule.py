@@ -812,6 +812,9 @@ def api_attendance_mark():
         return jsonify({"ok": False, "error": "status must be present, late or absent"}), 400
     if day is None:
         return jsonify({"ok": False, "error": "date must be YYYY-MM-DD"}), 400
+    from vessel_engine.db.attendance_week import FUTURE_DAY, is_future_day
+    if is_future_day(day):
+        return jsonify({"ok": False, "error": FUTURE_DAY}), 400
     if class_id:
         from vessel_engine.modules.class_tracker.session_dates import NOT_A_SESSION, is_real_session
         if not is_real_session(g.tenant, class_id, day):

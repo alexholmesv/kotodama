@@ -167,6 +167,7 @@ def _build_bigyes_context(tenant: dict, **overrides) -> dict:
             "id":       cls.get('id'),
             "day":      day[:3],
             "date":     cls_day.strftime("%-d %b"),
+            "iso":      cls_day.isoformat(),
             "time":     cls.get('schedule_time') or '—',
             "title":    cls.get('name') or '',
             "count":    _enrolled_count_by_class.get(cls.get('id'), 0),

@@ -56,6 +56,7 @@ from vessel_engine.routes import (  # noqa: E402, F401
     roster_io,
     meetup_signups,
     class_summary,
+    attendance_sheet,
     class_payments,
     scene_library,
     schedule,
