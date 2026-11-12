@@ -93,17 +93,19 @@ def require_vessel_auth(f):
 
 
 def _list_owner_once(person, identity) -> None:
-    """Give a vessel owner their roster row on the first request of a session (no more ghost owners)."""
-    if not identity.get('is_owner'):
-        return
+    """On the first request of a session, make sure every owner of this vessel has a roster row.
+
+    Any signed-in member triggers it (not just the owner), so an owner who has not visited yet still
+    appears in Performers as soon as a stage manager opens the app. No more ghost owners.
+    """
     flag = f"{g.tenant['vessel_slug']}:{person['id']}"
     if session.get('vessel_owner_listed') == flag:
         return
-    from vessel_engine.db.owner_clients import ensure_owner_listed
+    from vessel_engine.db.owner_clients import ensure_vessel_owners_listed
     try:
-        ensure_owner_listed(g.tenant, person)
+        ensure_vessel_owners_listed(g.tenant)
     except Exception:
-        logging.getLogger(__name__).exception("Could not list owner %s on %s", person.get('id'), flag)
+        logging.getLogger(__name__).exception("Could not list owners of %s", g.tenant.get('vessel_slug'))
         return
     session['vessel_owner_listed'] = flag
 

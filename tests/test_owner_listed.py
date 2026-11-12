@@ -30,3 +30,13 @@ def test_existing_row_is_never_touched(flask_app, provisioned_vessel):
         db.commit()
         assert ensure_owner_listed(tenant, {'email': OWNER.upper(), 'full_name': 'X'}) is False
     assert _rows(flask_app, tenant) == [('teacher', 0)]
+
+
+def test_a_stage_manager_visit_lists_owners_who_never_logged_in(client, vessel_owner, provisioned_vessel, flask_app):
+    """Chris Wells case: the owner never visited, but anyone opening the app lists him."""
+    from vessel_engine.db.owner_clients import ensure_vessel_owners_listed
+    tenant = provisioned_vessel[0]
+    with flask_app.app_context():
+        assert ensure_vessel_owners_listed(tenant) == 1
+        assert ensure_vessel_owners_listed(tenant) == 0                         # idempotent
+    assert _rows(flask_app, tenant) == [('stage_manager', 1)]

@@ -6,6 +6,8 @@ the row lazily; this does it up front, once, and never touches an existing row.
 """
 import uuid
 
+from database import fetch_all
+
 from vessel_engine.db._helpers import _db, _p
 
 OWNER_IDENTITY = "stage_manager"
@@ -30,3 +32,12 @@ def ensure_owner_listed(tenant: dict, person: dict) -> bool:
         (str(uuid.uuid4()), name, email, OWNER_IDENTITY, OWNER_ROLE_TYPE))
     db.commit()
     return True
+
+
+def ensure_vessel_owners_listed(tenant: dict) -> int:
+    """List every owner of this vessel (from the platform identities); returns how many rows were added."""
+    owners = fetch_all(
+        "SELECT p.email, p.full_name FROM identities i JOIN persons p ON p.id = i.person_id "
+        "WHERE i.tenant_slug = ? AND i.is_owner = 1 AND p.is_active = 1",
+        (tenant.get("vessel_slug") or tenant["slug"],))
+    return sum(ensure_owner_listed(tenant, dict(o)) for o in owners)
