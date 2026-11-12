@@ -99,7 +99,7 @@ def _list_owner_once(person, identity) -> None:
     appears in Performers as soon as a stage manager opens the app. No more ghost owners.
     """
     flag = f"{g.tenant['vessel_slug']}:{person['id']}"
-    if session.get('vessel_owner_listed') == flag:
+    if session.get('vessel_owners_listed') == flag:
         return
     from vessel_engine.db.owner_clients import ensure_vessel_owners_listed
     try:
@@ -107,7 +107,7 @@ def _list_owner_once(person, identity) -> None:
     except Exception:
         logging.getLogger(__name__).exception("Could not list owners of %s", g.tenant.get('vessel_slug'))
         return
-    session['vessel_owner_listed'] = flag
+    session['vessel_owners_listed'] = flag
 
 
 def require_owner_access(f):
