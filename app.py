@@ -237,6 +237,12 @@ def create_app() -> Flask:
           - The file-system mtime of the active profile.html template
           - Whether Jinja caching is disabled
         """
+        # 2026-11-16 (13.x security): exposes pid, filesystem paths and git SHA, so it only
+        # exists outside production. /health already gives the SHA for release checks.
+        if os.environ.get('ENV', 'development') == 'production':
+            from flask import abort
+            abort(404)
+
         from datetime import datetime as _dt
         import os as _os, platform as _pf
         import pathlib
@@ -361,6 +367,10 @@ def create_app() -> Flask:
                 return redirect('/dashboard')
             return redirect(url_for('vessel.login'))
         return redirect(url_for('admin.login'))
+
+    # CSRF (MASTER_PLAN 13.1): must register after resolve_tenant so g.tenant is known.
+    from shared_backend.utils.csrf_guard import init_csrf
+    init_csrf(app)
 
     return app
 
