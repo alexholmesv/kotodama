@@ -31,6 +31,13 @@ else
     echo "[start.sh] Platform DB already exists. Skipping init."
 fi
 
+# --- Pre-deploy snapshot of every live database -------------------------------
+# Taken BEFORE any file on the persistent disk is touched, so a bad deploy can always be
+# rolled back to the data as it was. A failed snapshot is loud but never blocks boot.
+echo "[start.sh] Snapshotting databases before sync..."
+python scripts/backup_databases.py \
+    || echo "[start.sh] WARNING: pre-deploy database snapshot reported failures — continuing boot."
+
 # --- Sync vessel templates/static from git submodules → persistent disk ------
 # On every deploy, copy template and static files from the cloned submodule
 # directories (build layer) into /var/data/instances/<slug>/.

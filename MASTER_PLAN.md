@@ -3002,7 +3002,7 @@ is explicitly out of scope (delegated to a future third-party processor).
   disciplined. Full test suite re-run after both: 145 passed, same 5 pre-existing
   unrelated errors, no regression. See `SECURITY.md` §3 for details.
 
-- [ ] 13.1 Add `flask_wtf.CSRFProtect` app-wide and wire `csrf_token()` into every
+- [~] 13.1 **IN PROGRESS: 13.1a (Improvazilla + Scrying Pool) built 2026-11-16, browser check + release pending; 13.1b = enable for BigYes, DojoDesk and the templates_forge archetypes by adding their slugs to CSRF_ENFORCED_VESSELS.** Add `flask_wtf.CSRFProtect` app-wide and wire `csrf_token()` into every
   state-changing form across BigYes and the Scrying Pool (currently zero CSRF
   protection anywhere). Likely needs splitting per Appendix A once the actual form
   count is inventoried — don't attempt as one microstep.
@@ -3228,7 +3228,7 @@ imminent, treat 14.1 as the priority item over 14.2/14.3 if anything has to be s
   **Not committed yet** — per Rule 0/1, handoff is Alex's own terminal.
   - Commit: `phase(14.3): wire archetype-aware module picker into vessel provisioning`
 
-- [ ] 14.4 **IN PROGRESS, started 2026-11-03, corrected 2026-11-04.** Build
+- [x] 14.4 **DONE (shipped to production, see SESSION_STATE 2026-11-10/11; checkbox corrected 2026-11-16).** Originally started 2026-11-03, corrected 2026-11-04. Build
   `templates_forge/performing_arts_school` as a full, restyled copy of BigYes's
   current template set — scope: Alex's standing decision in
   `improvazilla-vessel.md` (project memory) is a **1:1 restyle of BigYes's full
@@ -3452,7 +3452,7 @@ imminent, treat 14.1 as the priority item over 14.2/14.3 if anything has to be s
   - Files touched: `templates/{profile,ensemble_room,classes,
     volunteer_shifts,backstage_volunteer_shifts,admin}.html` (new/rewritten).
 
-- [ ] 14.5 Provision Improvazilla itself (`instances/improvazilla/`) from the 14.4 seed,
+- [x] 14.5 **DONE 2026-11 (live in production, owner Chris Wells; checkbox corrected 2026-11-16).** Provision Improvazilla itself (`instances/improvazilla/`) from the 14.4 seed,
   confirm it starts clean, `shows` off by default, and hand off to Alex for his
   MeetUp-integration work (tracked separately, not part of this phase).
   - Commit: `phase(14.5): provision Improvazilla vessel`

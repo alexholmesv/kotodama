@@ -8,6 +8,36 @@
 
 ---
 
+## 2026-11-16 — HANDOFF: start here in the next chat
+
+Branch: parent AND instances/improvazilla are on `staging`. Alex commits (Rule 0; handoff blocks start with `bash scripts/git-clean.sh`; AI commits only if Alex says he is on mobile).
+Two UNCOMMITTED work packages (entries below): (1) deploy data safety — backup_databases.py, start.sh snapshot, vessel .gitignore, `git rm --cached improvazilla.db improvazilla.db-wal` in the vessel, tests; (2) Phase 13.1a CSRF for Scrying Pool + Improvazilla, `/debug-env` 404 in production, Flask-WTF==1.2.1. Ask Alex whether the commit blocks were run (`git status --short`, `git -C instances/improvazilla status --short`).
+Pending checks: local click-through of Improvazilla with CSRF on (start: `KOTODAMA_DEV_LOGIN=1 python app.py`, needs `pip install Flask-WTF==1.2.1`); run `pytest -q` on the Mac (guard test tests/test_vessel_db_untracked.py fails until the vessel untrack commit lands); after the next Render deploy look for the `[backup_databases]` log line.
+Next microsteps, in order: (a) confirm click-through, fix any "not trusted" 400 (script gap); (b) release staging -> main per GIT_WORKFLOW.md §4 (production Improvazilla currently lacks the attendance page, staff-free fees, owner listing, meetup fixes; verify /health SHA); (c) 13.1b enable CSRF for BigYes/DojoDesk/archetypes via CSRF_ENFORCED_VESSELS; (d) 13.3 remove psycopg2-binary (only after confirming nothing imports it); (e) 13.2 Redis rate limiter needs Alex's cost decision; (f) post-launch queue: ND step-engine refactor, payment fix/delete by ID, members/inbox bulk delete, challenges/db.py >400 lines.
+Housekeeping: `_to_delete/csrf_snapshot_20261116.tar.gz` for Alex to delete; set_superadmin_emails.py, _sync_tmp_dir/, pending_vessel_assets/ stay untracked and unstaged.
+
+---
+
+## 2026-11-16 (later) — Phase 13.1a CSRF protection, Improvazilla + Scrying Pool (UNCOMMITTED, on staging)
+
+Decisions (Alex): Flask-WTF tokens + auto-inject JS; Improvazilla + Scrying Pool first; `/debug-env` -> 404 in production.
+Built: `shared_backend/utils/csrf_guard.py` (CSRFProtect, own before_request so enforcement is per scope; scope = admin prefix + slugs in env `CSRF_ENFORCED_VESSELS`, default `improvazilla`; after_request injects `<meta name="csrf-token">` + `/static/kotodama-csrf.js` before `</head>` of HTML responses in scope; CSRFError -> 400, JSON for /api or Accept json; token lifetime = session). `static/kotodama-csrf.js` adds `X-CSRFToken` to same-origin non-GET fetch/XHR and a hidden `csrf_token` to POST forms (submit event + `form.submit()`). `app.py`: `init_csrf(app)` registered last (needs g.tenant); `/debug-env` 404 when ENV=production. `requirements.txt`: Flask-WTF==1.2.1 (installs cleanly with Flask 3.0.3).
+Tests: `tests/test_csrf_guard.py` (12). Full suite in cloud snapshot (py3.11): 447 passed (excluding the new tracked-db guard, which needs the vessel .git dirs). conftest keeps `WTF_CSRF_ENABLED=False`, so other tests are unaffected.
+NOT verified in a real browser: Improvazilla pages after restart. Alex must `pip install -r requirements.txt`, restart, then click through login, Add Performer, attendance, Callboard send, role switcher, Meetup sync, language switch; a 400 "not trusted" means a path the script missed (tell the AI which). Rollback without a deploy: set `CSRF_ENFORCED_VESSELS=none` (admin stays enforced).
+Known limits: HTML fragments without `</head>` get no meta tag (the script is only needed once per page, so fine); other vessels (BigYes, DojoDesk, templates_forge archetypes) are NOT enforced yet = 13.1b; scripts posting to the admin with no browser would now need a token.
+
+---
+
+## 2026-11-16 — Deploy data safety (UNCOMMITTED, on staging)
+
+Trigger: Alex: "continue the master plan"; chose deploy data safety from the open list. start.sh already excluded `*.db`/`*.db-*`/`*.sqlite*` from the rsync (test_start_sh_db_safety.py).
+Added: `scripts/backup_databases.py` (SQLite online-backup snapshot of platform DB + every vessel `*.db` into `<data dir>/predeploy_snapshots/<UTC stamp>/`, keeps newest 5, never touches live DBs, ignores sidecars); `start.sh` runs it BEFORE the vessel rsync (failure warns, never blocks boot); `instances/improvazilla/.gitignore` now ignores db/sqlite files + sidecars; `tests/test_backup_databases.py` (5, pass); `tests/test_vessel_db_untracked.py` (guard: no vessel/parent repo may track db files).
+STILL REQUIRED (Alex's terminal): in `instances/improvazilla` run `git rm --cached improvazilla.db improvazilla.db-wal` and commit with the .gitignore. The guard test FAILS for improvazilla until that commit lands (intended). Not run yet on the Mac: guard test, full suite.
+Env note: device_bash python3 is 3.10 with no pytest; new tests were run in the cloud container (6 passed incl. start.sh test).
+Open: MASTER_PLAN 14.4/14.5 marked done (shipped); Phase 13 (CSRF, Redis limiter, psycopg2, /debug-env) still open; post-launch queue unchanged (ND step engine, payment by ID, bulk delete).
+
+---
+
 ## 2026-11-11 (switcher fix) — Removed the 'Owner' entry from the role switcher menu (Improvazilla + performing_arts_school base.html). Owner is a hidden role; menu = Stage Manager / Teacher / Student only. `/switch-role/owner` route kept (clears override).
 
 ## 2026-11-11 (meetup scraper) — Full attendee list + guests (UNCOMMITTED until released)
