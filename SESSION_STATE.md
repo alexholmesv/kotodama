@@ -8,6 +8,16 @@
 
 ---
 
+## 2026-11-16 — HANDOFF: start here in the next chat
+
+Branch: parent AND instances/improvazilla are on `staging`. Alex commits (Rule 0; handoff blocks start with `bash scripts/git-clean.sh`; AI commits only if Alex says he is on mobile).
+Two UNCOMMITTED work packages (entries below): (1) deploy data safety — backup_databases.py, start.sh snapshot, vessel .gitignore, `git rm --cached improvazilla.db improvazilla.db-wal` in the vessel, tests; (2) Phase 13.1a CSRF for Scrying Pool + Improvazilla, `/debug-env` 404 in production, Flask-WTF==1.2.1. Ask Alex whether the commit blocks were run (`git status --short`, `git -C instances/improvazilla status --short`).
+Pending checks: local click-through of Improvazilla with CSRF on (start: `KOTODAMA_DEV_LOGIN=1 python app.py`, needs `pip install Flask-WTF==1.2.1`); run `pytest -q` on the Mac (guard test tests/test_vessel_db_untracked.py fails until the vessel untrack commit lands); after the next Render deploy look for the `[backup_databases]` log line.
+Next microsteps, in order: (a) confirm click-through, fix any "not trusted" 400 (script gap); (b) release staging -> main per GIT_WORKFLOW.md §4 (production Improvazilla currently lacks the attendance page, staff-free fees, owner listing, meetup fixes; verify /health SHA); (c) 13.1b enable CSRF for BigYes/DojoDesk/archetypes via CSRF_ENFORCED_VESSELS; (d) 13.3 remove psycopg2-binary (only after confirming nothing imports it); (e) 13.2 Redis rate limiter needs Alex's cost decision; (f) post-launch queue: ND step-engine refactor, payment fix/delete by ID, members/inbox bulk delete, challenges/db.py >400 lines.
+Housekeeping: `_to_delete/csrf_snapshot_20261116.tar.gz` for Alex to delete; set_superadmin_emails.py, _sync_tmp_dir/, pending_vessel_assets/ stay untracked and unstaged.
+
+---
+
 ## 2026-11-16 (later) — Phase 13.1a CSRF protection, Improvazilla + Scrying Pool (UNCOMMITTED, on staging)
 
 Decisions (Alex): Flask-WTF tokens + auto-inject JS; Improvazilla + Scrying Pool first; `/debug-env` -> 404 in production.
