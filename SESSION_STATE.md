@@ -8,6 +8,16 @@
 
 ---
 
+## 2026-11-19 — Phase 16 started: Showcases (Improvazilla). 16.1 DONE (UNCOMMITTED, on staging)
+
+Plan: MASTER_PLAN.md Phase 16 (decisions recorded there). Alex tests all UI in his Chrome on localhost:5004; pytest runs in the cloud container (py3.11).
+Built (16.1): new module `vessel_engine/modules/showcases/` — `validation.py` (pure: name, ISO dates, threshold percent|sessions, overlap), `db.py` (ensure_schema: `{p}_showcase_units` + `classes.has_showcases`; get/set_has_showcases, list/get/create/update/delete_unit), `__init__.py` (MODULE_ID, run_migrations), registry entry `showcases` (archetype performing_arts_school, default_enabled, gated False until routes land), import added in `routes/__init__.py`.
+Tests: `modules/showcases/tests/test_validation.py` + `test_units_db.py` (58). Full suite 505 passed (tests/test_vessel_db_untracked.py deselected: needs the vessel .git dirs on the Mac).
+Not done / next: 16.2 eligibility calculation (pure, tested). MODULE.md for showcases comes in 16.10. Rollout later: `python scripts/enable_module.py improvazilla showcases` (local + production).
+Housekeeping: `_to_delete/kotodama_test_snapshot_16_1.tar.gz` for Alex to delete (moved there, not deleted).
+
+---
+
 ## 2026-11-16 — HANDOFF: start here in the next chat
 
 Branch: parent AND instances/improvazilla are on `staging`. Alex commits (Rule 0; handoff blocks start with `bash scripts/git-clean.sh`; AI commits only if Alex says he is on mobile).

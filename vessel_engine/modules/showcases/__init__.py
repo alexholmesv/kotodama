@@ -1,0 +1,20 @@
+"""Feature module: showcases.
+
+Showcase units (a class's sessions grouped by date range, each with its own attendance
+requirement), student eligibility, showcase sign-up and the streak/eligibility points.
+Phase 16 in MASTER_PLAN.md; first built for Improvazilla (performing_arts_school archetype).
+"""
+from vessel_engine.modules.showcases.db import ensure_schema
+
+MODULE_ID = "showcases"
+
+DEFAULT_CONFIG = {}
+
+
+def run_migrations(tenant):
+    """Create the showcase tables and the classes.has_showcases column (additive, idempotent).
+
+    Args:
+        tenant: vessel dict (requires 'vessel_slug', 'vessel_db_path')
+    """
+    ensure_schema(tenant)

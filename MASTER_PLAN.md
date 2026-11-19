@@ -3555,6 +3555,49 @@ call, resumed immediately after.
 
 ---
 
+## Phase 16 — Showcases: Units, Eligibility, Sign-up & Gamification (Improvazilla)
+
+**Added 2026-11-19 (Alex).** A class (e.g. Saturday long-form) can run many sessions per year
+and feed several showcases. Sessions are grouped into **showcase units** by date range; a
+student must attend enough sessions of a unit to be eligible for that unit's **showcase** (the
+show on a date). **Model**: mid-tier for schema/routes, cheapest for tests/docs/UI wiring.
+Lives in its own module `vessel_engine/modules/showcases/` (module contract, feature flag
+`showcases`, archetype `performing_arts_school`). No code in `routes/schedule.py` (985 lines).
+
+**Decisions (Alex, 2026-11-19):**
+- Per-unit requirement: threshold type `percent` (default 70) or `sessions` (fixed number).
+- Attended = present + late. Total = all non-cancelled sessions in the unit's date range
+  (class_sessions rows + weekly pattern for past dates), future ones included.
+- Status: `eligible` / `can_qualify` / `cannot_qualify`; Stage Manager/owner can override per student.
+- One showcase per unit: date optional ("Date TBA"), venue, notes, sign-ups open/closed.
+- Eligible students only may sign up (even while date is TBA); may withdraw until SM closes sign-ups.
+- Gamification, fixed constants in one config: streak = 3 consecutive attended sessions = +5 pts;
+  becoming eligible = +20 pts; each award once per student+unit (UNIQUE key). Manual override
+  notifies but gives no points. Awards are never clawed back.
+- Eligible notice = inbox message + student dashboard banner (no email).
+- Student sees own progress (X attended, Y more to go) on dashboard; new student views need an
+  ND-mode version and Japanese strings (Law 11).
+- Units of one class may not overlap; end >= start; switch off hides units but keeps data.
+
+**Order (backend first, UI batched for browser checks in Alex's Chrome on localhost:5004):**
+
+- [x] 16.1 **DONE 2026-11-19.** Module skeleton + units schema + CRUD + validation + tests (`modules/showcases/{validation,db}.py`; registry entry `showcases`; 58 tests).
+- [ ] 16.2 Eligibility calculation, pure + tested (`modules/showcases/eligibility.py`).
+- [ ] 16.3 Showcase / sign-up / award tables + tests.
+- [ ] 16.4 Streak + award logic, idempotent; single hook in roll-call route; tests.
+- [ ] 16.5 Eligible notification (inbox message + banner flag); tests.
+- [ ] 16.6 API routes + permission tests (SM/owner edit; teachers view; students self sign-up only).
+- [ ] 16.7 Edit Class modal UI: has-showcases switch, units editor, thresholds, showcase date/venue,
+  sign-up list + count. **Chrome check.**
+- [ ] 16.8 Class summary modal + attendance page: counts, status, override. **Chrome check.**
+- [ ] 16.9 Student dashboard: progress card, streak, banner, sign-up page, ND version, ja strings. **Chrome check.**
+- [ ] 16.10 Docs: MODULE.md, CHANGELOG.md, IMPROVAZILLA_DESIGN.md, SESSION_STATE.md.
+
+Rollout note: after merge, enable on Improvazilla with `python scripts/enable_module.py improvazilla showcases`
+(local and production).
+
+---
+
 ## Appendix A — Microstep Rules (read if splitting a step)
 
 1. Each microstep affects at most 2 files and ~250 lines of new/modified code.

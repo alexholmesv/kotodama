@@ -78,3 +78,4 @@ import vessel_engine.modules.trophies    # noqa: E402, F401
 import vessel_engine.modules.shifts      # noqa: E402, F401
 import vessel_engine.modules.class_tracker  # noqa: E402, F401
 import vessel_engine.modules.shows       # noqa: E402, F401
+import vessel_engine.modules.showcases   # noqa: E402, F401
