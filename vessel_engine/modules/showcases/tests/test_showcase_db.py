@@ -37,8 +37,8 @@ class TestShowcase:
 
     def test_save_stores_date_venue_notes_and_blank_date_means_tba(self, world):
         tenant, unit, _ = world
-        saved = save_showcase(tenant, unit["id"], "2026-04-05", "  Tokyo Comedy Store ", "Doors 18:30")
-        assert (saved["show_date"], saved["venue"], saved["notes"]) == ("2026-04-05", "Tokyo Comedy Store", "Doors 18:30")
+        saved = save_showcase(tenant, unit["id"], "2026-04-05", "  Studio Gokko ", "Doors 18:30")
+        assert (saved["show_date"], saved["venue"], saved["notes"]) == ("2026-04-05", "Studio Gokko", "Doors 18:30")
         assert save_showcase(tenant, unit["id"], "", "Somewhere")["show_date"] is None
 
     @pytest.mark.parametrize("date", ["2026-13-01", "next week", "2026-4-5"])

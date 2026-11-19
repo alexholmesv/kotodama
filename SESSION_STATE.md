@@ -8,6 +8,17 @@
 
 ---
 
+## 2026-11-19 (night) — Studio Gokko rename + ND home showcase progress; tests 610 passed / 1 known failure
+
+**Done:** (1) Rebranded "Tokyo Comedy Store" -> "Studio Gokko" everywhere live: login tag now `STUDIO GOKKO PRESENTS` (kept uppercase, plain literal, no CSS transform) + eyebrow, admin header, base footer, `templates_forge/performing_arts_school` scaffold (login/base/admin/_sidebar), ja `messages.po` (+ `.mo` recompiled with `pybabel compile -f`; only the header is fuzzy), `scripts/i18n/improvazilla_ja.py`, `wrap_vessel_strings.py` SKIP set, seed scripts, tests. Old SESSION_STATE/MASTER_PLAN log lines left as history. Seeded dev-DB showcase still has the old venue text (data, not code). (2) ND student home now shows one status line per showcase unit (attended of required + sessions to go, max 3) from `/api/my/showcases` (`_nd_student_home.html`, `renderShowcaseStatus`); no new i18n strings. Verified in Alex's Chrome as `zz-qa-seed-canqualify`, standard + ND; login page verified.
+**Why Alex saw no eligibility data:** owners/SMs have no enrollment in a showcase class, so `my_showcase_overview.enabled` is False (by design, also in Student preview).
+**Dev-login:** needs the server started with `KOTODAMA_DEV_LOGIN=1` in the same command (`source venv/bin/activate && KOTODAMA_DEV_LOGIN=1 python app.py`); an existing KamiSama session made it look broken earlier.
+**Tests (cloud container, py3.11, `--ignore=tests/test_vessel_db_untracked.py -k "not TestCaptureEcho"`):** 610 passed, 1 failed: `tests/test_i18n_js_catalog.py::test_js_dictionary_keys_are_in_pot` (490 JS strings missing from `instances/improvazilla/translations/messages.pot`; pre-existing). Decision: commit now, regenerate the .pot as its own commit next (then rebuild ja via build_ja_catalog.py, which is only safe after that).
+**OPEN next:** (a) regenerate messages.pot + rebuild ja catalog; (b) Profile "YES-AND POINTS" shows 0 while showcase points show 5 (seed student canqualify): find which points field Profile reads; (c) 375px audit of ND student/teacher/finance homes + later flow steps; (d) Chrome check of unit editor, class-summary modal, override flow, /showcases, ND tooltip; (e) mark MASTER_PLAN 16.7b/16.8/16.9 `[x]` after (c)/(d); (f) Alex reviews ja wording JV8-JV16; (g) `python scripts/seed_showcases.py cleanup` when done; (h) delete `_to_delete/kotodama_test_snapshot_1790400000.tar.gz`.
+**Local state:** Chrome tab is signed in as the seed student (ND on); Alex must sign back in as KamiSama.
+
+---
+
 ## 2026-11-19 (late, handoff) — Phase 16 built; Chrome checks + ND/mobile audit remaining
 
 **Built this stretch:** Showcases page `/showcases` (Stage menu; class cards with units, owner/SM edit, teachers read-only) with an ND step flow (`nd-steps.js`, `nd-showcases.js`, `_nd_showcases_home.html`); student overview (`my_showcase_overview`: summary strip, progress cards, past showcases) on Profile and in the ND student home; ND-mode tooltip (`_nd_tip.html`, explains ND = neurodivergent); ND/mobile overflow fixes (`nd-mode.css` choice buttons wrap; `components.css` stat labels and `.im-table` scroll at <=600px). Seed script `scripts/seed_showcases.py` (create/cleanup; tags `ZZ Seed ...`, emails `zz-qa-seed-<key>@example.com`).

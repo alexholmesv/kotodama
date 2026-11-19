@@ -54,7 +54,7 @@ WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 
 
 USERS = [
     dict(key='haruka', name='Haruka Mori', identity='stage_manager', role_type='Stage_Manager',
-         finances=1, paid=True, bio='Stage Manager and lead teacher at Tokyo Comedy Store.'),
+         finances=1, paid=True, bio='Stage Manager and lead teacher at Studio Gokko.'),
     dict(key='daniel', name='Daniel Okafor', identity='teacher', role_type='Company_Player',
          finances=0, paid=True, bio='Teacher. Scene work and long-form.'),
     dict(key='kenji', name='Kenji Watanabe', identity='student', role_type='Company_Player',

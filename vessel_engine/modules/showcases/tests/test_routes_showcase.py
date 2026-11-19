@@ -53,11 +53,11 @@ def _url(setup, tail):
 
 class TestStaffShowcase:
     def test_save_date_venue_notes_then_read_them_back_in_the_overview(self, owner, setup):
-        saved = _post(owner, _url(setup, "showcase"), show_date="2026-04-05", venue="Tokyo Comedy Store",
+        saved = _post(owner, _url(setup, "showcase"), show_date="2026-04-05", venue="Studio Gokko",
                       notes="Doors 18:30").get_json()
         assert saved["showcase"]["show_date"] == "2026-04-05"
         overview = owner.get(_url(setup, "overview"), headers=HOST).get_json()
-        assert overview["showcase"]["venue"] == "Tokyo Comedy Store"
+        assert overview["showcase"]["venue"] == "Studio Gokko"
         assert [s["full_name"] for s in overview["students"]] == ["Aya Sato"]
         assert overview["counts"]["signed_up"] == 0
 

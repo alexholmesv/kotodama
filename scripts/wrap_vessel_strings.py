@@ -17,7 +17,7 @@ import re
 import sys
 from pathlib import Path
 
-SKIP = {"IMPROVAZILLA", "IMP", "Tokyo Comedy Store", "TOKYO COMEDY STORE", "Improvazilla"}
+SKIP = {"IMPROVAZILLA", "IMP", "Studio Gokko", "STUDIO GOKKO", "Improvazilla"}
 LETTERS = re.compile(r"[A-Za-z]{2}")
 
 

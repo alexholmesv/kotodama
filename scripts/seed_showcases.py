@@ -105,7 +105,7 @@ def create():
         for key in ("closedsigned", "closedmissed"):
             for day in SATS:
                 set_attendance(tenant, closed_ids[key], closed_id, "present", day)
-        sc.save_showcase(tenant, unit["id"], "2026-12-12", "Tokyo Comedy Store", "Doors 18:30. Bring a friend!")
+        sc.save_showcase(tenant, unit["id"], "2026-12-12", "Studio Gokko", "Doors 18:30. Bring a friend!")
         sc.save_showcase(tenant, closed_unit["id"], None, "Studio A", "Sign-ups closed: the cast is set.")
         for key in ("signedup",):
             assert sign_up(tenant, unit["id"], ids[key]), "sign-up failed"

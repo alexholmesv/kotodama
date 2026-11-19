@@ -23,7 +23,7 @@ def test_mo_is_compiled_and_translates():
 def test_brand_names_stay_in_english():
     cat = read_mo(open(os.path.join(JA, 'messages.mo'), 'rb'))
     assert cat.get('Improvazilla').string == 'Improvazilla'
-    assert cat.get('TOKYO COMEDY STORE PRESENTS').string == 'TOKYO COMEDY STORE PRESENTS'
+    assert cat.get('STUDIO GOKKO PRESENTS').string == 'STUDIO GOKKO PRESENTS'
 
 
 def test_every_template_string_is_in_catalog():
