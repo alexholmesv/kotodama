@@ -8,6 +8,23 @@
 
 ---
 
+## 2026-11-19 (handoff) — Phase 16 paused at 16.7a: Alex must enable the module, then Chrome-check the Edit Class editor
+
+**Where we stopped.** Backend 16.1, 16.2, 16.6a and UI 16.7a are built and tested (557 passed, with `tests/test_vessel_db_untracked.py` deselected). Nothing has been verified in a browser yet.
+
+**Why Alex saw no Edit window (diagnosed in his Chrome, 2026-11-19).** Improvazilla runs at `http://improvazilla.localhost:5004/` (NOT plain localhost:5004, which is the KamiSama login). The Classes page and the `#modal-edit-class` modal exist, but the Showcases section is missing: it renders only when `feature_enabled(g.tenant, 'showcases')` is true, and `GET /api/class/<id>/showcases` returns 404. Cause: the module is not enabled on the local Improvazilla vessel, and the server may predate the new module.
+
+**Alex's to-do before the next step:**
+1. From the repo root, in the project's virtualenv (system `python3` lacks dotenv): `source venv/bin/activate` then `python scripts/enable_module.py improvazilla showcases`. (`python` alone is not on his Mac; `python3` outside the venv fails with `No module named 'dotenv'`.)
+2. Restart the server on port 5004.
+3. Commit and push the uncommitted 16.1/16.2/16.6a/16.7a work (vessel first, then the parent pointer; both to `staging`; handoff block starts with `bash scripts/git-clean.sh`). Not confirmed pushed as of this entry.
+4. Review the Japanese strings (JV8 in `scripts/i18n/improvazilla_ja.py`, wording is Claude's own).
+5. Delete `_to_delete/kotodama_test_snapshot_16_*.tar.gz`.
+
+**Next chat, in order:** (a) read CLAUDE.md, GIT_WORKFLOW.md, KOTODAMA_CRITICAL_RULES.md; (b) open `improvazilla.localhost:5004/classes` in Alex's Chrome, click EDIT on a class, check the Showcases section in light, dark and ND mode, add/save/remove a unit; (c) fix whatever the check finds; (d) mark 16.7a `[x]` in MASTER_PLAN.md; (e) continue with 16.3.
+
+**Remaining:** 16.3 tables, 16.4 streak/award logic, 16.5 notification, 16.6b routes, 16.7b editor additions, 16.8 class summary + attendance counts/override, 16.9 student dashboard + ND + ja, 16.10 docs (MODULE.md, CHANGELOG.md, IMPROVAZILLA_DESIGN.md). Production rollout later: enable the module on production Improvazilla after release.
+
 ## 2026-11-19 (evening) — Phase 16.6a + 16.7a built: unit routes and the Edit Class editor (UNCOMMITTED, on staging)
 
 Reordered at Alex's request so he can see the UI early (16.3-16.5 backend follow).
