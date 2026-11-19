@@ -25,6 +25,11 @@ def _ensure_session_date(db, p: str) -> None:
         db.execute(f"ALTER TABLE {p}_attendance ADD COLUMN session_date TEXT")
 
 
+def ensure_attendance_schema(tenant: dict) -> None:
+    """Public, idempotent: make sure attendance.session_date exists before any read of it."""
+    _ensure_session_date(_db(tenant), _p(tenant))
+
+
 def set_attendance(tenant: dict, client_id: str, class_id: str | None, status: str, day: str) -> dict:
     """Record (or change) one student's status for a class on `day` (YYYY-MM-DD).
 

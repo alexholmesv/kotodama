@@ -8,6 +8,16 @@
 
 ---
 
+## 2026-11-19 (later) — Phase 16.2 DONE: showcase eligibility (UNCOMMITTED, on staging; 16.1 is pushed)
+
+Built: `modules/showcases/eligibility.py` (pure: required_sessions, classify, count_pending, evaluate; statuses eligible / can_qualify / cannot_qualify; percent rounds UP; unit with 0 sessions = can_qualify) and `progress.py` (unit_session_dates = non-cancelled stored rows in range + the class weekday for past/present days, same rule as attendance_week.py; unit_marks; unit_progress = enrolled members + anyone marked in the unit, ordered by name). Only present/late count; marks outside the unit range or in other classes are ignored; legacy rows without session_date use the check-in day.
+Bug found by tests and fixed: `attendance.session_date` is added lazily, so a quiet vessel crashed the query. Added public `ensure_attendance_schema(tenant)` to `vessel_engine/db/attendance_state.py` (additive, 1 function) and call it first.
+Tests: `tests/test_eligibility.py`, `tests/test_progress.py` (+31). Full suite: 536 passed (tests/test_vessel_db_untracked.py deselected, needs vessel .git dirs on the Mac).
+Not done: manual override (needs the 16.3 tables), showcase/sign-up/award tables (16.3). Next: 16.3.
+Housekeeping: `_to_delete/kotodama_test_snapshot_16_2b.tar.gz` and `_to_delete/kotodama_test_snapshot_16_2.tar.gz` for Alex to delete.
+
+---
+
 ## 2026-11-19 — Phase 16 started: Showcases (Improvazilla). 16.1 DONE (UNCOMMITTED, on staging)
 
 Plan: MASTER_PLAN.md Phase 16 (decisions recorded there). Alex tests all UI in his Chrome on localhost:5004; pytest runs in the cloud container (py3.11).

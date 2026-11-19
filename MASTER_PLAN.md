@@ -3582,7 +3582,7 @@ Lives in its own module `vessel_engine/modules/showcases/` (module contract, fea
 **Order (backend first, UI batched for browser checks in Alex's Chrome on localhost:5004):**
 
 - [x] 16.1 **DONE 2026-11-19.** Module skeleton + units schema + CRUD + validation + tests (`modules/showcases/{validation,db}.py`; registry entry `showcases`; 58 tests).
-- [ ] 16.2 Eligibility calculation, pure + tested (`modules/showcases/eligibility.py`).
+- [x] 16.2 **DONE 2026-11-19.** Eligibility calculation: pure rules (`eligibility.py`) + sessions/roll-call reader (`progress.py`), 31 tests.
 - [ ] 16.3 Showcase / sign-up / award tables + tests.
 - [ ] 16.4 Streak + award logic, idempotent; single hook in roll-call route; tests.
 - [ ] 16.5 Eligible notification (inbox message + banner flag); tests.
