@@ -8,6 +8,15 @@
 
 ---
 
+## 2026-11-20 (morning) — 375px audit of the ND homes: all clean, no code change
+
+Method: 375px-wide iframe of the page inside Alex's Chrome (resize_window does not work), measuring document scrollWidth and every element inside `#im-ndt-card` against the iframe width. Student (`zz-qa-seed-canqualify`, /profile): home + every reachable step of all 6 flows clean. Teacher (`zz-qa-teacher`, /ensemble-room): home + first step of all 7 flows clean. Finance (`zz-qa-owner`, /backstage/finances): home + first step of all 4 flows clean. Page never scrolls sideways (docW == viewport).
+**Not covered:** later steps of the challenge / vote / message flows (NEXT is blocked until input is given) and later steps of the teacher and finance flows. Teacher/finance flows WRITE data on their final steps (attendance, messages, challenges, payments), so the audit must never click through NEXT on them. One teacher flow ("View my classes", read-only) completed by accident before the script was stopped; the ND "things done today" counter (browser localStorage) is now 10 (test noise only).
+**Cleanup still to do (Alex):** `python scripts/qa_accounts.py cleanup` and `python scripts/seed_showcases.py cleanup` when the showcase checks are finished. Finance page path is `/backstage/finances` (not `/finances`).
+**Still open:** Chrome check of unit editor, class-summary modal, override flow, /showcases, ND tooltip; reconcile ja wording; find the ChatGPT authorship section; mark MASTER_PLAN 16.7b/16.8/16.9 `[x]` after the Chrome checks.
+
+---
+
 ## 2026-11-20 (later) — Fixed: Profile "Yes-And points" showed 0 (all Improvazilla students); suite 615 passed, 0 failed
 
 **Cause:** `routes/settings.py::profile()` took the points total from `identities.points` (platform DB, legacy, never written at runtime) and otherwise from a `yes_and_points` key that does not exist on a `_clients` row. The live total is `{p}_clients.points`, which attendance, challenge wins and showcase awards all credit (`showcase_db.py:146`), so awards were saved but never displayed.
