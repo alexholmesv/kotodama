@@ -5,6 +5,8 @@ requirement), student eligibility, showcase sign-up and the streak/eligibility p
 Phase 16 in MASTER_PLAN.md; first built for Improvazilla (performing_arts_school archetype).
 """
 from vessel_engine.modules.showcases.db import ensure_schema
+# Import routes to trigger @vessel_bp.route decorators and register HTTP endpoints
+import vessel_engine.modules.showcases.routes  # noqa: F401
 
 MODULE_ID = "showcases"
 

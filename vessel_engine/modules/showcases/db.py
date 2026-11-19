@@ -15,6 +15,7 @@ from vessel_engine.db._helpers import _db, _p
 from vessel_engine.modules.showcases.validation import (
     DEFAULT_THRESHOLD_TYPE,
     DEFAULT_THRESHOLD_VALUE,
+    ShowcaseNotFoundError,
     ShowcaseUnitError,
     clean_date_range,
     clean_name,
@@ -57,7 +58,7 @@ def get_has_showcases(tenant: dict, class_id: str) -> bool:
     row = fetch_one(f"SELECT has_showcases FROM {_p(tenant)}_classes WHERE id = ?",
                     (class_id,), db=_db(tenant))
     if row is None:
-        raise ShowcaseUnitError("Class not found.")
+        raise ShowcaseNotFoundError("Class not found.")
     return bool(row["has_showcases"])
 
 
@@ -112,7 +113,7 @@ def update_unit(tenant: dict, unit_id: str, **changes) -> dict:
     """
     unit = get_unit(tenant, unit_id)
     if unit is None:
-        raise ShowcaseUnitError("Showcase unit not found.")
+        raise ShowcaseNotFoundError("Showcase unit not found.")
     unknown = set(changes) - set(EDITABLE_FIELDS)
     if unknown:
         raise ShowcaseUnitError(f"Cannot edit: {', '.join(sorted(unknown))}.")

@@ -128,10 +128,9 @@ MODULES = {
         # Phase 16 (2026-11-19). Built for Improvazilla; only offered to the
         # performing_arts_school archetype. Existing Improvazilla vessels need
         # `python scripts/enable_module.py improvazilla showcases` (local + production).
-        # "gated" becomes True when the routes land (16.6) and carry @require_feature.
         "archetypes": ["performing_arts_school"],
         "default_enabled": True,
-        "gated": False,
+        "gated": True,
     },
     "shows": {
         "name": "Shows",

@@ -3586,9 +3586,10 @@ Lives in its own module `vessel_engine/modules/showcases/` (module contract, fea
 - [ ] 16.3 Showcase / sign-up / award tables + tests.
 - [ ] 16.4 Streak + award logic, idempotent; single hook in roll-call route; tests.
 - [ ] 16.5 Eligible notification (inbox message + banner flag); tests.
-- [ ] 16.6 API routes + permission tests (SM/owner edit; teachers view; students self sign-up only).
-- [ ] 16.7 Edit Class modal UI: has-showcases switch, units editor, thresholds, showcase date/venue,
-  sign-up list + count. **Chrome check.**
+- [x] 16.6a **DONE 2026-11-19.** Unit routes + permission tests (`modules/showcases/routes.py`; SM/owner change, teacher reads, student 403; feature-gated; `describe_unit` gives the live 'Needs X of Y' numbers). Reordered ahead of 16.3 so Alex can see the Edit Class UI early.
+- [ ] 16.6b Routes for showcase date/venue, sign-up, withdraw, close, override (after 16.3).
+- [~] 16.7a **BUILT 2026-11-19, awaiting Alex's Chrome check.** Edit Class slide-over: showcase switch + units editor (`partials/_showcase_units_editor.html`, `static/css/showcases.css`, 2 hooks in `classes.html`), Japanese strings added.
+- [ ] 16.7b Showcase date/venue/notes, sign-up list + count in the same editor. **Chrome check.**
 - [ ] 16.8 Class summary modal + attendance page: counts, status, override. **Chrome check.**
 - [ ] 16.9 Student dashboard: progress card, streak, banner, sign-up page, ND version, ja strings. **Chrome check.**
 - [ ] 16.10 Docs: MODULE.md, CHANGELOG.md, IMPROVAZILLA_DESIGN.md, SESSION_STATE.md.

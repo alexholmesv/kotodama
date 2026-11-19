@@ -21,6 +21,10 @@ class ShowcaseUnitError(ValueError):
     """A showcase unit input is invalid or refers to something that does not exist."""
 
 
+class ShowcaseNotFoundError(ShowcaseUnitError):
+    """The class or unit asked about does not exist (routes answer 404, not 400)."""
+
+
 # ── Fields ───────────────────────────────────────────────────────────────────
 def clean_name(raw) -> str:
     """Return the trimmed unit name; reject blank or over-long names."""

@@ -8,6 +8,18 @@
 
 ---
 
+## 2026-11-19 (evening) — Phase 16.6a + 16.7a built: unit routes and the Edit Class editor (UNCOMMITTED, on staging)
+
+Reordered at Alex's request so he can see the UI early (16.3-16.5 backend follow).
+Engine: `modules/showcases/routes.py` (GET /api/class/<id>/showcases; POST .../showcases/switch, .../showcase-units, /api/showcase-units/<id>/update|delete; @require_feature('showcases'), changes need SM/owner, teacher may read, student 403, audit-logged); `validation.ShowcaseNotFoundError` (404 vs 400); `progress.describe_unit` (live total/required/unreachable); registry `gated: True`. Tests: `tests/test_routes.py` (+21). Module total 110.
+Vessel (instances/improvazilla — commit there FIRST): `templates/partials/_showcase_units_editor.html` (switch, per-unit Save/Remove, imConfirm for delete, no native confirm), `static/css/showcases.css` (tokens only, dark theme carries through), 2 hooks in `classes.html` (include behind `feature_enabled(g.tenant,'showcases')`; `showcaseEditorLoad(classId)` in openEditClass). i18n: 19 new msgids in `_i18n_js.html`, `messages.pot`, `ja/messages.po|mo`, `scripts/i18n/improvazilla_ja.py` (JV8). The Japanese wording is Claude's own: Alex to review.
+Tests: full suite 557 passed (tests/test_vessel_db_untracked.py deselected).
+TO SEE IT: the module must be enabled on the local vessel, then restart: `python scripts/enable_module.py improvazilla showcases`. Same command for production after release.
+NOT verified in a browser yet. Known limits: unit rows show the SAVED session count (an edited row says "Unsaved changes" until saved); showcase date/venue/sign-ups not built (16.3, 16.6b, 16.7b); ND mode uses the same slide-over (not yet visually checked).
+Housekeeping: older `kotodama_test_snapshot_16_*.tar.gz` are in `_to_delete/` for Alex to delete.
+
+---
+
 ## 2026-11-19 (later) — Phase 16.2 DONE: showcase eligibility (UNCOMMITTED, on staging; 16.1 is pushed)
 
 Built: `modules/showcases/eligibility.py` (pure: required_sessions, classify, count_pending, evaluate; statuses eligible / can_qualify / cannot_qualify; percent rounds UP; unit with 0 sessions = can_qualify) and `progress.py` (unit_session_dates = non-cancelled stored rows in range + the class weekday for past/present days, same rule as attendance_week.py; unit_marks; unit_progress = enrolled members + anyone marked in the unit, ordered by name). Only present/late count; marks outside the unit range or in other classes are ignored; legacy rows without session_date use the check-in day.

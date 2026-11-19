@@ -13,7 +13,7 @@ from vessel_engine.db.attendance_state import STATUSES as KNOWN_MARKS, ensure_at
 from vessel_engine.db.schedule import get_enrolled_members_for_class
 from vessel_engine.db.session_rsvps import get_calendar_sessions
 from vessel_engine.modules.showcases.db import ensure_schema, get_unit
-from vessel_engine.modules.showcases.eligibility import evaluate
+from vessel_engine.modules.showcases.eligibility import evaluate, required_sessions
 from vessel_engine.modules.showcases.validation import ShowcaseUnitError
 
 CANCELLED = "cancelled"
@@ -45,6 +45,19 @@ def _days_between(start: str, end: str) -> list[str]:
     """Every ISO date from start to end inclusive; empty when end is before start."""
     first, last = date.fromisoformat(start), date.fromisoformat(end)
     return [(first + timedelta(days=i)).isoformat() for i in range((last - first).days + 1)]
+
+
+def describe_unit(tenant: dict, unit: dict, today: str | None = None) -> dict:
+    """What a unit's requirement means today, for the editor's 'Needs 9 of 12 sessions' line.
+
+    Returns:
+        {total_sessions, required_sessions, unreachable}; `unreachable` is True when the
+        requirement is larger than the unit's sessions, so nobody could qualify.
+    """
+    total = len(unit_session_dates(tenant, unit, today))
+    required = required_sessions(unit["threshold_type"], unit["threshold_value"], total)
+    return {"total_sessions": total, "required_sessions": required,
+            "unreachable": total > 0 and required > total}
 
 
 # ── Roll call ────────────────────────────────────────────────────────────────

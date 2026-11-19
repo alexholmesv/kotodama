@@ -574,4 +574,25 @@ JV4 = {"Amount (yen)": "金額(円)", "By class": "クラス別", "Change it": "
 JV5 = {"Improvazilla — Privacy Center": "Improvazilla — プライバシーセンター", "PRIVACY CENTER": "プライバシーセンター", "WHAT WE KEEP": "保存している情報", "Your name, email, profile details, class sign-ups, attendance, payments recorded by the school, and what you post in challenges.": "お名前、メールアドレス、プロフィール情報、クラスへの申込、出席、スクールが記録した入金、チャレンジへの投稿内容。", "WHY": "目的", "Only to run your classes and the school. We do not sell your data.": "クラスとスクールの運営のためだけに使います。データを販売することはありません。", "YOUR RIGHTS": "あなたの権利", "You can download your data at any time. To correct or delete it, ask the school.": "データはいつでもダウンロードできます。訂正や削除はスクールにご連絡ください。", "DOWNLOAD MY DATA": "自分のデータをダウンロード", "SIGN IN TO DOWNLOAD": "ログインしてダウンロード"}
 JV6 = {"STAFF: FREE": "スタッフ:無料", 'ADD STARTER PROMPTS': 'スターターお題を追加', 'Select all shown': '表示中をすべて選択', 'Select prompt': 'お題を選択', 'DELETE SELECTED': '選択したものを削除', 'Cut these prompts?': 'これらのお題を削除しますか?', 'prompts leave the pool for good.': '件のお題が完全にプールから消えます。', 'Cut them': '削除する', 'Keep them': '残す', 'Starter prompts': 'スターターお題', 'added': '件追加', 'already there.': '件はすでにあります。'}
 JV7 = {'Stage View': 'ステージビュー', 'Not yet — attendance opens on the day': 'まだです。出欠は当日から入力できます', 'Attendance moved to its own page, with every class and every date.': '出欠は専用ページに移動しました。すべてのクラスと日付を確認できます。', 'OPEN ATTENDANCE': '出欠を開く', 'Attendance': '出欠', 'Cancelled': '中止', 'Could not load attendance.': '出欠を読み込めませんでした。', 'Improvazilla — Attendance': 'Improvazilla — 出欠', 'MARK EVERYONE PRESENT': '全員を出席にする', 'NEXT WEEK': '翌週', 'No classes this week.': '今週のクラスはありません。', 'Nobody signed up yet.': 'まだ申込者がいません。', 'PRESENT': '出席', 'PREVIOUS WEEK': '前週', 'Pick a class below, then tap Present, Late or Absent for each person.': '下のクラスを選び、各自の出席・遅刻・欠席をタップしてください。', 'marked': '記録済み', 'not matched, link on Meetup Aliases': '未照合。Meetupエイリアスで紐づけてください', 'signed up': '申込'}
-TRANSLATIONS = {**JA, **JB, **JC, **JD, **JE, **JF, **JG, **JH, **JI, **JJ, **JK, **JL, **JM, **JN, **JO, **JP, **JQ, **JR, **JS, **JT, **JU, **JV, **JW, **JX, **JY, **JZ, **JV2, **JV3, **JV4, **JV5, **JV6, **JV7}
+JV8 = {
+    "Showcases": "ショーケース",
+    "Showcase": "ショーケース",
+    "This class has showcases": "このクラスにはショーケースがあります",
+    "Group the sessions into units by date. A student must attend enough sessions of a unit to be eligible for its showcase. Each unit has its own Save button.": "セッションを日付でユニットにまとめます。生徒がショーケースに出るには、そのユニットで十分な回数のセッションに出席する必要があります。各ユニットには専用の保存ボタンがあります。",
+    "Add showcase unit": "ショーケースユニットを追加",
+    "Unit name": "ユニット名",
+    "Starts": "開始日",
+    "Ends": "終了日",
+    "Students must attend": "必要な出席",
+    "Counted as": "数え方",
+    "Percent of sessions": "セッションの割合(%)",
+    "number of sessions": "セッション数",
+    "Remove unit": "ユニットを削除",
+    "Save unit": "ユニットを保存",
+    "Remove this showcase unit?": "このショーケースユニットを削除しますか?",
+    "No sessions in these dates yet.": "この期間にはまだセッションがありません。",
+    "Needs {required} of {total} sessions": "{total}回中{required}回の出席が必要です",
+    "That is more than the unit has, so nobody could qualify yet.": "ユニットのセッション数を超えているため、今は誰も条件を満たせません。",
+    "Unsaved changes. Save the unit to see the session count.": "未保存の変更があります。保存するとセッション数が表示されます。",
+}
+TRANSLATIONS = {**JA, **JB, **JC, **JD, **JE, **JF, **JG, **JH, **JI, **JJ, **JK, **JL, **JM, **JN, **JO, **JP, **JQ, **JR, **JS, **JT, **JU, **JV, **JW, **JX, **JY, **JZ, **JV2, **JV3, **JV4, **JV5, **JV6, **JV7, **JV8}
