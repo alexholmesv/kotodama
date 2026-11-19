@@ -14,7 +14,7 @@ from vessel_engine.db.attendance_state import STATUSES as KNOWN_MARKS, ensure_at
 from vessel_engine.db.schedule import get_enrolled_members_for_class
 from vessel_engine.db.session_rsvps import get_calendar_sessions
 from vessel_engine.modules.showcases.db import ensure_schema, get_unit
-from vessel_engine.modules.showcases.eligibility import evaluate, required_sessions
+from vessel_engine.modules.showcases.eligibility import evaluate, longest_streak, required_sessions
 from vessel_engine.modules.showcases.validation import ShowcaseUnitError
 
 CANCELLED = "cancelled"
@@ -109,6 +109,15 @@ def unit_progress(tenant: dict, unit_id: str, today: str | None = None) -> dict:
         for cid, name in _student_names(tenant, unit, marks).items()]
     students.sort(key=lambda s: (s["full_name"].lower(), s["client_id"]))
     return {"unit": unit, "session_dates": session_dates, "students": students}
+
+
+def student_unit_progress(tenant: dict, unit: dict, client_id: str, today: str | None = None) -> dict:
+    """One student's numbers in one unit: evaluate() plus `streak` (longest attended run)."""
+    today = today or date.today().isoformat()
+    session_dates = unit_session_dates(tenant, unit, today)
+    marks = unit_marks(tenant, unit).get(client_id, {})
+    result = evaluate(session_dates, marks, unit["threshold_type"], unit["threshold_value"], today)
+    return {**result, "streak": longest_streak(session_dates, marks)}
 
 
 def _student_names(tenant: dict, unit: dict, marks: dict) -> dict[str, str]:

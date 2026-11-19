@@ -14,6 +14,8 @@ DEFAULT_THRESHOLD_VALUE = 70
 MIN_THRESHOLD_VALUE = 1
 MAX_PERCENT = 100
 MAX_NAME_LENGTH = 80
+MAX_VENUE_LENGTH = 120
+MAX_NOTES_LENGTH = 1000
 ISO_DATE_LENGTH = len("YYYY-MM-DD")
 
 
@@ -34,6 +36,29 @@ def clean_name(raw) -> str:
     if len(name) > MAX_NAME_LENGTH:
         raise ShowcaseUnitError(f"Showcase unit name must be {MAX_NAME_LENGTH} characters or fewer.")
     return name
+
+
+def clean_show_date(raw) -> str | None:
+    """The showcase date, or None while it is still to be announced (blank counts as TBA)."""
+    if raw is None or (isinstance(raw, str) and not raw.strip()):
+        return None
+    return parse_iso_date(raw, "Showcase date").isoformat()
+
+
+def clean_venue(raw) -> str:
+    """Trimmed venue; blank is allowed (not decided yet)."""
+    text = raw.strip() if isinstance(raw, str) else ""
+    if len(text) > MAX_VENUE_LENGTH:
+        raise ShowcaseUnitError(f"Venue must be {MAX_VENUE_LENGTH} characters or fewer.")
+    return text
+
+
+def clean_notes(raw) -> str:
+    """Trimmed notes for students; blank is allowed."""
+    text = raw.strip() if isinstance(raw, str) else ""
+    if len(text) > MAX_NOTES_LENGTH:
+        raise ShowcaseUnitError(f"Notes must be {MAX_NOTES_LENGTH} characters or fewer.")
+    return text
 
 
 def parse_iso_date(raw, label: str) -> date:

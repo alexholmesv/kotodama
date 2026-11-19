@@ -82,3 +82,27 @@ class TestEvaluate:
         result = evaluate(dates, marks, "percent", 70, TODAY)  # 70% of 6 = 5
         assert (result["attended"], result["required"], result["pending"]) == (3, 5, 2)
         assert result["status"] == STATUS_CAN_QUALIFY
+
+
+class TestLongestStreak:
+    DAYS = ["2026-01-03", "2026-01-10", "2026-01-17", "2026-01-24", "2026-01-31"]
+
+    def test_counts_the_longest_consecutive_attended_run(self):
+        from vessel_engine.modules.showcases.eligibility import longest_streak
+        marks = {self.DAYS[0]: "present", self.DAYS[1]: "late", self.DAYS[2]: "absent",
+                 self.DAYS[3]: "present", self.DAYS[4]: "present"}
+        assert longest_streak(self.DAYS, marks) == 2
+
+    def test_an_unmarked_session_breaks_the_run(self):
+        from vessel_engine.modules.showcases.eligibility import longest_streak
+        marks = {self.DAYS[0]: "present", self.DAYS[2]: "present", self.DAYS[3]: "present"}
+        assert longest_streak(self.DAYS, marks) == 2
+
+    def test_no_sessions_or_no_marks_is_zero(self):
+        from vessel_engine.modules.showcases.eligibility import longest_streak
+        assert longest_streak([], {}) == 0
+        assert longest_streak(self.DAYS, {}) == 0
+
+    def test_marks_on_days_that_are_not_sessions_are_ignored(self):
+        from vessel_engine.modules.showcases.eligibility import longest_streak
+        assert longest_streak(self.DAYS, {"2026-01-04": "present", "2026-01-05": "present"}) == 0

@@ -12,6 +12,7 @@ import uuid
 
 from database import execute, fetch_all, fetch_one
 from vessel_engine.db._helpers import _db, _p
+from vessel_engine.modules.showcases.showcase_db import delete_unit_children, ensure_showcase_schema
 from vessel_engine.modules.showcases.validation import (
     DEFAULT_THRESHOLD_TYPE,
     DEFAULT_THRESHOLD_VALUE,
@@ -49,6 +50,7 @@ def ensure_schema(tenant: dict) -> None:
     if "has_showcases" not in class_columns:
         db.execute(f"ALTER TABLE {p}_classes ADD COLUMN has_showcases INTEGER NOT NULL DEFAULT 0")
     db.commit()
+    ensure_showcase_schema(tenant)
 
 
 # ── Class switch ─────────────────────────────────────────────────────────────
@@ -82,6 +84,13 @@ def get_unit(tenant: dict, unit_id: str) -> dict | None:
     ensure_schema(tenant)
     return fetch_one(f"SELECT * FROM {_p(tenant)}_showcase_units WHERE id = ?",
                      (unit_id,), db=_db(tenant))
+
+
+def find_unit_for_day(tenant: dict, class_id: str, day: str) -> dict | None:
+    """The unit of the class whose date range contains `day` (ISO), or None."""
+    ensure_schema(tenant)
+    return fetch_one(f"SELECT * FROM {_p(tenant)}_showcase_units WHERE class_id = ? "
+                     f"AND start_date <= ? AND end_date >= ?", (class_id, day, day), db=_db(tenant))
 
 
 def create_unit(tenant: dict, class_id: str, name: str, start_date: str, end_date: str,
@@ -128,10 +137,11 @@ def update_unit(tenant: dict, unit_id: str, **changes) -> dict:
 
 
 def delete_unit(tenant: dict, unit_id: str) -> bool:
-    """Delete a unit. Attendance is never touched. Returns False when the unit did not exist."""
+    """Delete a unit with its showcase, sign-ups and overrides. Attendance and awards are never touched. Returns False when the unit did not exist."""
     if get_unit(tenant, unit_id) is None:
         return False
     execute(f"DELETE FROM {_p(tenant)}_showcase_units WHERE id = ?", (unit_id,), db=_db(tenant))
+    delete_unit_children(tenant, unit_id)
     return True
 
 

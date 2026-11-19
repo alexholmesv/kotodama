@@ -61,6 +61,9 @@ def set_attendance(tenant: dict, client_id: str, class_id: str | None, status: s
     elif delta < 0:
         execute(f"UPDATE {p}_clients SET points = MAX(COALESCE(points, 0) - 1, 0) WHERE id = ?",
                 (client_id,), db=db)
+    if now_counted:
+        from vessel_engine.modules.showcases.hook import after_roll_call  # lazy: module is optional
+        after_roll_call(tenant, client_id, class_id, day)
     return {"status": status, "points_delta": delta}
 
 

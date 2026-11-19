@@ -67,3 +67,16 @@ def evaluate(session_dates: list[str], marks: dict[str, str], threshold_type: st
     return {"attended": attended, "total": total, "required": required,
             "to_go": max(required - attended, 0), "pending": pending,
             "status": classify(attended, pending, required, total)}
+
+
+def longest_streak(session_dates: list[str], marks: dict[str, str]) -> int:
+    """Longest run of consecutive sessions of the unit the student attended.
+
+    Sessions are taken in date order; an absence or a session with no mark ends a run.
+    Example: attended, attended, absent, attended -> 2.
+    """
+    best = run = 0
+    for day in sorted(session_dates):
+        run = run + 1 if marks.get(day) in ATTENDED_STATUSES else 0
+        best = max(best, run)
+    return best

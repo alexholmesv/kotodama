@@ -3583,16 +3583,16 @@ Lives in its own module `vessel_engine/modules/showcases/` (module contract, fea
 
 - [x] 16.1 **DONE 2026-11-19.** Module skeleton + units schema + CRUD + validation + tests (`modules/showcases/{validation,db}.py`; registry entry `showcases`; 58 tests).
 - [x] 16.2 **DONE 2026-11-19.** Eligibility calculation: pure rules (`eligibility.py`) + sessions/roll-call reader (`progress.py`), 31 tests.
-- [ ] 16.3 Showcase / sign-up / award tables + tests.
-- [ ] 16.4 Streak + award logic, idempotent; single hook in roll-call route; tests.
-- [ ] 16.5 Eligible notification (inbox message + banner flag); tests.
+- [x] 16.3 **DONE 2026-11-19.** Showcase / sign-up / award tables + tests.
+- [x] 16.4 **DONE 2026-11-19.** Streak + award logic, idempotent; single hook in roll-call route; tests.
+- [x] 16.5 **DONE 2026-11-19.** Eligible notification (inbox message + banner flag); tests.
 - [x] 16.6a **DONE 2026-11-19.** Unit routes + permission tests (`modules/showcases/routes.py`; SM/owner change, teacher reads, student 403; feature-gated; `describe_unit` gives the live 'Needs X of Y' numbers). Reordered ahead of 16.3 so Alex can see the Edit Class UI early.
-- [ ] 16.6b Routes for showcase date/venue, sign-up, withdraw, close, override (after 16.3).
+- [x] 16.6b **DONE 2026-11-19.** Routes for showcase date/venue, sign-up, withdraw, close, override (after 16.3).
 - [~] 16.7a **BUILT 2026-11-19; Claude checked it in Alex's Chrome (light mode: switch, add, save, remove, themed confirm, no console errors); dark + ND mode still to check; was awaiting Alex's Chrome check (module must first be enabled locally: `python scripts/enable_module.py improvazilla showcases` inside the venv, then restart; see SESSION_STATE handoff).** Edit Class slide-over: showcase switch + units editor (`partials/_showcase_units_editor.html`, `static/css/showcases.css`, 2 hooks in `classes.html`), Japanese strings added.
-- [ ] 16.7b Showcase date/venue/notes, sign-up list + count in the same editor. **Chrome check.**
-- [ ] 16.8 Class summary modal + attendance page: counts, status, override. **Chrome check.**
-- [ ] 16.9 Student dashboard: progress card, streak, banner, sign-up page, ND version, ja strings. **Chrome check.**
-- [ ] 16.10 Docs: MODULE.md, CHANGELOG.md, IMPROVAZILLA_DESIGN.md, SESSION_STATE.md.
+- [~] 16.7b **BUILT 2026-11-19, awaiting Chrome check (restart server first).** Showcase date/venue/notes, sign-up list + count in the same editor. **Chrome check.**
+- [~] 16.8 **BUILT 2026-11-19, awaiting Chrome check (restart server first).** Class summary modal + attendance page: counts, status, override. **Chrome check.**
+- [~] 16.9 **BUILT 2026-11-19, awaiting Chrome check (restart server first). Alex could not see the student section: see SESSION_STATE open item 1.** Also built: Showcases page, ND tooltip, ND/mobile overflow fixes. Student dashboard: progress card, streak, banner, sign-up page, ND version, ja strings. **Chrome check.**
+- [x] 16.10 **DONE 2026-11-19.** Docs: MODULE.md, CHANGELOG.md, IMPROVAZILLA_DESIGN.md, SESSION_STATE.md.
 
 Rollout note: after merge, enable on Improvazilla with `python scripts/enable_module.py improvazilla showcases`
 (local and production).

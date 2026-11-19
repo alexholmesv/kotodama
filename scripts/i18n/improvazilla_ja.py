@@ -595,4 +595,124 @@ JV8 = {
     "That is more than the unit has, so nobody could qualify yet.": "ユニットのセッション数を超えているため、今は誰も条件を満たせません。",
     "Unsaved changes. Save the unit to see the session count.": "未保存の変更があります。保存するとセッション数が表示されます。",
 }
-TRANSLATIONS = {**JA, **JB, **JC, **JD, **JE, **JF, **JG, **JH, **JI, **JJ, **JK, **JL, **JM, **JN, **JO, **JP, **JQ, **JR, **JS, **JT, **JU, **JV, **JW, **JX, **JY, **JZ, **JV2, **JV3, **JV4, **JV5, **JV6, **JV7, **JV8}
+# 2026-11-19: showcase details box (Phase 16.7b). Wording is Claude's own: Alex to review.
+JV9 = {
+    "Date (leave empty if not set yet)": "日付(未定なら空欄)",
+    "Venue": "会場",
+    "Notes for students": "生徒へのメモ",
+    "Save showcase": "ショーケースを保存",
+    "Sign-ups": "参加申込",
+    "Sign-ups are open.": "参加申込を受付中です。",
+    "Sign-ups are closed.": "参加申込は締め切りました。",
+    "Close sign-ups": "申込を締め切る",
+    "Reopen sign-ups": "申込を再開する",
+    "Take off the list": "リストから外す",
+    "Take this student off the list?": "この生徒をリストから外しますか?",
+    "Nobody has signed up yet.": "まだ申込者はいません。",
+    "Date to be announced": "日程は未定",
+    "Showcase saved.": "ショーケースを保存しました。",
+    "Could not load the showcase.": "ショーケースを読み込めませんでした。"
+}
+# 2026-11-19: showcase status badges (Phase 16.8). Wording is Claude's own: Alex to review.
+JV10 = {
+    "ELIGIBLE": "出演資格あり",
+    "CAN STILL QUALIFY": "まだ資格を得られます",
+    "CANNOT QUALIFY": "資格を得られません",
+    "eligible": "資格あり",
+    "can still qualify": "まだ得られる",
+    "cannot qualify": "得られない",
+    "set by staff": "スタッフが設定",
+    "Make eligible": "資格を与える",
+    "Remove override": "手動設定を解除",
+    "Make this student eligible?": "この生徒に出演資格を与えますか?"
+}
+JV11 = {
+    "MY SHOWCASES": "マイ・ショーケース",
+    "Staff made you eligible for this showcase.": "スタッフがあなたをこのショーケースの参加対象にしました。",
+    "You are eligible for this showcase.": "このショーケースに参加できます。",
+    "You can no longer reach the requirement for this unit.": "このユニットの参加条件には、もう届きません。",
+    "Attend {n} more sessions to be eligible.": "参加対象になるには、あと{n}回出席してください。",
+    "{attended} of {required} sessions attended": "{required}回中{attended}回出席",
+    "Longest streak: {n} in a row": "最長の連続出席：{n}回",
+    "Sign up for the showcase": "ショーケースに申し込む",
+    "YOU ARE SIGNED UP": "申し込み済み",
+    "Withdraw": "取り消す",
+    "Withdraw from this showcase?": "このショーケースの申し込みを取り消しますか？",
+    "You are eligible for the {unit} showcase. Sign up below.": "{unit}のショーケースに参加できます。下から申し込んでください。"
+}
+
+JV12 = {
+    "My showcases": "マイ・ショーケース",
+    "No showcases yet": "ショーケースはまだありません",
+    "Nothing to sign up for right now.": "今、申し込めるものはありません。",
+    "Showcases checked": "ショーケースを確認しました"
+}
+
+JV13 = {
+    "Showcases · Improvazilla": "ショーケース · Improvazilla",
+    "SHOWCASES": "ショーケース",
+    "Group the sessions of each class into units. Students who attend enough sessions of a unit can sign up for its showcase.": "各クラスのセッションをユニットにまとめます。ユニットで十分な回数出席した生徒は、そのショーケースに申し込めます。",
+    "You can look but not change anything here.": "ここでは見るだけで、変更はできません。",
+    "No active classes yet.": "有効なクラスはまだありません。",
+    "Upcoming": "これから",
+    "In progress": "進行中",
+    "Finished": "終了",
+    "Sign-ups are open.": "申し込み受付中です。",
+    "Showcases on": "ショーケースあり",
+    "Showcases off": "ショーケースなし",
+    "Showcases are off for this class.": "このクラスではショーケースを行いません。",
+    "No units yet.": "ユニットはまだありません。",
+    "Manage units": "ユニットを管理",
+    "Enable showcases": "ショーケースを有効にする",
+    "Done": "完了",
+    "Showcases": "ショーケース"
+}
+
+JV14 = {
+    "Showcases attended": "出席したショーケース",
+    "Signed up for upcoming": "申し込み済み（これから）",
+    "Showcase points": "ショーケースポイント",
+    "Past showcases": "これまでのショーケース",
+    "Showcases so far": "ここまでのショーケース"
+}
+
+JV15 = {
+    "What do you want to do with showcases?": "ショーケースで何をしますか？",
+    "Pick one below.": "下から選んでください。",
+    "Which class?": "どのクラスですか？",
+    "No classes here yet.": "ここにはまだクラスがありません。",
+    "Units": "ユニット",
+    "All clear.": "問題ありません。",
+    "Unit added": "ユニットを追加しました",
+    "Students can now work towards its showcase.": "生徒はこのショーケースを目指せます。",
+    "Name the unit": "ユニットの名前",
+    "First day of the unit": "ユニットの初日",
+    "Last day of the unit": "ユニットの最終日",
+    "How many sessions to attend?": "何回出席が必要ですか？",
+    "70 percent of the sessions": "セッションの70%",
+    "A fixed number of sessions": "決まった回数",
+    "If you choose a fixed number, type it here.": "決まった回数を選んだ場合は、ここに入力してください。",
+    "Number of sessions": "セッション数",
+    "Which unit?": "どのユニットですか？",
+    "Showcase saved": "ショーケースを保存しました",
+    "Date, venue and notes are saved.": "日付、会場、メモを保存しました。",
+    "Showcase date (optional)": "ショーケースの日付（任意）",
+    "Venue": "会場",
+    "Notes for students": "生徒へのメモ",
+    "Sign-ups updated": "申し込み設定を更新しました",
+    "Sign-ups": "申し込み",
+    "Open for sign-ups": "申し込み受付中",
+    "Closed": "受付終了",
+    "Look at showcases": "ショーケースを見る",
+    "Add a unit": "ユニットを追加",
+    "Set showcase date and venue": "ショーケースの日付と会場を設定",
+    "Open or close sign-ups": "申し込みの受付を開始・終了"
+}
+
+JV16 = {
+    "ND mode (neurodivergent-friendly)": "NDモード（ニューロダイバージェント向け）",
+    "ND stands for neurodivergent. This mode makes the app calmer and simpler: one task at a time in step-by-step flows, fewer things on screen, and a small reward when you finish something.": "NDは「ニューロダイバージェント（神経多様性）」の略です。このモードでは、アプリがより落ち着いてシンプルになります。ステップごとに1つずつ作業し、画面の表示も少なく、終えると小さなごほうびが出ます。",
+    "Click to turn it on or off at any time. Your data is the same either way.": "クリックでいつでもオン・オフを切り替えられます。データはどちらでも同じです。"
+}
+
+TRANSLATIONS = {**JA, **JB, **JC, **JD, **JE, **JF, **JG, **JH, **JI, **JJ, **JK, **JL, **JM, **JN, **JO, **JP, **JQ, **JR, **JS, **JT, **JU, **JV, **JW, **JX, **JY, **JZ, **JV2, **JV3, **JV4, **JV5, **JV6, **JV7, **JV8, **JV9, **JV10, **JV11, **JV12, **JV13, **JV14, **JV15, **JV16}

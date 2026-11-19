@@ -8,6 +8,34 @@
 
 ---
 
+## 2026-11-19 (late, handoff) — Phase 16 built; Chrome checks + ND/mobile audit remaining
+
+**Built this stretch:** Showcases page `/showcases` (Stage menu; class cards with units, owner/SM edit, teachers read-only) with an ND step flow (`nd-steps.js`, `nd-showcases.js`, `_nd_showcases_home.html`); student overview (`my_showcase_overview`: summary strip, progress cards, past showcases) on Profile and in the ND student home; ND-mode tooltip (`_nd_tip.html`, explains ND = neurodivergent); ND/mobile overflow fixes (`nd-mode.css` choice buttons wrap; `components.css` stat labels and `.im-table` scroll at <=600px). Seed script `scripts/seed_showcases.py` (create/cleanup; tags `ZZ Seed ...`, emails `zz-qa-seed-<key>@example.com`).
+
+**Verified:** 375px iframe overflow audit, ND mode, owner: 11 pages clean (performers, classes, attendance, showcases, dashboard, finances, shows, callboard, profile, meetup-aliases, reports). Standard mode clean too. Showcases + nd_mode + i18n tests pass except the known stale-.pot test.
+
+**OPEN, first thing next chat:**
+1. Alex reported he cannot see eligibility data / "attended" count / "sessions needed" on the student dashboard (dashboard = Profile page). Not reproduced: as owner the section is hidden by design (no enrolled showcase class). Dev-login stopped working at the end (my tab was logged out); restart server with `source venv/bin/activate; KOTODAMA_DEV_LOGIN=1 python app.py`, sign in as `zz-qa-seed-canqualify` / `-eligible` / `-signedup`, standard AND ND mode, and check `#sc-section`. Likely gap: ND student home only shows a "Showcases" button (appears after `/api/my/showcases` says enabled); put attended count + "N sessions to go" directly on the ND home. Ask Alex which account/mode he used.
+2. Not audited at 375px: ND student, teacher and finance homes, later flow steps, wizard slide-overs.
+3. Not Chrome-checked: unit editor box and class-summary modal in light/dark/ND; override flow; `/showcases` visual; ND tooltip.
+4. Profile "YES-AND POINTS" shows 0 though awards exist: investigate (different points field?).
+5. Docs still to mark after the checks: MASTER_PLAN 16.7b/16.8/16.9 `[~]` -> `[x]`.
+6. Japanese wording is Claude's own; Alex reviews (JV8-JV16 in `scripts/i18n/improvazilla_ja.py`). Do NOT rerun build_ja_catalog.py until messages.pot is regenerated.
+7. Cleanup when done: `python scripts/seed_showcases.py cleanup` (DB backup in backups/improvazilla_before_showcase_seed_20261119.db).
+
+**Commit state:** handoff blocks given (vessel first, then parent, both `staging`). Never stage improvazilla.db, _sync_tmp_dir/, pending_vessel_assets/, rayfitness/bigyes/dojodesk changes.
+
+---
+
+## 2026-11-19 (night) — Phase 16.3–16.10 built; needs restart + Chrome check, then seed script
+
+- Built: 4 tables, award hook (single choke point `set_attendance`), inbox notice, showcase/sign-up/override routes, unit editor box, class-summary + Attendance badges with override, student Profile cards (`_showcase_student.html`), ND flow "My showcases", MODULE.md. Showcases tests pass; only the known stale-.pot failure remains (`test_js_dictionary_keys_are_in_pot`; do NOT rerun build_ja_catalog.py until the .pot is regenerated).
+- Not yet seen in a browser: everything after 16.7a. Restart the server (new routes, new .mo), then check unit editor, badges, override, student Profile and ND flow in light/dark/ND.
+- Japanese wording is Claude's own: Alex to review. Eligible inbox message is English only.
+- Next: Chrome check, fix findings, then the tagged seed script (students at every stage), then commit handoff (vessel first, then parent, both staging).
+
+---
+
 ## 2026-11-19 (evening) — 16.7a checked in Chrome; unit session count now projects future weekdays
 - Chrome check (improvazilla.localhost:5004/classes, Saturday class, module enabled): Showcases section renders in Edit Class; switch on, add unit, save (live "Needs X of Y sessions"), Remove via themed imConfirm, switch off all work; no console errors. Test data removed (class back to has_showcases=0, no units). Not yet checked: dark mode, ND mode.
 - Found: a Nov-Mar unit said "Needs 3 of 1 sessions" because future weekdays were not counted. Alex chose to project from the weekly schedule: `progress.unit_session_dates` now counts every weekday of the class inside the unit range (cancelled stored rows removed); `today` kept as an unused parameter. Tests: 3 new/changed in tests/test_progress.py; showcases module 112 passed.
