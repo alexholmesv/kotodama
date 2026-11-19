@@ -8,6 +8,17 @@
 
 ---
 
+## 2026-11-20 — messages.pot regenerated (it had been EMPTY since 8df70e0); suite 611 passed, 0 failed
+
+**Finding:** `instances/improvazilla/translations/messages.pot` held only the header (0 entries) from commit `8df70e0` (2026-11-19 19:22) onward; it had 860 entries at `23163bc`. Author of the emptying not established (a later re-save at 21:46 JST was not Claude's; check the authorship notes if ChatGPT touched i18n). Probable cause: a Babel mapping pattern like `**/templates/**.html` matches nothing when the input dir is already `.../templates` (paths are relative to the input dir), so extraction silently yields an empty template.
+**Fix:** regenerated with `pybabel extract -F babel.cfg --sort-output --no-location -o messages.pot instances/improvazilla/templates` using a temp cfg `[python: **.py]` / `[jinja2: **.html]` + `extensions=jinja2.ext.i18n` (vessel templates only, same scope as the old file). Result 943 entries = old 860 - 6 strings no longer in templates (incl. the old TOKYO COMEDY STORE PRESENTS) + 90 new showcase strings. No `babel.cfg` exists in the repo; scripts/compile_translations.sh refers to one that is missing.
+**Deliberately NOT done:** rebuilding the ja catalog with `build_ja_catalog.py`. The current ja `.po` already translates all 943 pot entries, but 4 of its wordings were edited directly in the .po and differ from `scripts/i18n/improvazilla_ja.py` (Sign-ups 申込数 vs 申し込み; Which class? ; Sign-ups are open. ; 70 percent of the sessions). A rebuild would overwrite them. Reconcile first: copy the .po wording into improvazilla_ja.py (or decide which wins), then rebuilding is safe. The .po also keeps 3 obsolete entries (harmless).
+**Tests:** 611 passed, 0 failed (`--ignore=tests/test_vessel_db_untracked.py -k "not TestCaptureEcho"`).
+**Housekeeping for Alex:** delete `_to_delete/pot_sources.tar.gz`, `_to_delete/old_improvazilla_pot_23163bc.pot`, `_to_delete/kotodama_test_snapshot_1790400000.tar.gz`.
+**Still open:** Yes-And Points shows 0 vs 5 showcase points; 375px audit of ND homes; Chrome check of unit editor/class-summary/override//showcases/ND tooltip; reconcile ja wording; authorship section location (ask Alex / find it).
+
+---
+
 ## 2026-11-19 (night) — Studio Gokko rename + ND home showcase progress; tests 610 passed / 1 known failure
 
 **Done:** (1) Rebranded "Tokyo Comedy Store" -> "Studio Gokko" everywhere live: login tag now `STUDIO GOKKO PRESENTS` (kept uppercase, plain literal, no CSS transform) + eyebrow, admin header, base footer, `templates_forge/performing_arts_school` scaffold (login/base/admin/_sidebar), ja `messages.po` (+ `.mo` recompiled with `pybabel compile -f`; only the header is fuzzy), `scripts/i18n/improvazilla_ja.py`, `wrap_vessel_strings.py` SKIP set, seed scripts, tests. Old SESSION_STATE/MASTER_PLAN log lines left as history. Seeded dev-DB showcase still has the old venue text (data, not code). (2) ND student home now shows one status line per showcase unit (attended of required + sessions to go, max 3) from `/api/my/showcases` (`_nd_student_home.html`, `renderShowcaseStatus`); no new i18n strings. Verified in Alex's Chrome as `zz-qa-seed-canqualify`, standard + ND; login page verified.
