@@ -1,9 +1,10 @@
 """Showcase progress: reads a unit's sessions and roll call, applies eligibility.py.
 
 A session of a unit is a stored session row inside the unit's date range that is not cancelled
-(Meetup sync), or, for a past or present day with no row, the class's own weekday. That is
-the same rule the Attendance page uses (vessel_engine/db/attendance_week.py). Future dates
-only exist as stored rows.
+(Meetup sync), or, for any day of the range with no row, the class's own weekday. Future
+weekdays are projected too (decided 2026-11-19), so a unit that runs Jan-Mar shows its full
+total from day one and a percentage requirement stays stable. A stored 'cancelled' row removes
+a day. Past days follow the same rule the Attendance page uses (vessel_engine/db/attendance_week.py).
 """
 from datetime import date, timedelta
 
@@ -21,15 +22,17 @@ CANCELLED = "cancelled"
 
 # ── Sessions of a unit ───────────────────────────────────────────────────────
 def unit_session_dates(tenant: dict, unit: dict, today: str | None = None) -> list[str]:
-    """ISO dates of the unit's non-cancelled sessions, oldest first."""
-    today = today or date.today().isoformat()
+    """ISO dates of the unit's non-cancelled sessions, oldest first.
+
+    `today` is kept for callers and tests; projection no longer depends on it.
+    """
     class_id = unit["class_id"]
     rows = [r for r in get_calendar_sessions(tenant, unit["start_date"], unit["end_date"])
             if r["class_id"] == class_id]
     stored = {r["date"]: r["status"] for r in rows}
     weekday = _class_weekday(tenant, class_id)
     if weekday:
-        for day in _days_between(unit["start_date"], min(unit["end_date"], today)):
+        for day in _days_between(unit["start_date"], unit["end_date"]):
             if date.fromisoformat(day).strftime("%A").lower() == weekday:
                 stored.setdefault(day, "scheduled")
     return sorted(day for day, status in stored.items() if status != CANCELLED)

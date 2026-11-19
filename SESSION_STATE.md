@@ -8,6 +8,12 @@
 
 ---
 
+## 2026-11-19 (evening) — 16.7a checked in Chrome; unit session count now projects future weekdays
+- Chrome check (improvazilla.localhost:5004/classes, Saturday class, module enabled): Showcases section renders in Edit Class; switch on, add unit, save (live "Needs X of Y sessions"), Remove via themed imConfirm, switch off all work; no console errors. Test data removed (class back to has_showcases=0, no units). Not yet checked: dark mode, ND mode.
+- Found: a Nov-Mar unit said "Needs 3 of 1 sessions" because future weekdays were not counted. Alex chose to project from the weekly schedule: `progress.unit_session_dates` now counts every weekday of the class inside the unit range (cancelled stored rows removed); `today` kept as an unused parameter. Tests: 3 new/changed in tests/test_progress.py; showcases module 112 passed.
+- Dropdown label "number of sessions" -> "Number of sessions" (template, ja .po, scripts/i18n/improvazilla_ja.py, .mo compiled straight from the .po; restart server to load it). Do NOT rerun build_ja_catalog.py until messages.pot is regenerated: the pot lacks ~414 JS strings and showcase strings, so a rebuild would drop their translations (tests/test_i18n_js_catalog.py::test_js_dictionary_keys_are_in_pot fails for that reason, not for this change).
+- Next: 16.3 (showcase / sign-up / award tables + tests), then 16.4-16.6b.
+
 ## 2026-11-19 (handoff) — Phase 16 paused at 16.7a: Alex must enable the module, then Chrome-check the Edit Class editor
 
 **Where we stopped.** Backend 16.1, 16.2, 16.6a and UI 16.7a are built and tested (557 passed, with `tests/test_vessel_db_untracked.py` deselected). Nothing has been verified in a browser yet.

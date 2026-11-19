@@ -586,7 +586,7 @@ JV8 = {
     "Students must attend": "必要な出席",
     "Counted as": "数え方",
     "Percent of sessions": "セッションの割合(%)",
-    "number of sessions": "セッション数",
+    "Number of sessions": "セッション数",
     "Remove unit": "ユニットを削除",
     "Save unit": "ユニットを保存",
     "Remove this showcase unit?": "このショーケースユニットを削除しますか?",

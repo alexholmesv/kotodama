@@ -41,17 +41,34 @@ def _row(progress, client_id):
 
 
 class TestSessionDates:
-    def test_weekly_pattern_fills_past_days_with_no_stored_row(self, world):
+    def test_weekly_pattern_fills_days_with_no_stored_row(self, world):
         tenant, _, unit = world
         assert unit_session_dates(tenant, unit, TODAY) == JANUARY_SATURDAYS
 
-    def test_future_days_exist_only_as_stored_rows(self, world):
+    def test_future_weekdays_are_projected_from_the_class_weekday(self, world):
+        tenant, class_id, _ = world
+        march = create_unit(tenant, class_id, "March", "2026-03-01", "2026-03-31")
+        assert unit_session_dates(tenant, march, TODAY) == [
+            "2026-03-07", "2026-03-14", "2026-03-21", "2026-03-28"]
+
+    def test_future_cancelled_session_is_left_out_of_the_projection(self, world):
+        from vessel_engine.db import _db, _p
         from vessel_engine.modules.class_tracker.db import get_or_create_session
         tenant, class_id, _ = world
         march = create_unit(tenant, class_id, "March", "2026-03-01", "2026-03-31")
+        get_or_create_session(tenant, class_id, "2026-03-14")
+        _db(tenant).execute(f"UPDATE {_p(tenant)}_class_sessions SET status = 'cancelled' "
+                            f"WHERE class_id = ? AND session_date = ?", (class_id, "2026-03-14"))
+        _db(tenant).commit()
+        assert unit_session_dates(tenant, march, TODAY) == ["2026-03-07", "2026-03-21", "2026-03-28"]
+
+    def test_a_class_with_no_weekday_projects_nothing(self, world):
+        from vessel_engine.db import _db, _p
+        tenant, class_id, _ = world
+        _db(tenant).execute(f"UPDATE {_p(tenant)}_classes SET schedule_day = '' WHERE id = ?", (class_id,))
+        _db(tenant).commit()
+        march = create_unit(tenant, class_id, "March", "2026-03-01", "2026-03-31")
         assert unit_session_dates(tenant, march, TODAY) == []
-        get_or_create_session(tenant, class_id, "2026-03-07")
-        assert unit_session_dates(tenant, march, TODAY) == ["2026-03-07"]
 
     def test_cancelled_session_is_left_out_even_though_it_is_a_saturday(self, world):
         from vessel_engine.db import _db, _p
