@@ -23,6 +23,7 @@ from database import fetch_one, fetch_all, get_platform_db
 from shared_backend.services.tenant_service import get_tenant_config
 from vessel_engine.auth import require_vessel_auth
 from vessel_engine.context import get_superadmin_emails, is_superadmin_email, _build_bigyes_context
+from vessel_engine.db.profile_points import profile_points
 from vessel_engine.db import (
     get_activity_log,
     get_attendance_stats,
@@ -350,8 +351,8 @@ def profile():
     p, db = _p(g.tenant), _db(g.tenant)
     client = fetch_one(f"SELECT * FROM {p}_clients WHERE email = ?", (person['email'],), db=db)
     user = dict(client) if client else {'id': '', 'yes_and_points': 0, 'is_volunteer': False}
-    if client and g.current_identity.get('points'):
-        user['yes_and_points'] = g.current_identity['points']
+    if client:
+        user['yes_and_points'] = profile_points(dict(client), g.current_identity)
     student_id = user.get('id', '')
 
     # Shape enrolled classes into the format profile.html expects

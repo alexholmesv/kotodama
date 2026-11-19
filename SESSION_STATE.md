@@ -8,6 +8,15 @@
 
 ---
 
+## 2026-11-20 (later) — Fixed: Profile "Yes-And points" showed 0 (all Improvazilla students); suite 615 passed, 0 failed
+
+**Cause:** `routes/settings.py::profile()` took the points total from `identities.points` (platform DB, legacy, never written at runtime) and otherwise from a `yes_and_points` key that does not exist on a `_clients` row. The live total is `{p}_clients.points`, which attendance, challenge wins and showcase awards all credit (`showcase_db.py:146`), so awards were saved but never displayed.
+**Fix:** new `vessel_engine/db/profile_points.py::profile_points(client, identity)` (live `clients.points` first, identity value only as a fallback when the live total is 0), used in `profile()`. Tests: `tests/test_profile_points.py` (4). Verified live (Alex's Chrome, ND flow "My trophies and points" as `zz-qa-seed-canqualify`): 0 pts -> 10 pts (5 attendance + 5 streak); requires a server restart (no auto-reload).
+**Shared engine:** `settings.py` is used by BigYes and every vessel; a student whose live clients.points is non-zero now sees that instead of a seeded identity value. After the next release, open one BigYes student profile to confirm.
+**Open:** 375px audit of ND student/teacher/finance homes + later flow steps; Chrome check of unit editor, class-summary modal, override flow, /showcases, ND tooltip; reconcile ja wording (4 .po vs improvazilla_ja.py diffs) before any ja rebuild; find ChatGPT's authorship section (only "authorship" text found in the repo is unrelated, in class_tracker/db.py); mark MASTER_PLAN 16.7b/16.8/16.9 `[x]` after the checks; `python scripts/seed_showcases.py cleanup` when done.
+
+---
+
 ## 2026-11-20 — messages.pot regenerated (it had been EMPTY since 8df70e0); suite 611 passed, 0 failed
 
 **Finding:** `instances/improvazilla/translations/messages.pot` held only the header (0 entries) from commit `8df70e0` (2026-11-19 19:22) onward; it had 860 entries at `23163bc`. Author of the emptying not established (a later re-save at 21:46 JST was not Claude's; check the authorship notes if ChatGPT touched i18n). Probable cause: a Babel mapping pattern like `**/templates/**.html` matches nothing when the input dir is already `.../templates` (paths are relative to the input dir), so extraction silently yields an empty template.
