@@ -3599,6 +3599,20 @@ Rollout note: after merge, enable on Improvazilla with `python scripts/enable_mo
 
 ---
 
+## Phase 17 — Promotions: Random Prize Draw for Yes-And Points (Improvazilla)
+
+Students earn Yes-And points; staff define promotions; students spend points on a random draw. Module `vessel_engine/modules/promotions/`. All user-facing copy in improv voice (funny), EN + JA. See SESSION_STATE.md (2026-11-20, Phase 17) for the confirmed decisions.
+
+- [x] **17.1** Schema, validation, DB layer (`config.py`, `validation.py`, `db.py`, `__init__.py`; tests)
+- [x] **17.2** Random draw service (`redeem.py`: `prize_pool`, atomic `redeem_random`; tests)
+- [ ] **17.3** On win: improv-voice email (`email_service`) + inbox message (`send_inbox_message`); transport mocked in tests
+- [ ] **17.4** Routes (maintainer CRUD via `require_sm_access`; student `/redeem-points` page + draw endpoint), registry entry `promotions`, Backstage sidebar link (maintainer) + student sidebar link "Redeem points", route tests
+- [ ] **17.5** Maintainer page `/promotions` (Backstage): add/edit/delete/activate, icon picker, badge, cost, limit, stock, redemptions list; ND flow
+- [ ] **17.6** Student "Redeem points" page: gold/treasure cards, eligible vs locked, draw animation + reveal, reduced-motion fallback, ND mode; single link card on dashboard/ND home (no redeem UI there); Profile shows available balance + lifetime earned
+- [ ] **17.7** i18n (JS dictionary, messages.pot, ja `.po` + `improvazilla_ja.py`), `MODULE.md`, full suite, enable module, commit handoff
+
+---
+
 ## Appendix A — Microstep Rules (read if splitting a step)
 
 1. Each microstep affects at most 2 files and ~250 lines of new/modified code.
