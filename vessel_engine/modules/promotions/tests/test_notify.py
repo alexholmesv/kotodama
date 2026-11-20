@@ -1,4 +1,6 @@
 """Win notices: inbox + email content, escaping, missing address, failures never raise."""
+import os
+import shutil
 import uuid
 
 import pytest
@@ -9,10 +11,18 @@ from vessel_engine.modules.promotions import notify
 PROMO = {"title": "Bring a <b>friend</b> free", "badge": "2-FOR-1", "cost": 40}
 
 
+REAL_EMAIL_DIR = os.path.join(os.path.dirname(__file__), *[".."] * 4, "instances", "improvazilla", "email")
+
+
 @pytest.fixture()
-def world(provisioned_vessel, flask_app):
+def world(provisioned_vessel, flask_app, tmp_path):
+    """A vessel whose own email/ folder is a copy of Improvazilla's real Tailwind email files."""
     from vessel_engine.db import create_client
+    if not os.path.isdir(REAL_EMAIL_DIR):
+        pytest.skip("improvazilla vessel not checked out")
     tenant = provisioned_vessel[0]
+    shutil.copytree(REAL_EMAIL_DIR, tmp_path / (tenant.get("vessel_slug") or tenant["slug"]) / "email")
+    flask_app.config["INSTANCES_DIR"] = str(tmp_path)
     with flask_app.app_context():
         email = f"{uuid.uuid4().hex[:8]}@test.local"
         yield tenant, create_client(tenant, full_name="Aya Sato", email=email), email
@@ -62,3 +72,17 @@ def test_email_transport_returning_false_is_reported(world, monkeypatch):
     tenant, cid, _ = world
     monkeypatch.setattr(email_service, "_send", lambda *a, **k: False)
     assert notify.notify_win(tenant, cid, PROMO, 60)["email"] is False
+
+
+def test_email_is_inlined_with_the_prize_as_hero(world, sent):
+    tenant, cid, _ = world
+    notify.notify_win(tenant, cid, PROMO, 60)
+    html = sent[0][2]
+    assert "class=" not in html and "font-size:48px" in html.replace(" ", "") and "2-FOR-1" in html
+
+
+def test_vessel_without_email_template_still_gets_the_inbox_message(world, sent, flask_app, tmp_path):
+    tenant, cid, _ = world
+    flask_app.config["INSTANCES_DIR"] = str(tmp_path / "nowhere")
+    assert notify.notify_win(tenant, cid, PROMO, 60) == {"inbox": True, "email": False}
+    assert sent == []

@@ -18,3 +18,4 @@ Flask-Babel==4.0.0
 beautifulsoup4==4.12.3
 lxml==5.1.0
 openpyxl==3.1.2
+premailer==3.10.0  # inlines each vessel's Tailwind email CSS into style="" at send time (mail clients ignore stylesheets)

@@ -1,5 +1,7 @@
 """Win notices for the random prize draw: an improv-voice email AND an inbox message.
 
+The email is rendered from the vessel's own Tailwind template (`instances/<slug>/email/templates/promo_win.html`), never from engine defaults.
+
 Notification never undoes a win: the points are already spent and the redemption recorded, so a
 missing email address or a failing transport is logged and reported in the return value, never raised.
 Copy is English for now; the Japanese version is task 17.7 (i18n).
@@ -8,6 +10,7 @@ import logging
 
 from database import fetch_one
 from shared_backend.services import email_service
+from shared_backend.services.vessel_email import render_vessel_email
 from shared_backend.services.tenant_service import get_tenant_config
 from vessel_engine.db import _db, _p
 from vessel_engine.db.comms import send_inbox_message
@@ -23,11 +26,11 @@ INBOX_BODY = (
     "It cost {cost} Yes-And points, which leaves you with {balance}. "
     "A proper redeem ticket is on its way. Until then, keep this message as proof that you committed to the bit."
 )
-EMAIL_PARAGRAPHS = (
-    "You said yes to the draw, and the draw said yes right back. Your prize: {title} ({badge}).",
-    "It cost {cost} Yes-And points, so you have {balance} left to spend on your next big choice.",
+EMAIL_INTRO = ("You said yes to the draw, and the draw said yes right back.",)
+EMAIL_OUTRO = (
     "A proper redeem ticket is on its way. Until then, keep this email as proof that you committed to the bit.",
 )
+EMAIL_TEMPLATE = "promo_win.html"
 
 
 def notify_win(tenant: dict, client_id: str, promotion: dict, balance: int) -> dict:
@@ -57,15 +60,10 @@ def notify_win(tenant: dict, client_id: str, promotion: dict, balance: int) -> d
     except Exception:
         log.exception("[promotions] inbox notice failed for client %s", client_id)
     try:
-        result["email"] = bool(email_service.send_promotion_win_email(
-            to_email=email,
-            student_name=(row.get("full_name") or "there"),
-            tenant_name=tenant.get("name") or "Your School",
-            subject=SUBJECT.format(**fields),
-            headline=HEADLINE,
-            paragraphs=[p.format(**fields) for p in EMAIL_PARAGRAPHS],
-            vessel_config=config,
-        ))
+        html = render_vessel_email(tenant, EMAIL_TEMPLATE, {
+            "brand": tenant.get("name") or "Your School", "headline": HEADLINE,
+            "student_name": row.get("full_name") or "there", "intro": EMAIL_INTRO, "outro": EMAIL_OUTRO, **fields})
+        result["email"] = bool(email_service.send_vessel_email(email, SUBJECT.format(**fields), html, config))
     except Exception:
         log.exception("[promotions] email notice failed for client %s", client_id)
     return result

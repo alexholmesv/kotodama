@@ -3605,7 +3605,7 @@ Students earn Yes-And points; staff define promotions; students spend points on 
 
 - [x] **17.1** Schema, validation, DB layer (`config.py`, `validation.py`, `db.py`, `__init__.py`; tests)
 - [x] **17.2** Random draw service (`redeem.py`: `prize_pool`, atomic `redeem_random`; tests)
-- [x] **17.3** On win: improv-voice email (`email_service`) + inbox message (`send_inbox_message`); transport mocked in tests
+- [x] **17.3** On win: improv-voice email (`email_service`) + inbox message (`send_inbox_message`); transport mocked in tests; email rendered from the vessel's own Tailwind template in `instances/<slug>/email/` and inlined with premailer at send time (per-vessel look, never engine defaults; prize is the hero)
 - [ ] **17.4** Routes (maintainer CRUD via `require_sm_access`; student `/redeem-points` page + draw endpoint), registry entry `promotions`, Backstage sidebar link (maintainer) + student sidebar link "Redeem points", route tests
 - [ ] **17.5** Maintainer page `/promotions` (Backstage): add/edit/delete/activate, icon picker, badge, cost, limit, stock, redemptions list; ND flow
 - [ ] **17.6** Student "Redeem points" page: gold/treasure cards, eligible vs locked, draw animation + reveal, reduced-motion fallback, ND mode; single link card on dashboard/ND home (no redeem UI there); Profile shows available balance + lifetime earned

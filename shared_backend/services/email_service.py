@@ -579,55 +579,18 @@ def send_password_reset_email(
     return _send(to_email, subject, html, vessel_config)
 
 
-def send_promotion_win_email(
-    to_email: str,
-    student_name: str,
-    tenant_name: str,
-    subject: str,
-    headline: str,
-    paragraphs: list[str],
-    vessel_config: dict | None = None,
-) -> bool:
-    """Tell a student which promotion the random prize draw gave them.
+def send_vessel_email(to_email: str, subject: str, html: str, vessel_config: dict | None = None) -> bool:
+    """Send an already-rendered vessel email (see `vessel_email.render_vessel_email`).
 
-    The copy (subject, headline, paragraphs) is written by the promotions module so the vessel's
-    voice stays out of the shared engine; this function only wraps it in the standard email frame
-    and escapes everything, since promotion titles are free text typed by staff.
+    The vessel's own template and Tailwind CSS decide how it looks; this only dispatches it.
 
     Args:
-        to_email:      Recipient address (student).
-        student_name:  Student's display name.
-        tenant_name:   Human-readable vessel name.
-        subject:       Email subject line.
-        headline:      Big headline inside the email.
-        paragraphs:    Body paragraphs, plain text.
+        to_email:      Recipient address.
+        subject:       Subject line.
+        html:          Fully inlined HTML.
         vessel_config: Decrypted vessel config for Runes key resolution.
 
     Returns:
         True on success or dev-mode no-op, False on transport error.
-    """
-    from html import escape
-    body = "".join(
-        f'<p style="margin: 0 0 14px; color: #141210; font-size: 15px; line-height: 1.55;">{escape(p)}</p>'
-        for p in paragraphs
-    )
-    html = f"""
-    <div style="font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
-                max-width: 540px; margin: 0 auto; background: #F4EEE2;
-                border: 1.5px solid #141210; border-radius: 4px; overflow: hidden;">
-      <div style="background: #141210; padding: 20px 28px;">
-        <p style="margin: 0; color: #FFC629; font-size: 11px; letter-spacing: 0.14em;
-                  text-transform: uppercase; font-weight: 700;">{escape(tenant_name)}</p>
-        <h1 style="margin: 6px 0 0; color: #F4EEE2; font-size: 22px; font-weight: 900;
-                   letter-spacing: -0.02em; line-height: 1.2;">{escape(headline)}</h1>
-      </div>
-      <div style="padding: 24px 28px;">
-        <p style="margin: 0 0 14px; color: #141210; font-size: 15px;">Hi {escape(student_name)},</p>
-        {body}
-      </div>
-      <p style="margin: 0; padding: 0 28px 20px; color: #6b655b; font-size: 12px;">
-        This message was sent by {escape(tenant_name)}.
-      </p>
-    </div>
     """
     return _send(to_email, subject, html, vessel_config)
