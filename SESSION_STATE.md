@@ -8,6 +8,10 @@
 
 ---
 
+## 2026-11-20 — Phase 16 closed: Showcases Chrome-checked (no code changes)
+Checked in Alex's Chrome at improvazilla.localhost:5004 (dev-login). Student Profile as `zz-qa-seed-canqualify` (ND + standard), `-eligible` (ND), `-signedup` (standard): progress card, "N of M sessions attended", "Attend K more", streak, date/venue, Sign up / Withdraw all correct; the earlier "cannot see attended / sessions needed" report is not reproducible (ND home shows the summary line; owner sees no section by design). Owner: `/showcases` page, Manage units editor (live "Needs 7 of 9", showcase row with date + sign-ups), Attendance page (previous week, Sat 2026-11-14) badges + counts, "Make eligible" override (themed imConfirm, becomes ELIGIBLE "set by staff", count 3 to 4) and "Remove override" (reverts). ND tooltip OK. No console errors. MASTER_PLAN 16.7a/b, 16.8, 16.9 marked [x].
+Not checked: dark mode; unit-editor/class-summary in ND on a phone. Seed data still present (`python scripts/seed_showcases.py cleanup` when done). The seeded showcase venue in the local DB reads "Tokyo Comedy Store" (data, not code): should be Studio Gokko; no code strings remain. Next: Phase 17.3 (Promotions win email + inbox).
+
 ## 2026-11-20 (Phase 17, in progress) — Promotions: random prize draw for Yes-And points (17.1 + 17.2 built, NOT wired to any route/UI yet)
 
 **Feature (Alex):** students earn Yes-And points (attendance, streaks, showcases). Staff define *promotions* (e.g. "10% off an Improvazilla show", "bring a friend free"); students spend points on them. New module `vessel_engine/modules/promotions/` (archetype performing_arts_school, gated `promotions`; NOT yet in `_registry.py`, NOT yet enabled anywhere).
