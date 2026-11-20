@@ -17,7 +17,7 @@ Covers:
   - /api/reports/volunteer-metrics     — volunteer participation
 """
 
-from flask import g, jsonify, redirect, request, url_for
+from flask import current_app, g, jsonify, redirect, request, url_for
 
 from vessel_engine.auth import require_finance_access, require_vessel_auth
 from vessel_engine.db import (
@@ -389,9 +389,32 @@ def backstage_finances():
     shows_gross   = sum(s['gross'] for s in show_balances)
     total_gross   = ledger_revenue + classes_gross + shows_gross
 
+    # Per-session view (owner, 2026-11-20: fees are paid per session, not per class). Additive context only:
+    # templates that ignore it (BigYes) are untouched. Period defaults to the current calendar month.
+    import calendar
+    from datetime import date as _d
+    _today = _d.today()
+    _iso = lambda v: v if (v and len(v) == 10 and v[4] == '-' and v[7] == '-') else ''
+    period_from = _iso(filter_date_from) or _today.replace(day=1).isoformat()
+    period_to   = _iso(filter_date_to) or _today.replace(day=calendar.monthrange(_today.year, _today.month)[1]).isoformat()
+    class_sessions, period_gross, period_expenses = [], 0.0, 0.0
+    try:
+        from vessel_engine.db import class_payments as _cp2
+        class_sessions = _cp2.sessions_summary(g.tenant, period_from, period_to)
+        in_period = [e for e in ledger if period_from <= str(e.get('recorded_at') or '')[:10] <= period_to]
+        period_gross = (sum(e['amount'] for e in in_period if e['entry_type'] == 'revenue')
+                        + sum(c['collected'] for c in class_sessions))
+        period_expenses = (sum(e['amount'] for e in in_period if e['entry_type'] == 'expense')
+                           + sum(c['expenses'] for c in class_sessions))
+    except Exception:
+        current_app.logger.exception('finances: per-session summary failed')
+
     return render_vessel_template(
         'finances.html',
         ledger=ledger, kpi=kpi,
+        class_sessions=class_sessions, period_from=period_from, period_to=period_to,
+        period_gross=period_gross, period_expenses=period_expenses,
+        period_net=period_gross - period_expenses,
         total_gross=total_gross, total_expenses=total_expenses,
         net_balance=total_gross - total_expenses,
         class_balances=class_balances, show_balances=show_balances,

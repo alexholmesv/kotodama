@@ -181,3 +181,30 @@ def test_balances_count_free_sessions(provisioned_vessel, flask_app):
         cp.add_payment(db, p, 'c1', '2026-11-11', 'stu2', 3000)
         b = cp.balances(t)
     assert b['stu1']['free'] == 2 and b['stu2']['free'] == 0 and b['stu2']['paid'] == 3000
+
+
+def test_sessions_summary_per_session(world, flask_app):
+    """Fees are per session: expected = (attended - free) x fee; collected = manual takings else payments."""
+    from vessel_engine.db import _db, _p
+    t, cid, aya, ben, set_attendance = world
+    with flask_app.app_context():
+        db, p = _db(t), _p(t)
+        for d in ('2026-10-03', '2026-10-10'):
+            set_attendance(t, aya, cid, 'present', d)
+        set_attendance(t, ben, cid, 'late', '2026-10-03')
+        set_attendance(t, ben, cid, 'absent', '2026-10-10')
+        cp.add_payment(db, p, cid, '2026-10-03', aya, 3000, '2026-10-03')
+        cp.add_payment(db, p, cid, '2026-10-10', aya, 0, '2026-10-10', is_comp=True)
+        cp.set_session_finance(db, p, cid, '2026-10-03', None, 500, 'room')
+        out = cp.sessions_summary(t, '2026-10-01', '2026-10-31')
+        assert len(out) == 1 and out[0]['class_id'] == cid
+        s = {r['date']: r for r in out[0]['sessions']}
+        assert s['2026-10-03']['attended'] == 2 and s['2026-10-03']['expected'] == 6000
+        assert s['2026-10-03']['collected'] == 3000 and s['2026-10-03']['outstanding'] == 3000
+        assert s['2026-10-03']['expenses'] == 500 and s['2026-10-03']['net'] == 2500
+        assert s['2026-10-10']['attended'] == 1 and s['2026-10-10']['free'] == 1 and s['2026-10-10']['expected'] == 0
+        assert out[0]['expected'] == 6000 and out[0]['collected'] == 3000
+        assert [r['date'] for r in out[0]['sessions']] == ['2026-10-10', '2026-10-03']   # newest first
+        assert cp.sessions_summary(t, '2026-11-01', '2026-11-30') == []                  # period filter
+        cp.set_session_finance(db, p, cid, '2026-10-03', 5000, 500, 'room')              # manual takings win
+        assert cp.sessions_summary(t, '2026-10-01', '2026-10-31')[0]['collected'] == 5000

@@ -760,4 +760,19 @@ JV17 = {
 '{n} prizes in the draw. You will not know which until it lands.': '抽選には{n}個の景品。何が出るかは出るまでお楽しみ。',
 }
 
-TRANSLATIONS = {**JA, **JB, **JC, **JD, **JE, **JF, **JG, **JH, **JI, **JJ, **JK, **JL, **JM, **JN, **JO, **JP, **JQ, **JR, **JS, **JT, **JU, **JV, **JW, **JX, **JY, **JZ, **JV2, **JV3, **JV4, **JV5, **JV6, **JV7, **JV8, **JV9, **JV10, **JV11, **JV12, **JV13, **JV14, **JV15, **JV16, **JV17}
+# Finances per-session table (2026-11-20)
+JV18 = {
+'From': '開始日',
+'To': '終了日',
+'SHOW': '表示',
+'Fees are paid per session, so expected = people who came × the session fee.': '料金はセッションごとの支払いです。見込み = 参加した人数 × セッション料金。',
+'Fee / session': '料金/セッション',
+'Attended': '出席',
+'Outstanding': '未回収',
+'Toggle sessions': 'セッションの表示切替',
+'Free': '無料',
+'Guests': 'ゲスト',
+'No sessions in this period.': 'この期間にセッションはありません。',
+}
+
+TRANSLATIONS = {**JA, **JB, **JC, **JD, **JE, **JF, **JG, **JH, **JI, **JJ, **JK, **JL, **JM, **JN, **JO, **JP, **JQ, **JR, **JS, **JT, **JU, **JV, **JW, **JX, **JY, **JZ, **JV2, **JV3, **JV4, **JV5, **JV6, **JV7, **JV8, **JV9, **JV10, **JV11, **JV12, **JV13, **JV14, **JV15, **JV16, **JV17, **JV18}
