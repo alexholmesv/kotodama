@@ -7,12 +7,14 @@ student redeems by spending Yes-And points. Each redemption stores a snapshot of
 Table prefix `{p}` is the vessel's own validated prefix (see vessel_engine.db._helpers._p);
 every value is bound as a parameter.
 """
+import secrets
 import uuid
 
 from database import execute, fetch_all, fetch_one
 from vessel_engine.db._helpers import _db, _p
 from vessel_engine.modules.promotions import validation as v
-from vessel_engine.modules.promotions.config import DEFAULT_ICON, DEFAULT_LIMIT
+from vessel_engine.modules.promotions.config import (DEFAULT_ICON, DEFAULT_LIMIT, TICKET_CODE_ALPHABET,
+                                                     TICKET_CODE_LENGTH)
 
 EDITABLE_FIELDS = ("title", "badge", "description", "icon", "cost", "limit_type", "stock")
 _CLEANERS = {"title": v.clean_title, "badge": v.clean_badge, "description": v.clean_description,
@@ -33,7 +35,14 @@ def ensure_schema(tenant: dict) -> None:
     db.execute(f"""CREATE TABLE IF NOT EXISTS {p}_promotion_redemptions (
         id TEXT PRIMARY KEY, promotion_id TEXT NOT NULL, client_id TEXT NOT NULL,
         title TEXT NOT NULL, badge TEXT NOT NULL, icon TEXT NOT NULL, cost INTEGER NOT NULL,
+        code TEXT, used_at TIMESTAMP, used_by TEXT,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)""")
+    have = {row[1] for row in db.execute(f"PRAGMA table_info({p}_promotion_redemptions)").fetchall()}
+    for column in ("code TEXT", "used_at TIMESTAMP", "used_by TEXT"):   # tables made before tickets existed
+        if column.split()[0] not in have:
+            db.execute(f"ALTER TABLE {p}_promotion_redemptions ADD COLUMN {column}")
+    db.execute(f"CREATE UNIQUE INDEX IF NOT EXISTS idx_{p}_promo_redemptions_code "
+               f"ON {p}_promotion_redemptions (code) WHERE code IS NOT NULL")
     db.execute(f"CREATE INDEX IF NOT EXISTS idx_{p}_promo_redemptions_promo "
                f"ON {p}_promotion_redemptions (promotion_id, client_id)")
     db.execute(f"CREATE INDEX IF NOT EXISTS idx_{p}_promo_redemptions_client "
@@ -113,16 +122,77 @@ def delete_promotion(tenant: dict, promotion_id: str) -> None:
     execute(f"DELETE FROM {_p(tenant)}_promotions WHERE id = ?", (promotion_id,), db=_db(tenant))
 
 
-# ── Redemptions (read) ───────────────────────────────────────────────────────
-def list_redemptions(tenant: dict, limit: int = DEFAULT_REDEMPTION_LIMIT) -> list[dict]:
-    """Newest first, with the student's name and email, for the maintainer's redemptions list."""
+# ── Redemptions / tickets ────────────────────────────────────────────────────
+_REDEMPTION_SELECT = (
+    "SELECT r.id, r.promotion_id, r.title, r.badge, r.icon, r.cost, r.code, r.used_at, r.used_by, "
+    "r.created_at, r.client_id, c.full_name AS student_name, c.email AS student_email "
+    "FROM {p}_promotion_redemptions r LEFT JOIN {p}_clients c ON c.id = r.client_id ")
+
+
+def normalize_code(raw) -> str:
+    """What a person typed ('kq7-m2p ', 'KQ7 M2P') -> the stored form 'KQ7M2P'."""
+    return "".join(ch for ch in str(raw or "").upper() if ch.isalnum())
+
+
+def format_code(code: str) -> str:
+    """Stored 'KQ7M2P' -> shown 'KQ7-M2P'."""
+    return f"{code[:3]}-{code[3:]}" if code and len(code) > 3 else (code or "")
+
+
+def new_ticket_code(tenant: dict) -> str:
+    """A fresh random code, unique among this vessel's tickets (the unique index is the backstop)."""
     ensure_schema(tenant)
-    p = _p(tenant)
-    return fetch_all(
-        f"SELECT r.id, r.promotion_id, r.title, r.badge, r.icon, r.cost, r.created_at, r.client_id, "
-        f"c.full_name AS student_name, c.email AS student_email "
-        f"FROM {p}_promotion_redemptions r LEFT JOIN {p}_clients c ON c.id = r.client_id "
-        f"ORDER BY r.created_at DESC, r.id LIMIT ?", (limit,), db=_db(tenant))
+    p, db = _p(tenant), _db(tenant)
+    while True:
+        code = "".join(secrets.choice(TICKET_CODE_ALPHABET) for _ in range(TICKET_CODE_LENGTH))
+        if db.execute(f"SELECT 1 FROM {p}_promotion_redemptions WHERE code = ?", (code,)).fetchone() is None:
+            return code
+
+
+def get_redemption(tenant: dict, redemption_id: str) -> dict:
+    """One ticket with the student's name. Unknown id -> RedemptionNotFoundError."""
+    ensure_schema(tenant)
+    row = fetch_one(_REDEMPTION_SELECT.format(p=_p(tenant)) + "WHERE r.id = ?", (redemption_id,), db=_db(tenant))
+    if row is None:
+        raise v.RedemptionNotFoundError("Ticket not found.")
+    return row
+
+
+def get_redemption_by_code(tenant: dict, code) -> dict:
+    """Look a ticket up by the code on it (case, spaces and hyphens ignored). Unknown -> RedemptionNotFoundError."""
+    ensure_schema(tenant)
+    row = fetch_one(_REDEMPTION_SELECT.format(p=_p(tenant)) + "WHERE r.code = ?", (normalize_code(code),), db=_db(tenant))
+    if row is None:
+        raise v.RedemptionNotFoundError("No ticket has that code.")
+    return row
+
+
+def set_used(tenant: dict, redemption_id: str, used: bool, by: str = "") -> bool:
+    """Mark a ticket used (or undo that). Atomic, so two desks cannot both cash the same ticket.
+
+    Returns:
+        True if the status changed; False if it already was that way (e.g. already used).
+
+    Raises:
+        RedemptionNotFoundError: unknown ticket.
+    """
+    get_redemption(tenant, redemption_id)
+    p, db = _p(tenant), _db(tenant)
+    if used:
+        changed = db.execute(f"UPDATE {p}_promotion_redemptions SET used_at = CURRENT_TIMESTAMP, used_by = ? "
+                             f"WHERE id = ? AND used_at IS NULL", (by or "", redemption_id)).rowcount
+    else:
+        changed = db.execute(f"UPDATE {p}_promotion_redemptions SET used_at = NULL, used_by = NULL "
+                             f"WHERE id = ? AND used_at IS NOT NULL", (redemption_id,)).rowcount
+    db.commit()
+    return changed == 1
+
+
+def list_redemptions(tenant: dict, limit: int = DEFAULT_REDEMPTION_LIMIT) -> list[dict]:
+    """Newest first, with the student's name/email and ticket code/used status, for the maintainer's list."""
+    ensure_schema(tenant)
+    return fetch_all(_REDEMPTION_SELECT.format(p=_p(tenant)) + "ORDER BY r.created_at DESC, r.id LIMIT ?",
+                     (limit,), db=_db(tenant))
 
 
 def redemption_count(tenant: dict, promotion_id: str, client_id: str | None = None) -> int:

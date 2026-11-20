@@ -21,3 +21,13 @@ DEFAULT_LIMIT = LIMIT_ONCE
 # Icon keys the maintainer's picker offers. The templates map each key to an emoji / glyph.
 ICONS = ("ticket", "percent", "gift", "star", "friend", "drink", "mic", "heart", "bolt", "crown")
 DEFAULT_ICON = "ticket"
+
+# Prize ticket code: short, typed or read aloud at the desk, so no look-alikes (0/O, 1/I/L).
+TICKET_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+TICKET_CODE_LENGTH = 6
+
+# One draw per student per rolling 7 days (decided 2026-11-20, Alex): a win cannot be followed by another
+# draw until 7 days after it, however many points are left. Test accounts (email on a domain below, which are
+# reserved for tests and never real people) can draw as often as they like so the page can be checked.
+DRAW_COOLDOWN_DAYS = 7
+TEST_EMAIL_DOMAINS = ("example.com",)

@@ -5,6 +5,8 @@ Yes-And points on a random draw from the prizes they can afford. Phase 17 in MAS
 first built for Improvazilla (performing_arts_school archetype).
 """
 from vessel_engine.modules.promotions.db import ensure_schema
+# Import routes to trigger @vessel_bp.route decorators and register HTTP endpoints
+import vessel_engine.modules.promotions.routes  # noqa: F401
 from vessel_engine.modules.promotions.config import MODULE_ID  # noqa: F401  (re-exported)
 
 DEFAULT_CONFIG = {}

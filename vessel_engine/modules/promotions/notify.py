@@ -14,6 +14,7 @@ from shared_backend.services.vessel_email import render_vessel_email
 from shared_backend.services.tenant_service import get_tenant_config
 from vessel_engine.db import _db, _p
 from vessel_engine.db.comms import send_inbox_message
+from vessel_engine.modules.promotions.db import format_code
 
 log = logging.getLogger(__name__)
 
@@ -24,16 +25,18 @@ HEADLINE = "The universe said YES, AND..."
 INBOX_BODY = (
     "You pulled the lever of destiny and the scene partner of fate gave you: {title} ({badge}). "
     "It cost {cost} Yes-And points, which leaves you with {balance}. "
-    "A proper redeem ticket is on its way. Until then, keep this message as proof that you committed to the bit."
+    "Your ticket code is {code}: show it to a Stage Manager to collect, or save and print the full ticket from Redeem points. "
+    "Keep it as proof that you committed to the bit."
 )
 EMAIL_INTRO = ("You said yes to the draw, and the draw said yes right back.",)
 EMAIL_OUTRO = (
-    "A proper redeem ticket is on its way. Until then, keep this email as proof that you committed to the bit.",
+    "Show this ticket to a Stage Manager to collect your prize, or save and print it from Redeem points. "
+    "Keep it as proof that you committed to the bit.",
 )
 EMAIL_TEMPLATE = "promo_win.html"
 
 
-def notify_win(tenant: dict, client_id: str, promotion: dict, balance: int) -> dict:
+def notify_win(tenant: dict, client_id: str, promotion: dict, balance: int, ticket: dict) -> dict:
     """Email and inbox-message the winner. Never raises.
 
     Args:
@@ -41,6 +44,7 @@ def notify_win(tenant: dict, client_id: str, promotion: dict, balance: int) -> d
         client_id:  The winning student.
         promotion:  The promotion dict returned by `redeem_random` (title, badge, cost).
         balance:    Points left after the draw.
+        ticket:     The redemption dict returned by `redeem_random` (its `code` is shown to the student).
 
     Returns:
         {"inbox": bool, "email": bool}: whether each notice went out (False without an address or on error).
@@ -50,7 +54,8 @@ def notify_win(tenant: dict, client_id: str, promotion: dict, balance: int) -> d
     email = ((row or {}).get("email") or "").strip()
     if not email:
         return result
-    fields = {"title": promotion["title"], "badge": promotion["badge"], "cost": promotion["cost"], "balance": balance}
+    fields = {"title": promotion["title"], "badge": promotion["badge"], "cost": promotion["cost"], "balance": balance,
+              "code": format_code(ticket["code"])}
     config = get_tenant_config(tenant)
     try:
         admins = sorted(config.get("superadmin_emails") or [])

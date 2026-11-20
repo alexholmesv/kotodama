@@ -132,6 +132,19 @@ MODULES = {
         "default_enabled": True,
         "gated": True,
     },
+    "promotions": {
+        "name": "Promotions",
+        "description": (
+            "Staff-defined prizes that students win with Yes-And points on a random draw; "
+            "winners get a ticket they can save or print"
+        ),
+        # Phase 17 (2026-11-20). Built for Improvazilla; only offered to the
+        # performing_arts_school archetype. Existing Improvazilla vessels need
+        # `python scripts/enable_module.py improvazilla promotions` (local + production).
+        "archetypes": ["performing_arts_school"],
+        "default_enabled": True,
+        "gated": True,
+    },
     "shows": {
         "name": "Shows",
         "description": "Show scheduling, cast assignment, and ticket tiers",

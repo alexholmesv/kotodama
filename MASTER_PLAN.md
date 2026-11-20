@@ -3606,12 +3606,27 @@ Students earn Yes-And points; staff define promotions; students spend points on 
 - [x] **17.1** Schema, validation, DB layer (`config.py`, `validation.py`, `db.py`, `__init__.py`; tests)
 - [x] **17.2** Random draw service (`redeem.py`: `prize_pool`, atomic `redeem_random`; tests)
 - [x] **17.3** On win: improv-voice email (`email_service`) + inbox message (`send_inbox_message`); transport mocked in tests; email rendered from the vessel's own Tailwind template in `instances/<slug>/email/` and inlined with premailer at send time (per-vessel look, never engine defaults; prize is the hero)
-- [ ] **17.4** Routes (maintainer CRUD via `require_sm_access`; student `/redeem-points` page + draw endpoint), registry entry `promotions`, Backstage sidebar link (maintainer) + student sidebar link "Redeem points", route tests
+- [x] **17.4** (done 2026-11-20; RULE added same day: one draw per student per rolling 7 days, enforced atomically in `_try_claim`, HTTP 429 `weekly_limit`; students whose email is on `TEST_EMAIL_DOMAINS` (example.com) are exempt for testing; tickets: random code + mark-used; no student sidebar link, Profile link card instead) Routes (maintainer CRUD via `require_sm_access`; student `/redeem-points` page + draw endpoint), registry entry `promotions`, Backstage sidebar link (maintainer) + student sidebar link "Redeem points", route tests
 - [ ] **17.5** Maintainer page `/promotions` (Backstage): add/edit/delete/activate, icon picker, badge, cost, limit, stock, redemptions list; ND flow
-- [ ] **17.6** Student "Redeem points" page: gold/treasure cards, eligible vs locked, draw animation + reveal, reduced-motion fallback, ND mode; single link card on dashboard/ND home (no redeem UI there); Profile shows available balance + lifetime earned
-- [ ] **17.7** i18n (JS dictionary, messages.pot, ja `.po` + `improvazilla_ja.py`), `MODULE.md`, full suite, enable module, commit handoff
+- [~] **17.6** (page + win modal + PNG save + print written 2026-11-20; JS syntax-checked, NOT yet Chrome-verified; ND home entry and Profile points still open) Student "Redeem points" page: gold/treasure cards, eligible vs locked, draw animation + reveal, reduced-motion fallback, ND mode; single link card on dashboard/ND home (no redeem UI there); Profile shows available balance + lifetime earned
+- [~] **17.7** (i18n for 17.4/17.6 strings DONE: JS dict, pot, ja .po/.mo, JV17; email/inbox JA, MODULE.md, enable module still open) i18n (JS dictionary, messages.pot, ja `.po` + `improvazilla_ja.py`), `MODULE.md`, full suite, enable module, commit handoff
 
 ---
+
+
+## Phase 18 — Trophies, Points Scheme, Self Check-in, Default-Password Guard (Improvazilla) — DECIDED, NOT BUILT
+
+Confirmed decisions are in SESSION_STATE.md (2026-11-20, "Trophies & points scheme", "Exclusive trophies", "Self check-in", "Default password"). Build order:
+
+- [ ] 18.1 Force-change guard for default password `yesand123` (case-insensitive; flag `must_change_password` at every login; new password must differ in any casing + min length + letter/digit mix; exempt `@example.com`). Reuse `routes/auth.py`, `renderer.py`, `partials/_forced_pw_modal.html`, `routes/settings.py` change endpoint. Check SECURITY.md.
+- [ ] 18.2 Trophy catalog with points + new open triggers (first class; classes attended 10/25/50/100; streaks 6/9/12/14 = 6/12/18/36; Iron Attendance 3 months = 40; Opening Night; Showcase Trio = 10 replacing the +5 award; showcases attended 5/10/20). Existing trophies get points; milestones use lifetime points. Awarded once, from now on (no backfill). Trophy points count as lifetime.
+- [ ] 18.3 Award points once inside `_check_and_award_trophies`; streak (consecutive scheduled sessions, absence resets, excused/breaks pause) and 3-month no-miss calc.
+- [ ] 18.4 Exclusive trophies (one winner per class per moment): Early Bird, Challenge Champion, First Responder, Front Row.
+- [ ] 18.5 Student dashboard Trophies section: earned + "up for grabs" (3 random from closest-to-earning; exclusives only while available; trigger + progress; holder name once taken).
+- [ ] 18.6 Stage manager `/backstage/trophies` page + sidebar link (read-only: icon, trigger, points); one distinct icon per trophy; JA + ND + dark checks.
+- [ ] 18.7 Self check-in: window 15 min before start to 15 min after end; enrolled only; once per session; teacher on-screen code; flagged self-reported with time+IP; Chris can always override.
+- [ ] 18.8 Front Row trophy (depends on 18.7).
+- [ ] 18.9 Tests, JA catalog regeneration, docs.
 
 ## Appendix A — Microstep Rules (read if splitting a step)
 

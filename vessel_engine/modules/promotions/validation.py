@@ -13,6 +13,10 @@ class PromotionNotFoundError(PromotionError):
     """The promotion (or student) asked about does not exist (routes answer 404, not 400)."""
 
 
+class RedemptionNotFoundError(PromotionNotFoundError):
+    """No redemption (ticket) with that id or code."""
+
+
 def _text(raw, label: str, max_length: int, required: bool) -> str:
     value = raw.strip() if isinstance(raw, str) else ""
     if required and not value:

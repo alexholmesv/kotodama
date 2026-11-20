@@ -22,3 +22,7 @@ Staff-defined prizes that students win by spending Yes-And points on a **random 
 
 ## Tests
 `python -m pytest vessel_engine/modules/promotions` (35 tests)
+
+
+## Weekly limit (2026-11-20)
+One draw per student per rolling 7 days (`DRAW_COOLDOWN_DAYS`), checked in `redeem_random` and again atomically inside `_try_claim`. Refusal: `WeeklyLimitError` / HTTP 429 `weekly_limit` with `next_draw_at` (UTC). `GET /api/my/prizes` returns `can_draw` + `next_draw_at`. Accounts whose email domain is in `TEST_EMAIL_DOMAINS` (`example.com`) are exempt so the flow can be tested repeatedly. Tests: `tests/test_weekly.py`; `tests/conftest.py` exempts the suite's fake domains elsewhere.

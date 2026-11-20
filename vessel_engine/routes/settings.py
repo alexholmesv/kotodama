@@ -484,6 +484,16 @@ def profile():
     shift_pts      = shifts_claimed * 20
     total_pts      = user.get('yes_and_points', 0)
 
+    # Additive keys for vessels that show the full points story (Improvazilla); other vessels' templates ignore them.
+    redeemed_pts = showcases_attended = 0
+    if student_id:
+        if feature_enabled(g.tenant, 'promotions'):
+            from vessel_engine.modules.promotions import db as _promo_db
+            redeemed_pts = _promo_db.total_spent(g.tenant, student_id)
+        if feature_enabled(g.tenant, 'showcases'):
+            from vessel_engine.modules.showcases.overview import my_showcase_overview
+            showcases_attended = my_showcase_overview(g.tenant, student_id)['summary']['attended']
+
     def _bar(pts: int) -> int:
         """Return bar fill percentage (0–100) for a single activity bucket."""
         return min(pts % 100 or (100 if pts >= 100 else 0), 100)
@@ -500,6 +510,10 @@ def profile():
         'shift_pts':         shift_pts,
         'shift_bar':         _bar(shift_pts),
         'total_pts':         total_pts,
+        'balance_pts':       total_pts,                    # what is left to spend
+        'redeemed_pts':      redeemed_pts,                 # spent on prizes
+        'lifetime_pts':      total_pts + redeemed_pts,     # everything ever earned
+        'showcases_attended': showcases_attended,          # showcases the student signed up for whose date has come
         'total_bar':         min(total_pts % 100 or (100 if total_pts >= 100 else 0), 100),
     }
 

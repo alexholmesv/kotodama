@@ -69,6 +69,8 @@ def test_preview_redirect_rules():
     assert pr('teacher', '/backstage/finances') == '/ensemble-room'
     assert pr('teacher', '/performers') == '/ensemble-room' and pr('teacher', '/') == '/ensemble-room'
     assert pr('student', '/profile') is None and pr('student', '/ensemble-room') == '/profile'
+    assert pr('student', '/redeem-points') is None          # Prize Draw is a student page (Profile card links to it)
+    assert pr('teacher', '/redeem-points') == '/ensemble-room'
     assert pr('student', '/api/anything') is None and pr('student', '/set-locale') is None
     assert pr('stage_manager', '/backstage/finances') is None and pr('', '/performers') is None
 

@@ -68,7 +68,7 @@ def test_real_improvazilla_prize_is_the_hero(instances):
     shutil.copytree(REAL, instances / "improvazilla" / "email")
     html = ve.render_vessel_email({"vessel_slug": "improvazilla"}, "promo_win.html", {
         "brand": "Studio Gokko", "headline": "Yes", "student_name": "Aya", "intro": ["i"], "outro": ["o"],
-        "title": "Bring a friend free", "badge": "2-FOR-1", "cost": 40, "balance": 60})
+        "title": "Bring a friend free", "badge": "2-FOR-1", "code": "KQ7-M2P", "cost": 40, "balance": 60})
     assert "class=" not in html and "var(--" not in html and "rem;" not in html
     title_cell = html[html.index("Bring a friend free") - 300: html.index("Bring a friend free")]
     assert "font-size:48px" in title_cell.replace(" ", "")          # the prize is the biggest text in the email

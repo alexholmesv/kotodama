@@ -13,7 +13,6 @@ import os
 
 from flask import current_app
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, TemplateNotFound, select_autoescape
-from premailer import Premailer
 
 log = logging.getLogger(__name__)
 
@@ -54,5 +53,6 @@ def render_vessel_email(tenant: dict, template_name: str, context: dict) -> str:
         raise VesselEmailError(f"Missing email file for this vessel: {exc}") from exc
     except Exception as exc:  # broken template syntax / undefined variable
         raise VesselEmailError(f"Email template failed to render: {exc}") from exc
+    from premailer import Premailer  # lazy: a missing package must not stop the app booting
     return Premailer(html, css_text=css, remove_classes=True, keep_style_tags=False, strip_important=True,
                      disable_validation=True, cssutils_logging_level=logging.CRITICAL).transform()

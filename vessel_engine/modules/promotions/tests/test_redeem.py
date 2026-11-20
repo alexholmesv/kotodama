@@ -123,7 +123,7 @@ def test_claim_failure_rolls_back_points(world):
     rd.redeem_random(tenant, cid)
     _set_points(tenant, cid, 50)
     stale = {**prize, "stock": None, "redeemed_count": 0}  # a pool snapshot taken before someone else won
-    assert rd._try_claim(tenant, stale, cid) is False
+    assert rd._try_claim(tenant, stale, cid) is None
     assert rd.prize_pool(tenant, cid)["balance"] == 50
 
 
