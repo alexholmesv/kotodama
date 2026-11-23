@@ -169,6 +169,11 @@ def forgot_password():
     from shared_backend.services.email_service import send_password_reset_email
     from shared_backend.services.tenant_service import get_tenant_config
 
+    from flask import abort
+    from vessel_engine.password_reset import manual_reset_only
+    if manual_reset_only(g.tenant):
+        abort(404)   # closed group: the Stage Manager sends reset links by hand
+
     sent = False
     if request.method == 'POST':
         email = request.form.get('email', '').strip().lower()
@@ -221,6 +226,17 @@ def forgot_password():
         sent = True
 
     return render_vessel_template('forgot_password.html', sent=sent, active_page='login')
+
+
+def _clear_must_change_flag(email: str) -> None:
+    """A member who just chose their own password no longer owes a forced change."""
+    try:
+        from vessel_engine.db import _p, _db
+        p, vdb = _p(g.tenant), _db(g.tenant)
+        vdb.execute(f"UPDATE {p}_clients SET must_change_password = 0 WHERE LOWER(email) = LOWER(?)", (email,))
+        vdb.commit()
+    except Exception:
+        pass   # best effort: the flag only drives a nudge; the password itself is already saved
 
 
 @vessel_bp.route('/reset-password/<raw_token>', methods=['GET', 'POST'])
@@ -294,6 +310,7 @@ def reset_password(raw_token: str):
                 (new_hash, person['id'])
             )
             success = True
+            _clear_must_change_flag(person['email'])
             return redirect(url_for('vessel.login') + '?reset=1')
 
     return render_vessel_template(

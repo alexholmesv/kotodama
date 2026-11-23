@@ -782,4 +782,12 @@ JV19 = {
 "Password must mix letters and numbers, like a good ensemble.": "パスワードは英字と数字を混ぜてください。いいアンサンブルのように。",
 }
 
-TRANSLATIONS = {**JA, **JB, **JC, **JD, **JE, **JF, **JG, **JH, **JI, **JJ, **JK, **JL, **JM, **JN, **JO, **JP, **JQ, **JR, **JS, **JT, **JU, **JV, **JW, **JX, **JY, **JZ, **JV2, **JV3, **JV4, **JV5, **JV6, **JV7, **JV8, **JV9, **JV10, **JV11, **JV12, **JV13, **JV14, **JV15, **JV16, **JV17, **JV18, **JV19}
+# Stage Manager reset link (2026-11-23)
+JV20 = {
+"Send reset link": "リセットリンクを送る",
+"Send a reset link?": "リセットリンクを送りますか？",
+"We will email a one-time link to the address on file. It works for 24 hours, and only they will see it.": "登録のメールアドレスに、一度だけ使えるリンクを送ります。24時間有効で、本人にしか届きません。",
+"Reset link sent to": "リセットリンクを送信しました：",
+}
+
+TRANSLATIONS = {**JA, **JB, **JC, **JD, **JE, **JF, **JG, **JH, **JI, **JJ, **JK, **JL, **JM, **JN, **JO, **JP, **JQ, **JR, **JS, **JT, **JU, **JV, **JW, **JX, **JY, **JZ, **JV2, **JV3, **JV4, **JV5, **JV6, **JV7, **JV8, **JV9, **JV10, **JV11, **JV12, **JV13, **JV14, **JV15, **JV16, **JV17, **JV18, **JV19, **JV20}
