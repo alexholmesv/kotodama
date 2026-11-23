@@ -64,6 +64,8 @@ def set_attendance(tenant: dict, client_id: str, class_id: str | None, status: s
     if now_counted:
         from vessel_engine.modules.showcases.hook import after_roll_call  # lazy: module is optional
         after_roll_call(tenant, client_id, class_id, day)
+        from vessel_engine.modules.trophy_scheme.hook import after_roll_call as trophies_after_roll_call
+        trophies_after_roll_call(tenant, client_id)  # after showcases: the Showcase Trio award must exist first
     return {"status": status, "points_delta": delta}
 
 

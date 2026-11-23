@@ -145,6 +145,20 @@ MODULES = {
         "default_enabled": True,
         "gated": True,
     },
+    "trophy_scheme": {
+        "name": "Trophy scheme",
+        "description": (
+            "Points-bearing trophy catalog: classes, streaks, Iron Attendance, showcases and "
+            "challenges, each awarded once; replaces the classic trophy loop on that vessel"
+        ),
+        # Phase 18.2/18.3 (2026-11-23). Built for Improvazilla; only offered to the
+        # performing_arts_school archetype. Existing Improvazilla vessels need
+        # `python scripts/enable_module.py improvazilla trophy_scheme` (local + production);
+        # enabling takes a one-time baseline so nobody is back-paid for past progress.
+        "archetypes": ["performing_arts_school"],
+        "default_enabled": True,
+        "gated": True,
+    },
     "shows": {
         "name": "Shows",
         "description": "Show scheduling, cast assignment, and ticket tiers",

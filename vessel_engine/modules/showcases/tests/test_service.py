@@ -11,7 +11,8 @@ SATURDAYS = ["2026-01-03", "2026-01-10", "2026-01-17", "2026-01-24", "2026-01-31
 @pytest.fixture(autouse=True)
 def _feature_on(monkeypatch):
     import vessel_engine.modules._registry as registry
-    monkeypatch.setattr(registry, "feature_enabled", lambda tenant, feature_id: True)
+    # trophy_scheme stays off here: it replaces the +5 streak award, and has its own tests
+    monkeypatch.setattr(registry, "feature_enabled", lambda tenant, feature_id: feature_id != "trophy_scheme")
 
 
 @pytest.fixture()
