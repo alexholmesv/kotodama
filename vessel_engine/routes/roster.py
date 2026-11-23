@@ -756,7 +756,6 @@ def api_person_send_reset_link():
     Rules: needs an email on file; owners are never reset here; only an owner may
     reset a Stage Manager (same rule as creating one).
     """
-    from shared_backend.services.email_service import send_password_reset_email
     from vessel_engine.password_reset import MANUAL_RESET_TTL_MINUTES, issue_reset_token, mask_email
 
     data = request.get_json(silent=True) or {}
@@ -789,16 +788,16 @@ def api_person_send_reset_link():
         vessel_config = get_tenant_config(g.tenant)
     except Exception:
         vessel_config = None
-    sent = send_password_reset_email(
-        to_email=person['email'], full_name=person['full_name'],
-        tenant_name=g.tenant.get('name', g.tenant.get('vessel_slug', 'Your School')),
-        reset_url=f"{request.scheme}://{request.host}/reset-password/{raw}",
-        expiry_minutes=MANUAL_RESET_TTL_MINUTES, vessel_config=vessel_config)
+    from vessel_engine.password_reset import send_reset_email
+    sent = send_reset_email(g.tenant, person, f"{request.scheme}://{request.host}/reset-password/{raw}",
+                            MANUAL_RESET_TTL_MINUTES, vessel_config)
     ae, an, ar = _actor()
     log_action(g.tenant, ae, an, ar, 'password_reset_link_sent',
                f'Sent reset link to {person["email"]}', request.remote_addr)
     if not sent:
-        return jsonify({"ok": False, "error": "The email did not go out. Try again in a moment."}), 502
+        from shared_backend.services import email_service
+        return jsonify({"ok": False, "error": "The email did not go out. Try again in a moment.",
+                        "detail": email_service.last_send_error or ""}), 502
     return jsonify({"ok": True, "sent_to": mask_email(person['email'])})
 
 

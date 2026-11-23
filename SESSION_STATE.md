@@ -31,6 +31,17 @@
 **Commit state:** UNCOMMITTED. Parent: `vessel_engine/password_policy.py`, `vessel_engine/routes/auth.py`, `vessel_engine/routes/settings.py`, `scripts/i18n/improvazilla_ja.py`, `tests/test_password_policy.py`, `MASTER_PLAN.md`, `SESSION_STATE.md`, `instances/improvazilla` pointer. Vessel (`instances/improvazilla`): `templates/partials/_forced_pw_modal.html`, `templates/partials/_i18n_js.html`, `translations/messages.pot`, `translations/ja/LC_MESSAGES/messages.po`, `messages.mo`. Never stage `Claude.md`, `scripts/.seed_promotions_state.json`, `improvazilla.db`.
 **Next:** 18.2 trophy catalog + points (see MASTER_PLAN Phase 18), after Alex's Chrome check of 18.1.
 
+## 2026-11-23 (email style rule) — UNCOMMITTED
+- Alex rule: ALL Improvazilla emails are Improvazilla-styled AND improv voice (recorded in IMPROVAZILLA_DESIGN.md "Emails").
+- Reset email now uses `instances/improvazilla/email/templates/password_reset.html` via `password_reset.send_reset_email` (falls back to the generic email for vessels without a template); `tailwind-build.css` rebuilt (adds no-underline/break-all/block). Tests: 2 new in test_manual_password_reset.py.
+- NOT yet converted (still generic engine emails): payment reminder, shift assignment, owner invite. Check which are reachable on Improvazilla before converting.
+
+## 2026-11-23 (email blocker) — UNCOMMITTED
+- "Send reset link" failed locally: email provider is Resend (`RESEND_API_KEY` set, no SMTP), sender `noreply@kotodamaapp.com`; Alex has the domain but NO email set up for it (domain almost certainly not verified in Resend). Real cause not yet read: the Cowork sandbox cannot reach api.resend.com.
+- Added `EMAIL_REDIRECT_TO` env (email_service `_send`): every email goes to that one address, subject tagged `[staging → original]`. Set `EMAIL_REDIRECT_TO=alexander.holmes@gmail.com` on staging; leave unset in production.
+- Added `email_service.last_send_error`; the reset-link button now shows the real failure cause. Tests: `tests/test_email_redirect.py` (3).
+- PRODUCTION BLOCKER: verify `kotodamaapp.com` in Resend (DNS records) or set `RESEND_FROM_ADDRESS`/SMTP to something that can really deliver. Without working email the Stage Manager reset flow cannot work and the public route is closed.
+
 ## 2026-11-23 (release QA + manual password reset) — UNCOMMITTED until Alex commits
 - **Alex decision:** Improvazilla has NO public password reset. Only a Stage Manager can send a reset link: Edit Person slide-over (Backstage) → "Send reset link". If it ever becomes a burden, automate later.
 - Built: `vessel_engine/password_reset.py` (`MANUAL_RESET_ARCHETYPES={'performing_arts_school'}`, `issue_reset_token`, `mask_email`); `POST /api/person/send-reset-link` (`@require_sm_access`, 30/hour; emails the address on file, link never shown to the SM, 24 h expiry; owners never reset here; only an owner may reset a Stage Manager; audit-logged); `/forgot-password` now 404s on manual-reset vessels (BigYes/Rayfitness/Dojodesk unchanged); a successful reset-link reset now clears `must_change_password`.

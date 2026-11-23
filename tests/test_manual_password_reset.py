@@ -122,3 +122,44 @@ def test_helpers():
     assert manual_reset_only(None) is False
     assert mask_email('jane@gmail.com') == 'j***@gmail.com'
     assert mask_email('') == '***'
+
+
+# --- the email: Improvazilla style + improv voice ------------------------------------------------
+
+def _repo_app():
+    import os
+    from flask import Flask
+    return Flask('mail-test', root_path=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def test_improvazilla_reset_email_is_styled_and_in_improv_voice(monkeypatch):
+    from vessel_engine import password_reset as pr
+    from shared_backend.services import email_service
+    out = {}
+    monkeypatch.setattr(email_service, 'send_vessel_email',
+                        lambda to, subject, html, cfg=None: out.update(to=to, subject=subject, html=html) or True)
+    monkeypatch.setattr(email_service, 'send_password_reset_email',
+                        lambda **k: pytest.fail('generic email must not be used when the vessel has a template'))
+    with _repo_app().app_context():
+        ok = pr.send_reset_email({'vessel_slug': 'improvazilla', 'name': 'Improvazilla'},
+                                 {'full_name': 'Pat', 'email': 'pat@example.org'},
+                                 'https://x.test/reset-password/TOKEN123', 24 * 60)
+    assert ok is True and out['to'] == 'pat@example.org'
+    assert out['subject'] == pr.RESET_SUBJECT
+    html = out['html']
+    assert 'Lost your keys?' in html and 'Yes, and' in html and 'Studio Gokko presents' in html
+    assert html.count('https://x.test/reset-password/TOKEN123') >= 2      # button + paste-in fallback
+    assert 'style=' in html and 'class=' not in html                        # Tailwind inlined, classes stripped
+    assert '24 hours' in html
+    assert 'Password Reset Request' not in html                            # none of the generic wording
+
+
+def test_vessel_without_an_email_template_falls_back_to_generic(monkeypatch):
+    from vessel_engine import password_reset as pr
+    from shared_backend.services import email_service
+    seen = {}
+    monkeypatch.setattr(email_service, 'send_password_reset_email', lambda **k: seen.update(k) or True)
+    with _repo_app().app_context():
+        ok = pr.send_reset_email({'vessel_slug': 'no-such-vessel', 'name': 'Elsewhere'},
+                                 {'full_name': 'Pat', 'email': 'pat@example.org'}, 'https://x.test/r/T', 30)
+    assert ok is True and seen['to_email'] == 'pat@example.org' and seen['expiry_minutes'] == 30
