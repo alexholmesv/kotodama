@@ -775,4 +775,11 @@ JV18 = {
 'No sessions in this period.': 'この期間にセッションはありません。',
 }
 
-TRANSLATIONS = {**JA, **JB, **JC, **JD, **JE, **JF, **JG, **JH, **JI, **JJ, **JK, **JL, **JM, **JN, **JO, **JP, **JQ, **JR, **JS, **JT, **JU, **JV, **JW, **JX, **JY, **JZ, **JV2, **JV3, **JV4, **JV5, **JV6, **JV7, **JV8, **JV9, **JV10, **JV11, **JV12, **JV13, **JV14, **JV15, **JV16, **JV17, **JV18}
+# Default-password guard (Phase 18.1, 2026-11-23)
+JV19 = {
+"— make it something only you know. At least 8 characters, with letters and numbers.": "— あなただけが知っているものに。8文字以上で、英字と数字を混ぜてください。",
+"That is the house password, and everyone knows it. Pick one only you know.": "それは劇場共通のパスワードで、みんな知っています。あなただけが知るものを選んでください。",
+"Password must mix letters and numbers, like a good ensemble.": "パスワードは英字と数字を混ぜてください。いいアンサンブルのように。",
+}
+
+TRANSLATIONS = {**JA, **JB, **JC, **JD, **JE, **JF, **JG, **JH, **JI, **JJ, **JK, **JL, **JM, **JN, **JO, **JP, **JQ, **JR, **JS, **JT, **JU, **JV, **JW, **JX, **JY, **JZ, **JV2, **JV3, **JV4, **JV5, **JV6, **JV7, **JV8, **JV9, **JV10, **JV11, **JV12, **JV13, **JV14, **JV15, **JV16, **JV17, **JV18, **JV19}

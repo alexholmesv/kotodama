@@ -22,6 +22,7 @@ from flask import Response, abort, g, jsonify, redirect, request, session, url_f
 from database import fetch_one, fetch_all, get_platform_db
 from shared_backend.services.tenant_service import get_tenant_config
 from vessel_engine.auth import require_vessel_auth
+from vessel_engine.password_policy import check_new_password
 from vessel_engine.context import get_superadmin_emails, is_superadmin_email, _build_bigyes_context
 from vessel_engine.db.profile_points import profile_points
 from vessel_engine.db import (
@@ -731,8 +732,9 @@ def api_profile_change_password():
 
     if not current_pw or not new_pw:
         return jsonify({"ok": False, "error": "Both current and new password are required."}), 400
-    if len(new_pw) < 8:
-        return jsonify({"ok": False, "error": "New password must be at least 8 characters."}), 400
+    problem = check_new_password(new_pw)
+    if problem:
+        return jsonify({"ok": False, "code": problem[0], "error": problem[1]}), 400
 
     person = g.current_person
     if not bcrypt.checkpw(current_pw.encode(), person['password_hash'].encode()):
@@ -746,6 +748,17 @@ def api_profile_change_password():
     db.commit()
     db.close()
 
+    # A real password was just chosen (policy-checked above), so a pending forced-change
+    # flag is satisfied; otherwise the blocking modal would linger until next login.
+    from vessel_engine.db import _p, _db as _vdb, execute as _vexec
+    try:
+        _vexec(
+            f"UPDATE {_p(g.tenant)}_clients SET must_change_password = 0 WHERE email = ?",
+            (person['email'],), db=_vdb(g.tenant)
+        )
+    except Exception:
+        pass
+
     return jsonify({"ok": True})
 
 
@@ -754,16 +767,19 @@ def api_profile_change_password():
 def api_profile_forced_password_change():
     """Handle the first-login forced password change.
 
-    Expects JSON: {password}.  Sets must_change_password = 0 in the vessel
+    Expects JSON: {new_password} (or legacy {password}).  Sets must_change_password = 0 in the vessel
     clients table after successfully updating the platform hash.
 
     Returns:
         JSON {ok: true} on success.
     """
     data = request.get_json(silent=True) or {}
-    new_password = (data.get('password') or '').strip()
-    if not new_password or len(new_password) < 8:
-        return jsonify({"ok": False, "error": "Password must be at least 8 characters."}), 400
+    # The three forced-change modals post {new_password}; older callers sent {password}.
+    # Accept both (before 2026-11-23 only {password} was read, so every modal got a 400).
+    new_password = (data.get('password') or data.get('new_password') or '').strip()
+    problem = check_new_password(new_password)
+    if problem:
+        return jsonify({"ok": False, "code": problem[0], "error": problem[1]}), 400
 
     person = g.current_person
     new_hash = bcrypt.hashpw(new_password.encode(), bcrypt.gensalt(rounds=12)).decode()

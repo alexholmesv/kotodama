@@ -3618,7 +3618,7 @@ Students earn Yes-And points; staff define promotions; students spend points on 
 
 Confirmed decisions are in SESSION_STATE.md (2026-11-20, "Trophies & points scheme", "Exclusive trophies", "Self check-in", "Default password"). Build order:
 
-- [ ] 18.1 Force-change guard for default password `yesand123` (case-insensitive; flag `must_change_password` at every login; new password must differ in any casing + min length + letter/digit mix; exempt `@example.com`). Reuse `routes/auth.py`, `renderer.py`, `partials/_forced_pw_modal.html`, `routes/settings.py` change endpoint. Check SECURITY.md.
+- [x] 18.1 **DONE 2026-11-23 (backend, tests, modal copy, JA; Chrome check by Alex pending; see SESSION_STATE 2026-11-23).** Force-change guard for default password `yesand123` (case-insensitive; flag `must_change_password` at every login; new password must differ in any casing + min length + letter/digit mix; exempt `@example.com`). Reuse `routes/auth.py`, `renderer.py`, `partials/_forced_pw_modal.html`, `routes/settings.py` change endpoint. Check SECURITY.md.
 - [ ] 18.2 Trophy catalog with points + new open triggers (first class; classes attended 10/25/50/100; streaks 6/9/12/14 = 6/12/18/36; Iron Attendance 3 months = 40; Opening Night; Showcase Trio = 10 replacing the +5 award; showcases attended 5/10/20). Existing trophies get points; milestones use lifetime points. Awarded once, from now on (no backfill). Trophy points count as lifetime.
 - [ ] 18.3 Award points once inside `_check_and_award_trophies`; streak (consecutive scheduled sessions, absence resets, excused/breaks pause) and 3-month no-miss calc.
 - [ ] 18.4 Exclusive trophies (one winner per class per moment): Early Bird, Challenge Champion, First Responder, Front Row.
@@ -3627,6 +3627,8 @@ Confirmed decisions are in SESSION_STATE.md (2026-11-20, "Trophies & points sche
 - [ ] 18.7 Self check-in: window 15 min before start to 15 min after end; enrolled only; once per session; teacher on-screen code; flagged self-reported with time+IP; Chris can always override.
 - [ ] 18.8 Front Row trophy (depends on 18.7).
 - [ ] 18.9 Tests, JA catalog regeneration, docs.
+
+- [x] Finances (Improvazilla): class table rebuilt per session with period filter (2026-11-20). Open: ND finance view, show revenue in period cards.
 
 ## Appendix A — Microstep Rules (read if splitting a step)
 
