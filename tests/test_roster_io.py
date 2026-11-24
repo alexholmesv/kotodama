@@ -133,14 +133,11 @@ class TestImportMeetupAlias:
         assert data['ok'] is True and len(data['created']) == 2
         assert [h['alias'] for h in data['meetup_linked']] == ['ayasan']
 
-        from shared_backend.services.superuser_service import get_tenant_by_slug
-        from vessel_engine.db import _db, _p
-        tenant = get_tenant_by_slug('testschool')
-        db = _db(tenant)
-        rows = dict(db.execute(f"SELECT email, meetup_name FROM {_p(tenant)}_clients "
-                               f"WHERE email IN ('aya@test.local','ben@test.local')").fetchall())
-        assert rows['aya@test.local'] == 'ayasan'
-        assert not rows['ben@test.local']
+        # Read it back through the app's own alias list (the DB handle is closed after a request).
+        people = owner_client.get('/api/backstage/meetup-aliases', headers=HOST).get_json()['people']
+        aliases = {p['name']: p['alias'] for p in people}
+        assert aliases['Aya Sato'] == 'ayasan'
+        assert aliases['Ben Ito'] is None
 
     def test_alias_header_variants_are_accepted(self, owner_client):
         body = _xlsx_bytes([['Name', 'Email', 'Meetup name'], ['Cai Mori', 'cai@test.local', 'caimori']])
