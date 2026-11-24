@@ -10354,3 +10354,9 @@ NEXT, in order:
 5. Finances leftovers: ND-mode finance view still per-class; cards omit show revenue.
 Alex to do: restart server (Profile strip + finances page), delete empty backups/seed_session_payments_20261120_074737 and old _to_delete/ leftovers, try a real email send, enable module in prod (`python scripts/enable_module.py improvazilla promotions`; stored in DB, a push does not do it), confirm premailer==3.10.0 is in requirements.txt, cleanup test data when done (`python scripts/seed_promotions.py cleanup`, `python scripts/seed_session_payments.py cleanup`).
 Open question to verify: self check-in needs session start/end times and timezone (not yet inspected).
+
+## 2026-11-24 — Production prize seed
+- `scripts/seed_prizes_production.py` (idempotent by title, `--dry-run`, untagged real prizes, never touches students/points): 5 class discounts (25% off 8 pts, 50% off 15, friend half price 10, friend free 20, free class 40) + free Improvazilla show ticket (30 pts, price is my guess, Alex can change it in Backstage) + 7 dare tickets (5 pts each). No bar, no merchandise (Alex's rule). Costs are Alex's "cheaper" ladder. Tests: `tests/test_seed_prizes_production.py`.
+- The draw is uniform over affordable prizes, so each dare is its own ticket (that is the "random dare"). Side effect: dares are 7 of 13 prizes, so most draws land on a dare until the mix is tuned.
+- Production run (Render shell, after `python scripts/enable_module.py improvazilla promotions`): `python scripts/seed_prizes_production.py --dry-run`, then without the flag.
+- Prize titles/descriptions are stored text, not translated (Japanese students see English).
