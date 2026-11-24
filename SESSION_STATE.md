@@ -10407,3 +10407,7 @@ Open question to verify: self check-in needs session start/end times and timezon
 5. Run the full suite on the Mac incl. `tests/test_vessel_security.py`.
 
 **Smaller open items:** "Passwords don't match — try again." is not improv voice; an account with a login but no `{p}_clients` row never gets must_change_password; a Stage Manager can't reset a person with no email; generic emails remain (payment reminder, shift assignment, owner invite); QA seed cleanup (`python scripts/seed_promotions.py cleanup`, `python scripts/seed_session_payments.py cleanup`; ask Alex first); finances ND view is still per-class and omits show revenue; ND student check-in step and self check-in student card were only checked with simulated API responses (the real window opens 15 min before a class), so check them once during a real class window; show-ticket prize price (30 pts) and class length are guesses.
+
+## 2026-11-24 — Correction to older notes (read this before the 2026-11-16/11-20 "STILL TO DO" lines)
+- DONE, verified in the repo: `improvazilla.db` / `-wal` are no longer tracked in the vessel repo (commit 68910d6) and the vessel `.gitignore` ignores `*.db` and `*.db-*`. Older lines saying "STILL TO DO: git rm --cached improvazilla.db" are outdated; ignore them.
+- UNKNOWN, only Alex can confirm (Render settings, not visible from the repo): the fine-grained `GITHUB_TOKEN` on Render must include the `vessel-improvazilla` repo (Contents: read). The 2026-11-11 note says not done yet; nothing records it being done. Ask Alex before the staging -> main merge.

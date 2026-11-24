@@ -130,3 +130,13 @@ def on_challenge_resolved(tenant: dict, challenge_id: str, winner_emails: list[s
         return None
     ch = fetch_one(f"SELECT title FROM {p}_challenges WHERE id = ?", (challenge_id,), db=db)
     return award_exclusive(tenant, "challenge_champion", challenge_id, client_id, (ch or {}).get("title", ""))
+
+
+@_safely("front row")
+def on_self_checkin(tenant: dict, client_id: str, class_id: str, day: str, class_name: str = "") -> dict | None:
+    """Front Row: the earliest self check-in for a class day wins it, only if that is this student."""
+    first = fetch_one(f"SELECT client_id FROM {_p(tenant)}_self_checkins WHERE class_id = ? AND session_date = ? "
+                      f"ORDER BY checked_in_at, rowid LIMIT 1", (class_id, day), db=_db(tenant))
+    if not first or first["client_id"] != client_id:
+        return None
+    return award_exclusive(tenant, "front_row", f"{class_id}:{day}", client_id, f"{class_name} \u00b7 {day}".strip(" \u00b7"))

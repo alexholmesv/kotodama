@@ -159,6 +159,15 @@ MODULES = {
         "default_enabled": True,
         "gated": True,
     },
+    "self_checkin": {
+        "name": "Self check-in",
+        "description": "Students check themselves in to class with a teacher-shown 4-digit code, inside a window around class time",
+        # Phase 18.7 (2026-11-24). Improvazilla only. Existing vessels need
+        # `python scripts/enable_module.py improvazilla self_checkin` (local + production).
+        "archetypes": ["performing_arts_school"],
+        "default_enabled": True,
+        "gated": True,
+    },
     "shows": {
         "name": "Shows",
         "description": "Show scheduling, cast assignment, and ticket tiers",

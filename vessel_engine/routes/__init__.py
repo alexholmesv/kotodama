@@ -81,3 +81,4 @@ import vessel_engine.modules.shows       # noqa: E402, F401
 import vessel_engine.modules.showcases   # noqa: E402, F401
 import vessel_engine.modules.promotions  # noqa: E402, F401
 import vessel_engine.modules.trophy_scheme  # noqa: E402, F401
+import vessel_engine.modules.self_checkin  # noqa: E402, F401

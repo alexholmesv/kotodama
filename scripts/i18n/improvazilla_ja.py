@@ -871,4 +871,8 @@ JV26 = {"First Scene": "はじめてのシーン", "Accept your very first chall
 
 JV27 = {"Improvazilla — Trophies": "Improvazilla — トロフィー"}
 
-TRANSLATIONS = {**JA, **JB, **JC, **JD, **JE, **JF, **JG, **JH, **JI, **JJ, **JK, **JL, **JM, **JN, **JO, **JP, **JQ, **JR, **JS, **JT, **JU, **JV, **JW, **JX, **JY, **JZ, **JV2, **JV3, **JV4, **JV5, **JV6, **JV7, **JV8, **JV9, **JV10, **JV11, **JV12, **JV13, **JV14, **JV15, **JV16, **JV17, **JV18, **JV19, **JV20, **JV21, **JV22, **JV23, **JV24, **JV25, **JV26, **JV27}
+JV28 = {"CHECK IN": "チェックイン", "Ask your teacher for the code on their screen.": "先生の画面に出ているコードを聞いてね。", "CLASS CODE": "クラスコード", "Check in": "チェックインする", "4-digit class code": "4桁のクラスコード", "You are in! Welcome to the stage.": "入場完了！ステージへようこそ。", "FRONT ROW! You were first through the door.": "最前列！いちばん乗りです。", "You are already checked in.": "もうチェックイン済みです。", "That code is not right. {n} tries left.": "コードが違います。あと{n}回。", "Too many wrong codes. Ask your teacher to check you in.": "間違いが続きました。先生にチェックインしてもらってください。", "Your teacher marked you absent. Ask them to change it.": "先生が欠席にしています。変更をお願いしてください。", "Check-in is closed for this class.": "このクラスのチェックインは終了しました。", "Show class code": "クラスコードを表示", "Hide code": "コードを隠す", "Could not load the code.": "コードを読み込めませんでした。", "Students type this in to check themselves in. It works from 15 minutes before class until 15 minutes after it ends.": "生徒はこれを入力して自分でチェックインします。開始15分前から終了15分後まで使えます。", "Self check-in": "セルフチェックイン"}
+
+JV29 = {"Check in to class": "クラスにチェックイン", "Checked in": "チェックイン完了", "Code shown": "コードを表示しました"}
+
+TRANSLATIONS = {**JA, **JB, **JC, **JD, **JE, **JF, **JG, **JH, **JI, **JJ, **JK, **JL, **JM, **JN, **JO, **JP, **JQ, **JR, **JS, **JT, **JU, **JV, **JW, **JX, **JY, **JZ, **JV2, **JV3, **JV4, **JV5, **JV6, **JV7, **JV8, **JV9, **JV10, **JV11, **JV12, **JV13, **JV14, **JV15, **JV16, **JV17, **JV18, **JV19, **JV20, **JV21, **JV22, **JV23, **JV24, **JV25, **JV26, **JV27, **JV28, **JV29}

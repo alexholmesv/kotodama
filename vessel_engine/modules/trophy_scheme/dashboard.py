@@ -42,7 +42,31 @@ def open_moments(tenant: dict, slug: str, today: str | None = None) -> list[str]
         else:
             rows = fetch_all(f"SELECT c.id, c.title FROM {p}_challenges c WHERE c.is_resolved = 0", db=db)
         return [r["title"] for r in rows if r["id"] not in taken]
-    return []   # front_row arrives with self check-in (18.8)
+    if slug == "front_row":
+        return _front_row_moments(tenant, taken)
+    return []
+
+
+def _front_row_moments(tenant: dict, taken: set) -> list[str]:
+    """Names of classes whose self check-in is open right now and whose Front Row nobody has taken yet."""
+    try:
+        from vessel_engine.modules import _registry
+        if not _registry.feature_enabled(tenant, "self_checkin"):
+            return []
+        from vessel_engine.modules.class_tracker.session_dates import is_real_session
+        from vessel_engine.modules.self_checkin import service as sc
+        local = sc.now_local()
+        day = local.date().isoformat()
+        out = []
+        for c in fetch_all(f"SELECT * FROM {_p(tenant)}_classes", db=_db(tenant)):
+            if c.get("deleted_at"):
+                continue
+            w = sc.window(c["schedule_time"], day)
+            if w and w[0] <= local <= w[1] and f"{c['id']}:{day}" not in taken and is_real_session(tenant, c["id"], day):
+                out.append(c["name"])
+        return out
+    except Exception:  # noqa: BLE001 - a missing table or module just means nothing is up for grabs
+        return []
 
 
 def _progress(trophy: dict, metrics: dict) -> dict:
