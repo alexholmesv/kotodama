@@ -149,6 +149,43 @@ def _bulk_resolve_password(row: dict) -> tuple[str, bool]:
     return fallback, False
 
 
+def _link_meetup_alias(client_id: str, alias: str, name: str, row: dict, warnings: list) -> dict | None:
+    """Link a freshly imported member to their Meetup sign-ups from the sheet's meetup_alias column.
+
+    A blank alias does nothing. An alias another member already holds is refused with a warning
+    (two members sharing one alias would split each other's sign-ups).
+
+    Args:
+        client_id: the new member's client id.
+        alias:     Meetup display name from the sheet.
+        name:      member's display name (for the result line).
+        row:       the sheet row (echoed in warnings).
+        warnings:  list that collects non-fatal problems for the response.
+
+    Returns:
+        {"name", "alias", "matched"} when linked (matched = sign-ups attached right away), else None.
+    """
+    alias = (alias or '').strip()
+    if not alias:
+        return None
+    from vessel_engine.db import _db, _p
+    from vessel_engine.db import meetup_attendees as ma
+    p, db = _p(g.tenant), _db(g.tenant)
+    ma.ensure_schema(db, p)
+    key = ma.norm(alias)
+    for other_id, other_name, other_alias in db.execute(
+            f"SELECT id, full_name, meetup_name FROM {p}_clients "
+            f"WHERE id != ? AND meetup_name IS NOT NULL AND TRIM(meetup_name) != ''",
+            (client_id,)).fetchall():
+        if ma.norm(other_alias) == key:
+            warnings.append({"row": row, "reason": f"Meetup alias '{alias}' already belongs to "
+                                                   f"{other_name}; not linked"})
+            return None
+    result = ma.set_alias(db, p, client_id, alias)
+    db.commit()
+    return {"name": name, "alias": alias, "matched": result["matched"]}
+
+
 # ---------------------------------------------------------------------------
 # Page routes — Clients / Students / Members
 # ---------------------------------------------------------------------------
@@ -823,7 +860,7 @@ def api_person_bulk_upload():
     if request.is_json:
         payload = request.get_json(silent=True) or {}
         rows    = payload.get('people') or []
-        created, skipped = [], []
+        created, skipped, warnings, linked = [], [], [], []
         for row in rows:
             name  = (row.get('name') or '').strip()
             if not name:
@@ -858,10 +895,14 @@ def api_person_bulk_upload():
                                    is_active=1, must_change_password=1)
             raw_pw, _ = _bulk_resolve_password(row)
             _bulk_apply_password(email, raw_pw)
+            hit = _link_meetup_alias(client_id, row.get('meetup_alias'), name, row, warnings)
+            if hit:
+                linked.append(hit)
             user = next((u for u in get_clients_as_users(g.tenant, include_inactive=True)
                          if u['id'] == client_id), {"id": client_id, "name": name})
             created.append(user)
-        return jsonify({"ok": True, "created": created, "skipped": skipped})
+        return jsonify({"ok": True, "created": created, "skipped": skipped,
+                        "warnings": warnings, "meetup_linked": linked})
 
     # File upload path
     f = request.files.get('file')
@@ -871,7 +912,7 @@ def api_person_bulk_upload():
     if not (filename.endswith('.csv') or filename.endswith('.xlsx')):
         return jsonify({"ok": False, "error": "Unsupported file type. Upload a .csv or .xlsx file."}), 400
 
-    created, skipped, warnings = [], [], []
+    created, skipped, warnings, linked = [], [], [], []
     try:
         rows = list(parse_bulk_upload_file(f))
     except Exception as exc:
@@ -933,6 +974,9 @@ def api_person_bulk_upload():
         except Exception as exc:
             warnings.append({"row": row, "reason": f"Login provisioning failed: {exc}"})
         _bulk_apply_password(email, raw_pw)
+        hit = _link_meetup_alias(client_id, row.get('meetup_alias'), name, row, warnings)
+        if hit:
+            linked.append(hit)
         user = next(
             (u for u in get_clients_as_users(g.tenant, include_inactive=True)
              if u['id'] == client_id),
@@ -942,8 +986,10 @@ def api_person_bulk_upload():
 
     ae, an, ar = _actor()
     log_action(g.tenant, ae, an, ar, 'roster_imported',
-               f'Imported {len(created)} members, skipped {len(skipped)}', request.remote_addr)
-    return jsonify({"ok": True, "created": created, "skipped": skipped, "warnings": warnings})
+               f'Imported {len(created)} members, skipped {len(skipped)}, '
+               f'Meetup aliases linked {len(linked)}', request.remote_addr)
+    return jsonify({"ok": True, "created": created, "skipped": skipped, "warnings": warnings,
+                    "meetup_linked": linked})
 
 
 # ---------------------------------------------------------------------------

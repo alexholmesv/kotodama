@@ -20,6 +20,7 @@ _ALIASES: dict[str, list[str]] = {
     "role_type": ["role_type", "role type", "role"],
     "identity":  ["identity", "type", "user_type", "user type"],
     "password":  ["password", "passwords", "pass"],
+    "meetup_alias": ["meetup_alias", "meetup alias", "meetup_name", "meetup name", "meetup"],
 }
 
 # Applied when the sheet omits the respective column entirely or leaves it blank.
@@ -47,13 +48,13 @@ def _resolve_header(raw_header: str) -> str | None:
 
 
 def _normalise_row(raw: dict[str, str]) -> dict[str, str]:
-    """Translate raw header-keyed row into the canonical five-key structure.
+    """Translate raw header-keyed row into the canonical six-key structure.
 
     Args:
         raw: Dict mapping original header strings to cell values.
 
     Returns:
-        Dict with exactly the five canonical keys.  Missing or blank values
+        Dict with exactly the six canonical keys.  Missing or blank values
         receive their configured default; ``password`` has no default and is
         returned as an empty string when absent (the route's
         ``_bulk_resolve_password`` handles the env-var fallback).
@@ -64,8 +65,8 @@ def _normalise_row(raw: dict[str, str]) -> dict[str, str]:
         if canonical and canonical not in mapped:
             mapped[canonical] = (value or "").strip()
 
-    # Ensure all five canonical keys are present.
-    for key in ("name", "email", "role_type", "identity", "password"):
+    # Ensure all six canonical keys are present.
+    for key in ("name", "email", "role_type", "identity", "password", "meetup_alias"):
         if key not in mapped or not mapped[key]:
             mapped[key] = _DEFAULTS.get(key, "")
 
@@ -87,7 +88,8 @@ def parse_bulk_upload_file(
 
     Dispatches to the CSV or XLSX branch based on the uploaded filename
     extension.  Each yielded dict has exactly the keys:
-    ``name``, ``email``, ``role_type``, ``identity``, ``password``.
+    ``name``, ``email``, ``role_type``, ``identity``, ``password``, ``meetup_alias``
+    (the last is optional in the sheet and an empty string when absent).
 
     Args:
         file_storage: A :class:`werkzeug.datastructures.FileStorage` instance

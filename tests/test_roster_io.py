@@ -72,7 +72,7 @@ class TestExport:
         res = owner_client.get('/api/person/import-template?format=csv', headers=HOST)
         assert res.status_code == 200
         header = res.data.decode('utf-8-sig').splitlines()[0]
-        assert header == 'name,email,identity,role_type,password'
+        assert header == 'name,email,identity,role_type,password,meetup_alias'
 
     def test_requires_authentication(self, client, provisioned_vessel):
         assert client.get('/api/person/export', headers=HOST).status_code != 200
@@ -122,3 +122,40 @@ class TestImport:
         res = owner_client.post('/api/person/bulk-upload', headers=HOST,
                                 data={}, content_type='multipart/form-data')
         assert res.status_code == 400
+
+
+class TestImportMeetupAlias:
+    def test_alias_column_links_the_member_directly(self, owner_client, provisioned_vessel):
+        csv_text = ('name,email,meetup_alias\n'
+                    'Aya Sato,aya@test.local,ayasan\n'
+                    'Ben Ito,ben@test.local,\n')
+        data = _upload(owner_client, 'r.csv', csv_text.encode()).get_json()
+        assert data['ok'] is True and len(data['created']) == 2
+        assert [h['alias'] for h in data['meetup_linked']] == ['ayasan']
+
+        from shared_backend.services.superuser_service import get_tenant_by_slug
+        from vessel_engine.db import _db, _p
+        tenant = get_tenant_by_slug('testschool')
+        db = _db(tenant)
+        rows = dict(db.execute(f"SELECT email, meetup_name FROM {_p(tenant)}_clients "
+                               f"WHERE email IN ('aya@test.local','ben@test.local')").fetchall())
+        assert rows['aya@test.local'] == 'ayasan'
+        assert not rows['ben@test.local']
+
+    def test_alias_header_variants_are_accepted(self, owner_client):
+        body = _xlsx_bytes([['Name', 'Email', 'Meetup name'], ['Cai Mori', 'cai@test.local', 'caimori']])
+        data = _upload(owner_client, 'r.xlsx', body).get_json()
+        assert [h['alias'] for h in data['meetup_linked']] == ['caimori']
+
+    def test_an_alias_already_taken_is_refused_with_a_warning(self, owner_client):
+        csv_text = ('name,email,meetup_alias\n'
+                    'Dee One,dee@test.local,Shared Handle\n'
+                    'Eli Two,eli@test.local,shared handle\n')
+        data = _upload(owner_client, 'r.csv', csv_text.encode()).get_json()
+        assert len(data['created']) == 2                       # both people are still imported
+        assert [h['name'] for h in data['meetup_linked']] == ['Dee One']
+        assert any('already belongs to Dee One' in w['reason'] for w in data['warnings'])
+
+    def test_sheet_without_an_alias_column_still_works(self, owner_client):
+        data = _upload(owner_client, 'r.csv', b'name,email\nFay Ono,fay@test.local\n').get_json()
+        assert len(data['created']) == 1 and data['meetup_linked'] == []
