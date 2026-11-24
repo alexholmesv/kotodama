@@ -20,6 +20,14 @@ def test_base_loads_the_table_scroller():
     assert "js/im-table-scroll.js" in _read("templates", "base.html")
 
 
+def test_table_scroller_loads_in_standard_mode_not_only_nd():
+    """Regression: the include once sat inside {% if nd_mode %}, so standard mode never wrapped tables."""
+    base = _read("templates", "base.html")
+    i = base.index("js/im-table-scroll.js")
+    before = base[:i]
+    assert before.count("{% if nd_mode %}") == before.count("{% endif %}"), "scroller include is inside an nd_mode block"
+
+
 def test_css_scroller_rules_exist_and_old_squash_rules_are_gone():
     css = _read("static", "css", "components.css") + _read("static", "css", "layout.css")
     assert ".im-table-scroll" in css and "overflow-x: auto" in css

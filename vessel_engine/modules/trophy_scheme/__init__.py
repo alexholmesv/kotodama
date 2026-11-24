@@ -6,6 +6,9 @@ Phase 18 in MASTER_PLAN.md. When enabled it replaces the classic BigYes trophy l
 """
 from vessel_engine.modules.trophy_scheme.config import MODULE_ID  # noqa: F401  (re-exported)
 
+# Import routes to trigger @vessel_bp.route decorators (the student Trophies endpoint)
+import vessel_engine.modules.trophy_scheme.routes  # noqa: F401
+
 DEFAULT_CONFIG = {}
 
 
@@ -16,4 +19,6 @@ def run_migrations(tenant):
         tenant: vessel dict (requires 'vessel_slug', 'vessel_db_path')
     """
     from vessel_engine.modules.trophy_scheme.db import ensure_baseline
+    from vessel_engine.modules.trophy_scheme.exclusive import ensure_exclusive_schema
     ensure_baseline(tenant)
+    ensure_exclusive_schema(tenant)

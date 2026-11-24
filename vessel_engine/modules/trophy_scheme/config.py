@@ -10,7 +10,8 @@ Trophies are never taken back and never backfilled (see service.ensure_baseline)
 """
 MODULE_ID = "trophy_scheme"
 
-KIND_OPEN = "open"          # anyone can earn it (exclusive trophies arrive in 18.4)
+KIND_OPEN = "open"          # anyone can earn it, once
+KIND_EXCLUSIVE = "exclusive"  # one winner per moment (showcase / challenge / session); can be won again each time
 
 # Iron Attendance (decided 2026-11-23): rolling 3 months, student must have started attending at
 # least 3 months ago. MIN_IRON_SESSIONS is Claude's own guard so a quiet stretch cannot award it.
@@ -71,3 +72,23 @@ PREVIOUSLY_EXISTING_SLUGS = frozenset(
     "first_scene first_yes challenge_5 challenge_10 challenge_15 challenge_20 winner_1 winner_5 winner_10 "
     "winner_15 winner_20 rising_star improv_adept improv_master crowd_favorite social_butterfly iron_will "
     "perfect_attendance".split())
+
+
+# ── Exclusive trophies (Phase 18.4, decided 2026-11-24) ──────────────────────
+# One winner per moment, ties broken by earliest timestamp (insert order if equal). A student can win the same
+# one many times (once per showcase / challenge / session) and sees a count. Points are paid each time.
+# `moment` says what a "moment" is; `trigger` is the student-facing rule.
+def _x(slug, name, description, icon, points, moment, trigger):
+    return {"slug": slug, "name": name, "description": description, "icon": icon, "points": points,
+            "moment": moment, "trigger": trigger, "kind": KIND_EXCLUSIVE}
+
+
+EXCLUSIVES = [
+    _x("early_bird", "Early Bird", "Be the first to sign up for a showcase", "🐦", 5, "showcase", "showcase_signup"),
+    _x("first_responder", "First Responder", "Send the first response to a new challenge", "🛎️", 5, "challenge",
+       "challenge_response"),
+    _x("challenge_champion", "Challenge Champion", "Win a challenge with the most votes", "🏵️", 10, "challenge",
+       "challenge_resolved"),
+    _x("front_row", "Front Row", "Be the first to check in to a class session", "💺", 5, "session", "self_check_in"),
+]
+EXCLUSIVE_BY_SLUG = {t["slug"]: t for t in EXCLUSIVES}

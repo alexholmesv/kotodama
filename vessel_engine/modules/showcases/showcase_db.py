@@ -75,6 +75,9 @@ def add_signup(tenant: dict, unit_id: str, client_id: str) -> bool:
     cur = db.execute(f"INSERT OR IGNORE INTO {_p(tenant)}_showcase_signups (id, unit_id, client_id) "
                      f"VALUES (?, ?, ?)", (str(uuid.uuid4()), unit_id, client_id))
     db.commit()
+    if cur.rowcount == 1:
+        from vessel_engine.modules.trophy_scheme.exclusive import on_showcase_signup  # Early Bird (no-op if module off)
+        on_showcase_signup(tenant, unit_id, client_id)
     return cur.rowcount == 1
 
 

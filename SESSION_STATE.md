@@ -8,12 +8,16 @@
 
 ---
 
+DECIDED 2026-11-24 (Alex, 18.4): ties -> earliest timestamp wins (insert order breaks equal timestamps); points Early Bird 5, First Responder 5, Challenge Champion 10, Front Row 5 (each time won); Challenge Champion = most votes on that date's challenge; same exclusive can be held many times, shown with a count (x3).
+
+## 2026-11-24 — Phase 17 DONE (17.1–17.7 all [x]). Draw verified live (standard, 390px, ND+JA); JA dialog button 'Not yet' was untranslated, now fixed (JV24, UNCOMMITTED). QA owner left with ~40 points and extra ZZ redemptions: `python scripts/seed_promotions.py cleanup` restores (ask Alex first). NEXT: Phase 18.4.
+
 ## 2026-11-23 (Phase 17 close-out) — UNCOMMITTED, live check pending
 - 17.5 built: `GET /promotions` (SM only, feature `promotions`), vessel `promotions.html` + `static/js/promotions-admin.js` + `.im-pa-*` CSS, Backstage "Prizes" sidebar link, ND card pager. 6 tests in `test_maintainer_page.py`.
 - 17.6: ND student-home "Prize draw" entry added.
 - 17.7: win inbox + email now gettext-translated (`notify._copy`, `promo_win.html` takes translated context); JV23 (13 ja strings), pot updated; `test_notify.py` guards ja coverage; MODULE.md updated. Promotions suite: 74 passed.
-- 2026-11-23 21:30: Flask restarted; `/promotions` Chrome-checked (desktop + 390px, add slide-over OK). Mobile tables fixed site-wide: `im-table-scroll.js` wraps every `.im-table` in a scroller (old `display:block` squash rules removed; `tests/test_mobile_tables.py`). RULE (Alex): every new view must be checked at phone width before commit. Suite green except 2 sandbox-only `TestCaptureEcho`. Needs Flask restart to load base.html change.
-- Remaining 17.6 only: draw animation/win modal in ND/dark/JA. (Old note:) restart Flask, then Chrome-check `/promotions` (add/edit/bench/cut, ticket lookup/mark used, ND), `/redeem-points` draw modal in ND/dark/JA; full suite in chunks. Phase 18.4+ starts only after this.
+- 2026-11-23 21:30: Flask restarted; `/promotions` Chrome-checked (desktop + 390px, add slide-over OK). Mobile tables fixed site-wide: `im-table-scroll.js` wraps every `.im-table` in a scroller (old `display:block` squash rules removed; `tests/test_mobile_tables.py`). RULE (Alex): every new view must be checked at phone width before commit. Suite green except 2 sandbox-only `TestCaptureEcho`. Needs Flask restart to load base.html change. Local start: `source venv/bin/activate && KOTODAMA_DEV_LOGIN=1 python app.py` (start.sh is Render-only). Improvazilla has NO dark mode (ignore the Day/Night token notes). Committed 2026-11-24 (vessel aa6c507, parent ae84f82). If `tests/test_vessel_security.py::TestCaptureEcho` fails with FileExistsError, delete `templates_forge/echo_captured_test` and `echo_dup_test` (debris), then rerun. Git identity: Alexander Holmes <alexander.holmes@gmail.com>.
+- Remaining 17.6 only: draw animation/win modal in ND/JA. (Old note:) restart Flask, then Chrome-check `/promotions` (add/edit/bench/cut, ticket lookup/mark used, ND), `/redeem-points` draw modal in ND/JA; full suite in chunks. Phase 18.4+ starts only after this.
 
 ## 2026-11-23 — Phase 18.2 + 18.3 DONE (backend): trophy_scheme module, points awarded once, streaks, Iron Attendance (NOT enabled anywhere yet, no UI yet)
 **Alex's answers (AskUserQuestion):** scope = Improvazilla only (BigYes untouched); streak = per class, best class counts; Opening Night = first showcase attended; Iron Attendance = rolling last 3 months.
