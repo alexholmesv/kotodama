@@ -790,4 +790,77 @@ JV20 = {
 "Reset link sent to": "リセットリンクを送信しました：",
 }
 
-TRANSLATIONS = {**JA, **JB, **JC, **JD, **JE, **JF, **JG, **JH, **JI, **JJ, **JK, **JL, **JM, **JN, **JO, **JP, **JQ, **JR, **JS, **JT, **JU, **JV, **JW, **JX, **JY, **JZ, **JV2, **JV3, **JV4, **JV5, **JV6, **JV7, **JV8, **JV9, **JV10, **JV11, **JV12, **JV13, **JV14, **JV15, **JV16, **JV17, **JV18, **JV19, **JV20}
+# Prize Shelf / promotions maintainer (Phase 17.5, 2026-11-23)
+JV21 = {
+"Improvazilla — Prizes": "Improvazilla — プライズ",
+"Prizes": "プライズ",
+"PRIZE SHELF": "プライズ棚",
+"What your performers can win with their Yes-And points. They don’t pick, the universe does. You stock the shelf.": "パフォーマーがYes-Andポイントで当てられる景品です。選ぶのは本人ではなく宇宙。あなたは棚を整えるだけ。",
+"GOT A TICKET?": "チケットをお持ちですか？",
+"Type the code on it to see who won what, then mark it used.": "チケットのコードを入力すると、誰が何を当てたか確認でき、使用済みにできます。",
+"e.g. KQ7-M2P": "例：KQ7-M2P",
+"Ticket code": "チケットコード",
+"CHECK": "確認",
+"ON THE SHELF": "棚にあるもの",
+"ADD A PRIZE": "景品を追加",
+"NO PRIZES YET": "まだ景品がありません",
+"The shelf is bare. Add the first prize and give them something to say yes to.": "棚はからっぽです。最初の景品を追加して、イエスと言いたくなる理由を用意しましょう。",
+"Prize": "景品",
+"Cost": "必要ポイント",
+"How often": "頻度",
+"Left": "残り",
+"Status": "状態",
+"WHO WON WHAT": "誰が何を当てた？",
+"Newest first. Tickets are used at the desk.": "新しい順です。チケットは受付で使います。",
+"No wins yet. The first one is coming.": "まだ当選者はいません。最初の1人はもうすぐ。",
+"Performer": "パフォーマー",
+"Ticket": "チケット",
+"Won": "当選日",
+"Add Prize": "景品を追加",
+"Edit Prize": "景品を編集",
+"Prize name": "景品名",
+"e.g. A free drink at the next showcase": "例：次のショーケースでドリンク1杯無料",
+"Badge (the big words on the card, e.g. FREE DRINK)": "バッジ（カードの大きな文字。例：ドリンク無料）",
+"Cost in Yes-And points": "必要なYes-Andポイント",
+"Details": "詳細",
+"Icon": "アイコン",
+"How often can one performer win it?": "1人が当てられる回数は？",
+"Once each": "1人1回",
+"As often as they like": "何度でも",
+"In stock": "在庫数",
+"Leave empty for no limit.": "空欄なら無制限です。",
+"Save Prize": "景品を保存",
+"Cut this prize?": "この景品を削除しますか？",
+"leaves the shelf for good. Tickets already won stay valid.": "は棚から完全に外れます。すでに当選したチケットは有効なままです。",
+"No limit": "無制限",
+"{left} of {total} left": "残り {left} / {total}",
+"Not used yet": "未使用",
+"Used": "使用済み",
+"MARK USED": "使用済みにする",
+"UNDO": "取り消す",
+"Won by": "当選者：",
+"Used on": "使用日：",
+"Enter the code first.": "先にコードを入力してください。",
+}
+
+# ND student home entry (17.6)
+JV22 = {"Prize draw": "プライズ抽選"}
+
+JV23 = {
+    "Yes, and... you won: %(title)s!": "イエス、アンド…当選しました:%(title)s!",
+    "The universe said YES, AND...": "宇宙が「イエス、アンド…」と言いました",
+    "You pulled the lever of destiny and the scene partner of fate gave you: %(title)s (%(badge)s). It cost %(cost)s Yes-And points, which leaves you with %(balance)s. Your ticket code is %(code)s: show it to a Stage Manager to collect, or save and print the full ticket from Redeem points. Keep it as proof that you committed to the bit.": "運命のレバーを引いたら、運命のシーンパートナーが「%(title)s(%(badge)s)」をくれました。Yes-Andポイントを%(cost)s使って、残りは%(balance)sです。チケットコードは%(code)sです。ステージマネージャーに見せて受け取るか、ポイント交換ページからチケットを保存・印刷してください。ボケに全力で乗った証拠として大事にとっておいてくださいね。",
+    "You said yes to the draw, and the draw said yes right back.": "抽選に「イエス」と答えたら、抽選も「イエス」と返してくれました。",
+    "Show this ticket to a Stage Manager to collect your prize, or save and print it from Redeem points. Keep it as proof that you committed to the bit.": "このチケットをステージマネージャーに見せて賞品を受け取るか、ポイント交換ページから保存・印刷してください。ボケに全力で乗った証拠として大事にとっておいてくださいね。",
+    "Studio Gokko presents": "スタジオ・ゴッコ プレゼンツ",
+    "Your prize": "あなたの賞品",
+    "TICKET %(code)s": "チケット %(code)s",
+    "%(cost)s Yes-And points": "%(cost)s Yes-Andポイント",
+    "spent": "使用",
+    "%(balance)s left": "残り%(balance)s",
+    "Hi %(name)s,": "%(name)sさん、こんにちは。",
+    "Sent by %(brand)s.": "送信元:%(brand)s",
+    "there": "ご参加のみなさん"
+}
+
+TRANSLATIONS = {**JA, **JB, **JC, **JD, **JE, **JF, **JG, **JH, **JI, **JJ, **JK, **JL, **JM, **JN, **JO, **JP, **JQ, **JR, **JS, **JT, **JU, **JV, **JW, **JX, **JY, **JZ, **JV2, **JV3, **JV4, **JV5, **JV6, **JV7, **JV8, **JV9, **JV10, **JV11, **JV12, **JV13, **JV14, **JV15, **JV16, **JV17, **JV18, **JV19, **JV20, **JV21, **JV22, **JV23}

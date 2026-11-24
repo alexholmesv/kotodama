@@ -67,7 +67,9 @@ def test_real_improvazilla_prize_is_the_hero(instances):
         pytest.skip("improvazilla vessel not checked out")
     shutil.copytree(REAL, instances / "improvazilla" / "email")
     html = ve.render_vessel_email({"vessel_slug": "improvazilla"}, "promo_win.html", {
-        "brand": "Studio Gokko", "headline": "Yes", "student_name": "Aya", "intro": ["i"], "outro": ["o"],
+        "headline": "Yes", "presents": "Studio Gokko presents", "greeting": "Hi Aya,", "intro": ["i"], "outro": ["o"],
+        "prize_label": "Your prize", "ticket_label": "TICKET KQ7-M2P", "cost_label": "40 Yes-And points",
+        "spent": "spent", "balance_label": "60 left", "sent_by": "Sent by Studio Gokko.",
         "title": "Bring a friend free", "badge": "2-FOR-1", "code": "KQ7-M2P", "cost": 40, "balance": 60})
     assert "class=" not in html and "var(--" not in html and "rem;" not in html
     title_cell = html[html.index("Bring a friend free") - 300: html.index("Bring a friend free")]

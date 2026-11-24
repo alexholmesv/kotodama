@@ -88,3 +88,20 @@ def test_vessel_without_email_template_still_gets_the_inbox_message(world, sent,
     flask_app.config["INSTANCES_DIR"] = str(tmp_path / "nowhere")
     assert notify.notify_win(tenant, cid, PROMO, 60, TICKET) == {"inbox": True, "email": False}
     assert sent == []
+
+
+def test_every_win_notice_string_has_a_japanese_translation_with_same_placeholders(monkeypatch):
+    """The win copy is translated by msgid in the vessel catalog; a new string without a ja entry fails here."""
+    import re
+    from babel.support import Translations
+    ja = Translations.load(os.path.join(REAL_EMAIL_DIR, "..", "translations"), ["ja"])
+    if not ja._catalog:
+        pytest.skip("improvazilla ja catalog not built")
+    seen = []
+    monkeypatch.setattr(notify, "_t", lambda msgid, **kw: seen.append(msgid) or msgid)
+    notify._copy({"title": "T", "badge": "B", "cost": 40, "balance": 60, "code": "KQ7-M2P"})
+    assert len(seen) == 11
+    for msgid in seen + ["Hi %(name)s,", "Sent by %(brand)s.", "there"]:
+        out = ja.gettext(msgid)
+        assert out != msgid, f"no ja translation: {msgid[:50]}"
+        assert sorted(re.findall(r"%\((\w+)\)s", out)) == sorted(re.findall(r"%\((\w+)\)s", msgid)), msgid[:50]

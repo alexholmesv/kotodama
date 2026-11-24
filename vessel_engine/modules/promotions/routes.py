@@ -4,6 +4,7 @@ Gated by @require_feature('promotions'). Stage managers and owners maintain; stu
 client record) see what their points can win, draw, and keep their tickets. Every change is POST.
 
 Staff:
+  - GET  /promotions                         — the maintainer page (Backstage)
   - GET  /api/promotions                      — every promotion (also hidden ones) + icon choices
   - POST /api/promotions/create | <id>/update | <id>/active | <id>/delete
   - GET  /api/promotions/redemptions          — who won what, newest first, with ticket code and used status
@@ -58,6 +59,15 @@ def _ticket(row: dict) -> dict:
     return {"id": row["id"], "code": row["code"], "code_display": pdb.format_code(row["code"]),
             "title": row["title"], "badge": row["badge"], "icon": row["icon"], "cost": row["cost"],
             "created_at": row["created_at"], "used_at": row["used_at"], "student_name": row["student_name"]}
+
+
+# ── Staff: the page ────────────────────────────────────────────
+@vessel_bp.route("/promotions", methods=["GET"])
+@require_sm_access
+@require_feature("promotions")
+def promotions_page():
+    """The Stage Manager's Prize Shelf: stock the prizes, see who won what, check a ticket at the desk."""
+    return render_vessel_template("promotions.html", active_page="promotions")
 
 
 # ── Staff: prizes ────────────────────────────────────────────────────────────

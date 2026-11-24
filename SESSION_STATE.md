@@ -8,6 +8,13 @@
 
 ---
 
+## 2026-11-23 (Phase 17 close-out) — UNCOMMITTED, live check pending
+- 17.5 built: `GET /promotions` (SM only, feature `promotions`), vessel `promotions.html` + `static/js/promotions-admin.js` + `.im-pa-*` CSS, Backstage "Prizes" sidebar link, ND card pager. 6 tests in `test_maintainer_page.py`.
+- 17.6: ND student-home "Prize draw" entry added.
+- 17.7: win inbox + email now gettext-translated (`notify._copy`, `promo_win.html` takes translated context); JV23 (13 ja strings), pot updated; `test_notify.py` guards ja coverage; MODULE.md updated. Promotions suite: 74 passed.
+- 2026-11-23 21:30: Flask restarted; `/promotions` Chrome-checked (desktop + 390px, add slide-over OK). Mobile tables fixed site-wide: `im-table-scroll.js` wraps every `.im-table` in a scroller (old `display:block` squash rules removed; `tests/test_mobile_tables.py`). RULE (Alex): every new view must be checked at phone width before commit. Suite green except 2 sandbox-only `TestCaptureEcho`. Needs Flask restart to load base.html change.
+- Remaining 17.6 only: draw animation/win modal in ND/dark/JA. (Old note:) restart Flask, then Chrome-check `/promotions` (add/edit/bench/cut, ticket lookup/mark used, ND), `/redeem-points` draw modal in ND/dark/JA; full suite in chunks. Phase 18.4+ starts only after this.
+
 ## 2026-11-23 — Phase 18.2 + 18.3 DONE (backend): trophy_scheme module, points awarded once, streaks, Iron Attendance (NOT enabled anywhere yet, no UI yet)
 **Alex's answers (AskUserQuestion):** scope = Improvazilla only (BigYes untouched); streak = per class, best class counts; Opening Night = first showcase attended; Iron Attendance = rolling last 3 months.
 **Built:** new module `vessel_engine/modules/trophy_scheme/` (archetype performing_arts_school, gated, registered in `_registry.py`, NOT enabled on any vessel): `config.py` (ONE catalog of 33 trophies, every icon unique, points exactly as decided 2026-11-20; old slugs kept and now carry points; milestones 50/150/300 award 0), `metrics.py`, `db.py` (schema + baseline), `service.py::award_trophies`, `hook.py`, `MODULE.md`, tests (25).
