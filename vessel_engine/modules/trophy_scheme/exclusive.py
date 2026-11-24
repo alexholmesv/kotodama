@@ -11,6 +11,7 @@ from database import fetch_all, fetch_one
 import vessel_engine.modules._registry as registry
 from vessel_engine.db._helpers import _db, _p
 from vessel_engine.modules.trophy_scheme.config import EXCLUSIVE_BY_SLUG, MODULE_ID
+from vessel_engine.test_accounts import client_is_configured_test
 
 log = logging.getLogger(__name__)
 
@@ -25,7 +26,11 @@ def ensure_exclusive_schema(tenant: dict) -> None:
 
 
 def award_exclusive(tenant: dict, slug: str, moment_key: str, client_id: str, moment_label: str = "") -> dict | None:
-    """Give `client_id` the exclusive for this moment unless someone already holds it. Returns the win or None."""
+    """Give `client_id` the exclusive for this moment unless someone already holds it. Returns the win or None.
+
+    Registered test accounts (TEST_ACCOUNT_EMAILS) never win: they must not use up a real student's slot."""
+    if client_is_configured_test(tenant, client_id):
+        return None
     trophy = EXCLUSIVE_BY_SLUG[slug]
     ensure_exclusive_schema(tenant)
     p, db = _p(tenant), _db(tenant)
