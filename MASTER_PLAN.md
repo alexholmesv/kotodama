@@ -3625,9 +3625,9 @@ Confirmed decisions are in SESSION_STATE.md (2026-11-20, "Trophies & points sche
 - [x] 18.4 **DONE 2026-11-24 (Early Bird, First Responder, Challenge Champion; Front Row wired in 18.8; 8 tests).** Exclusive trophies (one winner per class per moment): Early Bird, Challenge Champion, First Responder, Front Row.
 - [x] 18.5 **DONE 2026-11-24 (Profile section + ND step; Chrome-checked ND/JA/phone).** Student dashboard Trophies section: earned + "up for grabs" (3 random from closest-to-earning; exclusives only while available; trigger + progress; holder name once taken).
 - [x] 18.6 **DONE 2026-11-24 (standard + JA checked; phone cards pending Alex's re-check on his phone).** Stage manager `/backstage/trophies` page + sidebar link (read-only: icon, trigger, points); one distinct icon per trophy; JA + ND + phone-width checks (no dark mode exists).
-- [ ] 18.7 Self check-in: window 15 min before start to 15 min after end; enrolled only; once per session; teacher on-screen code; flagged self-reported with time+IP; Chris can always override.
-- [ ] 18.8 Front Row trophy (depends on 18.7).
-- [ ] 18.9 Tests, JA catalog regeneration, docs.
+- [x] 18.7 **DONE 2026-11-24 (backend + 17 tests; student card incl. simulated-response check, teacher class code live-checked standard/JA/ND/390px, Attendance label, ND steps).** Self check-in: window 15 min before start to 15 min after end; enrolled only; once per session; teacher on-screen code; flagged self-reported with time+IP; Chris can always override.
+- [x] 18.8 **DONE 2026-11-24 with 18.7** (`on_self_checkin` in trophy_scheme/exclusive.py; dashboard lists classes whose check-in is open). Front Row trophy (depends on 18.7).
+- [x] 18.9 **DONE 2026-11-24.** Tests (full suite green; only the 2 sandbox-only echo tests fail off-Mac), JA catalog (JV24-JV29, messages.pot restored then extended), docs (MODULE.md for trophy_scheme and self_checkin). Tests, JA catalog regeneration, docs.
 
 - [x] Finances (Improvazilla): class table rebuilt per session with period filter (2026-11-20). Open: ND finance view, show revenue in period cards.
 

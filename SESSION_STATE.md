@@ -10366,3 +10366,44 @@ Open question to verify: self check-in needs session start/end times and timezon
 - A scrolling 560px table is still bad on a real phone (Alex: trophy table "scrolls outside of view"). Backstage trophy tables are now stacked cards at <=640px (name + "+points" on one line, description below; trophies.css). Lesson: check phones for readability, not just "no page overflow".
 - Bug: "Open attendance" in the Ensemble Room bounced back to /ensemble-room. Cause: role preview (teacher) did not allow `/attendance` (or `/showcases`), though the teacher sidebar links to both. Added both to `_PREVIEW_TEACHER`; regression test `test_every_teacher_sidebar_link_opens_in_teacher_preview`.
 - 18.7 decisions still open (Alex skipped the questions); assumptions to use unless he says otherwise: self check-in gives the same +1 point as teacher-marked present; teacher-shown 4-digit class code; stage managers see a "self check-in" label with time and IP; Front Row = first valid self check-in per session.
+
+## 2026-11-24 — 18.7 self check-in + 18.8 Front Row (built, not yet live-checked)
+- New module `vessel_engine/modules/self_checkin` (config/db/service/routes, registry entry, imported at end of routes/__init__.py). Enable: `python scripts/enable_module.py improvazilla self_checkin` (done locally; production too).
+- Rules: enrolled only; today's real session; window = 15 min before start to 15 min after end (ASSUMED 2-hour classes, timezone Asia/Tokyo, in `config.py`: classes store only a start time); 4-digit code per class per day (teacher panel on Ensemble Room); once per student; refused if a teacher already marked them absent; 5 wrong codes = locked out (ask teacher). Counts like a teacher mark via `set_attendance` (+1 point, trophies); teacher/owner override unchanged. Table `{p}_self_checkins` keeps time + IP; Attendance page shows "Self check-in · time" (IP only for stage managers/owners).
+- Front Row (18.8): first valid self check-in per class day, moment_key `class_id:date`, 5 points, repeatable weekly.
+- UI: `partials/_checkin_card.html` (profile), `partials/_class_code_card.html` (ensemble_room), attendance.html tag, `static/js/checkin-section.js`, `checkin-code.js`, `static/css/checkin.css`; JA = JV28.
+- TODO: ND student home needs a Check in step and ND teacher home a class-code step (standard pages hide these sections in ND via nd-hide); live checks (standard, JA, ND, 390px); add JV28 msgids to messages.pot (pot was found wiped to its header at 10:48 JST today, restore from git first: `git checkout -- translations/messages.pot` inside instances/improvazilla); full test suite.
+- 2026-11-24 later: ND steps added (student "Check in to class" task, only while a window is open; teacher "Show class code" task, only when there is a class today and the module is on); JA JV29; messages.pot restored by Alex then JV28/JV29 ids appended. Live-verified as Stage Manager: Class code panel (standard, JA, 390px) and Attendance page link. NOT yet live-verified: student card (needs an open window; unit-tested), ND steps, Attendance "Self check-in" tag.
+- 2026-11-24: Phase 18 DONE (18.4-18.9). Full suite green here (134 + 175 + 181 + vessel_engine); the 2 TestCaptureEcho failures are sandbox-only and leave `templates_forge/echo_*` debris, which MUST be deleted before running tests on the Mac. Next: production release (see list in this file: email sending, premailer in requirements, enable modules `promotions`, `trophy_scheme`, `self_checkin` in production, run `scripts/seed_prizes_production.py`, staging check, staging -> main).
+
+## 2026-11-24 — HANDOFF: start here in the next chat (supersedes the 2026-11-09 handoff and the "not yet live-checked" notes above)
+**Read first (Claude.md Step 0):** Claude.md, GIT_WORKFLOW.md (Rule 0), KOTODAMA_CRITICAL_RULES.md. Say you read them in the first message.
+
+**Where we are:** Phase 17 (promotions) and Phase 18 (trophies 18.1-18.6, self check-in 18.7, Front Row 18.8, tests/docs 18.9) are DONE and ticked in MASTER_PLAN. Next job: PRODUCTION RELEASE of Improvazilla.
+
+**Commits:** parent e2e0017 and vessel f6afe8d are pushed to staging. NOT yet committed (Alex was handed the block; check `git status` / `git log` first): the self_checkin module, Front Row (`trophy_scheme/exclusive.py`, `dashboard.py`), `_registry.py` + `routes/__init__.py` entries, vessel check-in templates/JS/CSS, ND steps, JV28/JV29 JA strings, messages.pot additions, MASTER_PLAN/SESSION_STATE. Never stage: `Claude.md`, `instances/bigyes|dojodesk|rayfitness`, `scripts/.seed_promotions_state.json`, `Claude outputs/`, `_sync_tmp_dir/`, `pending_vessel_assets/`, `sites/`, `improvazilla.db`.
+
+**Alex's standing rules (all from this project, repeat nothing back to him):**
+- NO `Co-Authored-By` / `Claude-Session` lines in commit messages, ever.
+- AI never runs `git commit`/`git push`; hand a copy-paste block starting `bash scripts/git-clean.sh`, vessel first (`cd instances/improvazilla` ... `git push origin staging`), then parent with `git add instances/improvazilla`. Everything goes to `staging`.
+- Whenever he must run something, give a code block (never "run X"). There is no `start.sh` locally: restart with `source venv/bin/activate && KOTODAMA_DEV_LOGIN=1 python app.py` (port 5004, no reloader, so Python and template changes need a restart).
+- Every new view must be checked at phone width (~390px) AND judged for readability (a wide table that scrolls sideways is NOT acceptable; use stacked cards). Improvazilla has NO dark mode. ND mode is mandatory on every new view. Every string goes through i18n (EN + JA; JVn blocks in scripts/i18n/improvazilla_ja.py + `python scripts/i18n_add_strings.py <json>`; JS strings also in `_i18n_js.html`; msgids appended to messages.pot).
+- Ask 3-5 multiple-choice questions (AskUserQuestion) when unclear; he may skip them, then use stated defaults and say which. Do the work rather than hand it back.
+- Improvazilla has no public password reset; all its emails are Improvazilla-styled and improv-voice.
+
+**Gotchas learned:**
+- Sandbox test runs leave `templates_forge/echo_captured_test` and `echo_dup_test` (the 2 TestCaptureEcho failures are sandbox-only). Tell Alex to `rm -rf` them before running tests on the Mac.
+- `messages.pot` was once found wiped to its header; restore with `git checkout -- translations/messages.pot` inside `instances/improvazilla` (the sandbox blocks that command; Alex runs it).
+- Sandbox: calls <=175 s, background jobs die, run test chunks: `tests/test_[a-f]*` (134), `[g-o]` (175), `[p-z]` (181 + 2 echo), `vessel_engine --deselect vessel_engine/modules/promotions`, `vessel_engine/modules/promotions`.
+- The workspace sometimes says "still starting": just retry after a wait.
+- Role preview: the QA owner (`zz-qa-owner@example.com`) may be left in Teacher/Student preview; switch via the header role dropdown. `preview_redirect` in `vessel_engine/routes/_helpers.py` lists the pages each previewed role may open; add new teacher/student pages there.
+- Prices/classes: classes store only a start time; self check-in assumes 2-hour classes and Asia/Tokyo (`self_checkin/config.py`), unconfirmed by Alex.
+
+**Production release checklist (in order):**
+1. Email sending: staging redirects to alexander.holmes@gmail.com via `EMAIL_REDIRECT_TO`; production sending is NOT set up (verify the kotodamaapp.com domain with Resend, or Gmail SMTP app password created by Alex). Set env vars on Render (staging + production; `EMAIL_REDIRECT_TO` only on staging). Add `premailer` to requirements.txt.
+2. Enable modules in production (stored in the DB, a push does not do it): `python scripts/enable_module.py improvazilla promotions`, `trophy_scheme`, `self_checkin`.
+3. Seed prizes: `python scripts/seed_prizes_production.py --dry-run`, then without the flag (13 prizes: class discounts, free show ticket 30 pts, dare tickets 5 pts; Alex may retune costs in Backstage > Prizes).
+4. Staging check by Alex on his phone (trophies page, check-in, class code, attendance tag), then staging -> main per GIT_WORKFLOW.md / DEPLOY.md after tests pass and he reviews.
+5. Run the full suite on the Mac incl. `tests/test_vessel_security.py`.
+
+**Smaller open items:** "Passwords don't match — try again." is not improv voice; an account with a login but no `{p}_clients` row never gets must_change_password; a Stage Manager can't reset a person with no email; generic emails remain (payment reminder, shift assignment, owner invite); QA seed cleanup (`python scripts/seed_promotions.py cleanup`, `python scripts/seed_session_payments.py cleanup`; ask Alex first); finances ND view is still per-class and omits show revenue; ND student check-in step and self check-in student card were only checked with simulated API responses (the real window opens 15 min before a class), so check them once during a real class window; show-ticket prize price (30 pts) and class length are guesses.
