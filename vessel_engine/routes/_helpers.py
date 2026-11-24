@@ -71,7 +71,10 @@ def _can_switch_view(identity: dict) -> bool:
 # ---------------------------------------------------------------------------
 _PREVIEW_COMMON = ('/login', '/logout', '/forgot-password', '/reset-password', '/privacy', '/privacy-policy',
                    '/set-locale', '/switch-role', '/switch-view', '/profile', '/settings', '/static')
-_PREVIEW_TEACHER = _PREVIEW_COMMON + ('/ensemble-room', '/backstage/class-reports', '/backstage/scene-library')
+# WHY /attendance and /showcases: the teacher sidebar and the Ensemble Room button link to them, and the
+# routes already scope a teacher to their own classes. Leaving them out bounced "Open attendance" back to the Ensemble Room.
+_PREVIEW_TEACHER = _PREVIEW_COMMON + ('/ensemble-room', '/attendance', '/showcases',
+                                      '/backstage/class-reports', '/backstage/scene-library')
 # Students (and a previewed student) may use the Prize Draw page; teachers have no points to spend.
 _PREVIEW_STUDENT = _PREVIEW_COMMON + ('/redeem-points',)
 _PREVIEW_HOME = {'teacher': '/ensemble-room', 'student': '/profile'}

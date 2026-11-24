@@ -10360,3 +10360,9 @@ Open question to verify: self check-in needs session start/end times and timezon
 - The draw is uniform over affordable prizes, so each dare is its own ticket (that is the "random dare"). Side effect: dares are 7 of 13 prizes, so most draws land on a dare until the mix is tuned.
 - Production run (Render shell, after `python scripts/enable_module.py improvazilla promotions`): `python scripts/seed_prizes_production.py --dry-run`, then without the flag.
 - Prize titles/descriptions are stored text, not translated (Japanese students see English).
+
+## 2026-11-24 — 18.6 phone fixes + teacher-preview bug
+- Bug: `im-table-scroll.js` was included only inside `{% if nd_mode %}` in base.html, so standard mode never wrapped tables. Moved out; regression test in tests/test_mobile_tables.py.
+- A scrolling 560px table is still bad on a real phone (Alex: trophy table "scrolls outside of view"). Backstage trophy tables are now stacked cards at <=640px (name + "+points" on one line, description below; trophies.css). Lesson: check phones for readability, not just "no page overflow".
+- Bug: "Open attendance" in the Ensemble Room bounced back to /ensemble-room. Cause: role preview (teacher) did not allow `/attendance` (or `/showcases`), though the teacher sidebar links to both. Added both to `_PREVIEW_TEACHER`; regression test `test_every_teacher_sidebar_link_opens_in_teacher_preview`.
+- 18.7 decisions still open (Alex skipped the questions); assumptions to use unless he says otherwise: self check-in gives the same +1 point as teacher-marked present; teacher-shown 4-digit class code; stage managers see a "self check-in" label with time and IP; Front Row = first valid self check-in per session.

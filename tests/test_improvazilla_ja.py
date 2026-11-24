@@ -75,6 +75,21 @@ def test_preview_redirect_rules():
     assert pr('stage_manager', '/backstage/finances') is None and pr('', '/performers') is None
 
 
+def test_every_teacher_sidebar_link_opens_in_teacher_preview():
+    """Regression: 'Open attendance' bounced back to the Ensemble Room because /attendance was not allowed."""
+    import re
+    from vessel_engine.routes._helpers import preview_redirect as pr
+    root = Path(__file__).resolve().parent.parent / 'instances/improvazilla/templates'
+    sb = (root / 'partials/_sidebar.html').read_text()
+    block = sb.split("im-navgroup--performance", 1)[1].split("im-navgroup--stage", 1)[0]
+    links = re.findall(r'href="(/[a-z0-9/_-]+)"', block)
+    assert '/attendance' in links
+    for href in links:
+        assert pr('teacher', href) is None, href
+    room = (root / 'ensemble_room.html').read_text()
+    assert pr('teacher', re.search(r'href="(/attendance)"', room).group(1)) is None
+
+
 def test_finance_access_is_hidden_while_previewing_teacher_or_student():
     from vessel_engine.auth import has_finance_access as h
     assert h({'is_owner': 1}) and h({'can_view_finances': 1}) and not h({}) and not h(None)
