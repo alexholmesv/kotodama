@@ -11,6 +11,7 @@ from flask import g, redirect, request, session, url_for
 from database import fetch_one
 from extensions import limiter
 from vessel_engine.db import log_action
+from vessel_engine.password_policy import check_new_password, needs_forced_change
 from vessel_engine.renderer import render_vessel_template
 from vessel_engine.routes import vessel_bp
 
@@ -86,7 +87,21 @@ def login():
                     # If the member has a pending forced password change, bypass
                     # any ?next= redirect and go straight to dashboard where the
                     # forced-change modal will fire automatically.
-                    from vessel_engine.db import _p, _db
+                    from vessel_engine.db import _p, _db, execute as _vexec
+                    # Phase 18.1: signing in WITH the house password (any casing)
+                    # re-raises the forced-change flag on every login, so the
+                    # blocking modal returns until a real password is set.
+                    # @example.com test accounts are exempt.
+                    if needs_forced_change(password, person['email']):
+                        try:
+                            _vexec(
+                                f"UPDATE {_p(g.tenant)}_clients "
+                                f"SET must_change_password = 1 "
+                                f"WHERE LOWER(email) = LOWER(?)",
+                                (person['email'],), db=_db(g.tenant)
+                            )
+                        except Exception:
+                            pass  # no client row / fresh vessel: nothing to flag
                     client_row = fetch_one(
                         f"SELECT must_change_password FROM {_p(g.tenant)}_clients "
                         f"WHERE LOWER(email) = LOWER(?)",
@@ -154,6 +169,11 @@ def forgot_password():
     from shared_backend.services.email_service import send_password_reset_email
     from shared_backend.services.tenant_service import get_tenant_config
 
+    from flask import abort
+    from vessel_engine.password_reset import manual_reset_only
+    if manual_reset_only(g.tenant):
+        abort(404)   # closed group: the Stage Manager sends reset links by hand
+
     sent = False
     if request.method == 'POST':
         email = request.form.get('email', '').strip().lower()
@@ -206,6 +226,17 @@ def forgot_password():
         sent = True
 
     return render_vessel_template('forgot_password.html', sent=sent, active_page='login')
+
+
+def _clear_must_change_flag(email: str) -> None:
+    """A member who just chose their own password no longer owes a forced change."""
+    try:
+        from vessel_engine.db import _p, _db
+        p, vdb = _p(g.tenant), _db(g.tenant)
+        vdb.execute(f"UPDATE {p}_clients SET must_change_password = 0 WHERE LOWER(email) = LOWER(?)", (email,))
+        vdb.commit()
+    except Exception:
+        pass   # best effort: the flag only drives a nudge; the password itself is already saved
 
 
 @vessel_bp.route('/reset-password/<raw_token>', methods=['GET', 'POST'])
@@ -264,8 +295,9 @@ def reset_password(raw_token: str):
         password = request.form.get('password', '')
         password2 = request.form.get('password2', '')
 
-        if len(password) < 8:
-            error = 'Password must be at least 8 characters.'
+        policy_problem = check_new_password(password)
+        if policy_problem:
+            error = policy_problem[1]
         elif password != password2:
             error = 'Passwords do not match.'
         else:
@@ -278,6 +310,7 @@ def reset_password(raw_token: str):
                 (new_hash, person['id'])
             )
             success = True
+            _clear_must_change_flag(person['email'])
             return redirect(url_for('vessel.login') + '?reset=1')
 
     return render_vessel_template(

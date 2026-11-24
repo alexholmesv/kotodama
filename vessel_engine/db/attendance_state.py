@@ -25,6 +25,11 @@ def _ensure_session_date(db, p: str) -> None:
         db.execute(f"ALTER TABLE {p}_attendance ADD COLUMN session_date TEXT")
 
 
+def ensure_attendance_schema(tenant: dict) -> None:
+    """Public, idempotent: make sure attendance.session_date exists before any read of it."""
+    _ensure_session_date(_db(tenant), _p(tenant))
+
+
 def set_attendance(tenant: dict, client_id: str, class_id: str | None, status: str, day: str) -> dict:
     """Record (or change) one student's status for a class on `day` (YYYY-MM-DD).
 
@@ -56,6 +61,11 @@ def set_attendance(tenant: dict, client_id: str, class_id: str | None, status: s
     elif delta < 0:
         execute(f"UPDATE {p}_clients SET points = MAX(COALESCE(points, 0) - 1, 0) WHERE id = ?",
                 (client_id,), db=db)
+    if now_counted:
+        from vessel_engine.modules.showcases.hook import after_roll_call  # lazy: module is optional
+        after_roll_call(tenant, client_id, class_id, day)
+        from vessel_engine.modules.trophy_scheme.hook import after_roll_call as trophies_after_roll_call
+        trophies_after_roll_call(tenant, client_id)  # after showcases: the Showcase Trio award must exist first
     return {"status": status, "points_delta": delta}
 
 

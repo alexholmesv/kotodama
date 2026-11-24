@@ -3555,6 +3555,82 @@ call, resumed immediately after.
 
 ---
 
+## Phase 16 — Showcases: Units, Eligibility, Sign-up & Gamification (Improvazilla)
+
+**Added 2026-11-19 (Alex).** A class (e.g. Saturday long-form) can run many sessions per year
+and feed several showcases. Sessions are grouped into **showcase units** by date range; a
+student must attend enough sessions of a unit to be eligible for that unit's **showcase** (the
+show on a date). **Model**: mid-tier for schema/routes, cheapest for tests/docs/UI wiring.
+Lives in its own module `vessel_engine/modules/showcases/` (module contract, feature flag
+`showcases`, archetype `performing_arts_school`). No code in `routes/schedule.py` (985 lines).
+
+**Decisions (Alex, 2026-11-19):**
+- Per-unit requirement: threshold type `percent` (default 70) or `sessions` (fixed number).
+- Attended = present + late. Total = all non-cancelled sessions in the unit's date range
+  (class_sessions rows + weekly pattern for past dates), future ones included.
+- Status: `eligible` / `can_qualify` / `cannot_qualify`; Stage Manager/owner can override per student.
+- One showcase per unit: date optional ("Date TBA"), venue, notes, sign-ups open/closed.
+- Eligible students only may sign up (even while date is TBA); may withdraw until SM closes sign-ups.
+- Gamification, fixed constants in one config: streak = 3 consecutive attended sessions = +5 pts;
+  becoming eligible = +20 pts; each award once per student+unit (UNIQUE key). Manual override
+  notifies but gives no points. Awards are never clawed back.
+- Eligible notice = inbox message + student dashboard banner (no email).
+- Student sees own progress (X attended, Y more to go) on dashboard; new student views need an
+  ND-mode version and Japanese strings (Law 11).
+- Units of one class may not overlap; end >= start; switch off hides units but keeps data.
+
+**Order (backend first, UI batched for browser checks in Alex's Chrome on localhost:5004):**
+
+- [x] 16.1 **DONE 2026-11-19.** Module skeleton + units schema + CRUD + validation + tests (`modules/showcases/{validation,db}.py`; registry entry `showcases`; 58 tests).
+- [x] 16.2 **DONE 2026-11-19.** Eligibility calculation: pure rules (`eligibility.py`) + sessions/roll-call reader (`progress.py`), 31 tests.
+- [x] 16.3 **DONE 2026-11-19.** Showcase / sign-up / award tables + tests.
+- [x] 16.4 **DONE 2026-11-19.** Streak + award logic, idempotent; single hook in roll-call route; tests.
+- [x] 16.5 **DONE 2026-11-19.** Eligible notification (inbox message + banner flag); tests.
+- [x] 16.6a **DONE 2026-11-19.** Unit routes + permission tests (`modules/showcases/routes.py`; SM/owner change, teacher reads, student 403; feature-gated; `describe_unit` gives the live 'Needs X of Y' numbers). Reordered ahead of 16.3 so Alex can see the Edit Class UI early.
+- [x] 16.6b **DONE 2026-11-19.** Routes for showcase date/venue, sign-up, withdraw, close, override (after 16.3).
+- [x] 16.7a **BUILT 2026-11-19; Claude checked it in Alex's Chrome (light mode: switch, add, save, remove, themed confirm, no console errors); dark + ND mode still to check; was awaiting Alex's Chrome check (module must first be enabled locally: `python scripts/enable_module.py improvazilla showcases` inside the venv, then restart; see SESSION_STATE handoff).** Edit Class slide-over: showcase switch + units editor (`partials/_showcase_units_editor.html`, `static/css/showcases.css`, 2 hooks in `classes.html`), Japanese strings added. **Chrome-checked 2026-11-20 (standard + ND, no console errors); dark mode not checked.**
+- [x] 16.7b **BUILT 2026-11-19.** Showcase date/venue/notes, sign-up list + count in the same editor. **Chrome check.** **Chrome-checked 2026-11-20 (standard + ND, no console errors); dark mode not checked.**
+- [x] 16.8 **BUILT 2026-11-19.** Class summary modal + attendance page: counts, status, override. **Chrome check.** **Chrome-checked 2026-11-20 (standard + ND, no console errors); dark mode not checked.**
+- [x] 16.9 **BUILT 2026-11-19.** Also built: Showcases page, ND tooltip, ND/mobile overflow fixes. Student dashboard: progress card, streak, banner, sign-up page, ND version, ja strings. **Chrome check.** **Chrome-checked 2026-11-20 (standard + ND, no console errors); dark mode not checked.**
+- [x] 16.10 **DONE 2026-11-19.** Docs: MODULE.md, CHANGELOG.md, IMPROVAZILLA_DESIGN.md, SESSION_STATE.md.
+
+Rollout note: after merge, enable on Improvazilla with `python scripts/enable_module.py improvazilla showcases`
+(local and production).
+
+---
+
+## Phase 17 — Promotions: Random Prize Draw for Yes-And Points (Improvazilla)
+
+Students earn Yes-And points; staff define promotions; students spend points on a random draw. Module `vessel_engine/modules/promotions/`. All user-facing copy in improv voice (funny), EN + JA. See SESSION_STATE.md (2026-11-20, Phase 17) for the confirmed decisions.
+
+- [x] **17.1** Schema, validation, DB layer (`config.py`, `validation.py`, `db.py`, `__init__.py`; tests)
+- [x] **17.2** Random draw service (`redeem.py`: `prize_pool`, atomic `redeem_random`; tests)
+- [x] **17.3** On win: improv-voice email (`email_service`) + inbox message (`send_inbox_message`); transport mocked in tests; email rendered from the vessel's own Tailwind template in `instances/<slug>/email/` and inlined with premailer at send time (per-vessel look, never engine defaults; prize is the hero)
+- [x] **17.4** (done 2026-11-20; RULE added same day: one draw per student per rolling 7 days, enforced atomically in `_try_claim`, HTTP 429 `weekly_limit`; students whose email is on `TEST_EMAIL_DOMAINS` (example.com) are exempt for testing; tickets: random code + mark-used; no student sidebar link, Profile link card instead) Routes (maintainer CRUD via `require_sm_access`; student `/redeem-points` page + draw endpoint), registry entry `promotions`, Backstage sidebar link (maintainer) + student sidebar link "Redeem points", route tests
+- [x] **17.5** (done 2026-11-23; Chrome-checked incl. phone width) Maintainer page `/promotions` (Backstage): add/edit/delete/activate, icon picker, badge, cost, limit, stock, redemptions list; ND flow
+- [x] **17.6** (DONE 2026-11-24, Chrome-checked: standard, phone width, ND + JA, win modal; fixed untranslated 'Not yet'. Was: page + win modal + PNG save + print written 2026-11-20; JS syntax-checked, NOT yet Chrome-verified; ND home entry and Profile points still open) Student "Redeem points" page: gold/treasure cards, eligible vs locked, draw animation + reveal, reduced-motion fallback, ND mode; single link card on dashboard/ND home (no redeem UI there); Profile shows available balance + lifetime earned
+- [x] **17.7** (done 2026-11-23: i18n for 17.4/17.6 strings DONE: JS dict, pot, ja .po/.mo, JV17; email/inbox JA + MODULE.md DONE 2026-11-23; full suite, production enable, commit handoff still open) i18n (JS dictionary, messages.pot, ja `.po` + `improvazilla_ja.py`), `MODULE.md`, full suite, enable module, commit handoff
+
+---
+
+
+## Phase 18 — Trophies, Points Scheme, Self Check-in, Default-Password Guard (Improvazilla) — DECIDED, NOT BUILT
+
+Confirmed decisions are in SESSION_STATE.md (2026-11-20, "Trophies & points scheme", "Exclusive trophies", "Self check-in", "Default password"). Build order:
+
+- [x] 18.1 **DONE 2026-11-23 (backend, tests, modal copy, JA; Chrome check by Alex pending; see SESSION_STATE 2026-11-23).** Force-change guard for default password `yesand123` (case-insensitive; flag `must_change_password` at every login; new password must differ in any casing + min length + letter/digit mix; exempt `@example.com`). Reuse `routes/auth.py`, `renderer.py`, `partials/_forced_pw_modal.html`, `routes/settings.py` change endpoint. Check SECURITY.md.
+- [x] 18.2 **DONE 2026-11-23 (backend, module `trophy_scheme`, not enabled yet; see SESSION_STATE 2026-11-23).** Trophy catalog with points + new open triggers (first class; classes attended 10/25/50/100; streaks 6/9/12/14 = 6/12/18/36; Iron Attendance 3 months = 40; Opening Night; Showcase Trio = 10 replacing the +5 award; showcases attended 5/10/20). Existing trophies get points; milestones use lifetime points. Awarded once, from now on (no backfill). Trophy points count as lifetime.
+- [x] 18.3 **DONE 2026-11-23.** Award points once inside `_check_and_award_trophies`; streak (consecutive scheduled sessions, absence resets, excused/breaks pause) and 3-month no-miss calc.
+- [x] 18.1b **DONE 2026-11-23.** Stage-Manager-only password reset on Improvazilla (no public forgot-password; "Send reset link" in Edit Person). See SESSION_STATE 2026-11-23.
+- [x] 18.4 **DONE 2026-11-24 (Early Bird, First Responder, Challenge Champion; Front Row wired in 18.8; 8 tests).** Exclusive trophies (one winner per class per moment): Early Bird, Challenge Champion, First Responder, Front Row.
+- [x] 18.5 **DONE 2026-11-24 (Profile section + ND step; Chrome-checked ND/JA/phone).** Student dashboard Trophies section: earned + "up for grabs" (3 random from closest-to-earning; exclusives only while available; trigger + progress; holder name once taken).
+- [x] 18.6 **DONE 2026-11-24 (standard + JA checked; phone cards pending Alex's re-check on his phone).** Stage manager `/backstage/trophies` page + sidebar link (read-only: icon, trigger, points); one distinct icon per trophy; JA + ND + phone-width checks (no dark mode exists).
+- [x] 18.7 **DONE 2026-11-24 (backend + 17 tests; student card incl. simulated-response check, teacher class code live-checked standard/JA/ND/390px, Attendance label, ND steps).** Self check-in: window 15 min before start to 15 min after end; enrolled only; once per session; teacher on-screen code; flagged self-reported with time+IP; Chris can always override.
+- [x] 18.8 **DONE 2026-11-24 with 18.7** (`on_self_checkin` in trophy_scheme/exclusive.py; dashboard lists classes whose check-in is open). Front Row trophy (depends on 18.7).
+- [x] 18.9 **DONE 2026-11-24.** Tests (full suite green; only the 2 sandbox-only echo tests fail off-Mac), JA catalog (JV24-JV29, messages.pot restored then extended), docs (MODULE.md for trophy_scheme and self_checkin). Tests, JA catalog regeneration, docs.
+
+- [x] Finances (Improvazilla): class table rebuilt per session with period filter (2026-11-20). Open: ND finance view, show revenue in period cards.
+
 ## Appendix A — Microstep Rules (read if splitting a step)
 
 1. Each microstep affects at most 2 files and ~250 lines of new/modified code.

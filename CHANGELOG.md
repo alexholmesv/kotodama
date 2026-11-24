@@ -8,6 +8,8 @@ Format: [SemVer](https://semver.org/) — MAJOR.MINOR.PATCH
 ## [Unreleased] — 2026-06-08
 
 ### Added
+- **Showcases page + student overview + ND (Phase 16, 2026-11-19)** — `/showcases` class-card dashboard (Stage menu), student summary strip/progress cards, ND step flows (`nd-steps.js`), ND-mode explanatory tooltip, `scripts/seed_showcases.py`, ND/mobile overflow fixes.
+- **Showcases module (Phase 16)** — units, eligibility, showcase sign-up, streak/eligible points, staff override, class-summary/Attendance badges, student Profile cards and ND flow. See `vessel_engine/modules/showcases/MODULE.md`.
 - **`scripts/hooks/pre-push`** — git hook that blocks `git push` on the parent repo if any submodule SHA doesn't exist on its remote. Prevents Render deploy failures caused by unresolvable submodule pointers. Self-installs via `git-clean.sh` on every session start.
 - **`scripts/install-hooks.sh`** — one-shot hook installer for fresh clones.
 - **`scripts/git-clean.sh`** — session-start script that eliminates git lock collisions. Stamps `.metadata_never_index` in every `.git` dir (blocks macOS Spotlight from holding lock files), kills `mds_stores`/`git maintenance` processes via `lsof`, disables `gc.auto` and `maintenance.auto` globally and per-repo, removes all `*.lock` files with retry, then prints `git status`.

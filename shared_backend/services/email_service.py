@@ -75,6 +75,8 @@ def _send_via_smtp(to: str, subject: str, html: str, cfg: dict) -> bool:
         return True
     except Exception as exc:
         log.error("[email_service SMTP] Failed sending to %s: %s", to, exc)
+        global last_send_error
+        last_send_error = f"{type(exc).__name__}: {exc}"
         return False
 
 
@@ -110,6 +112,19 @@ def get_resend(vessel_config: dict | None = None):
 
     resend.api_key = key
     return resend
+
+
+# Why the most recent send failed (None after a success). Read by callers that want to show the cause.
+last_send_error: str | None = None
+
+
+def _redirect_target() -> str:
+    """Staging safety net: when EMAIL_REDIRECT_TO is set, EVERY email goes to that one address.
+
+    Set it on staging (e.g. EMAIL_REDIRECT_TO=alexander.holmes@gmail.com) so test accounts and real
+    member addresses are never emailed from a non-production environment. Leave it unset in production.
+    """
+    return os.environ.get('EMAIL_REDIRECT_TO', '').strip()
 
 
 def _resolve_recipient(to: str) -> str:
@@ -159,6 +174,13 @@ def _send(to: str, subject: str, html: str, vessel_config: dict | None = None) -
     Returns:
         True on success or when running without any key (dev mode), False on error.
     """
+    global last_send_error
+    last_send_error = None
+    # Staging: send everything to one inbox, and say who it was really for.
+    redirect = _redirect_target()
+    if redirect and to.strip().lower() != redirect.lower():
+        subject = f"[staging → {to}] {subject}"
+        to = redirect
     # Resolve any owner-alias address to the real deliverable address
     to = _resolve_recipient(to)
 
@@ -181,6 +203,7 @@ def _send(to: str, subject: str, html: str, vessel_config: dict | None = None) -
             return True
         except Exception as exc:
             log.error("[email_service] Failed sending to %s: %s", to, exc)
+            last_send_error = f"{type(exc).__name__}: {exc}"
             return False
 
     # 3 — Dev mode: no transport configured
@@ -575,5 +598,22 @@ def send_password_reset_email(
         This message was sent by {tenant_name}.
       </p>
     </div>
+    """
+    return _send(to_email, subject, html, vessel_config)
+
+
+def send_vessel_email(to_email: str, subject: str, html: str, vessel_config: dict | None = None) -> bool:
+    """Send an already-rendered vessel email (see `vessel_email.render_vessel_email`).
+
+    The vessel's own template and Tailwind CSS decide how it looks; this only dispatches it.
+
+    Args:
+        to_email:      Recipient address.
+        subject:       Subject line.
+        html:          Fully inlined HTML.
+        vessel_config: Decrypted vessel config for Runes key resolution.
+
+    Returns:
+        True on success or dev-mode no-op, False on transport error.
     """
     return _send(to_email, subject, html, vessel_config)

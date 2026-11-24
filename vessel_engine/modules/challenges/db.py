@@ -352,6 +352,8 @@ def submit_challenge_response(tenant: dict, challenge_id: str,
         f"UPDATE {p}_challenge_acceptances SET responded = 1 WHERE id = ?",
         (acc['id'],), db=db
     )
+    from vessel_engine.modules.trophy_scheme.exclusive import on_challenge_response  # First Responder (no-op if off)
+    on_challenge_response(tenant, challenge_id, student_email)
     return True
 
 

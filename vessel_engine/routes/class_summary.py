@@ -18,6 +18,7 @@ from vessel_engine.db import meetup_attendees as ma
 from vessel_engine.db.attendance_state import get_attendance_for_day
 from vessel_engine.db.session_rsvps import confirmation
 from vessel_engine.modules.class_tracker.routes import _is_staff, _teacher_owns_class
+from vessel_engine.modules.showcases.summary import class_showcase_summary
 from vessel_engine.routes import vessel_bp
 
 _DATE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
@@ -82,5 +83,6 @@ def api_class_summary(class_id):
                   "capacity": cls.get("capacity") or None, "min_attendees": minimum,
                   "fee": cls.get("fee") or "", "is_active": bool(cls.get("is_active", 1))},
         "session": session, "attendees": attendees, "attendee_source": source,
+        "showcase": class_showcase_summary(g.tenant, class_id, day),
         "notes_url": f"/ensemble-room?class_id={quote(class_id)}&date={quote(day)}#class-notes",
     })

@@ -345,3 +345,66 @@ def churn_risk(tenant: dict, today: date | None = None) -> dict:
     rollup = sorted(({"class_id": k, "name": class_names.get(k) or "—", **v, "total": v["high"] + v["medium"]}
                      for k, v in by_class.items()), key=lambda x: -x["total"])
     return {"students": students, "by_class": rollup}
+
+
+def sessions_summary(tenant: dict, date_from: str, date_to: str) -> list:
+    """Per-class money rollup built from SESSIONS (owner, 2026-11-20: fees are paid per session, not per class).
+
+    Covers every (class, day) with attendance, a payment or session finance inside [date_from, date_to].
+    Per session: attended = distinct present/late students; free = staff seats + comped seats (owe nothing);
+    guests = guest seats paid; expected = (attended - free) x class fee + guest seats x fee;
+    collected = manual takings if entered, else summed payments (same rule as _class_totals);
+    expenses = the admin's per-session expenses; net = collected - expenses.
+    Returns [{class_id, title, fee, sessions:[...], attended, expected, collected, expenses, net}] sorted by title,
+    each class's sessions newest first. Classes with no activity in the period are left out.
+    """
+    p, db = _p(tenant), _db(tenant)
+    ensure_schema(db, p)
+    exempt = exempt_client_ids(tenant)
+    classes = {r["id"]: r for r in db.execute(f"SELECT id, name, fee FROM {p}_classes")}
+    sess: dict = {}
+
+    def _s(cid, day):
+        return sess.setdefault((cid, day), {"attendees": set(), "comped": set(), "guests": 0,
+                                            "paid": 0.0, "manual": None, "expenses": 0.0, "note": ""})
+
+    for r in _attended(db, p):
+        if date_from <= (r["day"] or "") <= date_to:
+            _s(r["class_id"], r["day"])["attendees"].add(r["client_id"])
+    for r in db.execute(f"SELECT class_id, session_date, client_id, amount, is_comp, kind, seats FROM {p}_class_payments "
+                        f"WHERE session_date >= ? AND session_date <= ?", (date_from, date_to)):
+        s = _s(r["class_id"], r["session_date"])
+        if r["kind"] == "guest":
+            if not r["is_comp"]:
+                s["guests"] += r["seats"] or 1
+        elif r["is_comp"]:
+            s["comped"].add(r["client_id"])
+        s["paid"] += 0.0 if r["is_comp"] else (r["amount"] or 0.0)
+    for r in db.execute(f"SELECT class_id, session_date, manual_revenue, expenses, expense_note FROM {p}_session_finance "
+                        f"WHERE session_date >= ? AND session_date <= ?", (date_from, date_to)):
+        s = _s(r["class_id"], r["session_date"])
+        s["manual"], s["expenses"], s["note"] = r["manual_revenue"], r["expenses"] or 0.0, r["expense_note"] or ""
+
+    by_class: dict = {}
+    for (cid, day), s in sess.items():
+        cls = classes.get(cid)
+        fee = parse_fee(cls["fee"] if cls else "")
+        free = {c for c in s["attendees"] if c in exempt} | (s["comped"] & s["attendees"])
+        payers = len(s["attendees"]) - len(free)
+        expected = payers * fee + s["guests"] * fee
+        collected = s["manual"] if s["manual"] is not None else s["paid"]
+        row = {"date": day, "attended": len(s["attendees"]), "free": len(free), "guests": s["guests"],
+               "fee": fee, "expected": expected, "collected": collected,
+               "outstanding": expected - collected, "expenses": s["expenses"],
+               "expense_note": s["note"], "net": collected - s["expenses"]}
+        c = by_class.setdefault(cid, {"class_id": cid, "title": (cls["name"] if cls else "—"), "fee": fee,
+                                      "sessions": [], "attended": 0, "expected": 0.0, "collected": 0.0,
+                                      "expenses": 0.0, "net": 0.0})
+        c["sessions"].append(row)
+        for k in ("attended", "expected", "collected", "expenses", "net"):
+            c[k] += row[k]
+    out = sorted(by_class.values(), key=lambda c: c["title"].lower())
+    for c in out:
+        c["sessions"].sort(key=lambda r: r["date"], reverse=True)
+        c["outstanding"] = c["expected"] - c["collected"]
+    return out

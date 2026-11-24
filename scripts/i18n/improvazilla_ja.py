@@ -376,7 +376,7 @@ JB = {
 "THIS WEEK ON STAGE & IN STUDIO": "今週のステージ&スタジオ",
 "TO A NAME OR EMAIL (coming soon — use Broadcast To below)": "名前またはメール宛て(近日公開。下の一斉送信先をお使いください)",
 "TODAY": "今日",
-"TOKYO COMEDY STORE PRESENTS": "TOKYO COMEDY STORE PRESENTS",
+"STUDIO GOKKO PRESENTS": "STUDIO GOKKO PRESENTS",
 "TOTAL CAPACITY": "総定員",
 "TOTAL CLASSES": "クラス総数",
 "TOTAL ENROLLED": "総登録数",
@@ -456,7 +456,7 @@ JB = {
 "taro@example.com": "taro@example.com",
 "v0.1.0 \"Mainstage\"": "v0.1.0 「メインステージ」",
 "you@example.com": "you@example.com",
-"© 2026 Tokyo Comedy Store · IMPROVAZILLA": "© 2026 Tokyo Comedy Store · IMPROVAZILLA",
+"© 2026 Studio Gokko · IMPROVAZILLA": "© 2026 Studio Gokko · IMPROVAZILLA",
 "— make it something only you know. Minimum 6 characters.": "— あなただけが知っているものに。6文字以上。",
 "‹ MONTH": "‹ 月",
 "‹ WEEK": "‹ 週",
@@ -574,4 +574,305 @@ JV4 = {"Amount (yen)": "金額(円)", "By class": "クラス別", "Change it": "
 JV5 = {"Improvazilla — Privacy Center": "Improvazilla — プライバシーセンター", "PRIVACY CENTER": "プライバシーセンター", "WHAT WE KEEP": "保存している情報", "Your name, email, profile details, class sign-ups, attendance, payments recorded by the school, and what you post in challenges.": "お名前、メールアドレス、プロフィール情報、クラスへの申込、出席、スクールが記録した入金、チャレンジへの投稿内容。", "WHY": "目的", "Only to run your classes and the school. We do not sell your data.": "クラスとスクールの運営のためだけに使います。データを販売することはありません。", "YOUR RIGHTS": "あなたの権利", "You can download your data at any time. To correct or delete it, ask the school.": "データはいつでもダウンロードできます。訂正や削除はスクールにご連絡ください。", "DOWNLOAD MY DATA": "自分のデータをダウンロード", "SIGN IN TO DOWNLOAD": "ログインしてダウンロード"}
 JV6 = {"STAFF: FREE": "スタッフ:無料", 'ADD STARTER PROMPTS': 'スターターお題を追加', 'Select all shown': '表示中をすべて選択', 'Select prompt': 'お題を選択', 'DELETE SELECTED': '選択したものを削除', 'Cut these prompts?': 'これらのお題を削除しますか?', 'prompts leave the pool for good.': '件のお題が完全にプールから消えます。', 'Cut them': '削除する', 'Keep them': '残す', 'Starter prompts': 'スターターお題', 'added': '件追加', 'already there.': '件はすでにあります。'}
 JV7 = {'Stage View': 'ステージビュー', 'Not yet — attendance opens on the day': 'まだです。出欠は当日から入力できます', 'Attendance moved to its own page, with every class and every date.': '出欠は専用ページに移動しました。すべてのクラスと日付を確認できます。', 'OPEN ATTENDANCE': '出欠を開く', 'Attendance': '出欠', 'Cancelled': '中止', 'Could not load attendance.': '出欠を読み込めませんでした。', 'Improvazilla — Attendance': 'Improvazilla — 出欠', 'MARK EVERYONE PRESENT': '全員を出席にする', 'NEXT WEEK': '翌週', 'No classes this week.': '今週のクラスはありません。', 'Nobody signed up yet.': 'まだ申込者がいません。', 'PRESENT': '出席', 'PREVIOUS WEEK': '前週', 'Pick a class below, then tap Present, Late or Absent for each person.': '下のクラスを選び、各自の出席・遅刻・欠席をタップしてください。', 'marked': '記録済み', 'not matched, link on Meetup Aliases': '未照合。Meetupエイリアスで紐づけてください', 'signed up': '申込'}
-TRANSLATIONS = {**JA, **JB, **JC, **JD, **JE, **JF, **JG, **JH, **JI, **JJ, **JK, **JL, **JM, **JN, **JO, **JP, **JQ, **JR, **JS, **JT, **JU, **JV, **JW, **JX, **JY, **JZ, **JV2, **JV3, **JV4, **JV5, **JV6, **JV7}
+JV8 = {
+    "Showcases": "ショーケース",
+    "Showcase": "ショーケース",
+    "This class has showcases": "このクラスにはショーケースがあります",
+    "Group the sessions into units by date. A student must attend enough sessions of a unit to be eligible for its showcase. Each unit has its own Save button.": "セッションを日付でユニットにまとめます。生徒がショーケースに出るには、そのユニットで十分な回数のセッションに出席する必要があります。各ユニットには専用の保存ボタンがあります。",
+    "Add showcase unit": "ショーケースユニットを追加",
+    "Unit name": "ユニット名",
+    "Starts": "開始日",
+    "Ends": "終了日",
+    "Students must attend": "必要な出席",
+    "Counted as": "数え方",
+    "Percent of sessions": "セッションの割合(%%)",
+    "Number of sessions": "セッション数",
+    "Remove unit": "ユニットを削除",
+    "Save unit": "ユニットを保存",
+    "Remove this showcase unit?": "このショーケースユニットを削除しますか?",
+    "No sessions in these dates yet.": "この期間にはまだセッションがありません。",
+    "Needs {required} of {total} sessions": "{total}回中{required}回の出席が必要です",
+    "That is more than the unit has, so nobody could qualify yet.": "ユニットのセッション数を超えているため、今は誰も条件を満たせません。",
+    "Unsaved changes. Save the unit to see the session count.": "未保存の変更があります。保存するとセッション数が表示されます。",
+}
+# 2026-11-19: showcase details box (Phase 16.7b). Wording is Claude's own: Alex to review.
+JV9 = {
+    "Date (leave empty if not set yet)": "日付(未定なら空欄)",
+    "Venue": "会場",
+    "Notes for students": "生徒へのメモ",
+    "Save showcase": "ショーケースを保存",
+    "Sign-ups": "参加申込",
+    "Sign-ups are open.": "参加申込を受付中です。",
+    "Sign-ups are closed.": "参加申込は締め切りました。",
+    "Close sign-ups": "申込を締め切る",
+    "Reopen sign-ups": "申込を再開する",
+    "Take off the list": "リストから外す",
+    "Take this student off the list?": "この生徒をリストから外しますか?",
+    "Nobody has signed up yet.": "まだ申込者はいません。",
+    "Date to be announced": "日程は未定",
+    "Showcase saved.": "ショーケースを保存しました。",
+    "Could not load the showcase.": "ショーケースを読み込めませんでした。"
+}
+# 2026-11-19: showcase status badges (Phase 16.8). Wording is Claude's own: Alex to review.
+JV10 = {
+    "ELIGIBLE": "出演資格あり",
+    "CAN STILL QUALIFY": "まだ資格を得られます",
+    "CANNOT QUALIFY": "資格を得られません",
+    "eligible": "資格あり",
+    "can still qualify": "まだ得られる",
+    "cannot qualify": "得られない",
+    "set by staff": "スタッフが設定",
+    "Make eligible": "資格を与える",
+    "Remove override": "手動設定を解除",
+    "Make this student eligible?": "この生徒に出演資格を与えますか?"
+}
+JV11 = {
+    "MY SHOWCASES": "マイ・ショーケース",
+    "Staff made you eligible for this showcase.": "スタッフがあなたをこのショーケースの参加対象にしました。",
+    "You are eligible for this showcase.": "このショーケースに参加できます。",
+    "You can no longer reach the requirement for this unit.": "このユニットの参加条件には、もう届きません。",
+    "Attend {n} more sessions to be eligible.": "参加対象になるには、あと{n}回出席してください。",
+    "{attended} of {required} sessions attended": "{required}回中{attended}回出席",
+    "Longest streak: {n} in a row": "最長の連続出席：{n}回",
+    "Sign up for the showcase": "ショーケースに申し込む",
+    "YOU ARE SIGNED UP": "申し込み済み",
+    "Withdraw": "取り消す",
+    "Withdraw from this showcase?": "このショーケースの申し込みを取り消しますか？",
+    "You are eligible for the {unit} showcase. Sign up below.": "{unit}のショーケースに参加できます。下から申し込んでください。"
+}
+
+JV12 = {
+    "My showcases": "マイ・ショーケース",
+    "No showcases yet": "ショーケースはまだありません",
+    "Nothing to sign up for right now.": "今、申し込めるものはありません。",
+    "Showcases checked": "ショーケースを確認しました"
+}
+
+JV13 = {
+    "Showcases · Improvazilla": "ショーケース · Improvazilla",
+    "SHOWCASES": "ショーケース",
+    "Group the sessions of each class into units. Students who attend enough sessions of a unit can sign up for its showcase.": "各クラスのセッションをユニットにまとめます。ユニットで十分な回数出席した生徒は、そのショーケースに申し込めます。",
+    "You can look but not change anything here.": "ここでは見るだけで、変更はできません。",
+    "No active classes yet.": "有効なクラスはまだありません。",
+    "Upcoming": "これから",
+    "In progress": "進行中",
+    "Finished": "終了",
+    "Sign-ups are open.": "申し込み受付中です。",
+    "Showcases on": "ショーケースあり",
+    "Showcases off": "ショーケースなし",
+    "Showcases are off for this class.": "このクラスではショーケースを行いません。",
+    "No units yet.": "ユニットはまだありません。",
+    "Manage units": "ユニットを管理",
+    "Enable showcases": "ショーケースを有効にする",
+    "Done": "完了",
+    "Showcases": "ショーケース"
+}
+
+JV14 = {
+    "Showcases attended": "出席したショーケース",
+    "Signed up for upcoming": "申し込み済み（これから）",
+    "Showcase points": "ショーケースポイント",
+    "Past showcases": "これまでのショーケース",
+    "Showcases so far": "ここまでのショーケース"
+}
+
+JV15 = {
+    "What do you want to do with showcases?": "ショーケースで何をしますか？",
+    "Pick one below.": "下から選んでください。",
+    "Which class?": "どのクラスですか？",
+    "No classes here yet.": "ここにはまだクラスがありません。",
+    "Units": "ユニット",
+    "All clear.": "問題ありません。",
+    "Unit added": "ユニットを追加しました",
+    "Students can now work towards its showcase.": "生徒はこのショーケースを目指せます。",
+    "Name the unit": "ユニットの名前",
+    "First day of the unit": "ユニットの初日",
+    "Last day of the unit": "ユニットの最終日",
+    "How many sessions to attend?": "何回出席が必要ですか？",
+    "70 percent of the sessions": "セッションの70%%",
+    "A fixed number of sessions": "決まった回数",
+    "If you choose a fixed number, type it here.": "決まった回数を選んだ場合は、ここに入力してください。",
+    "Number of sessions": "セッション数",
+    "Which unit?": "どのユニットですか？",
+    "Showcase saved": "ショーケースを保存しました",
+    "Date, venue and notes are saved.": "日付、会場、メモを保存しました。",
+    "Showcase date (optional)": "ショーケースの日付（任意）",
+    "Venue": "会場",
+    "Notes for students": "生徒へのメモ",
+    "Sign-ups updated": "申し込み設定を更新しました",
+    "Sign-ups": "申し込み",
+    "Open for sign-ups": "申し込み受付中",
+    "Closed": "受付終了",
+    "Look at showcases": "ショーケースを見る",
+    "Add a unit": "ユニットを追加",
+    "Set showcase date and venue": "ショーケースの日付と会場を設定",
+    "Open or close sign-ups": "申し込みの受付を開始・終了"
+}
+
+JV16 = {
+    "ND mode (neurodivergent-friendly)": "NDモード（ニューロダイバージェント向け）",
+    "ND stands for neurodivergent. This mode makes the app calmer and simpler: one task at a time in step-by-step flows, fewer things on screen, and a small reward when you finish something.": "NDは「ニューロダイバージェント（神経多様性）」の略です。このモードでは、アプリがより落ち着いてシンプルになります。ステップごとに1つずつ作業し、画面の表示も少なく、終えると小さなごほうびが出ます。",
+    "Click to turn it on or off at any time. Your data is the same either way.": "クリックでいつでもオン・オフを切り替えられます。データはどちらでも同じです。"
+}
+
+JV17 = {
+'attended': '参加',
+'Nights on the showcase stage': 'ショーケースのステージに立った回数',
+'REDEEMED': '使用済み',
+'Spent on prizes': '景品に使った分',
+'Left to spend': '使える残り',
+'From showcase awards': 'ショーケース表彰から',
+'One prize in the draw. You will not know what it is until it lands.': '抽選の景品は1つ。何が出るかは出るまでお楽しみ。',
+'The universe is resting. One draw per week. Your next draw opens {when}.': '宇宙はお休み中です。抽選は週1回まで。次の抽選は{when}から。',
+"Spend your Yes-And points on a mystery prize. You don't pick it, the universe does. Your only job is to say yes.": 'イエス・アンド・ポイントをミステリー景品に使おう。選ぶのは宇宙、あなたの仕事はイエスと言うことだけ。',
+'Prize Draw · Improvazilla': 'プライズ抽選 · Improvazilla',
+'Studio Gokko presents': 'STUDIO GOKKO PRESENTS',
+'PRIZE DRAW': 'プライズ抽選',
+'Say yes, and draw!': '「イエス、アンド…」で引こう!',
+'IN THE DRAW': '抽選の景品',
+'Nothing in the draw yet. Go earn some points in a scene, then come back.': 'まだ景品は出せません。シーンでポイントを稼いでから戻ってきてください。',
+'NOT YET (KEEP SAYING YES)': 'まだ早い(イエスを言い続けよう)',
+'MY TICKETS': 'マイチケット',
+'Your Yes-And points can win a mystery prize. You say yes, the universe picks.': 'イエス・アンド・ポイントでミステリー景品が当たります。あなたはイエスと言うだけ、選ぶのは宇宙です。',
+'Already used': '使用済み',
+'Back to the stage': 'ステージに戻る',
+'Could not make the picture. Try Print instead.': '画像を作れませんでした。代わりに印刷をどうぞ。',
+'It will cost between {lo} and {hi} Yes-And points.': '{lo}〜{hi} イエス・アンド・ポイントかかります。',
+'It will cost {n} Yes-And points.': '{n} イエス・アンド・ポイントかかります。',
+'Lost the signal. Check My tickets before you draw again.': '電波が途切れました。もう一度引く前にマイチケットを確認してください。',
+'No take-backs. That is the rule of improv.': 'やり直しなし。それがインプロのルールです。',
+'Not enough points for a prize yet. Go earn some in a scene.': '景品にはまだポイントが足りません。シーンで稼いできましょう。',
+'Not yet': 'まだやめておく',
+'Print ticket': 'チケットを印刷',
+'Prize ticket': '景品チケット',
+'Ready to say yes?': 'イエスと言う準備はいい?',
+'Save ticket': 'チケットを保存',
+'Show this ticket to a Stage Manager to collect your prize.': 'このチケットをステージマネージャーに見せて景品を受け取ってください。',
+'The draw picks one prize you can afford. You do not get a say.': '抽選はあなたが手の届く景品から1つ選びます。あなたに選択権はありません。',
+'This account has no student record, so there is nothing to draw with. Switch to a student account.': 'このアカウントには生徒情報がないため、引けるものがありません。生徒アカウントに切り替えてください。',
+'USED': '使用済み',
+'View ticket': 'チケットを見る',
+'YES, AND... YOU WON!': 'イエス、アンド…当たり!',
+'YOUR TICKET': 'あなたのチケット',
+'Yes, and... draw!': 'イエス、アンド…引く!',
+'{n} more points to go': 'あと{n}ポイント',
+'{n} points': '{n}ポイント',
+'{n} prizes in the draw. You will not know which until it lands.': '抽選には{n}個の景品。何が出るかは出るまでお楽しみ。',
+}
+
+# Finances per-session table (2026-11-20)
+JV18 = {
+'From': '開始日',
+'To': '終了日',
+'SHOW': '表示',
+'Fees are paid per session, so expected = people who came × the session fee.': '料金はセッションごとの支払いです。見込み = 参加した人数 × セッション料金。',
+'Fee / session': '料金/セッション',
+'Attended': '出席',
+'Outstanding': '未回収',
+'Toggle sessions': 'セッションの表示切替',
+'Free': '無料',
+'Guests': 'ゲスト',
+'No sessions in this period.': 'この期間にセッションはありません。',
+}
+
+# Default-password guard (Phase 18.1, 2026-11-23)
+JV19 = {
+"— make it something only you know. At least 8 characters, with letters and numbers.": "— あなただけが知っているものに。8文字以上で、英字と数字を混ぜてください。",
+"That is the house password, and everyone knows it. Pick one only you know.": "それは劇場共通のパスワードで、みんな知っています。あなただけが知るものを選んでください。",
+"Password must mix letters and numbers, like a good ensemble.": "パスワードは英字と数字を混ぜてください。いいアンサンブルのように。",
+}
+
+# Stage Manager reset link (2026-11-23)
+JV20 = {
+"Send reset link": "リセットリンクを送る",
+"Send a reset link?": "リセットリンクを送りますか？",
+"We will email a one-time link to the address on file. It works for 24 hours, and only they will see it.": "登録のメールアドレスに、一度だけ使えるリンクを送ります。24時間有効で、本人にしか届きません。",
+"Reset link sent to": "リセットリンクを送信しました：",
+}
+
+# Prize Shelf / promotions maintainer (Phase 17.5, 2026-11-23)
+JV21 = {
+"Improvazilla — Prizes": "Improvazilla — プライズ",
+"Prizes": "プライズ",
+"PRIZE SHELF": "プライズ棚",
+"What your performers can win with their Yes-And points. They don’t pick, the universe does. You stock the shelf.": "パフォーマーがYes-Andポイントで当てられる景品です。選ぶのは本人ではなく宇宙。あなたは棚を整えるだけ。",
+"GOT A TICKET?": "チケットをお持ちですか？",
+"Type the code on it to see who won what, then mark it used.": "チケットのコードを入力すると、誰が何を当てたか確認でき、使用済みにできます。",
+"e.g. KQ7-M2P": "例：KQ7-M2P",
+"Ticket code": "チケットコード",
+"CHECK": "確認",
+"ON THE SHELF": "棚にあるもの",
+"ADD A PRIZE": "景品を追加",
+"NO PRIZES YET": "まだ景品がありません",
+"The shelf is bare. Add the first prize and give them something to say yes to.": "棚はからっぽです。最初の景品を追加して、イエスと言いたくなる理由を用意しましょう。",
+"Prize": "景品",
+"Cost": "必要ポイント",
+"How often": "頻度",
+"Left": "残り",
+"Status": "状態",
+"WHO WON WHAT": "誰が何を当てた？",
+"Newest first. Tickets are used at the desk.": "新しい順です。チケットは受付で使います。",
+"No wins yet. The first one is coming.": "まだ当選者はいません。最初の1人はもうすぐ。",
+"Performer": "パフォーマー",
+"Ticket": "チケット",
+"Won": "当選日",
+"Add Prize": "景品を追加",
+"Edit Prize": "景品を編集",
+"Prize name": "景品名",
+"e.g. A free drink at the next showcase": "例：次のショーケースでドリンク1杯無料",
+"Badge (the big words on the card, e.g. FREE DRINK)": "バッジ（カードの大きな文字。例：ドリンク無料）",
+"Cost in Yes-And points": "必要なYes-Andポイント",
+"Details": "詳細",
+"Icon": "アイコン",
+"How often can one performer win it?": "1人が当てられる回数は？",
+"Once each": "1人1回",
+"As often as they like": "何度でも",
+"In stock": "在庫数",
+"Leave empty for no limit.": "空欄なら無制限です。",
+"Save Prize": "景品を保存",
+"Cut this prize?": "この景品を削除しますか？",
+"leaves the shelf for good. Tickets already won stay valid.": "は棚から完全に外れます。すでに当選したチケットは有効なままです。",
+"No limit": "無制限",
+"{left} of {total} left": "残り {left} / {total}",
+"Not used yet": "未使用",
+"Used": "使用済み",
+"MARK USED": "使用済みにする",
+"UNDO": "取り消す",
+"Won by": "当選者：",
+"Used on": "使用日：",
+"Enter the code first.": "先にコードを入力してください。",
+}
+
+# ND student home entry (17.6)
+JV22 = {"Prize draw": "プライズ抽選"}
+
+JV23 = {
+    "Yes, and... you won: %(title)s!": "イエス、アンド…当選しました:%(title)s!",
+    "The universe said YES, AND...": "宇宙が「イエス、アンド…」と言いました",
+    "You pulled the lever of destiny and the scene partner of fate gave you: %(title)s (%(badge)s). It cost %(cost)s Yes-And points, which leaves you with %(balance)s. Your ticket code is %(code)s: show it to a Stage Manager to collect, or save and print the full ticket from Redeem points. Keep it as proof that you committed to the bit.": "運命のレバーを引いたら、運命のシーンパートナーが「%(title)s(%(badge)s)」をくれました。Yes-Andポイントを%(cost)s使って、残りは%(balance)sです。チケットコードは%(code)sです。ステージマネージャーに見せて受け取るか、ポイント交換ページからチケットを保存・印刷してください。ボケに全力で乗った証拠として大事にとっておいてくださいね。",
+    "You said yes to the draw, and the draw said yes right back.": "抽選に「イエス」と答えたら、抽選も「イエス」と返してくれました。",
+    "Show this ticket to a Stage Manager to collect your prize, or save and print it from Redeem points. Keep it as proof that you committed to the bit.": "このチケットをステージマネージャーに見せて賞品を受け取るか、ポイント交換ページから保存・印刷してください。ボケに全力で乗った証拠として大事にとっておいてくださいね。",
+    "Studio Gokko presents": "スタジオ・ゴッコ プレゼンツ",
+    "Your prize": "あなたの賞品",
+    "TICKET %(code)s": "チケット %(code)s",
+    "%(cost)s Yes-And points": "%(cost)s Yes-Andポイント",
+    "spent": "使用",
+    "%(balance)s left": "残り%(balance)s",
+    "Hi %(name)s,": "%(name)sさん、こんにちは。",
+    "Sent by %(brand)s.": "送信元:%(brand)s",
+    "there": "ご参加のみなさん"
+}
+
+JV24 = {"Not yet": "まだやめとく"}
+
+JV25 = {"Nothing to grab right now. Check back soon.": "いまはゲットできるものがありません。また見てね。", "Only one winner each time": "毎回、勝者は1人だけ", "Open now": "受付中", "No one has taken an exclusive trophy yet.": "限定トロフィーはまだ誰も獲得していません。", "Up for grabs": "ゲットのチャンス", "TROPHIES": "トロフィー", "UP FOR GRABS": "ゲットのチャンス", "RECENTLY TAKEN": "最近の獲得者"}
+
+JV26 = {"First Scene": "はじめてのシーン", "Accept your very first challenge": "はじめてのチャレンジを受ける", "First \"Yes, And…\"": "はじめての「イエス、アンド…」", "Submit your first challenge response": "はじめてチャレンジに回答する", "Scene Veteran": "シーンのベテラン", "Accept 5 challenges": "チャレンジを5回受ける", "Stage Regular": "ステージの常連", "Accept 10 challenges": "チャレンジを10回受ける", "Daredevil": "怖いもの知らず", "Accept 15 challenges": "チャレンジを15回受ける", "Unstoppable": "止まらない", "Accept 20 challenges": "チャレンジを20回受ける", "Crowd Pleaser": "客席を沸かせる人", "Win your first challenge": "はじめてチャレンジに勝つ", "Five-Time Champion": "5回優勝", "Win 5 challenges": "チャレンジに5回勝つ", "Decathlon Victor": "10回優勝", "Win 10 challenges": "チャレンジに10回勝つ", "Fifteen-Laurel Star": "月桂冠15個のスター", "Win 15 challenges": "チャレンジに15回勝つ", "Grand Champion": "グランドチャンピオン", "Win 20 challenges": "チャレンジに20回勝つ", "Crowd Favorite": "みんなのお気に入り", "Get 10 favorites on your responses": "回答に「お気に入り」を10個もらう", "Social Butterfly": "社交の蝶", "Rate 5 different challenges": "5つの別々のチャレンジを評価する", "Iron Will": "鉄の意志", "Respond within 10 seconds of accepting": "受けてから10秒以内に回答する", "Rising Star": "ライジングスター", "Earn 50 points over time": "累計で50ポイントをためる", "Improv Adept": "インプロの達人", "Earn 150 points over time": "累計で150ポイントをためる", "Improv Master": "インプロのマスター", "Earn 300 points over time": "累計で300ポイントをためる", "Curtain Up": "開幕", "Attend your very first class": "はじめてのクラスに出る", "Regular Cast Member": "レギュラーキャスト", "Attend 10 classes": "クラスに10回出る", "Ensemble Backbone": "アンサンブルの背骨", "Attend 25 classes": "クラスに25回出る", "Half-Century Hero": "50回のヒーロー", "Attend 50 classes": "クラスに50回出る", "Centurion of the Stage": "ステージの百人隊長", "Attend 100 classes": "クラスに100回出る", "Hot Streak": "絶好調", "Attend 6 sessions of a class in a row": "同じクラスに6回連続で出る", "On a Roll": "波に乗ってる", "Attend 9 sessions of a class in a row": "同じクラスに9回連続で出る", "Unmissable": "見逃せない人", "Attend 12 sessions of a class in a row": "同じクラスに12回連続で出る", "Clockwork Cast": "時計仕掛けのキャスト", "Attend 14 sessions of a class in a row": "同じクラスに14回連続で出る", "Iron Attendance": "鉄の皆勤", "Miss no class for 3 months": "3か月間、1回も休まない", "Perfect Attendance": "パーフェクト出席", "Attend every class in a term without missing a single session": "1学期のクラスを1回も休まず全部出る", "Opening Night": "初日", "Attend your first showcase": "はじめてのショーケースに出る", "Showcase Trio": "ショーケース・トリオ", "Attend 3 sessions in a row in a showcase unit": "ショーケースのユニットで3回連続で出る", "Showcase Regular": "ショーケースの常連", "Attend 5 showcases": "ショーケースに5回出る", "Showcase Headliner": "ショーケースのヘッドライナー", "Attend 10 showcases": "ショーケースに10回出る", "Showcase Legend": "ショーケースの伝説", "Attend 20 showcases": "ショーケースに20回出る", "Early Bird": "早起きの鳥", "Be the first to sign up for a showcase": "ショーケースに一番乗りで申し込む", "First Responder": "ファーストレスポンダー", "Send the first response to a new challenge": "新しいチャレンジに一番に回答する", "Challenge Champion": "チャレンジ王", "Win a challenge with the most votes": "最多票でチャレンジに勝つ", "Front Row": "最前列", "Be the first to check in to a class session": "クラスに一番乗りでチェックインする", "Trophies": "トロフィー", "Every trophy students can earn, what it takes, and the points it pays. Read-only.": "生徒がもらえるトロフィーの一覧です。条件とポイントも載っています。閲覧のみ。", "Open trophies": "だれでも狙えるトロフィー", "Exclusive trophies": "限定トロフィー", "One winner each time. Anyone can win them again at the next showcase, challenge or class.": "毎回、勝者は1人だけ。次のショーケース、チャレンジ、クラスでまた誰でも狙えます。", "Trophy": "トロフィー", "How to earn it": "もらい方", "Points": "ポイント", "Earned once each": "各1回だけ", "Won again every time": "毎回もらえる", "Recent winners": "最近の勝者", "No exclusive winners yet.": "限定トロフィーの勝者はまだいません。"}
+
+JV27 = {"Improvazilla — Trophies": "Improvazilla — トロフィー"}
+
+JV28 = {"CHECK IN": "チェックイン", "Ask your teacher for the code on their screen.": "先生の画面に出ているコードを聞いてね。", "CLASS CODE": "クラスコード", "Check in": "チェックインする", "4-digit class code": "4桁のクラスコード", "You are in! Welcome to the stage.": "入場完了！ステージへようこそ。", "FRONT ROW! You were first through the door.": "最前列！いちばん乗りです。", "You are already checked in.": "もうチェックイン済みです。", "That code is not right. {n} tries left.": "コードが違います。あと{n}回。", "Too many wrong codes. Ask your teacher to check you in.": "間違いが続きました。先生にチェックインしてもらってください。", "Your teacher marked you absent. Ask them to change it.": "先生が欠席にしています。変更をお願いしてください。", "Check-in is closed for this class.": "このクラスのチェックインは終了しました。", "Show class code": "クラスコードを表示", "Hide code": "コードを隠す", "Could not load the code.": "コードを読み込めませんでした。", "Students type this in to check themselves in. It works from 15 minutes before class until 15 minutes after it ends.": "生徒はこれを入力して自分でチェックインします。開始15分前から終了15分後まで使えます。", "Self check-in": "セルフチェックイン"}
+
+JV29 = {"Check in to class": "クラスにチェックイン", "Checked in": "チェックイン完了", "Code shown": "コードを表示しました"}
+
+TRANSLATIONS = {**JA, **JB, **JC, **JD, **JE, **JF, **JG, **JH, **JI, **JJ, **JK, **JL, **JM, **JN, **JO, **JP, **JQ, **JR, **JS, **JT, **JU, **JV, **JW, **JX, **JY, **JZ, **JV2, **JV3, **JV4, **JV5, **JV6, **JV7, **JV8, **JV9, **JV10, **JV11, **JV12, **JV13, **JV14, **JV15, **JV16, **JV17, **JV18, **JV19, **JV20, **JV21, **JV22, **JV23, **JV24, **JV25, **JV26, **JV27, **JV28, **JV29}

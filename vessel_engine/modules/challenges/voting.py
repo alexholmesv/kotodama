@@ -78,6 +78,8 @@ def resolve(tenant: dict, challenge_id: str, force: bool = False) -> dict | None
     names = ', '.join(w['student_name'] for w in winners)
     execute(f"UPDATE {p}_challenges SET is_resolved = 1, is_active = 0, winner_email = ?, winner_name = ? WHERE id = ?",
             (winners[0]['student_email'], names, challenge_id), db=db)
+    from vessel_engine.modules.trophy_scheme.exclusive import on_challenge_resolved  # Challenge Champion (no-op if off)
+    on_challenge_resolved(tenant, challenge_id, [w['student_email'] for w in winners])
     return {'challenge_id': challenge_id, 'winner_email': winners[0]['student_email'], 'winner_name': names,
             'points_awarded': points, 'response': winners[0],
             'winners': [{'email': w['student_email'], 'name': w['student_name']} for w in winners]}

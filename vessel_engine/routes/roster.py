@@ -19,6 +19,7 @@ import bcrypt
 
 from flask import abort, g, jsonify, redirect, request, url_for
 
+from extensions import limiter
 from database import fetch_one, get_platform_db, revive_soft_deleted_person
 from shared_backend.services.tenant_service import get_tenant_config
 from shared_backend.utils.parsers import parse_bulk_upload_file
@@ -737,6 +738,67 @@ def api_person_request_password_change():
         return jsonify({"ok": False, "error": "user_id required"}), 400
     update_client_extended(g.tenant, user_id, password_change_requested=1)
     return jsonify({"ok": True})
+
+
+@vessel_bp.route('/api/person/send-reset-link', methods=['POST'])
+@limiter.limit("30 per hour")
+@require_sm_access
+def api_person_send_reset_link():
+    """Email a one-time password-reset link to a member's address on file.
+
+    The only way to reset a password on vessels with no public forgot-password
+    route (see vessel_engine/password_reset.py). The Stage Manager never sees the
+    link or the token: it goes straight to the member's own inbox.
+
+    Args (JSON body):
+        person_id / user_id (str): the member's {prefix}_clients id.
+
+    Rules: needs an email on file; owners are never reset here; only an owner may
+    reset a Stage Manager (same rule as creating one).
+    """
+    from vessel_engine.password_reset import MANUAL_RESET_TTL_MINUTES, issue_reset_token, mask_email
+
+    data = request.get_json(silent=True) or {}
+    user_id = (data.get('person_id') or data.get('user_id') or '').strip()
+    if not user_id:
+        return jsonify({"ok": False, "error": "person_id required"}), 400
+    client = get_client(g.tenant, user_id)
+    if not client:
+        return jsonify({"ok": False, "error": "Nobody by that name on this roster."}), 404
+    email = (client.get('email') or '').strip()
+    if not email:
+        return jsonify({"ok": False, "error": "No email on file for this person, so there is nowhere to send the link."}), 400
+
+    person = fetch_one(
+        "SELECT id, full_name, email FROM persons "
+        "WHERE LOWER(email) = LOWER(?) AND is_active = 1 AND role != 'kotodama_admin'", (email,))
+    identity = person and fetch_one(
+        "SELECT identity_type FROM identities WHERE person_id = ? AND tenant_slug = ?",
+        (person['id'], g.tenant['vessel_slug']))
+    if not identity:
+        return jsonify({"ok": False, "error": "This person has no login on this vessel yet."}), 404
+    kind = identity['identity_type']
+    if kind not in {'student', 'teacher', 'stage_manager'}:
+        return jsonify({"ok": False, "error": "Owner passwords are not reset from here."}), 403
+    if not _may_assign_identity(kind):
+        return jsonify({"ok": False, "error": "Only the vessel owner can reset a Stage Manager."}), 403
+
+    raw = issue_reset_token(person['id'], MANUAL_RESET_TTL_MINUTES)
+    try:
+        vessel_config = get_tenant_config(g.tenant)
+    except Exception:
+        vessel_config = None
+    from vessel_engine.password_reset import send_reset_email
+    sent = send_reset_email(g.tenant, person, f"{request.scheme}://{request.host}/reset-password/{raw}",
+                            MANUAL_RESET_TTL_MINUTES, vessel_config)
+    ae, an, ar = _actor()
+    log_action(g.tenant, ae, an, ar, 'password_reset_link_sent',
+               f'Sent reset link to {person["email"]}', request.remote_addr)
+    if not sent:
+        from shared_backend.services import email_service
+        return jsonify({"ok": False, "error": "The email did not go out. Try again in a moment.",
+                        "detail": email_service.last_send_error or ""}), 502
+    return jsonify({"ok": True, "sent_to": mask_email(person['email'])})
 
 
 @vessel_bp.route('/api/person/bulk-upload', methods=['POST'])

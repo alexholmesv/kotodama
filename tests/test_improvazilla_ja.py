@@ -23,7 +23,7 @@ def test_mo_is_compiled_and_translates():
 def test_brand_names_stay_in_english():
     cat = read_mo(open(os.path.join(JA, 'messages.mo'), 'rb'))
     assert cat.get('Improvazilla').string == 'Improvazilla'
-    assert cat.get('TOKYO COMEDY STORE PRESENTS').string == 'TOKYO COMEDY STORE PRESENTS'
+    assert cat.get('STUDIO GOKKO PRESENTS').string == 'STUDIO GOKKO PRESENTS'
 
 
 def test_every_template_string_is_in_catalog():
@@ -69,8 +69,25 @@ def test_preview_redirect_rules():
     assert pr('teacher', '/backstage/finances') == '/ensemble-room'
     assert pr('teacher', '/performers') == '/ensemble-room' and pr('teacher', '/') == '/ensemble-room'
     assert pr('student', '/profile') is None and pr('student', '/ensemble-room') == '/profile'
+    assert pr('student', '/redeem-points') is None          # Prize Draw is a student page (Profile card links to it)
+    assert pr('teacher', '/redeem-points') == '/ensemble-room'
     assert pr('student', '/api/anything') is None and pr('student', '/set-locale') is None
     assert pr('stage_manager', '/backstage/finances') is None and pr('', '/performers') is None
+
+
+def test_every_teacher_sidebar_link_opens_in_teacher_preview():
+    """Regression: 'Open attendance' bounced back to the Ensemble Room because /attendance was not allowed."""
+    import re
+    from vessel_engine.routes._helpers import preview_redirect as pr
+    root = Path(__file__).resolve().parent.parent / 'instances/improvazilla/templates'
+    sb = (root / 'partials/_sidebar.html').read_text()
+    block = sb.split("im-navgroup--performance", 1)[1].split("im-navgroup--stage", 1)[0]
+    links = re.findall(r'href="(/[a-z0-9/_-]+)"', block)
+    assert '/attendance' in links
+    for href in links:
+        assert pr('teacher', href) is None, href
+    room = (root / 'ensemble_room.html').read_text()
+    assert pr('teacher', re.search(r'href="(/attendance)"', room).group(1)) is None
 
 
 def test_finance_access_is_hidden_while_previewing_teacher_or_student():

@@ -119,6 +119,55 @@ MODULES = {
         "gated": False,
         "core": True,
     },
+    "showcases": {
+        "name": "Showcases",
+        "description": (
+            "Showcase units per class, attendance-based eligibility, showcase "
+            "sign-up, and streak/eligibility points"
+        ),
+        # Phase 16 (2026-11-19). Built for Improvazilla; only offered to the
+        # performing_arts_school archetype. Existing Improvazilla vessels need
+        # `python scripts/enable_module.py improvazilla showcases` (local + production).
+        "archetypes": ["performing_arts_school"],
+        "default_enabled": True,
+        "gated": True,
+    },
+    "promotions": {
+        "name": "Promotions",
+        "description": (
+            "Staff-defined prizes that students win with Yes-And points on a random draw; "
+            "winners get a ticket they can save or print"
+        ),
+        # Phase 17 (2026-11-20). Built for Improvazilla; only offered to the
+        # performing_arts_school archetype. Existing Improvazilla vessels need
+        # `python scripts/enable_module.py improvazilla promotions` (local + production).
+        "archetypes": ["performing_arts_school"],
+        "default_enabled": True,
+        "gated": True,
+    },
+    "trophy_scheme": {
+        "name": "Trophy scheme",
+        "description": (
+            "Points-bearing trophy catalog: classes, streaks, Iron Attendance, showcases and "
+            "challenges, each awarded once; replaces the classic trophy loop on that vessel"
+        ),
+        # Phase 18.2/18.3 (2026-11-23). Built for Improvazilla; only offered to the
+        # performing_arts_school archetype. Existing Improvazilla vessels need
+        # `python scripts/enable_module.py improvazilla trophy_scheme` (local + production);
+        # enabling takes a one-time baseline so nobody is back-paid for past progress.
+        "archetypes": ["performing_arts_school"],
+        "default_enabled": True,
+        "gated": True,
+    },
+    "self_checkin": {
+        "name": "Self check-in",
+        "description": "Students check themselves in to class with a teacher-shown 4-digit code, inside a window around class time",
+        # Phase 18.7 (2026-11-24). Improvazilla only. Existing vessels need
+        # `python scripts/enable_module.py improvazilla self_checkin` (local + production).
+        "archetypes": ["performing_arts_school"],
+        "default_enabled": True,
+        "gated": True,
+    },
     "shows": {
         "name": "Shows",
         "description": "Show scheduling, cast assignment, and ticket tiers",
