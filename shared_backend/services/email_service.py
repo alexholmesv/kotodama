@@ -118,6 +118,9 @@ def get_resend(vessel_config: dict | None = None):
 last_send_error: str | None = None
 
 
+from vessel_engine.test_accounts import is_configured_test_email  # noqa: E402
+
+
 def _redirect_target() -> str:
     """Staging safety net: when EMAIL_REDIRECT_TO is set, EVERY email goes to that one address.
 
@@ -181,6 +184,12 @@ def _send(to: str, subject: str, html: str, vessel_config: dict | None = None) -
     if redirect and to.strip().lower() != redirect.lower():
         subject = f"[staging → {to}] {subject}"
         to = redirect
+    elif is_configured_test_email(to):
+        # Registered test account (TEST_ACCOUNT_EMAILS): its mail always lands in the manager's inbox.
+        target = os.environ.get('TEST_ACCOUNT_REDIRECT_TO', 'alexander.holmes@gmail.com').strip()
+        if target and to.strip().lower() != target.lower():
+            subject = f"[test account → {to}] {subject}"
+            to = target
     # Resolve any owner-alias address to the real deliverable address
     to = _resolve_recipient(to)
 

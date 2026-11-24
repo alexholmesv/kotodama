@@ -41,3 +41,17 @@ def test_failure_records_its_cause(monkeypatch):
     monkeypatch.setattr(es, 'get_resend', lambda cfg=None: _Resend())
     assert es._send('a@b.test', 'S', '<p>x</p>') is True
     assert es.last_send_error is None
+
+
+def test_registered_test_account_mail_goes_to_the_manager_inbox(monkeypatch):
+    fake = _Resend()
+    monkeypatch.setattr(es, 'get_resend', lambda cfg=None: fake)
+    monkeypatch.delenv('SMTP_SERVER', raising=False)
+    monkeypatch.delenv('EMAIL_REDIRECT_TO', raising=False)
+    monkeypatch.delenv('TEST_ACCOUNT_REDIRECT_TO', raising=False)
+    monkeypatch.setenv('TEST_ACCOUNT_EMAILS', 'owner@school.test')
+    es._send('owner@school.test', 'Reset', '<p>x</p>')
+    assert fake.sent[0]['to'] == ['alexander.holmes@gmail.com']
+    assert 'owner@school.test' in fake.sent[0]['subject']
+    es._send('student@school.test', 'Reset', '<p>x</p>')
+    assert fake.sent[1]['to'] == ['student@school.test']

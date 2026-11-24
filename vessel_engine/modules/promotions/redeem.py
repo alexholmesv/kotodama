@@ -12,6 +12,7 @@ from datetime import datetime, timedelta
 from vessel_engine.db._helpers import _db, _p
 from vessel_engine.modules.promotions import db as pdb
 from vessel_engine.modules.promotions.config import DRAW_COOLDOWN_DAYS, LIMIT_ONCE, TEST_EMAIL_DOMAINS
+from vessel_engine.test_accounts import is_configured_test_email
 
 
 class RedeemError(Exception):
@@ -49,10 +50,10 @@ def _balance(tenant: dict, client_id: str) -> int:
 
 
 def is_test_account(tenant: dict, client_id: str) -> bool:
-    """Test students (email on a reserved test domain) are exempt from the weekly limit."""
+    """Test students (email on a reserved test domain, or listed in TEST_ACCOUNT_EMAILS) skip the weekly limit."""
     row = _db(tenant).execute(f"SELECT email FROM {_p(tenant)}_clients WHERE id = ?", (client_id,)).fetchone()
     email = ((row[0] if row else "") or "").strip().lower()
-    return any(email.endswith("@" + domain) for domain in TEST_EMAIL_DOMAINS)
+    return any(email.endswith("@" + domain) for domain in TEST_EMAIL_DOMAINS) or is_configured_test_email(email)
 
 
 def draw_status(tenant: dict, client_id: str) -> dict:
