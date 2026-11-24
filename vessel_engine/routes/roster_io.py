@@ -22,8 +22,8 @@ from vessel_engine.routes import vessel_bp
 from vessel_engine.routes._helpers import _actor
 
 EXPORT_HEADERS = ["Name", "Email", "Identity", "Role Type", "Status", "Volunteer", "Classes"]
-TEMPLATE_HEADERS = ["name", "email", "identity", "role_type", "password"]
-TEMPLATE_EXAMPLE = ["Taro Yamada", "taro@example.com", "student", "Patron", ""]
+TEMPLATE_HEADERS = ["name", "email", "identity", "role_type", "password", "meetup_alias"]
+TEMPLATE_EXAMPLE = ["Taro Yamada", "taro@example.com", "student", "Patron", "", "taro_y"]
 XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 _FORMULA_LEAD = ("=", "+", "-", "@", "\t", "\r")

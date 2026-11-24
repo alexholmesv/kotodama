@@ -875,4 +875,6 @@ JV28 = {"CHECK IN": "チェックイン", "Ask your teacher for the code on thei
 
 JV29 = {"Check in to class": "クラスにチェックイン", "Checked in": "チェックイン完了", "Code shown": "コードを表示しました"}
 
-TRANSLATIONS = {**JA, **JB, **JC, **JD, **JE, **JF, **JG, **JH, **JI, **JJ, **JK, **JL, **JM, **JN, **JO, **JP, **JQ, **JR, **JS, **JT, **JU, **JV, **JW, **JX, **JY, **JZ, **JV2, **JV3, **JV4, **JV5, **JV6, **JV7, **JV8, **JV9, **JV10, **JV11, **JV12, **JV13, **JV14, **JV15, **JV16, **JV17, **JV18, **JV19, **JV20, **JV21, **JV22, **JV23, **JV24, **JV25, **JV26, **JV27, **JV28, **JV29}
+JV30 = {"Upload an .xlsx or .csv file. Columns: name, email (both required), identity (student / teacher / stage_manager), role_type, password, meetup_alias (all optional). A meetup_alias links the person to their Meetup sign-ups right away. Older .xls files must be saved as .xlsx first.": "アップロードするのは.xlsxまたは.csvファイルです。列:name、email(どちらも必須)、identity(student / teacher / stage_manager)、role_type、password、meetup_alias(いずれも任意)。meetup_aliasを入れると、その人がMeetupの申込みとすぐに紐づきます。古い.xlsファイルは、先に.xlsxで保存し直してください。"}
+
+TRANSLATIONS = {**JA, **JB, **JC, **JD, **JE, **JF, **JG, **JH, **JI, **JJ, **JK, **JL, **JM, **JN, **JO, **JP, **JQ, **JR, **JS, **JT, **JU, **JV, **JW, **JX, **JY, **JZ, **JV2, **JV3, **JV4, **JV5, **JV6, **JV7, **JV8, **JV9, **JV10, **JV11, **JV12, **JV13, **JV14, **JV15, **JV16, **JV17, **JV18, **JV19, **JV20, **JV21, **JV22, **JV23, **JV24, **JV25, **JV26, **JV27, **JV28, **JV29, **JV30}
