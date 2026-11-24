@@ -489,20 +489,37 @@
               {% set rune_cfg = t._config %}
               {% include '_rune_toggles.html' %}
 
-              <!-- Feature runes -->
-              {% if t._config.get('features') %}
+              <!-- Feature runes: every module the registry offers this vessel's archetype, plus any flag already stored -->
               {% set core_features = ['wealth_tapestry','client_crud'] %}
+              {% set cfg_features = t._config.get('features', {}) %}
+              {% set rune_rows = [] %}
+              {% for module_id, m in modules.items() %}
+                {% if t.elemental_affinity in m.archetypes or module_id in cfg_features %}
+                  {% set _ = rune_rows.append((module_id, m.name, cfg_features.get(module_id, false), m.description or '', module_id in cfg_features)) %}
+                {% endif %}
+              {% endfor %}
+              {% for feat, state in cfg_features.items() %}
+                {% if feat not in modules %}
+                  {% set _ = rune_rows.append((feat, feat | replace('_', ' ') | title, state, '', true)) %}
+                {% endif %}
+              {% endfor %}
+              {% if rune_rows %}
               <div>
                 <p class="label" style="margin-bottom:10px;">Feature Runes</p>
-                {% for feat, state in t._config.features.items() %}
+                {% for feat, fname, state, fdesc, known in rune_rows %}
                 <div class="flex items-center justify-between py-3"
                      style="border-bottom:1px solid var(--line);">
-                  <div>
+                  <div style="padding-right:12px;">
                     <span style="font-size:14px; color:{% if feat in core_features %}var(--ink-mid){% else %}var(--ink-0){% endif %};">
-                      {{ feat | replace('_', ' ') | title }}
+                      {{ fname }}
                     </span>
                     {% if feat in core_features %}
                       <span class="label" style="margin-left:6px; vertical-align:middle;">· core</span>
+                    {% elif not known %}
+                      <span class="label" style="margin-left:6px; vertical-align:middle;">· not set up yet</span>
+                    {% endif %}
+                    {% if fdesc and feat not in core_features %}
+                      <p class="caption" style="margin-top:3px;">{{ fdesc }}</p>
                     {% endif %}
                   </div>
                   <label class="switch-wrap shrink-0 {% if feat in core_features %}opacity-40 pointer-events-none{% endif %}">
@@ -514,6 +531,7 @@
                   </label>
                 </div>
                 {% endfor %}
+                <p class="caption" style="margin-top:8px;">Switching a module on sets up its tables when you save. Switching it off hides it and keeps its data.</p>
               </div>
               {% endif %}
 

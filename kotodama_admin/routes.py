@@ -159,6 +159,32 @@ def _core_runes_from_form(form) -> dict:
     }
 
 
+def _activate_module(tenant: dict, config: dict, module_id: str) -> dict:
+    """Set up one module on an existing vessel: run its migrations, return its default settings.
+
+    Mirrors scripts/enable_module.py so the Runes dialog and the CLI do the same thing.
+    Raises if the module is unknown or its migrations fail (the caller keeps it switched off).
+
+    Args:
+        tenant: vessel row dict (needs vessel_slug, schema_prefix, vessel_db_path)
+        config: the vessel's current Runes (existing keys are never overwritten)
+        module_id: registry module id
+
+    Returns:
+        DEFAULT_CONFIG entries the vessel's Runes do not have yet (to be merged by the caller).
+    """
+    import importlib
+    from flask import current_app
+    module = importlib.import_module(f'vessel_engine.modules.{module_id}')
+    if not hasattr(module, 'DEFAULT_CONFIG') or not hasattr(module, 'run_migrations'):
+        raise ValueError('module has no DEFAULT_CONFIG or run_migrations')
+    # run_migrations() caches DB connections on Flask's request-scoped `g`; a nested app
+    # context keeps that cache away from the rest of this request.
+    with current_app.app_context():
+        module.run_migrations(dict(tenant))
+    return {k: v for k, v in module.DEFAULT_CONFIG.items() if k not in config}
+
+
 @admin_bp.route('/conjure/scan-seed', methods=['POST'])
 @require_kamisama
 def scan_seed_backup():
@@ -669,13 +695,33 @@ def inscribe_runes(slug):
         # Rebuild feature flags from checkboxes
         existing_features = config.get('features', {})
         features = {key: (f'feature_{key}' in request.form) for key in existing_features}
+        # A module this vessel has no flag for yet may only be switched on if the registry offers it
+        # to the vessel's archetype (never trust which boxes the browser happened to submit).
+        archetype = tenant.get('elemental_affinity')   # create_tenant() stores the archetype here
         for field in request.form:
-            if field.startswith('feature_') and field[8:] not in features:
-                features[field[8:]] = True
+            module_id = field[8:]
+            if not field.startswith('feature_') or module_id in features:
+                continue
+            meta = MODULES.get(module_id)
+            if meta and archetype in meta.get('archetypes', []) and module_id not in CORE_FEATURES:
+                features[module_id] = True
 
         # Force core features on regardless of form submission state
         for core in CORE_FEATURES:
             features[core] = True
+
+        # Modules switched ON here need their schema and default settings set up first
+        # (same steps as scripts/enable_module.py). If that fails the module stays off.
+        newly_on = [m for m, on in features.items()
+                    if on and not existing_features.get(m) and m not in CORE_FEATURES and m in MODULES]
+        module_defaults, enabled_now, failed_modules = {}, [], []
+        for module_id in newly_on:
+            try:
+                module_defaults.update(_activate_module(tenant, config, module_id))
+                enabled_now.append(module_id)
+            except Exception as exc:
+                features[module_id] = False
+                failed_modules.append((module_id, str(exc)))
 
         # Save API keys — blank keeps existing, "clear" checkbox removes
         existing_keys = config.get('api_keys', {})
@@ -708,6 +754,7 @@ def inscribe_runes(slug):
                 api_keys.pop(key, None)
 
         update_tenant_config(slug, {
+            **module_defaults,
             **core_runes,
             'features': features,
             'api_keys': api_keys,
@@ -716,10 +763,15 @@ def inscribe_runes(slug):
             actor_email=get_audit_actor(g.current_person),
             action='inscribe_runes',
             tenant_slug=slug,
-            details=f'core_runes={json.dumps(core_runes)} features={json.dumps(features)} api_keys={list(api_keys.keys())}',
+            details=(f'core_runes={json.dumps(core_runes)} features={json.dumps(features)} '
+                     f'api_keys={list(api_keys.keys())} modules_enabled={enabled_now}'),
             ip_address=request.remote_addr,
         )
         flash(f'Runes inscribed for "{tenant["name"]}".', 'success')
+        if enabled_now:
+            flash('Modules switched on: ' + ', '.join(enabled_now) + '.', 'success')
+        for module_id, reason in failed_modules:
+            flash(f'Module "{module_id}" could not be enabled and stays off: {reason[:200]}', 'error')
         return redirect(url_for('admin.scrying_pool'))
 
     # One Runes editor only: the Scrying Pool dialog. Old links land there with the dialog open.
