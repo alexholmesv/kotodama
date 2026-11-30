@@ -103,6 +103,7 @@ def test_summon_route_emails_link_and_shows_no_credential(
 ):
     tenant, _ = provisioned_vessel
     sent = []
+    monkeypatch.setenv('BASE_DOMAIN', 'kotodamaapp.com')
     monkeypatch.setattr(email_service, '_send', lambda to, subj, html, cfg=None: sent.append(html) or True)
     res = authed_admin_client.post(
         f"/test_admin/vessels/{tenant['vessel_slug']}/summon-owner",
@@ -111,7 +112,7 @@ def test_summon_route_emails_link_and_shows_no_credential(
     )
     assert res.status_code == 200
     assert len(sent) == 1
-    assert f"https://{tenant['subdomain']}/reset-password/" in sent[0]
+    assert "https://testschool.kotodamaapp.com/reset-password/" in sent[0]
     assert 'Temporary Password' not in sent[0]
     assert 'One-Time Credential' not in res.get_data(as_text=True)
     assert _person(OWNER_EMAIL)['reset_token']

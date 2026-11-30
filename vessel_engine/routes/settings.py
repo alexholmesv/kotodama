@@ -24,6 +24,9 @@ from shared_backend.services.tenant_service import get_tenant_config
 from vessel_engine.auth import require_vessel_auth
 from vessel_engine.password_policy import check_new_password
 from vessel_engine.context import get_superadmin_emails, is_superadmin_email, _build_bigyes_context
+from vessel_engine.db.owner_clients import ensure_demo_member
+from vessel_engine.db._helpers import _table_exists
+from vessel_engine.db.attendance_history import sessions_attended
 from vessel_engine.db.profile_points import profile_points
 from vessel_engine.db import (
     get_activity_log,
@@ -48,6 +51,7 @@ from vessel_engine.modules.shows.db import get_shows
 from vessel_engine.renderer import render_vessel_template
 from vessel_engine.routes import vessel_bp
 from vessel_engine.routes._helpers import _actor, _can_switch_view
+from vessel_engine.test_accounts import is_demo_owner
 
 # ---------------------------------------------------------------------------
 # Role-switch constants
@@ -259,6 +263,7 @@ def switch_role(role):
         session_import().pop('vessel_active_role', None)
     else:
         session_import()['vessel_active_role'] = role
+    _sync_demo_member(role)
     return redirect(ROLE_REDIRECT.get(role, '/dashboard'))
 
 
@@ -283,7 +288,14 @@ def switch_view(role):
     # Provision / sync the owner's vessel client record for the target role
     if g.current_person:
         _ensure_owner_client(g.tenant, g.current_person, role)
+    _sync_demo_member(role)
     return redirect(ROLE_REDIRECT.get(role, '/dashboard'))
+
+
+def _sync_demo_member(role: str) -> None:
+    """On every view switch, re-enrol the demo owner so classes created since the last switch are included."""
+    if is_demo_owner(g.current_person, g.current_identity):
+        ensure_demo_member(g.tenant, g.current_person, role)
 
 
 def session_import():
@@ -453,11 +465,7 @@ def profile():
     challenges_wins = 0
     shifts_claimed = 0
     if student_id:
-        row = fetch_one(
-            f"SELECT COUNT(*) AS n FROM {p}_attendance WHERE client_id = ?",
-            (student_id,), db=db
-        )
-        attendance_count = row['n'] if row else 0
+        attendance_count = sessions_attended(g.tenant, student_id) if _table_exists(db, f"{p}_attendance") else 0
 
         row = fetch_one(
             f"SELECT COUNT(*) AS n FROM {p}_challenge_responses WHERE student_email = ?",

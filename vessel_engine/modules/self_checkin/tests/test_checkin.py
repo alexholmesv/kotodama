@@ -1,4 +1,4 @@
-"""Self check-in (18.7) + Front Row (18.8): window, code, enrolment, once only, override, lockout, first wins."""
+"""Self check-in (18.7) + Front Row (18.8): window, code, walk-ins, once only, override, lockout, first wins."""
 import uuid
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -86,11 +86,60 @@ def test_window_edges(world, hh, mm, expected):
         assert svc.check_in(tenant, s, class_id, code(tenant, class_id), now=at(hh, mm))["class_id"] == class_id
 
 
-def test_not_enrolled_is_refused(world):
+def test_walk_in_counts_for_that_session_only(world):
+    from vessel_engine.db import _db, _p
+    from vessel_engine.db.attendance_history import sessions_attended
+    from vessel_engine.db.attendance_state import get_attendance_for_day
+    tenant, class_id, student, points = world
+    s = student(enrolled=False)
+    res = svc.check_in(tenant, s, class_id, code(tenant, class_id), now=at(19, 30))
+    assert res["points_delta"] == 1 and get_attendance_for_day(tenant, class_id, DAY)[s] == "present"
+    assert sessions_attended(tenant, s) == 1
+    enrolled = _db(tenant).execute(f"SELECT COUNT(*) FROM {_p(tenant)}_enrollments WHERE client_id = ?", (s,)).fetchone()[0]
+    assert enrolled == 0
+
+
+def test_walk_in_never_takes_front_row(world):
+    from vessel_engine.modules.trophy_scheme import exclusive as ex
     tenant, class_id, student, _ = world
+    walker, regular = student(enrolled=False), student()
+    first = svc.check_in(tenant, walker, class_id, code(tenant, class_id), now=at(19, 20))
+    second = svc.check_in(tenant, regular, class_id, code(tenant, class_id), now=at(19, 25))
+    assert first["front_row"] is False and second["front_row"] is True
+    assert not ex.counts_for(tenant, walker)
+
+
+def test_a_test_account_checking_in_first_does_not_block_front_row(world, monkeypatch):
+    from vessel_engine.db import _db, _p
+    tenant, class_id, student, _ = world
+    tester, regular = student(), student()
+    email = _db(tenant).execute(f"SELECT email FROM {_p(tenant)}_clients WHERE id = ?", (tester,)).fetchone()[0]
+    monkeypatch.setenv("TEST_ACCOUNT_EMAILS", email)
+    assert svc.check_in(tenant, tester, class_id, code(tenant, class_id), now=at(19, 20))["front_row"] is False
+    assert svc.check_in(tenant, regular, class_id, code(tenant, class_id), now=at(19, 25))["front_row"] is True
+
+
+def test_walk_in_still_needs_the_right_code(world):
+    tenant, class_id, student, _ = world
+    real = code(tenant, class_id)
     with pytest.raises(svc.CheckInError) as e:
-        svc.check_in(tenant, student(enrolled=False), class_id, code(tenant, class_id), now=at(19, 30))
-    assert e.value.code == svc.NOT_ENROLLED
+        svc.check_in(tenant, student(enrolled=False), class_id, "0000" if real != "0000" else "1111", now=at(19, 30))
+    assert e.value.code == svc.WRONG_CODE
+
+
+def test_stopped_class_and_unknown_student_are_refused(world):
+    from vessel_engine.db import _db, _p
+    tenant, class_id, student, _ = world
+    s, secret = student(enrolled=False), code(tenant, class_id)
+    with pytest.raises(svc.CheckInError) as e:
+        svc.check_in(tenant, "nobody", class_id, secret, now=at(19, 30))
+    assert e.value.code == svc.NOT_AVAILABLE
+    _db(tenant).execute(f"UPDATE {_p(tenant)}_classes SET is_active = 0 WHERE id = ?", (class_id,))
+    _db(tenant).commit()
+    with pytest.raises(svc.CheckInError) as e:
+        svc.check_in(tenant, s, class_id, secret, now=at(19, 30))
+    assert e.value.code == svc.NOT_AVAILABLE
+    assert svc.open_classes(tenant, s, now=at(19, 30)) == []
 
 
 def test_wrong_weekday_has_no_session(world):
@@ -142,7 +191,8 @@ def test_open_classes_lists_only_what_is_open_now(world):
     s = student()
     assert svc.open_classes(tenant, s, now=at(18, 0)) == []
     assert [c["class_id"] for c in svc.open_classes(tenant, s, now=at(19, 20))] == [class_id]
-    assert svc.open_classes(tenant, student(enrolled=False), now=at(19, 20)) == []
+    assert [c["walk_in"] for c in svc.open_classes(tenant, s, now=at(19, 20))] == [False]
+    assert [(c["class_id"], c["walk_in"]) for c in svc.open_classes(tenant, student(enrolled=False), now=at(19, 20))] == [(class_id, True)]
 
 
 def test_front_row_goes_to_the_first_self_check_in_only(world):

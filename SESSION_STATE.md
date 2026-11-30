@@ -8,6 +8,78 @@
 
 ---
 
+## 2026-11-30 — New priorities from Alex
+- Improvazilla first: bug-free, well tested, implementations well done; demos available to the client in production; manuals, documentation and ideally videos (add a student, mark attendance, showcases especially); simplify the UI, mainly performers and Meetup linking (the client was confused).
+- DojoDesk: parked, to be redone from a different GitHub repository. Not a priority.
+- RayFitness: Alex wants it deleted completely. NOTHING removed yet: list exactly what goes and get his explicit yes first.
+- Later, second step: a new public demo vessel created through the engine and deployed, to show recruiters the app's functionality.
+- Plan: MASTER_PLAN Phase 20.
+
+---
+
+## 2026-11-30 — Attendance module completed (19.7-19.14) (Claude) — TESTED + BROWSER CHECKED, UNCOMMITTED (commit commands handed over)
+- 2026-11-30 13:36: vessel committed (3ac9a10); its push failed on SSH authentication (no key loaded in the Mac's ssh-agent). Resume block handed over: load key, push vessel, then parent commit and push. Confirm with `git status` that both are on `origin/staging`.
+- 2026-11-30 13:58: cause was this Mac (2021 MacBook Pro) having no usable GitHub SSH key. New key `kotodama mac2021` added to GitHub (`kotodama mac2025` stays for the other Mac; each Mac has its own). New push block handed over. Open: check how the project folder syncs between the two Macs.
+- Alex's decisions: fix first, one release; roll call = sign-ups + enrolled, registered students may walk in to a class; walk-in counts for that session only (no enrolment) and counts toward the showcase; students get a dated Present/Late/Absent history and a showcase progress bar; demo this week.
+- Engine (parent): new `attendance_access.py`, `vessel_clock.py`, `db/attendance_history.py`, `db/roll_call.py`, `routes/my_attendance.py` (`GET /api/my/attendance`); staff check on `/attendance`, `/api/attendance`, `/api/attendance/day` (plain teacher: own classes only); profile count excludes absences; school date (Asia/Tokyo when self_checkin is on, or Runes `timezone`); self check-in open to any registered student (`not_enrolled` replaced by `not_available`).
+- Front Row (`trophy_scheme/exclusive.py`): walk-ins and registered test accounts no longer hold the "first in" place, so a demo check-in cannot block a real student.
+- Vessel: roll call tags (Walk-in / No sign-up), "MARK SIGN-UPS PRESENT", ND roll call uses the same list, walk-in disclosure on the check-in card, ND check-in picks the class first, "My attendance" (Profile + ND task), showcase progress bar in ND, JA block JV32 (wording is Claude's: review).
+- Tests (copy of this working tree): 887 passed, 3 deselected (TestCaptureEcho x2, ensemble_room inline-script check). New: `tests/test_attendance_module.py`; walk-in tests in `self_checkin/tests/test_checkin.py`.
+- Behaviour changes to know: BigYes gets the same permission check on release (a teacher marking a class they are not the named instructor of gets "Not your class"); walk-ins count as session attendees in class finances; walk-ins never get Front Row.
+- Over the AI_LAWS size limits, already so before today: `_nd_student_home.html` (now 449 lines), `routes/schedule.py`, `routes/settings.py`.
+- Browser check (19.14) in Alex's Chrome on local staging: walk-in check-in (standard + ND), history and showcase progress, live history refresh, teacher roll call (standard, ND EN/JA), 403 "Not your class", Walk-in / No sign-up tags (attendance page + class summary), "MARK SIGN-UPS PRESENT" marked only the matched sign-up, JA at a 390px frame without horizontal overflow. Not checked in production.
+- Fixed during the check: "Show all (0)" button showing; "My attendance" not refreshing after check-in; ND teacher roll call empty for classes without synced sessions (older bug); ND "already marked" status untranslated. Full suite re-run after those fixes: 887 passed, 3 deselected.
+- Seen, NOT fixed (for the Phase 20 bug sweep): weekday "MON" stays English on the JA attendance page; Profile stats "Attendance N sessions" update only after a reload; "1 sessions" wording. Also by design: a matched Meetup sign-up enrols that member in the class.
+- Local test data left (ask Alex before cleanup): accounts zz-qa-owner/teacher/s1/s2@example.com; class "ZZ QA Monday" (s1, s2 now enrolled), showcases on, unit "ZZ QA Autumn"; attendance 30 Nov (s1, s2, owner) and 23 Nov (s2); 23 Nov sign-ups s2 and unmatched "ZZ QA Meetup Guest"; plus older ZZ Demo / ZZ Seed data.
+- NEXT: Alex commits (vessel first, then one parent commit covering 27-30 Nov, to staging); 19.3 release and production walk-through (demo this week, demo data only); check production modules showcases/promotions/trophy_scheme/self_checkin; then Phase 20.
+
+## 2026-11-30 — Attendance module audit for the production demo (Claude) — NO CODE CHANGED
+- Production `/health` = 0ca4d51 (parent `main`; pins improvazilla a0123c9). The 27-28 Nov work (demo owner, showcase fixes, enrollment) is NOT live. Local refs at check time: vessel `staging` 2 commits ahead of `origin/staging` (ef235c5, 8c3531d); parent changes still uncommitted.
+- Tests (copy of this working tree, outside the repo): 249 attendance/class/showcase/role/ND tests passed (name filter, TestCaptureEcho excluded; not the full suite).
+- GAP 1 (reproduced on `main` code and working tree): a signed-in student can `POST /api/attendance` for self or others (+1 point, bypasses self check-in), read `GET /api/attendance/day`, and write through `POST /attendance`. No staff check; by code reading no teacher-owns-class check on `/api/attendance` either. Shared engine, so every vessel on these routes.
+- GAP 2: Profile / ND "sessions attended" counts every attendance row, absences included (`routes/settings.py`, points breakdown).
+- GAP 3: when a date has Meetup sign-ups, the roll call (`/api/class/<id>/summary`) lists only them, so enrolled walk-ins cannot be marked. ND roll call lists enrolled students instead.
+- GAP 4 (code reading): attendance uses server `date.today()`, no TZ set in repo; if Render is on UTC (unverified), today's Japan class counts as future until 09:00 JST. Self check-in uses Asia/Tokyo.
+- Not checked: production module flags and KamiSama's production data/screens (no production login or browsing this session).
+- NEXT: Alex decides fix scope and release order (then 19.3).
+
+## 2026-11-28 — Class enrollment, one or many (Claude) — TESTED + BROWSER CHECKED, UNCOMMITTED (commit commands handed over)
+- Alex's answers: manage from all three places (Classes table, Edit Class, class summary); mass enroll = tick list with "select all"; over capacity = warn, allow; removal also in bulk. Stage Manager / owner only.
+- Engine (parent): new `vessel_engine/db/enrollments.py`, `vessel_engine/routes/enrollments.py` (`GET /api/classes/<id>/students`, `POST .../students/enroll`, `.../students/remove`; 409 `over_capacity` until confirmed), import in `routes/__init__.py`, `tests/test_class_students.py`. Old `/api/class/enroll` + `/api/classes/unenroll` untouched (BigYes uses them).
+- Vessel (`instances/improvazilla`): new `partials/_class_students_panel.html`, `static/js/class-students.js`, `static/css/class-students.css`; edited `classes.html`, `_class_summary_modal.html` (button, ignores stale replies, opts out of the ND wizard), `_i18n_js.html`, ja `.po/.mo`, `messages.pot`. JA block JV31 (wording is Claude's: review).
+- ND class card: PEOPLE now uses the same manager; teachers get a read-only name list and no EDIT button (those buttons only returned 403 for them).
+- Known behaviour, unchanged: the demo owner is re-enrolled in all classes automatically; Meetup sync can re-enroll a removed student who has signed up there; showcase sign-ups are not withdrawn on removal; re-enrolling resets `enrolled_at` (Iron Attendance counts from it).
+- Tests (copy of this working tree): 870 passed, 1 skipped. Pages render in standard/ND, EN/JA.
+- Browser check (19.6) in Alex's Chrome as ZZ QA Owner: enroll one and many, over-capacity warning (cancel and confirm), single and bulk remove, Classes table + totals, Edit Class section, class summary refresh, ND class card + ND Edit Class step, JA, 390px (via a 390px frame; Chrome windows stop at 500px). No console errors on the pages checked. "ZZ Demo Showcase" back to 1/10 (KamiSama); ND off, EN. The activity log keeps the test entries.
+- Fixed during the check: at phone width names broke mid-word; the role now sits under the name (`class-students.css`, <=480px).
+- Seen, NOT changed (older, awaiting Alex): ND Edit Class wizard step 1 is blank (the hidden `edit-class-id` input counts as a step; other ND forms with a hidden input may do the same, unchecked); the "Deactivate class" / "Reactivate class" button stays English in JA (hardcoded in `classes.html` JS).
+- NEXT: Alex commits (vessel first, then parent, to staging; the 27-28 Nov parent changes go in their own commit); then 19.3 release and production walk-through.
+
+## 2026-11-28 — Showcase walk-through as KamiSama + demo fixes (Claude) — TESTED, UNCOMMITTED
+- Walked the whole showcase flow in Alex's Chrome on the local staging copy: SM create/enable/unit/showcase details/close + reopen sign-ups/take off the list/override; Student card + sign-up; Teacher roll call; ND (student home + My showcases, SM showcases home, teacher home); JA at 390px (Showcases, roll call, student profile). No console errors on the last Showcases page load.
+- Fixed in `instances/improvazilla` (4 files): roll call counts and showcase badges now refresh after each Present/Late/Absent tap (`attendance.html`); "Enable showcases" switches the class on in one click and the card badge follows the switch (`showcases-page.js`, `_showcase_units_editor.html`); changing "Counted as" resets the number (70% / empty for sessions); ND teacher home gained "Look at showcases" (`_nd_teacher_home.html`). No new strings.
+- Tests (cloud copy of this working tree): 848 passed, 1 skipped.
+- Seen, NOT changed (awaiting Alex): attendance header "signed up" means RSVPs; override only on roll call / class summary; ND has no override or take-off-the-list; ND student view omits showcase notes; a signed-up student who drops below the requirement stays on the sign-up list.
+- Local test data left: class "ZZ Demo Showcase", unit "ZZ Demo Winter" (sign-ups open, KamiSama signed up).
+- NEXT: Alex commits (vessel first, then parent, to staging); release to main (also fast-forward improvazilla main); production walk-through as KamiSama; check production modules showcases/promotions/trophy_scheme/self_checkin are on; collect the rest of the demo bugs.
+
+## 2026-11-27 — KamiSama demo owner: every class, every view (Claude) — CODE DONE, UNCOMMITTED (checked in browser 28 Nov, see above)
+- Asked by Alex after a client demo with many bugs: KamiSama must be enrolled in every class, be able to do whatever each view (Stage Manager / Teacher / Student) allows, and demo the whole showcase workflow on staging, then production. Showcases is the client's key module.
+- Causes found in code: header switcher (`/switch-role`) never created enrolments; Teacher view scoped Comms and `/attendance` by instructor name, so KamiSama saw nothing.
+- Demo owner = vessel owner whose email is a registered test account (`test_accounts.is_demo_owner`). `db/owner_clients.ensure_demo_member` keeps it active and enrolled in all active classes: on every view switch (identity follows the view) and on the first request of a session. New `vessel_engine/teaching.py` `teaches()` makes it teacher of every class (comms x4, schedule `/attendance`). Showcase eligibility rules unchanged; exclusive trophies still excluded for test accounts.
+- Effect to know: KamiSama shows up in real rosters, attendance and showcase counts. Class payments already exempt owners.
+- Also fixed in the 24 Nov invite-link change: without BASE_DOMAIN the stored host is kept; old test updated (it failed against the new behaviour).
+- Tests (cloud copy of this working tree): 848 passed, 1 skipped. New `tests/test_demo_owner.py` runs the showcase flow through the three views over HTTP.
+- NEXT: restart local server, browser walk-through of the showcase as KamiSama (standard, ND, JA, 390px); commit; release staging -> main (improvazilla main is one commit behind staging); check production has showcases/promotions/trophy_scheme/self_checkin enabled; collect the rest of Alex's demo bugs.
+
+## 2026-11-27 — Sync check on macbookpro-home (no code changes) — UNCOMMITTED note
+- GitHub heads match local: parent `staging` d6c3b15 / `main` 0ca4d51, bigyes staging 7723f0e, improvazilla staging a0123c9, dojodesk main 29dd748, rayfitness main 5b9cc02. Nothing to pull.
+- Alex chose to KEEP the uncommitted edits (not on GitHub): `kotodama_admin/routes.py` (`_vessel_public_origin` for owner invite links) + `tests/test_vessel_public_origin.py`; `vessel_engine/test_accounts.py` (`ALWAYS_TEST_EMAILS`) + `tests/test_test_accounts.py`; `Claude.md` (never stage). Tests not run in this check.
+- Alex chose to LEAVE dojodesk as is (unfinished cherry-pick from 30 June, conflict in `static/css/tokens.css`).
+- Parent checkout switched from `main` to `staging` (16:10 +0100); 0 ahead / 0 behind the local `origin/staging`.
+- Second GitHub check (Alex reported newer pushes from another Mac): all refs unchanged, last parent push 2026-11-24 18:29 JST, made from this folder per its reflog. Newer work on another Mac has NOT reached GitHub; Alex given commands to check that Mac.
+- Noted: improvazilla GitHub `main` (97c8dc2) is one commit behind `staging` (a0123c9), while parent `main` points at a0123c9.
+
 DECIDED 2026-11-24 (Alex, 18.4): ties -> earliest timestamp wins (insert order breaks equal timestamps); points Early Bird 5, First Responder 5, Challenge Champion 10, Front Row 5 (each time won); Challenge Champion = most votes on that date's challenge; same exclusive can be held many times, shown with a count (x3).
 
 ## 2026-11-24 — Phase 17 DONE (17.1–17.7 all [x]). Draw verified live (standard, 390px, ND+JA); JA dialog button 'Not yet' was untranslated, now fixed (JV24, UNCOMMITTED). QA owner left with ~40 points and extra ZZ redemptions: `python scripts/seed_promotions.py cleanup` restores (ask Alex first). NEXT: Phase 18.4.

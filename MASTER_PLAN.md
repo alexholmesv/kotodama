@@ -3631,6 +3631,40 @@ Confirmed decisions are in SESSION_STATE.md (2026-11-20, "Trophies & points sche
 
 - [x] Finances (Improvazilla): class table rebuilt per session with period filter (2026-11-20). Open: ND finance view, show revenue in period cards.
 
+## Phase 19 — Client demo fixes (Improvazilla), 2026-11-27
+
+- [x] 19.1 Demo owner (KamiSama) enrolled in every active class and teacher of every class; automated showcase flow through all three views (`tests/test_demo_owner.py`).
+- [x] 19.2 Browser walk-through of the showcase workflow on staging (standard, ND, JA, 390px), 2026-11-28; found rough edges fixed (live roll call counts, one-step enable, requirement reset, ND teacher showcases button).
+- [ ] 19.3 Release staging -> main and repeat the walk-through in production as KamiSama.
+- [ ] 19.4 Collect and fix the remaining demo bugs (list pending from Alex).
+- [x] 19.5 Class enrollment (2026-11-28): Students manager (one or many, bulk remove, over-capacity warning) from the Classes table, Edit Class, class summary and ND card; EN + JA; `tests/test_class_students.py`.
+- [x] 19.6 Browser check of 19.5 in Alex's Chrome (standard, ND, JA, 390px), 2026-11-28; phone-width name wrapping fixed.
+- [x] 19.7 Attendance permissions: `/api/attendance`, `/api/attendance/day`, `/attendance` staff only; a teacher only their own classes.
+- [x] 19.8 "Sessions attended" excludes absences (Profile + ND).
+- [x] 19.9 Roll call lists sign-ups, then enrolled and walk-ins (standard + ND); bulk button marks sign-ups only when there are any.
+- [x] 19.10 Walk-ins: any registered student checks in with the class code for that session only (no enrolment); it counts toward the showcase.
+- [x] 19.11 Student attendance history (date, class, Present/Late/Absent), Profile + ND.
+- [x] 19.12 Showcase progress bar: sessions still needed before sign-up.
+- [x] 19.13 Attendance "today" follows the school's time zone.
+- [x] 19.14 JA strings, full tests, Chrome check (standard, ND, JA, 390px), docs. Done 2026-11-30. Then 19.3 release (Alex: fix first, one release; demo this week).
+
+---
+
+## Phase 20 — Improvazilla quality, client demos and documentation (Alex, 2026-11-30) — NOT SCOPED YET
+Starts after the 19.3 release. Scope each item with Alex and split into atomic microsteps before building.
+- [ ] 20.1 Bug sweep and test coverage across Improvazilla (start from "seen, not fixed" in SESSION_STATE and 19.4).
+- [ ] 20.2 Simplify performers and Meetup linking (client was confused): design first, then build.
+- [ ] 20.3 Client demos available in production (demo data only, nothing real changed).
+- [ ] 20.4 Manuals and documentation: add a student, mark attendance, showcases.
+- [ ] 20.5 Videos for the same actions (after 20.2, so they show the final screens).
+
+### Vessel portfolio (not started)
+- DojoDesk: parked; to be redone from a different GitHub repository.
+- [ ] RayFitness: delete completely. Needs an itemised list and Alex's explicit yes before anything is removed.
+- [ ] Later: new public demo vessel created through the engine, to show the functionality to recruiters.
+
+---
+
 ## Appendix A — Microstep Rules (read if splitting a step)
 
 1. Each microstep affects at most 2 files and ~250 lines of new/modified code.

@@ -16,7 +16,7 @@ def test_listed_emails_are_recognised_case_insensitively(monkeypatch):
 def test_nobody_is_a_test_account_when_the_variable_is_unset(monkeypatch):
     monkeypatch.delenv("TEST_ACCOUNT_EMAILS", raising=False)
     monkeypatch.delenv("KAMISAMA_EMAIL", raising=False)
-    assert ta.configured_test_emails() == set()
+    assert ta.configured_test_emails() == set(ta.ALWAYS_TEST_EMAILS)
     assert not ta.is_configured_test_email("anyone@example.org")
 
 
@@ -45,3 +45,9 @@ def test_the_kamisama_owner_login_is_always_a_test_account(monkeypatch):
     monkeypatch.delenv("TEST_ACCOUNT_EMAILS", raising=False)
     monkeypatch.setenv("KAMISAMA_EMAIL", "Boss@School.test")
     assert ta.is_configured_test_email("boss@school.test")
+
+
+def test_improvazilla_kamisama_login_is_always_a_test_account(monkeypatch):
+    monkeypatch.delenv("TEST_ACCOUNT_EMAILS", raising=False)
+    monkeypatch.delenv("KAMISAMA_EMAIL", raising=False)
+    assert ta.is_configured_test_email("Admin@Improvazilla.com")
