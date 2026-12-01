@@ -4,6 +4,8 @@
 
 ---
 
+**Working folder (2026-11-30):** `~/Developer/kotodama`, one clone per Mac, synced only through git. The copy under `~/Documents/Coding/kotodama` is retired: do not work or commit there. See `GIT_WORKFLOW.md`, "Working folder".
+
 ## Step 0 — Mandatory reads at the START OF EVERY CHAT (before anything else, no exceptions)
 
 Read these three before any other file, command or answer, and say so in your first message:
@@ -11,6 +13,8 @@ Read these three before any other file, command or answer, and say so in your fi
 1. `Claude.md` (this file)
 2. `GIT_WORKFLOW.md` — especially **Rule 0** (who commits) at the top
 3. The project's critical-rules memory file `KOTODAMA_CRITICAL_RULES.md` (Projects/memory)
+
+**Doc rule (Alex, 2026-11-20):** after every finished task and every commit block handed over, update `SESSION_STATE.md` (and MASTER_PLAN checkboxes) in the same turn so a new chat can always continue from the docs.
 
 **Rule 0, in one line:** the AI never runs `git commit`/`git push` unless Alex explicitly asks
 (he asks only from mobile; on his Mac he commits). Every commit handoff block begins with
@@ -73,6 +77,7 @@ Vessel submodules under `instances/`:
 | bigyes | github.com/alexholmesv/vessel-bigyes |
 | dojodesk | github.com/alexholmesv/vessel-dojodesk |
 | rayfitness | github.com/alexholmesv/vessel-rayfitness |
+| improvazilla | github.com/alexholmesv/vessel-improvazilla |
 
 ## Git Rules — Non-Negotiable
 

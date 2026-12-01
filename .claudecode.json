@@ -1,8 +1,8 @@
 {
   "systemPromptExtensions": [
-    "Before analyzing any task, read and strictly conform to the execution laws, dual-layer documentation rules, git branch optimization pipelines, and naming mappings found inside KOTODAMA_SKILL.md at the root of the workspace. Execute all code edits, inline documentation extensions, architectural logs, and automated branch synchronizations autonomously without pausing for iterative user authorization.",
-    "ALWAYS run these commands before touching any file: bash scripts/git-clean.sh && git fetch origin && git status && git log --oneline -5. The git-clean.sh script kills Spotlight locks that otherwise hang all git operations. Never skip this step.",
-    "When making file changes, you MUST commit and push to production at the end of every session following the GIT_WORKFLOW.md rules: (1) push vessel submodules before parent pointer, (2) use type(scope): format for commit messages, (3) verify via /health endpoint that production SHA matches HEAD. AUTOMATED BRANCH SYNCHRONIZATION is mandatory — never leave code uncommitted or unpushed.",
-    "For vessel changes: cd instances/<vessel> && git push origin main FIRST, then cd ../.. && git add instances/<vessel> && git commit -m \"vessel(<vessel>): advance pointer\" && git push origin main. This ordering is non-negotiable — the pre-push hook enforces it. Never push the parent before the vessel."
+    "Before anything else, read Claude.md, GIT_WORKFLOW.md (Rule 0) and AI_LAWS.md, and follow them. Where this file and those documents disagree, the documents win.",
+    "Before touching any file run: bash scripts/git-clean.sh && git fetch origin && git status && git log --oneline -5. The script clears stale locks held by Spotlight.",
+    "Never run git commit or git push unless Alex explicitly asks. Hand him the exact commands instead, and begin every command block with: bash scripts/git-clean.sh",
+    "All work goes to the staging branch, in the parent repo and in every vessel submodule. Never commit or push to main. For vessel changes, push the vessel to its own staging first, then advance the parent pointer on staging."
   ]
 }
