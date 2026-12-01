@@ -12,7 +12,7 @@ also registered with no url_prefix and would otherwise contest the same paths.
 """
 import os
 
-from flask import request, g, send_from_directory, Response
+from flask import abort, current_app, request, g, send_from_directory, Response
 
 from shared_backend.services.familiar_domain_service import get_familiar_by_host
 
@@ -25,6 +25,31 @@ CONTENT_SECURITY_POLICY = (
     "style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; "
     "connect-src 'self'; frame-ancestors 'self'; base-uri 'self'; form-action 'self'"
 )
+
+# Any path segment starting with this is private: .git, .env, .github, and so on.
+HIDDEN_PREFIX = '.'
+
+
+def _is_private_path(folder_path: str, relative_path: str) -> bool:
+    """Tell whether a requested path must never be served (FAMILIARS.md §1.8).
+
+    Both the requested path and its symlink-resolved target are checked, so a link with
+    an innocent name cannot expose .git or a file outside the Familiar folder.
+
+    Args:
+        folder_path: the Familiar's folder, absolute or relative to the app root
+        relative_path: decoded request path without its leading slash
+    Returns:
+        True for hidden segments, targets outside the folder, and null bytes
+    """
+    if '\0' in relative_path:
+        return True
+    root = os.path.realpath(os.path.join(current_app.root_path, folder_path))
+    target = os.path.realpath(os.path.join(root, relative_path))
+    # A target outside root yields a leading '..', which the hidden check also rejects.
+    resolved_parts = os.path.relpath(target, root).split(os.sep)
+    requested_parts = relative_path.split('/')
+    return any(part.startswith(HIDDEN_PREFIX) for part in requested_parts + resolved_parts)
 
 
 def resolve_and_serve_familiar():
@@ -76,6 +101,8 @@ def resolve_and_serve_familiar():
     # send_from_directory (Werkzeug's safe_join under the hood) already rejects path
     # traversal attempts with a 404 — no additional manual sanitization needed here.
     relative_path = request.path.lstrip('/') or 'index.html'
+    if _is_private_path(folder_path, relative_path):
+        abort(404)
     response = send_from_directory(folder_path, relative_path)
     response.headers['Content-Security-Policy'] = CONTENT_SECURITY_POLICY
     return response

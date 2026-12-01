@@ -228,6 +228,19 @@ own registered domain (e.g. `www.masterkoldo.com`) at it." Vessels already had t
   controls which Familiar Kotodama serves once a request already arrives with that Host header —
   it does not by itself make DNS or TLS work.
 
+### 1.8 Hidden files are never served (LOCKED 2026-12-01)
+
+A git-backed Familiar's folder is a clone, so it contains `.git/`. Until 2026-12-01 the server
+returned any file in the folder, including `.git/config`, to any visitor.
+
+- A request is a 404 if any path segment starts with `.` (`.git`, `.env`, `.github`).
+- The symlink-resolved target is checked too: a link to a hidden file, or to anything outside
+  the Familiar's folder, is a 404.
+- Enforced by `_is_private_path()` in `vessel_engine/familiars_bp.py`; covered by
+  `TestHiddenFilesAreNotServed` in `tests/test_familiar_security.py`.
+- Every other file in the folder is public, including docs and tests in an imported repo. Keep
+  nothing private in a Familiar's repo outside hidden paths.
+
 ---
 
 ## 2 — Folder & git contract

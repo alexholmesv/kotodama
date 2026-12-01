@@ -4,8 +4,9 @@
       -> {ok, class: {...}, session: {...}, attendees: [...], notes_url}
 
 Attendees for a date are the Meetup sign-ups recorded for that session (matched ones show the
-member's name and attendance mark; unmatched show the Meetup handle). A class with no sign-ups for
-that date falls back to its enrolled members.
+member's name and attendance mark; unmatched show the Meetup handle), then enrolled members without a
+sign-up, then walk-ins (see db/roll_call.py). `headcount` counts the sign-ups and their guests, or
+everyone listed when the date has no sign-ups.
 """
 import re
 from urllib.parse import quote
@@ -14,8 +15,7 @@ from flask import g, jsonify, request
 
 from vessel_engine.auth import require_vessel_auth
 from vessel_engine.db import _db, _p, get_class
-from vessel_engine.db import meetup_attendees as ma
-from vessel_engine.db.attendance_state import get_attendance_for_day
+from vessel_engine.db.roll_call import day_roster
 from vessel_engine.db.session_rsvps import confirmation
 from vessel_engine.modules.class_tracker.routes import _is_staff, _teacher_owns_class
 from vessel_engine.modules.showcases.summary import class_showcase_summary
@@ -54,27 +54,10 @@ def api_class_summary(class_id):
                            "url": row["external_url"] if "rsvp_count" in cols else None,
                            "confirm": confirmation(rsvp, minimum) if rsvp is not None else None}
 
-    marks = get_attendance_for_day(g.tenant, class_id, day) if day else {}
-    attendees = []
-    if day:
-        ma.ensure_schema(db, p)
-        for r in db.execute(
-                f"SELECT a.meetup_name, a.client_id, a.guests, c.full_name FROM {p}_session_attendees a "
-                f"LEFT JOIN {p}_clients c ON c.id = a.client_id "
-                f"WHERE a.class_id = ? AND a.session_date = ? ORDER BY COALESCE(c.full_name, a.meetup_name)",
-                (class_id, day)):
-            attendees.append({"client_id": r["client_id"] or "", "name": r["full_name"] or r["meetup_name"], "matched": bool(r["client_id"]), "guests": r["guests"] or 0,
-                              "handle": r["meetup_name"] if r["client_id"] and r["full_name"] != r["meetup_name"] else "",
-                              "status": marks.get(r["client_id"], "") if r["client_id"] else ""})
-    source = "signups"
-    if not attendees:
-        source = "enrolled"
-        for r in db.execute(
-                f"SELECT c.id, c.full_name FROM {p}_enrollments e JOIN {p}_clients c ON c.id = e.client_id "
-                f"WHERE e.class_id = ? ORDER BY c.full_name", (class_id,)):
-            attendees.append({"client_id": r["id"], "name": r["full_name"], "matched": True, "handle": "", "status": marks.get(r["id"], "")})
+    attendees, source = day_roster(g.tenant, class_id, day)
 
-    headcount = sum(1 + a.get("guests", 0) for a in attendees)
+    counted = [a for a in attendees if a["signed_up"]] if source == "signups" else attendees
+    headcount = sum(1 + a["guests"] for a in counted)
     return jsonify({
         "ok": True,
         "headcount": headcount,

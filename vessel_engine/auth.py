@@ -97,13 +97,17 @@ def _list_owner_once(person, identity) -> None:
 
     Any signed-in member triggers it (not just the owner), so an owner who has not visited yet still
     appears in Performers as soon as a stage manager opens the app. No more ghost owners.
+    The demo owner's own first request also enrols them in every active class.
     """
     flag = f"{g.tenant['vessel_slug']}:{person['id']}"
     if session.get('vessel_owners_listed') == flag:
         return
-    from vessel_engine.db.owner_clients import ensure_vessel_owners_listed
+    from vessel_engine.db.owner_clients import ensure_demo_member, ensure_vessel_owners_listed
+    from vessel_engine.test_accounts import is_demo_owner
     try:
         ensure_vessel_owners_listed(g.tenant)
+        if is_demo_owner(person, identity):
+            ensure_demo_member(g.tenant, person)
     except Exception:
         logging.getLogger(__name__).exception("Could not list owners of %s", g.tenant.get('vessel_slug'))
         return

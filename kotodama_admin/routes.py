@@ -780,6 +780,19 @@ def inscribe_runes(slug):
 
 # ── Owner Provisioning ─────────────────────────────────────────────────────
 
+def _vessel_public_origin(tenant: dict) -> str:
+    """Public https origin of a vessel: <slug>.<BASE_DOMAIN>.
+
+    The stored `subdomain` can carry a dev suffix (e.g. 'improvazilla.localhost'), which must never
+    reach an email, so only its first label is used. Without BASE_DOMAIN (local setups) the stored
+    value is used as it is, because a bare label would not resolve.
+    """
+    import os
+    stored = tenant.get('subdomain') or tenant.get('vessel_slug') or ''
+    base = os.environ.get('BASE_DOMAIN', '').strip()
+    return f"https://{stored.split('.')[0]}.{base}" if base else f"https://{stored}"
+
+
 def _email_setup_link(tenant: dict, email: str, full_name: str, raw_token: str) -> None:
     """Email the owner a one-time set-password link for this vessel."""
     from shared_backend.services.email_service import send_owner_invite
@@ -789,7 +802,7 @@ def _email_setup_link(tenant: dict, email: str, full_name: str, raw_token: str) 
         to_email=email,
         full_name=full_name,
         tenant_name=tenant['name'],
-        setup_url=f"https://{tenant['subdomain']}/reset-password/{raw_token}",
+        setup_url=f"{_vessel_public_origin(tenant)}/reset-password/{raw_token}",
         expiry_hours=INVITE_TTL_MINUTES // MINUTES_PER_HOUR,
     )
 

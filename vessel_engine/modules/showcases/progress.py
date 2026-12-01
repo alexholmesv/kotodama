@@ -16,6 +16,7 @@ from vessel_engine.db.session_rsvps import get_calendar_sessions
 from vessel_engine.modules.showcases.db import ensure_schema, get_unit
 from vessel_engine.modules.showcases.eligibility import evaluate, longest_streak, required_sessions
 from vessel_engine.modules.showcases.validation import ShowcaseUnitError
+from vessel_engine.vessel_clock import vessel_today
 
 CANCELLED = "cancelled"
 
@@ -99,7 +100,7 @@ def unit_progress(tenant: dict, unit_id: str, today: str | None = None) -> dict:
     unit = get_unit(tenant, unit_id)
     if unit is None:
         raise ShowcaseUnitError("Showcase unit not found.")
-    today = today or date.today().isoformat()
+    today = today or vessel_today(tenant).isoformat()
     session_dates = unit_session_dates(tenant, unit, today)
     marks = unit_marks(tenant, unit)
     students = [
@@ -113,7 +114,7 @@ def unit_progress(tenant: dict, unit_id: str, today: str | None = None) -> dict:
 
 def student_unit_progress(tenant: dict, unit: dict, client_id: str, today: str | None = None) -> dict:
     """One student's numbers in one unit: evaluate() plus `streak` (longest attended run)."""
-    today = today or date.today().isoformat()
+    today = today or vessel_today(tenant).isoformat()
     session_dates = unit_session_dates(tenant, unit, today)
     marks = unit_marks(tenant, unit).get(client_id, {})
     result = evaluate(session_dates, marks, unit["threshold_type"], unit["threshold_value"], today)

@@ -20,6 +20,7 @@ from vessel_engine.modules.class_tracker.session_dates import NOT_A_SESSION, is_
 from vessel_engine.routes import vessel_bp
 from vessel_engine.routes._helpers import _actor
 from vessel_engine.db import log_action
+from vessel_engine.vessel_clock import vessel_today
 
 
 def _my_class_ids():
@@ -36,16 +37,17 @@ def _my_class_ids():
 def api_attendance_week():
     if not _is_staff():
         return jsonify({"ok": False, "error": "Staff only."}), 403
+    today = vessel_today(g.tenant)
     try:
-        asked = date.fromisoformat((request.args.get('start') or date.today().isoformat()).strip())
+        asked = date.fromisoformat((request.args.get('start') or today.isoformat()).strip())
     except ValueError:
         return jsonify({"ok": False, "error": "start must be YYYY-MM-DD"}), 400
-    this_monday = monday_of(date.today())
+    this_monday = monday_of(today)
     start = min(monday_of(asked), this_monday)   # no weeks after the current one
     return jsonify({"ok": True, "week_start": start.isoformat(), "week_end": (start + timedelta(days=6)).isoformat(),
                     "prev": (start - timedelta(days=7)).isoformat(), "next": (start + timedelta(days=7)).isoformat() if start < this_monday else None,
-                    "today": date.today().isoformat(),
-                    "sessions": week_sessions(g.tenant, start, _my_class_ids())})
+                    "today": today.isoformat(),
+                    "sessions": week_sessions(g.tenant, start, _my_class_ids(), today)})
 
 
 @vessel_bp.route('/api/attendance-sheet/bulk', methods=['POST'])
@@ -63,7 +65,7 @@ def api_attendance_bulk():
         return jsonify({"ok": False, "error": "Class not found."}), 404
     if not _teacher_owns_class(class_id):
         return jsonify({"ok": False, "error": "Not your class."}), 403
-    if is_future_day(day):
+    if is_future_day(day, vessel_today(g.tenant)):
         return jsonify({"ok": False, "error": FUTURE_DAY}), 400
     if not is_real_session(g.tenant, class_id, day):
         return jsonify({"ok": False, "error": NOT_A_SESSION}), 400

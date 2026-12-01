@@ -139,9 +139,14 @@ def on_challenge_resolved(tenant: dict, challenge_id: str, winner_emails: list[s
 
 @_safely("front row")
 def on_self_checkin(tenant: dict, client_id: str, class_id: str, day: str, class_name: str = "") -> dict | None:
-    """Front Row: the earliest self check-in for a class day wins it, only if that is this student."""
-    first = fetch_one(f"SELECT client_id FROM {_p(tenant)}_self_checkins WHERE class_id = ? AND session_date = ? "
-                      f"ORDER BY checked_in_at, rowid LIMIT 1", (class_id, day), db=_db(tenant))
-    if not first or first["client_id"] != client_id:
+    """Front Row: the class's earliest self check-in of the day wins it, only if that is this student.
+    Walk-ins (not enrolled) and registered test accounts never hold the place."""
+    p = _p(tenant)
+    rows = fetch_all(f"SELECT s.client_id FROM {p}_self_checkins s JOIN {p}_enrollments e "
+                     f"ON e.client_id = s.client_id AND e.class_id = s.class_id "
+                     f"WHERE s.class_id = ? AND s.session_date = ? ORDER BY s.checked_in_at, s.rowid",
+                     (class_id, day), db=_db(tenant))
+    first = next((r["client_id"] for r in rows if not client_is_configured_test(tenant, r["client_id"])), None)
+    if first != client_id:
         return None
     return award_exclusive(tenant, "front_row", f"{class_id}:{day}", client_id, f"{class_name} \u00b7 {day}".strip(" \u00b7"))

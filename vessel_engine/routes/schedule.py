@@ -29,6 +29,7 @@ import json
 from flask import abort, current_app, g, jsonify, redirect, request, url_for
 
 from database import fetch_one, fetch_all
+from vessel_engine.attendance_access import attendance_refusal, is_attendance_staff
 from vessel_engine.auth import require_vessel_auth, require_sm_access
 from vessel_engine.context import get_superadmin_emails, is_superadmin_email
 from vessel_engine.db import (
@@ -57,6 +58,8 @@ from vessel_engine.db.session_rsvps import (
 from vessel_engine.renderer import render_vessel_template
 from vessel_engine.routes import vessel_bp
 from vessel_engine.routes._helpers import _actor
+from vessel_engine.teaching import teaches
+from vessel_engine.vessel_clock import vessel_today
 
 
 # ---------------------------------------------------------------------------
@@ -373,6 +376,8 @@ def attendance():
     managers are unrestricted (allowed_member_ids stays None).
     """
     from flask import flash
+    if not is_attendance_staff():
+        abort(403)
     all_members = get_clients(g.tenant, include_inactive=False)
     all_classes = get_classes(g.tenant)
 
@@ -380,11 +385,7 @@ def attendance():
     allowed_member_ids = None  # None == no restriction (stage_manager/owner/manager)
     allowed_class_ids = None
     if identity_type == 'teacher':
-        teacher_name = (g.current_person.get('full_name') or '').strip().lower()
-        all_classes = [
-            c for c in all_classes
-            if (c.get('instructor') or '').strip().lower() == teacher_name
-        ]
+        all_classes = [c for c in all_classes if teaches(c, g.current_person, g.current_identity)]
         allowed_class_ids = {c['id'] for c in all_classes}
         roster_for_scope = get_clients_as_users(g.tenant, include_inactive=False)
         allowed_member_ids = {
@@ -776,7 +777,7 @@ def _roll_call_day(raw) -> str | None:
     """Validate a YYYY-MM-DD roll-call day; blank means today. None when malformed."""
     from datetime import date as _d
     if not raw:
-        return _d.today().isoformat()
+        return vessel_today(g.tenant).isoformat()
     try:
         return _d.fromisoformat(str(raw).strip()).isoformat()
     except ValueError:
@@ -812,8 +813,11 @@ def api_attendance_mark():
         return jsonify({"ok": False, "error": "status must be present, late or absent"}), 400
     if day is None:
         return jsonify({"ok": False, "error": "date must be YYYY-MM-DD"}), 400
+    refusal = attendance_refusal(class_id)
+    if refusal:
+        return jsonify({"ok": False, "error": refusal}), 403
     from vessel_engine.db.attendance_week import FUTURE_DAY, is_future_day
-    if is_future_day(day):
+    if is_future_day(day, vessel_today(g.tenant)):
         return jsonify({"ok": False, "error": FUTURE_DAY}), 400
     if class_id:
         from vessel_engine.modules.class_tracker.session_dates import NOT_A_SESSION, is_real_session
@@ -849,6 +853,9 @@ def api_attendance_day():
     day      = _roll_call_day(request.args.get('date'))
     if not class_id:
         return jsonify({"ok": False, "error": "class_id required"}), 400
+    refusal = attendance_refusal(class_id)
+    if refusal:
+        return jsonify({"ok": False, "error": refusal}), 403
     if day is None:
         return jsonify({"ok": False, "error": "date must be YYYY-MM-DD"}), 400
     return jsonify({"ok": True, "date": day,

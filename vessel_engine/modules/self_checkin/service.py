@@ -9,7 +9,7 @@ from vessel_engine.modules.self_checkin import config as cfg
 from vessel_engine.modules.self_checkin import db as cdb
 
 # Refusal codes (the UI turns each into improv-voice copy).
-NOT_ENROLLED, NO_SESSION, TOO_EARLY, TOO_LATE = "not_enrolled", "no_session_today", "too_early", "too_late"
+NOT_AVAILABLE, NO_SESSION, TOO_EARLY, TOO_LATE = "not_available", "no_session_today", "too_early", "too_late"
 WRONG_CODE, LOCKED, ALREADY, MARKED_ABSENT = "wrong_code", "locked", "already_checked_in", "marked_absent"
 
 
@@ -44,45 +44,58 @@ def get_or_create_code(tenant: dict, class_id: str, day: str) -> str:
         tenant, class_id, day, "".join(str(secrets.randbelow(10)) for _ in range(cfg.CODE_LENGTH)))
 
 
+def _is_running(cls: dict) -> bool:
+    """Active and not deleted (the columns are added lazily, so a missing one means yes)."""
+    return not cls.get("deleted_at") and cls.get("is_active", 1) != 0
+
+
+def _active_student(tenant: dict, client_id: str) -> bool:
+    row = fetch_one(f"SELECT is_active FROM {_p(tenant)}_clients WHERE id = ?", (client_id,), db=_db(tenant))
+    return bool(row) and row["is_active"] != 0
+
+
 def _class_row(tenant: dict, class_id: str) -> dict | None:
     row = fetch_one(f"SELECT * FROM {_p(tenant)}_classes WHERE id = ?", (class_id,), db=_db(tenant))
-    return None if not row or row.get("deleted_at") else row   # deleted_at only exists once a class was ever deleted
+    return row if row and _is_running(row) else None
 
 
 def open_classes(tenant: dict, client_id: str, now: datetime | None = None) -> list[dict]:
-    """Classes this student is enrolled in that have a session today and are inside their check-in window now."""
+    """Classes with a session today whose check-in window is open now: the student's own first, then the
+    ones they could walk in to (`walk_in` True)."""
     from vessel_engine.db.attendance_state import get_attendance_for_day
     from vessel_engine.modules.class_tracker.session_dates import is_real_session
     local = now_local(now)
     day = local.date().isoformat()
-    rows = [r for r in fetch_all(f"SELECT c.* FROM {_p(tenant)}_enrollments e "
-                                 f"JOIN {_p(tenant)}_classes c ON c.id = e.class_id "
-                                 f"WHERE e.client_id = ?", (client_id,), db=_db(tenant)) if not r.get("deleted_at")]
+    mine = {r["class_id"] for r in fetch_all(
+        f"SELECT class_id FROM {_p(tenant)}_enrollments WHERE client_id = ?", (client_id,), db=_db(tenant))}
+    rows = [r for r in fetch_all(f"SELECT * FROM {_p(tenant)}_classes ORDER BY schedule_time, name",
+                                 db=_db(tenant)) if _is_running(r)]
     out = []
     for r in rows:
         w = window(r["schedule_time"], day)
         if not w or not (w[0] <= local <= w[1]) or not is_real_session(tenant, r["id"], day):
             continue
         out.append({"class_id": r["id"], "name": r["name"], "time": r["schedule_time"], "date": day,
-                    "status": get_attendance_for_day(tenant, r["id"], day).get(client_id)})
-    return out
+                    "status": get_attendance_for_day(tenant, r["id"], day).get(client_id),
+                    "walk_in": r["id"] not in mine})
+    return sorted(out, key=lambda c: c["walk_in"])
 
 
 def check_in(tenant: dict, client_id: str, class_id: str, code: str, ip: str | None = None,
              now: datetime | None = None) -> dict:
     """Mark the student present for today's class if every rule holds. Raises CheckInError otherwise.
+    Enrolment is not required: a walk-in counts for that session only and does not enrol them.
 
     Returns {"class_id", "date", "points_delta", "front_row": bool}.
     """
     from vessel_engine.db.attendance_state import get_attendance_for_day, set_attendance
-    from vessel_engine.db.schedule import get_enrolled_members_for_class
     from vessel_engine.modules.class_tracker.session_dates import is_real_session
     cdb.ensure_schema(tenant)
     local = now_local(now)
     day = local.date().isoformat()
     cls = _class_row(tenant, class_id)
-    if not cls or client_id not in {m["id"] for m in get_enrolled_members_for_class(tenant, class_id)}:
-        raise CheckInError(NOT_ENROLLED, "You are not enrolled in that class.")
+    if not cls or not _active_student(tenant, client_id):
+        raise CheckInError(NOT_AVAILABLE, "That class is not open to you.")
     if not is_real_session(tenant, class_id, day):
         raise CheckInError(NO_SESSION, "That class has no session today.")
     w = window(cls["schedule_time"], day)
@@ -105,11 +118,16 @@ def check_in(tenant: dict, client_id: str, class_id: str, code: str, ip: str | N
         raise CheckInError(WRONG_CODE, "That code is not right.", tries_left=max(left, 0))
     result = set_attendance(tenant, client_id, class_id, "present", day)
     cdb.record_self_checkin(tenant, client_id, class_id, day, ip)
-    front_row = False
-    try:  # an exclusive trophy must never break a check-in
+    return {"class_id": class_id, "date": day, "points_delta": result["points_delta"],
+            "front_row": _front_row(tenant, client_id, class_id, day, cls["name"])}
+
+
+def _front_row(tenant: dict, client_id: str, class_id: str, day: str, class_name: str) -> bool:
+    """An exclusive trophy must never break a check-in (it also decides who qualifies: not walk-ins)."""
+    try:
         from vessel_engine.modules.trophy_scheme.exclusive import on_self_checkin
-        front_row = bool(on_self_checkin(tenant, client_id, class_id, day, cls["name"]))
+        return bool(on_self_checkin(tenant, client_id, class_id, day, class_name))
     except Exception:  # noqa: BLE001
         import logging
         logging.getLogger(__name__).exception("self_checkin: Front Row failed for client=%s", client_id)
-    return {"class_id": class_id, "date": day, "points_delta": result["points_delta"], "front_row": front_row}
+        return False

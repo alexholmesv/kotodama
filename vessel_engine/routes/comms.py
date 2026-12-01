@@ -53,6 +53,7 @@ from vessel_engine.db import (
 from vessel_engine.renderer import render_vessel_template
 from vessel_engine.routes import vessel_bp
 from vessel_engine.routes._helpers import _actor
+from vessel_engine.teaching import teaches
 
 
 # ---------------------------------------------------------------------------
@@ -101,8 +102,7 @@ def backstage_comms():
     classes = get_classes(g.tenant)
     members = get_clients_as_users(g.tenant)
     if caller_type == 'teacher':
-        teacher_name = (g.current_person.get('full_name') or '').strip().lower()
-        classes = [c for c in classes if (c.get('instructor') or '').strip().lower() == teacher_name]
+        classes = [c for c in classes if teaches(c, g.current_person, g.current_identity)]
         teacher_class_ids = {c['id'] for c in classes}
         members = [
             m for m in members
@@ -153,10 +153,9 @@ def api_comms_send_blast():
     # of what the compose UI offered, so it holds against a direct API call.
     caller_type = (g.current_identity or {}).get('identity_type', '')
     if caller_type == 'teacher':
-        teacher_name = (g.current_person.get('full_name') or '').strip().lower()
         teacher_class_ids = {
             c['id'] for c in get_classes(g.tenant)
-            if (c.get('instructor') or '').strip().lower() == teacher_name
+            if teaches(c, g.current_person, g.current_identity)
         }
         if target in ('all_members', 'all_students', 'all_teachers'):
             return jsonify({"ok": False, "error": "Only stage managers can message every member."}), 403
@@ -514,10 +513,9 @@ def api_student_contacts():
     # is still reachable, per the user's "only stage managers message any
     # student in any class" rule -- this is the teacher-side mirror of it).
     if caller_type == 'teacher' and not is_superadmin:
-        teacher_name = (person.get('full_name') or '').strip().lower()
         teacher_class_ids = {
             c['id'] for c in get_classes(g.tenant)
-            if (c.get('instructor') or '').strip().lower() == teacher_name
+            if teaches(c, person, g.current_identity)
         }
         allowed_emails = {
             u['email'] for u in get_clients_as_users(g.tenant, include_inactive=False)
@@ -548,10 +546,9 @@ def api_student_message_send():
     person = g.current_person
     caller_type = (g.current_identity or {}).get('identity_type', 'student')
     if caller_type == 'teacher':
-        teacher_name = (person.get('full_name') or '').strip().lower()
         teacher_class_ids = {
             c['id'] for c in get_classes(g.tenant)
-            if (c.get('instructor') or '').strip().lower() == teacher_name
+            if teaches(c, person, g.current_identity)
         }
         recipient = next(
             (u for u in get_clients_as_users(g.tenant, include_inactive=False)

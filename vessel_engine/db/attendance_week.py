@@ -9,15 +9,16 @@ from datetime import date, timedelta
 from vessel_engine.db import _db, _p, get_classes
 from vessel_engine.db.attendance_state import get_attendance_for_day
 from vessel_engine.db.session_rsvps import get_calendar_sessions
+from vessel_engine.vessel_clock import vessel_today
 
 
 FUTURE_DAY = "Attendance can only be marked for classes up to today."
 
 
-def is_future_day(day: str) -> bool:
-    """True when the ISO date is after today (attendance cannot be taken for classes that have not happened)."""
+def is_future_day(day: str, today: date | None = None) -> bool:
+    """True when the ISO date is after the school's today (no attendance for classes that have not happened)."""
     try:
-        return date.fromisoformat(day.strip()) > date.today()
+        return date.fromisoformat(day.strip()) > (today or date.today())
     except ValueError:
         return False
 
@@ -28,7 +29,7 @@ def monday_of(day: date) -> date:
 
 def week_sessions(tenant: dict, start: date, only_class_ids: set | None = None, today: date | None = None) -> list[dict]:
     """Sessions in [start, start+6], oldest first. `only_class_ids` narrows to a teacher's classes."""
-    today = today or date.today()
+    today = today or vessel_today(tenant)
     end = start + timedelta(days=6)
     classes = {c["id"]: c for c in get_classes(tenant)
                if only_class_ids is None or c["id"] in only_class_ids}

@@ -4,7 +4,6 @@ Decided 2026-11-19 (Alex): only eligible students sign up (even while the date i
 may withdraw until the stage manager closes sign-ups; a manual override notifies the student
 but gives no points.
 """
-from datetime import date
 
 from vessel_engine.modules.showcases.db import get_has_showcases, get_unit
 from vessel_engine.modules.showcases.eligibility import STATUS_ELIGIBLE
@@ -13,6 +12,7 @@ from vessel_engine.modules.showcases.progress import student_unit_progress
 from vessel_engine.modules.showcases.showcase_db import (
     add_signup, clear_override, get_showcase, list_override_ids, remove_signup, set_override)
 from vessel_engine.modules.showcases.validation import ShowcaseNotFoundError, ShowcaseUnitError
+from vessel_engine.vessel_clock import vessel_today
 
 NOT_ELIGIBLE = "You are not eligible for this showcase yet."
 CLOSED = "Sign-ups for this showcase are closed."
@@ -31,7 +31,7 @@ def is_eligible(tenant: dict, unit: dict, client_id: str, today: str | None = No
     """Eligible by attendance, or by a staff override."""
     if client_id in list_override_ids(tenant, unit["id"]):
         return True
-    today = today or date.today().isoformat()
+    today = today or vessel_today(tenant).isoformat()
     progress = student_unit_progress(tenant, unit, client_id, today)
     return progress["total"] > 0 and progress["status"] == STATUS_ELIGIBLE
 
