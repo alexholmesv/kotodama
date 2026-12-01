@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# session-start.sh — run when you sit down at a Mac (and again before you leave).
+# Updates staging (pull --rebase --autostash), fetches every wip/* branch, and REPORTS:
+#   - uncommitted changes, commits not yet pushed, commits you are behind
+#   - unfinished work saved by the OTHER Mac (it is never applied automatically)
+# It never commits, never pushes, never forces. On any error it stops and tells you.
+set -u
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+MACHINE_FILE="${KOTODAMA_MACHINE_FILE:-$HOME/.kotodama-machine}"
+REPOS=(. instances/bigyes instances/improvazilla)
+export GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ConnectTimeout=15"
+
+ME="$( [ -s "$MACHINE_FILE" ] && tr -d '[:space:]' < "$MACHINE_FILE" || echo unknown )"
+WARN=0
+warn() { echo "  ! $*"; WARN=$((WARN + 1)); }
+
+echo "Kotodama session start — machine: $ME"
+[ "$ME" = unknown ] && warn "no machine marker; run: bash scripts/install-wip-agent.sh mac2021|mac2025"
+
+for rel in "${REPOS[@]}"; do
+    echo "== $rel"
+    dir="$ROOT/$rel"
+    if [ ! -e "$dir/.git" ]; then
+        git -C "$ROOT" submodule update --init "$rel" >/dev/null 2>&1 || { warn "$rel: cannot initialize"; continue; }
+    fi
+    cd "$dir" || continue
+    gd="$(git rev-parse --absolute-git-dir)"
+    if [ -e "$gd/index.lock" ]; then warn "stale index.lock — run: bash scripts/git-clean.sh"; continue; fi
+    if [ -d "$gd/rebase-merge" ] || [ -d "$gd/rebase-apply" ] || [ -e "$gd/MERGE_HEAD" ]; then
+        warn "a rebase/merge is in progress — finish or abort it by hand"; continue
+    fi
+
+    git fetch origin --prune -q 2>/dev/null || { warn "fetch failed (offline, or SSH key not loaded: ssh-add -l)"; continue; }
+
+    branch="$(git symbolic-ref -q --short HEAD || echo DETACHED)"
+    if [ "$branch" = DETACHED ] && [ "$rel" != . ] && [ -z "$(git status --porcelain)" ]; then
+        git checkout -q staging 2>/dev/null && branch=staging   # documented flow for vessels
+    fi
+    if [ "$branch" != staging ]; then
+        warn "on '$branch', not staging — not pulling"
+    else
+        git pull --rebase --autostash -q 2>/dev/null || warn "pull stopped (conflict?) — resolve by hand, do not force"
+    fi
+
+    read -r behind ahead < <(git rev-list --left-right --count origin/staging...HEAD 2>/dev/null || echo "0 0")
+    dirty="$(git status --porcelain | grep -c . || true)"
+    [ "${ahead:-0}" -gt 0 ] && warn "$ahead commit(s) NOT pushed to origin/staging"
+    [ "${behind:-0}" -gt 0 ] && warn "$behind commit(s) behind origin/staging"
+    [ "$dirty" -gt 0 ] && echo "  $dirty uncommitted file(s) here (the background job saves them to wip/$ME)"
+
+    last="$(git log -1 --format=%cr refs/kotodama/wip-pushed 2>/dev/null || true)"
+    [ -n "$last" ] && echo "  last WIP save to GitHub: $last" || echo "  no WIP save from this Mac yet"
+
+    while read -r r; do
+        [ -z "$r" ] && continue
+        [ "$r" = "origin/wip/$ME" ] && continue
+        base="$(git rev-parse -q --verify "$r^" || true)"
+        [ -z "$base" ] && continue
+        n="$(git diff --name-only "$base" "$r" | grep -c . || true)"
+        [ "$n" -gt 0 ] && warn "${r#origin/} holds $n unfinished file(s), saved $(git log -1 --format=%cr "$r") — NOT applied. See: git diff --stat $base $r"
+    done < <(git for-each-ref --format='%(refname:short)' refs/remotes/origin/wip/)
+done
+
+echo
+if [ "$WARN" -eq 0 ]; then echo "ALL CLEAR — nothing unpushed, nothing waiting."
+else echo "$WARN item(s) need your attention (above)."; fi
+exit 0

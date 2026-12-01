@@ -10516,3 +10516,10 @@ Open question to verify: self check-in needs session start/end times and timezon
 ## 2026-11-24 — Correction to older notes (read this before the 2026-11-16/11-20 "STILL TO DO" lines)
 - DONE, verified in the repo: `improvazilla.db` / `-wal` are no longer tracked in the vessel repo (commit 68910d6) and the vessel `.gitignore` ignores `*.db` and `*.db-*`. Older lines saying "STILL TO DO: git rm --cached improvazilla.db" are outdated; ignore them.
 - UNKNOWN, only Alex can confirm (Render settings, not visible from the repo): the fine-grained `GITHUB_TOKEN` on Render must include the `vessel-improvazilla` repo (Contents: read). The 2026-11-11 note says not done yet; nothing records it being done. Ask Alex before the staging -> main merge.
+
+## 2026-12-01 — Two-Mac WIP automation (written, NOT yet installed or committed)
+- Decided with Alex: one WIP branch per Mac (`wip/mac2021`, `wip/mac2025`); covers parent, bigyes and improvazilla only (dojodesk/rayfitness excluded; rayfitness deletion and dojodesk rebuild are separate, not started, need Alex's explicit go-ahead).
+- New scripts: `scripts/wip-save.sh` (background snapshot to wip/<machine>, never touches worktree/index/staging, pushes only the wip branch with --no-verify), `scripts/session-start.sh` (pull staging, fetch WIP, report unpushed/behind/other-Mac WIP, applies nothing), `scripts/install-wip-agent.sh <mac2021|mac2025>` (writes ~/.kotodama-machine, installs launchd job every 5 min).
+- Tested only in a scratch repo, not yet on the real repo or launchd. Exception to Rule 4 (no extra branches): `wip/*` branches are allowed; they never deploy and are never merged into staging/main automatically.
+- Also today: `.claudecode.json` rewritten to match Rule 0/4 (it used to say commit and push to main automatically); improvazilla added to the vessel table in `Claude.md`.
+- Next: Alex commits the scripts (handoff block given), runs the installer on each Mac, then runs `bash scripts/session-start.sh` to check. Open: applying the other Mac's WIP is still manual (ask Claude).
