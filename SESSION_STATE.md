@@ -8,6 +8,26 @@
 
 ---
 
+## 2026-11-30 — Hands-off sync and release workflow agreed (Claude) — PLANNED, NOT BUILT
+- Plan and decisions: MASTER_PLAN Phase 21. NEXT: in Claude Code on the Mac, build 21.1-21.3 (safety fixes) with tests; Alex commits.
+- Open now: the push guard does not block missing vessel commits; do NOT run `scripts/push_production.sh` (pushes `main` unasked).
+- Checked: CI runs on every push to staging/main; run for cb117c4 passed (so the CI token fetches the private vessels). Render's auto-deploy setting and its own GITHUB_TOKEN are NOT checked.
+- Audit only: no code changed. The guard's check logic was reproduced in a shell with a nonexistent SHA.
+- A chat session cannot pull the private repos (no SSH, no HTTPS credentials from its shell), which is why the Mac must sync itself.
+
+---
+
+## 2026-11-30 — Repo moved out of iCloud (Claude) — DONE ON THE 2021 MAC, 2025 MAC PENDING
+- Verified after the run: new clone at cb117c4, `git fsck` clean in parent and all four vessels, local DBs and `.env` identical to the old folder, venv Python 3.11.18. App not started from the new folder yet.
+- Docs: new "Working folder" section in GIT_WORKFLOW.md; note in Claude.md and HUMAN_GIT_GUIDE.md (both folders, they do not travel by git); `MOVED_READ_THIS.md` in the old folder.
+- NEXT: Alex commits script + docs (block handed over); on the 2025 Mac run the script from the old folder after iCloud has synced; connect `~/Developer/kotodama` there; then 19.3 release (first confirm Render's GITHUB_TOKEN reads private vessel-bigyes).
+- Push done and verified: parent `staging` = `origin/staging` = cb117c4; improvazilla in sync with its `origin/staging`. Production unchanged.
+- Alex works on two MacBooks (2021 and 2025); `~/Documents/Coding/kotodama` syncs by iCloud Drive. Damage in this copy: parent history misses commit 704dd8f (`git fsck`), numbered duplicate folders in the bigyes git dir. Vessel fsck passed.
+- Decision: one clone per Mac at `~/Developer/kotodama`, code synced only by git. Script: `bash scripts/setup_mac_clone.sh` (clones, checks, copies .env, local DBs and other untracked files, builds venv). Old folder is read only and stays as backup.
+- Not carried over (stays in old folder): git stashes (parent, improvazilla), dojodesk unresolved conflict in `static/css/tokens.css`, bigyes one-line `messages.pot` change, logs, node_modules, venv.
+
+---
+
 ## 2026-11-30 — New priorities from Alex
 - Improvazilla first: bug-free, well tested, implementations well done; demos available to the client in production; manuals, documentation and ideally videos (add a student, mark attendance, showcases especially); simplify the UI, mainly performers and Meetup linking (the client was confused).
 - DojoDesk: parked, to be redone from a different GitHub repository. Not a priority.

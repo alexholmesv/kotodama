@@ -43,6 +43,40 @@ git push origin staging
 
 ---
 
+## Working folder — one clone per Mac (2026-11-30)
+
+- Work only in `/Users/rulo/Developer/kotodama`, on each Mac. Never keep a clone in a synced
+  folder (iCloud Desktop/Documents, Dropbox). The old iCloud copy was found damaged on 2026-11-30.
+- `~/Documents/Coding/kotodama` is retired: no work and no commits there. Keep it as a fallback.
+- Code moves between the Macs only through git. Push before leaving a Mac.
+
+When you sit down at a Mac:
+
+```bash
+cd /Users/rulo/Developer/kotodama
+git pull --rebase --autostash
+git submodule update --init
+git -C instances/improvazilla checkout staging
+git -C instances/improvazilla pull --rebase
+```
+
+Use the last two lines for any other vessel you are about to change. If a command stops with an
+error, do not force it.
+
+**Not synced by git** (each Mac has its own copy): `.env`, `*.db`, `familiars/`, `backups/`,
+`static/familiar_avatars/`, `sites/`, `HUMAN_GIT_GUIDE.md`, local edits to `Claude.md`, `venv/`.
+If `.env` changes, copy it to the other Mac by hand.
+
+**SSH:** each Mac has its own GitHub key (`kotodama mac2021`, `kotodama mac2025`). Do not copy
+private keys. On `Permission denied (publickey)`: `ssh-add -l`; if it lists no key, load this
+Mac's key with `/usr/bin/ssh-add --apple-use-keychain <path to the private key>`.
+
+**Setting up a Mac (once):** stop the local server, then run
+`bash scripts/setup_mac_clone.sh` from the old folder. It clones to the new path, checks the
+repositories, copies the local files and builds `venv` (needs conda and working GitHub SSH).
+
+---
+
 ## The Core Problem This Document Solves
 
 Changes that never reach production. Commits sitting on a branch that nobody
@@ -153,7 +187,7 @@ lsof | grep "kotodama/.git"
 kill -9 12345
 
 # Delete locks manually
-find /Users/rulo/Documents/Coding/kotodama/.git -name "*.lock" -delete
+find /Users/rulo/Developer/kotodama/.git -name "*.lock" -delete
 ```
 
 If `rm` is denied, prefix with `sudo`.

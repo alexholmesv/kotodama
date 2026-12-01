@@ -3660,8 +3660,38 @@ Starts after the 19.3 release. Scope each item with Alex and split into atomic m
 
 ### Vessel portfolio (not started)
 - DojoDesk: parked; to be redone from a different GitHub repository.
-- [ ] RayFitness: delete completely. Needs an itemised list and Alex's explicit yes before anything is removed.
+- [ ] RayFitness: delete completely. Needs an itemised list and Alex's explicit yes before anything is removed. Remove it from `.gitmodules` and the parent repo BEFORE its GitHub repo goes, or CI and Render submodule fetches are likely to fail.
 - [ ] Later: new public demo vessel created through the engine, to show the functionality to recruiters.
+
+---
+
+## Phase 21 — Safe, hands-off sync, test and release (Alex, 2026-11-30)
+
+### Agreed with Alex
+- Two workspaces: plan and discuss in the claude.ai Project chat; build and test in Claude Code running locally on the Mac.
+- Alex still commits and pushes, with ONE command. Rule 0 unchanged. No Claude/Anthropic lines in commits or PRs.
+- Unfinished or failing work goes to a separate `wip/` branch, never `staging` or `main`.
+- Order: safety fixes (21.1-21.4) first, then automation. Suggested (not yet confirmed by Alex): finish 21.1-21.4 before the 19.3 release.
+
+### Rules for every step
+- No file or directory deletion without a described list and Alex's explicit yes. Never `rm -rf` a vessel or database.
+- Scripts never merge, rebase, reset, stash, force-push or delete on their own. When unsure they stop and say why.
+- Every script step ships with pytest tests using throwaway repos in a temp directory, never the real repo or GitHub. Tests must pass on macOS and in CI (Linux).
+- Work directly in `~/Developer/kotodama` on `staging` (no git worktrees). AI_LAWS size limits apply.
+
+### Safety fixes
+- [ ] 21.1 Push guard (`scripts/hooks/pre-push`) never blocks: `grep -c ... || echo "0"` yields "0\n0", the `-eq` test errors and the push passes. Also check the submodule SHAs recorded in the commit being pushed (not the working tree), and accept any commit contained in the vessel's remote, not only branch tips (`ls-remote` lists tips only). Unreachable remote = block with a clear message. Tests: missing, tip, older pushed commit, offline, failing tests on a push to main.
+- [ ] 21.2 `scripts/push_production.sh` runs `git add -A`, commits on the current branch and pushes `main` with no confirmation. Make it refuse and point to GIT_WORKFLOW.md section 4. Remove the "execute without asking" section from `KOTODAMA_SKILL.md` and `KOTODAMA_SKILL 2.md` (edit, do not delete files). Test: exits non-zero, runs no git write.
+- [ ] 21.3 `scripts/git-clean.sh` force-kills git processes (including fetch) and removes every lock. Never kill git; if a git process is active on this repo, stop and report; remove only stale locks. Tests for both cases.
+- [ ] 21.4 Production checks (with Alex, dashboard sign-in is his): Render Auto-Deploy = "After CI Checks Pass" (`autoDeployTrigger: checksPass`); Render `GITHUB_TOKEN` reads private vessel-bigyes; confirm how production databases are backed up before a release and add that step.
+
+### Automation
+- [ ] 21.5 `scripts/sync.sh`: fetch, then fast-forward only, parent and vessels on `staging`. Skip with a stated reason on: uncommitted tracked changes, diverged history, other branch, git operation or lock present, offline. Vessels stay on their branch (no detached HEAD); report if the pinned SHA differs. Reinstall packages when `requirements*.txt` changed. Write a git-ignored status file (`.sync/status.json`: time, Mac, SHAs, result, reason).
+- [ ] 21.6 Claude Code session-start hook running 21.5 and showing its result (verify the hook configuration format in current docs).
+- [ ] 21.7 macOS background job per Mac (login + every few minutes) so chat sessions also see current code. Installed copy lives outside the repo; its git calls run with repo hooks disabled. Verify SSH access from the background job on both Macs before relying on it.
+- [ ] 21.8 `scripts/ship.sh` (run by Alex): `staging` mode = show files, run tests, ask y/N, commit and push vessel then parent, refuse never-stage paths; `wip` mode = same to `wip/<name>` branches without requiring green tests; `resume` mode = pick up a wip branch on the other Mac. Never targets `main`. Deleting a wip branch needs Alex's yes.
+- [ ] 21.9 `scripts/release.sh` (run by Alex, explicit confirmation): require green CI for the exact staging commit, merge per GIT_WORKFLOW.md section 4, push, run `scripts/smoke_test.py` with `--expect-sha`.
+- [ ] 21.10 Docs: GIT_WORKFLOW.md and Claude.md Step 0 (read the sync status first and report it); keep CI (`.github/workflows/tests.yml`) as the gate.
 
 ---
 
