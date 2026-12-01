@@ -2750,6 +2750,15 @@ and origin.
     `refactor(6.5.16): split custom-domain lookup out of familiar_service.py — Law 2 (400-line
     file cap) compliance`
 
+
+- [ ] 6.5.17 Security: Familiar hosting served hidden files (`.git/`, `.env`) to any visitor.
+  - [x] Block hidden segments, symlinks to them or outside the folder, and null bytes; add tests
+    (2026-12-01).
+  - [ ] Alex commits to `staging`; CI passes.
+  - [ ] Release to `main`; confirm `/.git/HEAD` returns 404 on a live Familiar.
+  - [ ] Then add `job-hunt-portfolio` to the `kotodama-render` token and use "Sync from Git".
+  - Commit: `fix(6.5.17): never serve hidden files from Familiars`
+
 ---
 
 ## Phase 7 — Neurodivergent Mode

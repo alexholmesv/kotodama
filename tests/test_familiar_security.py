@@ -32,6 +32,15 @@ def _fake_upload(content: bytes = b'<p>test</p>'):
     return FileStorage(stream=io.BytesIO(content), filename='ignored')
 
 
+def _write_familiar_file(familiar, relative_path: str, content: str = 'private') -> str:
+    """Write a file inside the Familiar's folder and return its full path."""
+    full_path = os.path.join(familiar['folder_path'], relative_path)
+    os.makedirs(os.path.dirname(full_path), exist_ok=True)
+    with open(full_path, 'w') as handle:
+        handle.write(content)
+    return full_path
+
+
 # ---------------------------------------------------------------------------
 # 1. Cookie isolation
 # ---------------------------------------------------------------------------
@@ -192,3 +201,57 @@ class TestSlugCollisionRejection:
 
         with pytest.raises(ValueError, match='already in use'):
             create_familiar(project_name='Familiar', familiar_name='Security-Test')
+
+
+# ---------------------------------------------------------------------------
+# Hidden files are never served (FAMILIARS.md §1.8)
+# ---------------------------------------------------------------------------
+
+class TestHiddenFilesAreNotServed:
+    @pytest.mark.parametrize('url_path, file_path', [
+        ('/.git/HEAD', '.git/HEAD'),
+        ('/.git/config', '.git/config'),
+        ('/%2egit/config', '.git/config'),
+        ('/client/%2e%2e/.git/config', '.git/config'),
+        ('/.env', '.env'),
+        ('/client/.env', 'client/.env'),
+        ('/.github/workflows/ci.yml', '.github/workflows/ci.yml'),
+    ])
+    def test_hidden_path_returns_404(self, client, provisioned_familiar, url_path, file_path):
+        full_path = os.path.join(provisioned_familiar['folder_path'], file_path)
+        if not os.path.isfile(full_path):
+            _write_familiar_file(provisioned_familiar, file_path)
+
+        r = client.get(url_path, headers=_familiar_headers(provisioned_familiar))
+
+        assert r.status_code == 404
+
+    def test_symlink_to_a_hidden_file_returns_404(self, client, provisioned_familiar):
+        target = _write_familiar_file(provisioned_familiar, '.env')
+        os.symlink(target, os.path.join(provisioned_familiar['folder_path'], 'notes.txt'))
+
+        r = client.get('/notes.txt', headers=_familiar_headers(provisioned_familiar))
+
+        assert r.status_code == 404
+
+    def test_symlink_leaving_the_folder_returns_404(self, client, provisioned_familiar, tmp_path):
+        outside = tmp_path / 'outside.txt'
+        outside.write_text('private')
+        os.symlink(outside, os.path.join(provisioned_familiar['folder_path'], 'notes.txt'))
+
+        r = client.get('/notes.txt', headers=_familiar_headers(provisioned_familiar))
+
+        assert r.status_code == 404
+
+    def test_null_byte_returns_404_not_500(self, client, provisioned_familiar):
+        r = client.get('/index.html%00', headers=_familiar_headers(provisioned_familiar))
+
+        assert r.status_code == 404
+
+    def test_nested_public_file_is_still_served(self, client, provisioned_familiar):
+        _write_familiar_file(provisioned_familiar, 'client/index.html', '<p>public</p>')
+
+        r = client.get('/client/index.html', headers=_familiar_headers(provisioned_familiar))
+
+        assert r.status_code == 200
+        assert b'public' in r.data

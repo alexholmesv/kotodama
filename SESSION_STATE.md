@@ -8,6 +8,19 @@
 
 ---
 
+## 2026-12-01 — Familiar hidden-file fix (6.5.17) (Claude) — TESTED, UNCOMMITTED (commit commands handed over)
+- Report: "Sync from Git" gave a 403 for the new Familiar. Likely cause: private `job-hunt-portfolio` (Lodestar) is not in the `kotodama-render` token's repo list (checked on GitHub). The error text and the Scrying Pool were not seen.
+- Found while checking: Familiars served `.git/` and other hidden files. Reproduced locally; NOT confirmed on production (one `/.git/HEAD` request to live Caelorum loaded no page, possibly a download).
+- Fix: `_is_private_path()` in `vessel_engine/familiars_bp.py`; 11 new test cases; FAMILIARS.md 1.8.
+- Tests (copy of this tree, Flask 3.0.3 / Werkzeug 3.0.1): full run 895 passed, 1 skipped, 1 failed (a new test's own URL was misread by the test client); case replaced, both Familiar test files re-run: 44 passed. Raw-path check against gunicorn: hidden paths 404, public files 200.
+- Alex's decision: fix first; add the repo to the token only after the fix is live.
+- Release note: `staging` already holds unreleased work (cb117c4), so releasing this ships that too (19.3; see Phase 21 on 21.1-21.4).
+- Seen on GitHub: `kotodama-render` lists vessel-bigyes and vessel-improvazilla (Contents read). Not checked that Render's `GITHUB_TOKEN` holds this token.
+- Open, not fixed: Lodestar's Greenhouse scanner calls `boards-api.greenhouse.io`, which the Familiar CSP (`connect-src 'self'`) blocks.
+- Temporary snapshot to delete: `_to_delete/snap_hidden.tar.gz`.
+
+---
+
 ## 2026-11-30 — Hands-off sync and release workflow agreed (Claude) — PLANNED, NOT BUILT
 - Plan and decisions: MASTER_PLAN Phase 21. NEXT: in Claude Code on the Mac, build 21.1-21.3 (safety fixes) with tests; Alex commits.
 - Open now: the push guard does not block missing vessel commits; do NOT run `scripts/push_production.sh` (pushes `main` unasked).
