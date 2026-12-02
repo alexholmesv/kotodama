@@ -55,10 +55,15 @@ for rel in "${REPOS[@]}"; do
     while read -r r; do
         [ -z "$r" ] && continue
         [ "$r" = "origin/wip/$ME" ] && continue
+        # Only real snapshots count; a wip branch already merged into staging holds nothing new.
+        case "$(git log -1 --format=%s "$r")" in wip\(*) ;; *) continue ;; esac
+        git merge-base --is-ancestor "$r" origin/staging 2>/dev/null && continue
         base="$(git rev-parse -q --verify "$r^" || true)"
         [ -z "$base" ] && continue
-        n="$(git diff --name-only "$base" "$r" | grep -c . || true)"
-        [ "$n" -gt 0 ] && warn "${r#origin/} holds $n unfinished file(s), saved $(git log -1 --format=%cr "$r") — NOT applied. See: git diff --stat $base $r"
+        # Files the snapshot changed that staging still does not have (ignore what was committed since).
+        n="$(comm -12 <(git diff --name-only "$base" "$r" | sort) \
+                      <(git diff --name-only origin/staging "$r" -- . ':(exclude)scripts/.seed_promotions_state.json' | sort) | grep -c . || true)"
+        [ "$n" -gt 0 ] && warn "${r#origin/} holds $n unfinished file(s), saved $(git log -1 --format=%cr "$r") — NOT applied. See: git diff --stat origin/staging $r"
     done < <(git for-each-ref --format='%(refname:short)' refs/remotes/origin/wip/)
 done
 

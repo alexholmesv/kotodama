@@ -14,7 +14,8 @@ REPOS=(. instances/bigyes instances/improvazilla)
 # Local-only folders that are not in .gitignore and must never travel.
 EXCLUDES=(':(exclude)sites' ':(exclude)Claude outputs' ':(exclude)_sync_tmp_dir'
           ':(exclude)pending_vessel_assets' ':(exclude).fuse_hidden*'
-          ':(exclude)*.db-shm' ':(exclude)*.db-wal' ':(exclude)*.db-journal')
+          ':(exclude)*.db-shm' ':(exclude)*.db-wal' ':(exclude)*.db-journal'
+          ':(exclude)scripts/.seed_promotions_state.json')   # per-Mac seed_promotions.py state
 
 mkdir -p "$(dirname "$LOG")"
 log() { echo "$(date '+%F %T') $*" >> "$LOG"; }

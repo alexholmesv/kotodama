@@ -8,6 +8,16 @@
 
 ---
 
+## 2026-12-02 — 2025 Mac checked against the 2021 Mac (Claude Code, mac2025) — DONE
+- Parent `staging` = `origin/staging` = 2e6fcd6 on this Mac; bigyes (7723f0e) and improvazilla (3ac9a10) equal their `origin/staging`. dojodesk and rayfitness sit on `main` (parked).
+- Shared rules are all in git, so both Macs read the same: Claude.md, AI_LAWS.md, GIT_WORKFLOW.md, `.claude/settings.json` + hooks, `.claudecode.json`. Per-Mac setup present here: `~/.kotodama-machine` = mac2025, WIP launchd agent loaded, pre-push hook current, `.env`, venv Python 3.11.18. The 2021 Mac's own per-Mac setup was not checked from here.
+- Fixed `scripts/session-start.sh`: it reported WIP branches already merged into staging as "unfinished" (bigyes 17, improvazilla 15 files: false alarms) and counted files staging already had. It now counts only real `wip(` snapshots, only files staging still lacks.
+- `scripts/wip-save.sh` no longer snapshots `scripts/.seed_promotions_state.json` (per-Mac runtime state).
+- Waiting on the 2021 Mac, NOT applied: `wip/mac2021` holds two uncommitted new docs, `OVERVIEW.md` and `PORTFOLIO_DEMOS.md`.
+- `KOTODAMA_CRITICAL_RULES.md` (Projects/memory) is not on disk on this Mac; it lives in the Claude Project, so Claude Code sessions cannot read it.
+
+---
+
 ## 2026-12-01 — Familiar hidden-file fix (6.5.17) (Claude) — TESTED, UNCOMMITTED (commit commands handed over)
 - Report: "Sync from Git" gave a 403 for the new Familiar. Likely cause: private `job-hunt-portfolio` (Lodestar) is not in the `kotodama-render` token's repo list (checked on GitHub). The error text and the Scrying Pool were not seen.
 - Found while checking: Familiars served `.git/` and other hidden files. Reproduced locally; NOT confirmed on production (one `/.git/HEAD` request to live Caelorum loaded no page, possibly a download).
