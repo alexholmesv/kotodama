@@ -16,6 +16,15 @@ Read these three before any other file, command or answer, and say so in your fi
 
 **Doc rule (Alex, 2026-11-20):** after every finished task and every commit block handed over, update `SESSION_STATE.md` (and MASTER_PLAN checkboxes) in the same turn so a new chat can always continue from the docs.
 
+**Which Mac? (2026-12-02, Alex):** Alex works from two Macs and alternates. At the start of every chat, before any
+other work, find out which one this is and say so in your first message:
+- Chat sessions: call `get_device_info`; `deviceName` `macbookpro-home` = the **2021** Mac (`mac2021`),
+  `alexs-macbook-pro-local` = the **2025** Mac (`mac2025`). Any other name: ask Alex, do not guess.
+- Claude Code sessions: `cat ~/.kotodama-machine` (written by `scripts/install-wip-agent.sh`).
+Then run `bash scripts/session-start.sh` (or ask Alex to) and report anything it flags: unpushed commits, being
+behind, or unfinished work waiting on the other Mac's `wip/mac20xx` branch. Never apply the other Mac's WIP
+unless Alex asks.
+
 **Rule 0, in one line:** the AI never runs `git commit`/`git push` unless Alex explicitly asks
 (he asks only from mobile; on his Mac he commits). Every commit handoff block begins with
 `bash scripts/git-clean.sh`. "Let's commit now" means "give me the commands".
