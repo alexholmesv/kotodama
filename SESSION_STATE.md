@@ -8,6 +8,14 @@
 
 ---
 
+## 2026-12-02 — Faster tests: parallel pytest (Claude Code, mac2021) — DONE
+- Added `pytest-xdist==3.6.1` to `requirements-dev.txt`; the pre-commit hook now runs `pytest -q -x -n auto` when xdist is installed, otherwise the old serial run.
+- mac2021 (10 cores): 901 passed in 46-52 s over 3 runs (serial was 6-8 min); no stray files left behind. Hook re-tested: real suite passes in 47 s, failing sample blocks (exit 2), other commands pass.
+- **TODO on mac2025** (once, after pulling): `venv/bin/python -m pip install -r requirements-dev.txt`. Until then its hook still works, just at the old speed.
+- CI (`.github/`) still runs the serial suite; unchanged.
+
+---
+
 ## 2026-12-02 — Back on the 2021 Mac (Claude Code, mac2021)
 - FIXED: the Xcode licence blocker noted further down (Alex ran `sudo xcodebuild -license accept`). `/usr/bin/git` works, `session-start.sh` fetches, and the WIP launchd job now saves to `wip/mac2021`.
 - The 2025 Mac's commit e3eaf14 (entry below) was not yet on `origin/staging`; this Mac fast-forwarded to that exact commit (no duplicate) so it can be pushed from here. When the 2025 Mac next pulls, it will already have it.

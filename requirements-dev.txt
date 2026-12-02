@@ -1,3 +1,6 @@
 -r requirements.txt
 pytest==8.3.5
 pytest-cov==5.0.0
+# Runs the suite across CPU cores (`pytest -n auto`): ~50 s instead of 6-8 min. Used by the
+# Claude Code pre-commit hook (.claude/hooks/pre-commit-tests.sh). New, replaces nothing.
+pytest-xdist==3.6.1

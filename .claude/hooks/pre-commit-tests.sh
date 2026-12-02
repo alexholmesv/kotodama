@@ -40,7 +40,11 @@ if [ ! -x "$VENV_PY" ]; then
 fi
 
 cd "$ROOT" || { echo "pre-commit-tests: cannot cd to $ROOT. Commit blocked." >&2; exit 2; }
-test_output="$("$VENV_PY" -m pytest -q -x 2>&1)"
+# Parallel run (pytest-xdist, ~50 s instead of 6-8 min on mac2021). A Mac without it falls back to
+# the serial run, so the hook keeps working until `pip install -r requirements-dev.txt` is run there.
+PARALLEL_ARGS=()
+"$VENV_PY" -c 'import xdist' >/dev/null 2>&1 && PARALLEL_ARGS=(-n auto)
+test_output="$("$VENV_PY" -m pytest -q -x "${PARALLEL_ARGS[@]}" 2>&1)"
 status=$?
 if [ "$status" -ne 0 ]; then
     {
