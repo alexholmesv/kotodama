@@ -8,6 +8,14 @@
 
 ---
 
+## 2026-12-02 — Back on the 2021 Mac (Claude Code, mac2021)
+- FIXED: the Xcode licence blocker noted further down (Alex ran `sudo xcodebuild -license accept`). `/usr/bin/git` works, `session-start.sh` fetches, and the WIP launchd job now saves to `wip/mac2021`.
+- The 2025 Mac's commit e3eaf14 (entry below) was not yet on `origin/staging`; this Mac fast-forwarded to that exact commit (no duplicate) so it can be pushed from here. When the 2025 Mac next pulls, it will already have it.
+- Gap found in the new `session-start.sh`: a WIP branch pointing at the other Mac's real, unpushed commit (not a `wip(` snapshot) is now silently skipped, so "ALL CLEAR" can hide unpushed work on the other Mac. e3eaf14 was exactly that case. Not fixed yet; next step for the sync scripts.
+- `KOTODAMA_CRITICAL_RULES.md`: the Rule 0 amendment exists only in the 2021 Mac's Claude app memory copy; the 2025 Mac has no local copy (it lives in the Claude Project). Update the Project copy by hand if needed.
+
+---
+
 ## 2026-12-02 — 2025 Mac checked against the 2021 Mac (Claude Code, mac2025) — DONE
 - Parent `staging` = `origin/staging` = 2e6fcd6 on this Mac; bigyes (7723f0e) and improvazilla (3ac9a10) equal their `origin/staging`. dojodesk and rayfitness sit on `main` (parked).
 - Shared rules are all in git, so both Macs read the same: Claude.md, AI_LAWS.md, GIT_WORKFLOW.md, `.claude/settings.json` + hooks, `.claudecode.json`. Per-Mac setup present here: `~/.kotodama-machine` = mac2025, WIP launchd agent loaded, pre-push hook current, `.env`, venv Python 3.11.18. The 2021 Mac's own per-Mac setup was not checked from here.

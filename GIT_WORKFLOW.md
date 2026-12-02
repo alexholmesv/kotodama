@@ -24,8 +24,10 @@
   `--no-verify`, no rewording the command to dodge the hook); fix the failure instead.
 - **`git push` always waits for Alex**: `permissions.ask` makes Claude Code ask him each
   time. Never use another spelling of a push to avoid that prompt. Push to `staging` only.
-- After committing, tell Alex what was committed (hash + message) and give him the push
-  commands, first line `bash scripts/git-clean.sh`, in case he pushes from his terminal.
+- After committing, tell Alex what was committed (hash + message), then run the push itself
+  (`git push origin staging`, vessel first). Claude Code's approval prompt is Alex's
+  decision: he accepts or declines it; do not hand him push commands to paste instead
+  (Alex, 2026-12-02). If he declines, leave the commit unpushed and say so.
 
 **B. Every other AI** (Claude chat / Project / Cowork, DeepSeek, any other): unchanged.
 It never runs `git commit` or `git push`; it hands Alex exact copy-pasteable commands and he
