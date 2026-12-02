@@ -13,7 +13,8 @@ LOG="${KOTODAMA_WIP_LOG:-$HOME/Library/Logs/kotodama-wip.log}"
 REPOS=(. instances/bigyes instances/improvazilla)
 # Local-only folders that are not in .gitignore and must never travel.
 EXCLUDES=(':(exclude)sites' ':(exclude)Claude outputs' ':(exclude)_sync_tmp_dir'
-          ':(exclude)pending_vessel_assets' ':(exclude).fuse_hidden*')
+          ':(exclude)pending_vessel_assets' ':(exclude).fuse_hidden*'
+          ':(exclude)*.db-shm' ':(exclude)*.db-wal' ':(exclude)*.db-journal')
 
 mkdir -p "$(dirname "$LOG")"
 log() { echo "$(date '+%F %T') $*" >> "$LOG"; }
