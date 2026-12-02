@@ -10523,3 +10523,34 @@ Open question to verify: self check-in needs session start/end times and timezon
 - Tested only in a scratch repo, not yet on the real repo or launchd. Exception to Rule 4 (no extra branches): `wip/*` branches are allowed; they never deploy and are never merged into staging/main automatically.
 - Also today: `.claudecode.json` rewritten to match Rule 0/4 (it used to say commit and push to main automatically); improvazilla added to the vessel table in `Claude.md`.
 - Next: Alex commits the scripts (handoff block given), runs the installer on each Mac, then runs `bash scripts/session-start.sh` to check. Open: applying the other Mac's WIP is still manual (ask Claude).
+
+## DONE 2026-12-02 (see the entry right after this one) — Claude Code workplace setup
+Goal: make Claude Code sessions on either Mac follow the two-Mac workflow automatically. Workplace setup only; no vessel/product code.
+Decisions (Alex, 2026-12-02): config lives in the repo and is committed; git guard = commits allowed, `git push` asks Alex each time; WIP saved after every turn; pytest must run and pass before any commit.
+Read first: `Claude.md`, `GIT_WORKFLOW.md`, `AI_LAWS.md`, `scripts/session-start.sh`, `scripts/wip-save.sh`, `scripts/hooks/pre-push`.
+Build:
+1. `.claude/settings.json` (project, committed) with: a `SessionStart` hook running `bash scripts/session-start.sh`; a `Stop` hook running `bash scripts/wip-save.sh`; a `PreToolUse` hook on `Bash` that runs `.claude/hooks/pre-commit-tests.sh`; a permission rule so `Bash(git push:*)` asks every time.
+2. `.claude/hooks/pre-commit-tests.sh`: reads the hook JSON from stdin (use python3, do not assume jq), and only when `tool_input.command` contains `git commit` runs `venv/bin/python -m pytest -q -x` from the repo root; on failure print the failing output to stderr and exit 2 (blocks the commit); otherwise exit 0. Ignore every other command.
+3. Before writing any config, check the CURRENT Claude Code docs (hooks and permissions pages) for exact key names, matcher syntax, the name of the "ask" permission setting, whether SessionStart stdout is added to context, and the SessionEnd/Stop timing. Do not guess syntax. If the docs disagree with this note, follow the docs and say so.
+4. Make the scripts executable. Validate the JSON. Test the pre-commit hook by piping sample JSON on stdin (a `git commit` command with a passing and a failing suite, and an unrelated command), and run `bash scripts/session-start.sh` once.
+Do NOT: commit or push (Rule 0 text in `Claude.md` still says the AI never commits; Alex will decide whether to amend it), touch any vessel or `.env`/`*.db`, or run `git push`.
+Done when: files exist and tested, `SESSION_STATE.md` updated with what was built and the exact commit commands for Alex (first line `bash scripts/git-clean.sh`).
+Open note: Alex chose "commits allowed" for Claude Code, which conflicts with Rule 0 and `KOTODAMA_CRITICAL_RULES.md`; both need amending once he confirms.
+
+## 2026-12-02 — Claude Code workplace setup: BUILT and tested on mac2021, NOT committed
+Built (Claude Code session on the 2021 Mac):
+- `.claude/settings.json` (project, to be committed):
+  - `permissions.ask`: `Bash(git push *)` and `Bash(git -C * push *)`, so Claude Code asks Alex before every push. The docs write the space form; `git push:*` is an equivalent spelling. Rules match the command text, so other spellings (e.g. `cd x && git push`) are only caught by Claude Code's own compound-command checks.
+  - `SessionStart` hook, matcher `startup|resume`: `bash "${CLAUDE_PROJECT_DIR}"/scripts/session-start.sh`, timeout 120 s. Its stdout is added to Claude's context, so Claude sees the report.
+  - `Stop` hook: `bash scripts/wip-save.sh`, `async: true` (does not hold up the end of a turn). Per the docs Stop fires when Claude finishes a reply, NOT when Alex interrupts (Esc); the 5-minute launchd job still covers that.
+  - `PreToolUse` hook, matcher `Bash`: `.claude/hooks/pre-commit-tests.sh`, timeout 900 s (default is 600 s; the full suite takes ~6 min 11 s on mac2021).
+- `.claude/hooks/pre-commit-tests.sh` (executable): parses the hook JSON with the venv Python (falls back to Homebrew python3; `/usr/bin/python3` is the Xcode stub, see blocker). Only for commands containing `git commit` (also `git -C dir commit`, after `&&`/`;`) it runs `venv/bin/python -m pytest -q -x` from the repo root; failure or missing venv → last 60 lines on stderr, exit 2 (commit blocked). Every other command → exit 0.
+- Docs checked 2026-12-02 (code.claude.com/docs/en/hooks, /permissions): structure, `matcher`, exit-2 semantics, `permissions.ask`, deny→ask→allow order and `${CLAUDE_PROJECT_DIR}` all matched the plan. No disagreement with the task note.
+Tested: JSON valid; hook with an unrelated command (0), `git log` (0), commit + passing sample suite (0), `git -C` commit + failing sample suite (2, failure printed), no venv (2), commit against the real repo (full suite 901 passed, 0). `session-start.sh` run.
+
+**BLOCKER on mac2021 (Alex must fix, needs his password):** the Xcode licence is not accepted, so `/usr/bin/git` and `/usr/bin/python3` fail ("You have not agreed to the Xcode license agreements"). Effects: `session-start.sh` reports "fetch failed" for all three repos, and the launchd WIP job (`~/Library/LaunchAgents/com.kotodama.wip.plist`) logs "no HEAD, skipped", so NOTHING from this Mac has reached `wip/mac2021` yet. Fix: `sudo xcodebuild -license accept`. With Homebrew git first on PATH, `session-start.sh` works and reported: 9 uncommitted local files in the parent (the usual never-stage ones + this work); `wip/mac2025` holds 1 file in the parent (`scripts/.seed_promotions_state.json` only), 17 in bigyes (4 weeks old), 15 in improvazilla (2 days old). None applied.
+
+Open:
+- DONE same day (Alex confirmed): Rule 0 amended. Claude Code in this repo may `git commit` on `staging` once a task is finished and verified (git-clean.sh first, specific files, test hook must pass, never bypass it); every `git push` waits for Alex. All other AIs: unchanged, never commit/push unless he explicitly asks. Updated: `GIT_WORKFLOW.md` Rule 0 (full text, sections A/B), `Claude.md` (2 places), `AI_LAWS.md` header, `.claudecode.json`, `HUMAN_GIT_GUIDE.md` header (local-only file, mac2021 copy only; mac2025's copy still has the old line), and `KOTODAMA_CRITICAL_RULES.md` (Claude app memory on mac2021, outside the repo; backup of the old version in this session's scratchpad).
+- Check the hooks on mac2025 after it pulls (same venv path; suite time may differ, raise the 900 s timeout if needed).
+- The hooks take effect in Claude Code sessions started after these files exist (start a new session to pick them up).

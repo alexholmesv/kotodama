@@ -11,19 +11,36 @@
 
 ## Rule 0 — Who commits and pushes (read this before ANY git step)
 
-**The AI never runs `git commit` or `git push`.** It hands Alex exact copy-pasteable
-commands and Alex runs them in his own terminal. The only exception: Alex explicitly asks
-the AI to commit or push ("you commit", "commit it for me"). He does that only when he is on
-mobile. When he is on his Mac, HE commits.
+**Amended 2026-12-02 (Alex): Claude Code may commit; nobody else does, and every push is Alex's.**
 
+**A. Claude Code sessions in this repo** (they load `.claude/settings.json` and its hooks):
+- May run `git commit` itself, on `staging` only, once a task is finished and verified,
+  unless Alex says not to for that task ("do not commit" in a request always wins).
+- Before committing: `bash scripts/git-clean.sh`, read `git status`, then `git add <specific
+  files>`. Never stage the never-stage list in `SESSION_STATE.md` (`.env`, `*.db`, `sites/`,
+  `Claude outputs/`, other vessels, etc.). Vessel first, then the parent pointer.
+- The `PreToolUse` hook (`.claude/hooks/pre-commit-tests.sh`) runs the full pytest suite
+  before every `git commit` and blocks it if anything fails. Never bypass it (no
+  `--no-verify`, no rewording the command to dodge the hook); fix the failure instead.
+- **`git push` always waits for Alex**: `permissions.ask` makes Claude Code ask him each
+  time. Never use another spelling of a push to avoid that prompt. Push to `staging` only.
+- After committing, tell Alex what was committed (hash + message) and give him the push
+  commands, first line `bash scripts/git-clean.sh`, in case he pushes from his terminal.
+
+**B. Every other AI** (Claude chat / Project / Cowork, DeepSeek, any other): unchanged.
+It never runs `git commit` or `git push`; it hands Alex exact copy-pasteable commands and he
+runs them in his own terminal. The only exception: Alex explicitly asks it to commit or push
+("you commit", "commit it for me"), which he does only from mobile.
 - "Let's commit now", "commit plan" or just "commit" is NOT an explicit ask. It means
   "give me the commands".
+
+**Both:**
 - **Every handoff block starts with `bash scripts/git-clean.sh` as its first line, every
   time, no exception.** Never a block that starts at `cd instances/<vessel>`.
 - Vessel first, then parent. Both on `staging`. Never `main`.
 - No Claude/Anthropic references or attribution trailers in commit messages or PR text.
-- Slip on 2026-11-09: the AI committed five times itself and left `git-clean.sh` out of a
-  push block. Do not repeat it.
+- Slip on 2026-11-09: a chat AI committed five times itself and left `git-clean.sh` out of
+  a push block. Do not repeat it.
 
 Handoff block shape:
 

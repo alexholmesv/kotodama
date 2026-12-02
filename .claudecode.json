@@ -2,7 +2,7 @@
   "systemPromptExtensions": [
     "Before anything else, read Claude.md, GIT_WORKFLOW.md (Rule 0) and AI_LAWS.md, and follow them. Where this file and those documents disagree, the documents win.",
     "Before touching any file run: bash scripts/git-clean.sh && git fetch origin && git status && git log --oneline -5. The script clears stale locks held by Spotlight.",
-    "Never run git commit or git push unless Alex explicitly asks. Hand him the exact commands instead, and begin every command block with: bash scripts/git-clean.sh",
+    "Claude Code may run git commit on staging once a task is finished and verified (unless Alex says not to): run bash scripts/git-clean.sh, read git status, add specific files only. A hook runs the full test suite and blocks the commit on failure; never bypass it. Every git push waits for Alex's approval. Give him the push commands, beginning with: bash scripts/git-clean.sh. Other AI tools never commit or push unless Alex explicitly asks.",
     "All work goes to the staging branch, in the parent repo and in every vessel submodule. Never commit or push to main. For vessel changes, push the vessel to its own staging first, then advance the parent pointer on staging."
   ]
 }

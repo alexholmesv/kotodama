@@ -25,9 +25,11 @@ Then run `bash scripts/session-start.sh` (or ask Alex to) and report anything it
 behind, or unfinished work waiting on the other Mac's `wip/mac20xx` branch. Never apply the other Mac's WIP
 unless Alex asks.
 
-**Rule 0, in one line:** the AI never runs `git commit`/`git push` unless Alex explicitly asks
-(he asks only from mobile; on his Mac he commits). Every commit handoff block begins with
-`bash scripts/git-clean.sh`. "Let's commit now" means "give me the commands".
+**Rule 0, in one line (amended 2026-12-02):** Claude Code in this repo may `git commit` on `staging`
+(a hook runs the full test suite first and blocks the commit on failure); every `git push` waits for
+Alex's approval. Every other AI never runs `git commit`/`git push` unless Alex explicitly asks (only
+from mobile). Every commit handoff block begins with `bash scripts/git-clean.sh`. "Let's commit now"
+means "give me the commands".
 
 ---
 
@@ -90,7 +92,7 @@ Vessel submodules under `instances/`:
 
 ## Git Rules — Non-Negotiable
 
-**Rule 0 (see `GIT_WORKFLOW.md`): the AI hands Alex the commit/push commands (first line `bash scripts/git-clean.sh`); it never runs `git commit`/`git push` unless he explicitly asks.**
+**Rule 0 (see `GIT_WORKFLOW.md`, amended 2026-12-02): Claude Code may commit to `staging` after the test hook passes; `git push` always waits for Alex. Any other AI hands Alex the commit/push commands (first line `bash scripts/git-clean.sh`) and never runs `git commit`/`git push` unless he explicitly asks.**
 
 Full rules and the release procedure live in `GIT_WORKFLOW.md`. Read that file
 for anything git-related. The two laws every AI must know from memory:
