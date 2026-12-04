@@ -234,7 +234,7 @@ def _check_and_award_trophies(tenant: dict, client_email: str) -> list[dict]:
         List of newly awarded trophy dicts (empty if none new).
     """
     # pylint: disable=too-many-locals
-    # Phase 18: a vessel with the trophy_scheme module (Improvazilla) uses its own points-bearing
+    # Phase 18: a vessel with the trophy_scheme module (ImprovazApp) uses its own points-bearing
     # catalog instead of this loop. None = scheme off for this vessel, carry on as before.
     from vessel_engine.modules.trophy_scheme.hook import award_if_enabled
     delegated = award_if_enabled(tenant, client_email)

@@ -32,7 +32,7 @@ def require_active_vessel():
 
 @vessel_bp.before_request
 def enforce_role_preview():
-    """Improvazilla: while an owner/stage manager previews Teacher or Student, only that role's pages open.
+    """ImprovazApp: while an owner/stage manager previews Teacher or Student, only that role's pages open.
 
     The preview role lives in session['vessel_active_role'] (set only by /switch-role, which itself
     requires owner/stage-manager). API calls are untouched so page scripts keep working.

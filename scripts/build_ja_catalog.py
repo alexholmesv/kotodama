@@ -12,7 +12,7 @@ from improvazilla_ja import TRANSLATIONS
 
 ROOT = os.path.join(os.path.dirname(__file__), "..", "instances", "improvazilla", "translations")
 pot = read_po(open(os.path.join(ROOT, "messages.pot"), "rb"))
-cat = Catalog(locale="ja", project="Improvazilla", charset="utf-8")
+cat = Catalog(locale="ja", project="ImprovazApp", charset="utf-8")
 missing = []
 for m in pot:
     if not m.id:

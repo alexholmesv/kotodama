@@ -1,4 +1,4 @@
-"""Stage-Manager-only password resets (Improvazilla): no public route, one button, one emailed link.
+"""Stage-Manager-only password resets (ImprovazApp): no public route, one button, one emailed link.
 
 Covers POST /api/person/send-reset-link, the closed /forgot-password on manual-reset vessels,
 and the flag being cleared once the member picks their own password from the link.
@@ -124,7 +124,7 @@ def test_helpers():
     assert mask_email('') == '***'
 
 
-# --- the email: Improvazilla style + improv voice ------------------------------------------------
+# --- the email: ImprovazApp style + improv voice ------------------------------------------------
 
 def _repo_app():
     import os
@@ -141,7 +141,7 @@ def test_improvazilla_reset_email_is_styled_and_in_improv_voice(monkeypatch):
     monkeypatch.setattr(email_service, 'send_password_reset_email',
                         lambda **k: pytest.fail('generic email must not be used when the vessel has a template'))
     with _repo_app().app_context():
-        ok = pr.send_reset_email({'vessel_slug': 'improvazilla', 'name': 'Improvazilla'},
+        ok = pr.send_reset_email({'vessel_slug': 'improvazilla', 'name': 'ImprovazApp'},
                                  {'full_name': 'Pat', 'email': 'pat@example.org'},
                                  'https://x.test/reset-password/TOKEN123', 24 * 60)
     assert ok is True and out['to'] == 'pat@example.org'

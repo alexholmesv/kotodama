@@ -1,5 +1,5 @@
 {#
-  login.html — Improvazilla sign-in screen (standalone, no base.html chrome,
+  login.html — ImprovazApp sign-in screen (standalone, no base.html chrome,
   same convention as BigYes's login.html: logged-out page, no sidebar/topbar).
   ============================================================
   Ported from the real Design canvas mockup (Main.dc.html, 2026-11-06) — this
@@ -23,7 +23,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Improvazilla &middot; Sign In</title>
+<title>{{ g.tenant.name }} &middot; Sign In</title>
 
 <link rel="stylesheet" href="{{ url_for('static', filename='css/tailwind-build.css') }}">
 <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -48,7 +48,7 @@
         STUDIO GOKKO PRESENTS
       </div>
       <h1 class="im-wordmark-hero" style="margin:0;font-family:var(--im-f-display);font-size:96px;line-height:.9;color:var(--im-ink-900);">
-        IMPROVAZILLA
+        {{ g.tenant.name|upper }}
       </h1>
       <p style="margin:0;font-family:var(--im-f-display);font-size:28px;color:var(--im-red-700);">
         MAINSTAGE SIGN-IN

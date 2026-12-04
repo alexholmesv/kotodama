@@ -1,4 +1,4 @@
-"""Japanese translations for the Improvazilla vessel (msgid = English text). Build with scripts/build_ja_catalog.py."""
+"""Japanese translations for the ImprovazApp vessel (msgid = English text). Build with scripts/build_ja_catalog.py."""
 JA = {
 " View on Meetup": " Meetupで見る",
 "(optional)": "(任意)",
@@ -83,7 +83,7 @@ JA = {
 "Class reflection": "クラスの振り返り",
 "Classes": "クラス",
 "Classes & Cohorts": "クラス&期",
-"Classes & Cohorts · Improvazilla": "クラス&期 · Improvazilla",
+"Classes & Cohorts · ImprovazApp": "クラス&期 · ImprovazApp",
 "Close": "閉じる",
 "Confirm": "確認",
 "Confirm New Password": "新しいパスワード(確認)",
@@ -159,23 +159,23 @@ JA = {
 "Go": "行く",
 "Gross": "総額",
 "IMPORT": "取り込む",
-"IMPROVAZILLA · Confirm": "IMPROVAZILLA · 確認",
+"IMPROVAZAPP · Confirm": "IMPROVAZAPP · 確認",
 "Import": "取り込む",
 "Import Performers": "パフォーマーを取り込む",
 "Import an attendee list (CSV)": "参加者リストを取り込む(CSV)",
 "Import failed.": "取り込めませんでした。",
-"Improvazilla": "Improvazilla",
-"Improvazilla home": "Improvazillaホーム",
-"Improvazilla · Sign In": "Improvazilla · サインイン",
-"Improvazilla — Account + Config": "Improvazilla — アカウント+設定",
-"Improvazilla — Activity Log": "Improvazilla — 活動ログ",
-"Improvazilla — Callboard": "Improvazilla — コールボード",
-"Improvazilla — Class Reports": "Improvazilla — クラスレポート",
-"Improvazilla — Ensemble Room": "Improvazilla — アンサンブルルーム",
-"Improvazilla — Finances": "Improvazilla — 収支",
-"Improvazilla — Profile": "Improvazilla — プロフィール",
-"Improvazilla — Reports": "Improvazilla — レポート",
-"Improvazilla — Scene Library": "Improvazilla — シーンライブラリ",
+"ImprovazApp": "ImprovazApp",
+"ImprovazApp home": "ImprovazAppホーム",
+"ImprovazApp · Sign In": "ImprovazApp · サインイン",
+"ImprovazApp — Account + Config": "ImprovazApp — アカウント+設定",
+"ImprovazApp — Activity Log": "ImprovazApp — 活動ログ",
+"ImprovazApp — Callboard": "ImprovazApp — コールボード",
+"ImprovazApp — Class Reports": "ImprovazApp — クラスレポート",
+"ImprovazApp — Ensemble Room": "ImprovazApp — アンサンブルルーム",
+"ImprovazApp — Finances": "ImprovazApp — 収支",
+"ImprovazApp — Profile": "ImprovazApp — プロフィール",
+"ImprovazApp — Reports": "ImprovazApp — レポート",
+"ImprovazApp — Scene Library": "ImprovazApp — シーンライブラリ",
 "Inbox": "受信箱",
 "Initial passphrase": "初期パスフレーズ",
 "Instructor": "インストラクター",
@@ -214,7 +214,7 @@ JA = {
 "Missing a line": "セリフ抜け",
 "More options": "その他",
 "My Config": "自分の設定",
-"My Volunteer Shifts · Improvazilla": "自分のボランティアシフト · Improvazilla",
+"My Volunteer Shifts · ImprovazApp": "自分のボランティアシフト · ImprovazApp",
 "ND Mode": "NDモード",
 "ND Mode: On": "NDモード:オン",
 "NET BALANCE": "純収支",
@@ -423,7 +423,7 @@ JB = {
 "View performers": "パフォーマーを見る",
 "Visible to student": "生徒に見える",
 "Volunteer Shifts": "ボランティアシフト",
-"Volunteer Shifts · Improvazilla": "ボランティアシフト · Improvazilla",
+"Volunteer Shifts · ImprovazApp": "ボランティアシフト · ImprovazApp",
 "WEEK": "週",
 "WEEK ›": "週 ›",
 "WHO'S ON STAGE?": "ステージにいるのは誰?",
@@ -456,7 +456,7 @@ JB = {
 "taro@example.com": "taro@example.com",
 "v0.1.0 \"Mainstage\"": "v0.1.0 「メインステージ」",
 "you@example.com": "you@example.com",
-"© 2026 Studio Gokko · IMPROVAZILLA": "© 2026 Studio Gokko · IMPROVAZILLA",
+"© 2026 Studio Gokko · IMPROVAZAPP": "© 2026 Studio Gokko · IMPROVAZAPP",
 "— make it something only you know. Minimum 6 characters.": "— あなただけが知っているものに。6文字以上。",
 "‹ MONTH": "‹ 月",
 "‹ WEEK": "‹ 週",
@@ -495,7 +495,7 @@ JD = {
 }
 JE = {"MY PAYMENTS": "自分の支払い", "EXPORT LEDGER CSV": "台帳をCSVで書き出し"}
 JF = {
-"MEETUP ALIASES": "MEETUPエイリアス", "Meetup Aliases": "Meetupエイリアス", "Improvazilla — Meetup Aliases": "Improvazilla — Meetupエイリアス",
+"MEETUP ALIASES": "MEETUPエイリアス", "Meetup Aliases": "Meetupエイリアス", "ImprovazApp — Meetup Aliases": "ImprovazApp — Meetupエイリアス",
 "People sign up on Meetup with nicknames. Link each performer to the name they use there, or unlink one if it was a mix-up. Linked names are matched automatically on every sync.": "Meetupにはニックネームで申し込む人がいます。パフォーマーごとにMeetupでの名前を紐づけ、間違いなら解除してください。紐づけた名前は同期のたびに自動で照合されます。",
 "Everyone": "全員", "Linked": "紐づけ済み", "Not linked": "未紐づけ", "Performer": "パフォーマー", "Linked as": "紐づけ先:",
 "Sign-ups": "申込数", "UNLINK": "解除", "CHANGE": "変更", "LINK": "紐づける",
@@ -571,9 +571,9 @@ JZ = {"Which session?": "どのセッションですか?", "No sessions yet for 
 JV2 = {"Vote on answers": "回答に投票する", "Vote counted": "投票しました", "Democracy: achieved.": "民主主義、達成。", "Your vote is in. Tell no one.": "投票完了。内緒ですよ。", "Pick a challenge to vote on": "投票するチャレンジを選ぶ", "Nothing to vote on yet. Answer a challenge first, or wait for more answers.": "まだ投票できるものがありません。先にチャレンジに答えるか、ほかの回答を待ちましょう。", "Vote for an answer": "回答に投票する", "VOTE": "投票", "One vote each. You can change it until voting closes.": "1人1票です。投票が終わるまで変更できます。", "Answered and voted. A true scholar.": "回答して投票もしました。お見事です。", "Vote for this answer": "この回答に投票", "VOTING": "投票中", "Voting ends in": "投票終了まで", "CLOSE VOTING": "投票を締め切る", "Close voting?": "投票を締め切りますか?", "Voting ends now. The answer with the most votes wins; answers that tie all win. This cannot be undone.": "投票をいま終了します。最多得票の回答が優勝し、同票なら全員が優勝です。この操作は取り消せません。", "Close voting": "投票を締め切る", "Answer first, then you can read and vote on the others.": "先に答えると、ほかの回答を読んで投票できます。"}
 JV3 = {"All classes": "すべてのクラス", "Tie: everyone tied gets the points.": "同点:同点の全員にポイントが入ります。"}
 JV4 = {"Amount (yen)": "金額(円)", "By class": "クラス別", "Change it": "内容を直す", "Collected so far": "これまでの入金", "Comp recorded for": "無料扱いを記録しました:", "Comped: no charge for this session": "無料扱い(この回は請求しません)", "DELETE PAYMENT": "入金を削除", "Delete a payment": "入金を削除する", "Delete this payment?": "この入金を削除しますか?", "Fix a payment": "入金を修正する", "How are we doing?": "収支はどうですか?", "How much?": "いくらですか?", "Left over": "残り", "Money in": "入金", "Money in and out": "収入と支出", "Money out": "支出", "No classes with students yet.": "生徒のいるクラスがまだありません。", "Note (optional)": "メモ(任意)", "Payment deleted": "入金を削除しました", "Payment recorded": "入金を記録しました", "Payment updated": "入金を更新しました", "RECORD": "記録する", "Record a payment": "入金を記録する", "Recorded": "記録しました:", "That is the picture": "以上が現状です", "That is who might walk": "以上が辞めそうな人です", "That is who owes what": "以上が未払いの状況です", "This removes the payment from the ledger. It cannot be undone.": "この入金は台帳から消えます。取り消せません。", "Which payment?": "どの入金ですか?", "Who might walk": "辞めそうな人", "Who owes what": "誰がいくら未払いか", "Who paid?": "誰が払いましたか?", "Whose payment?": "誰の入金ですか?", "from": "支払者:", "students flagged": "人が要注意", "Nothing matches. Try “payment”, “owes” or “walk”.": "どれも一致しません。「入金」「未払い」などで試してください。"}
-JV5 = {"Improvazilla — Privacy Center": "Improvazilla — プライバシーセンター", "PRIVACY CENTER": "プライバシーセンター", "WHAT WE KEEP": "保存している情報", "Your name, email, profile details, class sign-ups, attendance, payments recorded by the school, and what you post in challenges.": "お名前、メールアドレス、プロフィール情報、クラスへの申込、出席、スクールが記録した入金、チャレンジへの投稿内容。", "WHY": "目的", "Only to run your classes and the school. We do not sell your data.": "クラスとスクールの運営のためだけに使います。データを販売することはありません。", "YOUR RIGHTS": "あなたの権利", "You can download your data at any time. To correct or delete it, ask the school.": "データはいつでもダウンロードできます。訂正や削除はスクールにご連絡ください。", "DOWNLOAD MY DATA": "自分のデータをダウンロード", "SIGN IN TO DOWNLOAD": "ログインしてダウンロード"}
+JV5 = {"ImprovazApp — Privacy Center": "ImprovazApp — プライバシーセンター", "PRIVACY CENTER": "プライバシーセンター", "WHAT WE KEEP": "保存している情報", "Your name, email, profile details, class sign-ups, attendance, payments recorded by the school, and what you post in challenges.": "お名前、メールアドレス、プロフィール情報、クラスへの申込、出席、スクールが記録した入金、チャレンジへの投稿内容。", "WHY": "目的", "Only to run your classes and the school. We do not sell your data.": "クラスとスクールの運営のためだけに使います。データを販売することはありません。", "YOUR RIGHTS": "あなたの権利", "You can download your data at any time. To correct or delete it, ask the school.": "データはいつでもダウンロードできます。訂正や削除はスクールにご連絡ください。", "DOWNLOAD MY DATA": "自分のデータをダウンロード", "SIGN IN TO DOWNLOAD": "ログインしてダウンロード"}
 JV6 = {"STAFF: FREE": "スタッフ:無料", 'ADD STARTER PROMPTS': 'スターターお題を追加', 'Select all shown': '表示中をすべて選択', 'Select prompt': 'お題を選択', 'DELETE SELECTED': '選択したものを削除', 'Cut these prompts?': 'これらのお題を削除しますか?', 'prompts leave the pool for good.': '件のお題が完全にプールから消えます。', 'Cut them': '削除する', 'Keep them': '残す', 'Starter prompts': 'スターターお題', 'added': '件追加', 'already there.': '件はすでにあります。'}
-JV7 = {'Stage View': 'ステージビュー', 'Not yet — attendance opens on the day': 'まだです。出欠は当日から入力できます', 'Attendance moved to its own page, with every class and every date.': '出欠は専用ページに移動しました。すべてのクラスと日付を確認できます。', 'OPEN ATTENDANCE': '出欠を開く', 'Attendance': '出欠', 'Cancelled': '中止', 'Could not load attendance.': '出欠を読み込めませんでした。', 'Improvazilla — Attendance': 'Improvazilla — 出欠', 'MARK EVERYONE PRESENT': '全員を出席にする', 'NEXT WEEK': '翌週', 'No classes this week.': '今週のクラスはありません。', 'Nobody signed up yet.': 'まだ申込者がいません。', 'PRESENT': '出席', 'PREVIOUS WEEK': '前週', 'Pick a class below, then tap Present, Late or Absent for each person.': '下のクラスを選び、各自の出席・遅刻・欠席をタップしてください。', 'marked': '記録済み', 'not matched, link on Meetup Aliases': '未照合。Meetupエイリアスで紐づけてください', 'signed up': '申込'}
+JV7 = {'Stage View': 'ステージビュー', 'Not yet — attendance opens on the day': 'まだです。出欠は当日から入力できます', 'Attendance moved to its own page, with every class and every date.': '出欠は専用ページに移動しました。すべてのクラスと日付を確認できます。', 'OPEN ATTENDANCE': '出欠を開く', 'Attendance': '出欠', 'Cancelled': '中止', 'Could not load attendance.': '出欠を読み込めませんでした。', 'ImprovazApp — Attendance': 'ImprovazApp — 出欠', 'MARK EVERYONE PRESENT': '全員を出席にする', 'NEXT WEEK': '翌週', 'No classes this week.': '今週のクラスはありません。', 'Nobody signed up yet.': 'まだ申込者がいません。', 'PRESENT': '出席', 'PREVIOUS WEEK': '前週', 'Pick a class below, then tap Present, Late or Absent for each person.': '下のクラスを選び、各自の出席・遅刻・欠席をタップしてください。', 'marked': '記録済み', 'not matched, link on Meetup Aliases': '未照合。Meetupエイリアスで紐づけてください', 'signed up': '申込'}
 JV8 = {
     "Showcases": "ショーケース",
     "Showcase": "ショーケース",
@@ -649,7 +649,7 @@ JV12 = {
 }
 
 JV13 = {
-    "Showcases · Improvazilla": "ショーケース · Improvazilla",
+    "Showcases · ImprovazApp": "ショーケース · ImprovazApp",
     "SHOWCASES": "ショーケース",
     "Group the sessions of each class into units. Students who attend enough sessions of a unit can sign up for its showcase.": "各クラスのセッションをユニットにまとめます。ユニットで十分な回数出席した生徒は、そのショーケースに申し込めます。",
     "You can look but not change anything here.": "ここでは見るだけで、変更はできません。",
@@ -725,7 +725,7 @@ JV17 = {
 'One prize in the draw. You will not know what it is until it lands.': '抽選の景品は1つ。何が出るかは出るまでお楽しみ。',
 'The universe is resting. One draw per week. Your next draw opens {when}.': '宇宙はお休み中です。抽選は週1回まで。次の抽選は{when}から。',
 "Spend your Yes-And points on a mystery prize. You don't pick it, the universe does. Your only job is to say yes.": 'イエス・アンド・ポイントをミステリー景品に使おう。選ぶのは宇宙、あなたの仕事はイエスと言うことだけ。',
-'Prize Draw · Improvazilla': 'プライズ抽選 · Improvazilla',
+'Prize Draw · ImprovazApp': 'プライズ抽選 · ImprovazApp',
 'Studio Gokko presents': 'STUDIO GOKKO PRESENTS',
 'PRIZE DRAW': 'プライズ抽選',
 'Say yes, and draw!': '「イエス、アンド…」で引こう!',
@@ -792,7 +792,7 @@ JV20 = {
 
 # Prize Shelf / promotions maintainer (Phase 17.5, 2026-11-23)
 JV21 = {
-"Improvazilla — Prizes": "Improvazilla — プライズ",
+"ImprovazApp — Prizes": "ImprovazApp — プライズ",
 "Prizes": "プライズ",
 "PRIZE SHELF": "プライズ棚",
 "What your performers can win with their Yes-And points. They don’t pick, the universe does. You stock the shelf.": "パフォーマーがYes-Andポイントで当てられる景品です。選ぶのは本人ではなく宇宙。あなたは棚を整えるだけ。",
@@ -869,7 +869,7 @@ JV25 = {"Nothing to grab right now. Check back soon.": "いまはゲットでき
 
 JV26 = {"First Scene": "はじめてのシーン", "Accept your very first challenge": "はじめてのチャレンジを受ける", "First \"Yes, And…\"": "はじめての「イエス、アンド…」", "Submit your first challenge response": "はじめてチャレンジに回答する", "Scene Veteran": "シーンのベテラン", "Accept 5 challenges": "チャレンジを5回受ける", "Stage Regular": "ステージの常連", "Accept 10 challenges": "チャレンジを10回受ける", "Daredevil": "怖いもの知らず", "Accept 15 challenges": "チャレンジを15回受ける", "Unstoppable": "止まらない", "Accept 20 challenges": "チャレンジを20回受ける", "Crowd Pleaser": "客席を沸かせる人", "Win your first challenge": "はじめてチャレンジに勝つ", "Five-Time Champion": "5回優勝", "Win 5 challenges": "チャレンジに5回勝つ", "Decathlon Victor": "10回優勝", "Win 10 challenges": "チャレンジに10回勝つ", "Fifteen-Laurel Star": "月桂冠15個のスター", "Win 15 challenges": "チャレンジに15回勝つ", "Grand Champion": "グランドチャンピオン", "Win 20 challenges": "チャレンジに20回勝つ", "Crowd Favorite": "みんなのお気に入り", "Get 10 favorites on your responses": "回答に「お気に入り」を10個もらう", "Social Butterfly": "社交の蝶", "Rate 5 different challenges": "5つの別々のチャレンジを評価する", "Iron Will": "鉄の意志", "Respond within 10 seconds of accepting": "受けてから10秒以内に回答する", "Rising Star": "ライジングスター", "Earn 50 points over time": "累計で50ポイントをためる", "Improv Adept": "インプロの達人", "Earn 150 points over time": "累計で150ポイントをためる", "Improv Master": "インプロのマスター", "Earn 300 points over time": "累計で300ポイントをためる", "Curtain Up": "開幕", "Attend your very first class": "はじめてのクラスに出る", "Regular Cast Member": "レギュラーキャスト", "Attend 10 classes": "クラスに10回出る", "Ensemble Backbone": "アンサンブルの背骨", "Attend 25 classes": "クラスに25回出る", "Half-Century Hero": "50回のヒーロー", "Attend 50 classes": "クラスに50回出る", "Centurion of the Stage": "ステージの百人隊長", "Attend 100 classes": "クラスに100回出る", "Hot Streak": "絶好調", "Attend 6 sessions of a class in a row": "同じクラスに6回連続で出る", "On a Roll": "波に乗ってる", "Attend 9 sessions of a class in a row": "同じクラスに9回連続で出る", "Unmissable": "見逃せない人", "Attend 12 sessions of a class in a row": "同じクラスに12回連続で出る", "Clockwork Cast": "時計仕掛けのキャスト", "Attend 14 sessions of a class in a row": "同じクラスに14回連続で出る", "Iron Attendance": "鉄の皆勤", "Miss no class for 3 months": "3か月間、1回も休まない", "Perfect Attendance": "パーフェクト出席", "Attend every class in a term without missing a single session": "1学期のクラスを1回も休まず全部出る", "Opening Night": "初日", "Attend your first showcase": "はじめてのショーケースに出る", "Showcase Trio": "ショーケース・トリオ", "Attend 3 sessions in a row in a showcase unit": "ショーケースのユニットで3回連続で出る", "Showcase Regular": "ショーケースの常連", "Attend 5 showcases": "ショーケースに5回出る", "Showcase Headliner": "ショーケースのヘッドライナー", "Attend 10 showcases": "ショーケースに10回出る", "Showcase Legend": "ショーケースの伝説", "Attend 20 showcases": "ショーケースに20回出る", "Early Bird": "早起きの鳥", "Be the first to sign up for a showcase": "ショーケースに一番乗りで申し込む", "First Responder": "ファーストレスポンダー", "Send the first response to a new challenge": "新しいチャレンジに一番に回答する", "Challenge Champion": "チャレンジ王", "Win a challenge with the most votes": "最多票でチャレンジに勝つ", "Front Row": "最前列", "Be the first to check in to a class session": "クラスに一番乗りでチェックインする", "Trophies": "トロフィー", "Every trophy students can earn, what it takes, and the points it pays. Read-only.": "生徒がもらえるトロフィーの一覧です。条件とポイントも載っています。閲覧のみ。", "Open trophies": "だれでも狙えるトロフィー", "Exclusive trophies": "限定トロフィー", "One winner each time. Anyone can win them again at the next showcase, challenge or class.": "毎回、勝者は1人だけ。次のショーケース、チャレンジ、クラスでまた誰でも狙えます。", "Trophy": "トロフィー", "How to earn it": "もらい方", "Points": "ポイント", "Earned once each": "各1回だけ", "Won again every time": "毎回もらえる", "Recent winners": "最近の勝者", "No exclusive winners yet.": "限定トロフィーの勝者はまだいません。"}
 
-JV27 = {"Improvazilla — Trophies": "Improvazilla — トロフィー"}
+JV27 = {"ImprovazApp — Trophies": "ImprovazApp — トロフィー"}
 
 JV28 = {"CHECK IN": "チェックイン", "Ask your teacher for the code on their screen.": "先生の画面に出ているコードを聞いてね。", "CLASS CODE": "クラスコード", "Check in": "チェックインする", "4-digit class code": "4桁のクラスコード", "You are in! Welcome to the stage.": "入場完了！ステージへようこそ。", "FRONT ROW! You were first through the door.": "最前列！いちばん乗りです。", "You are already checked in.": "もうチェックイン済みです。", "That code is not right. {n} tries left.": "コードが違います。あと{n}回。", "Too many wrong codes. Ask your teacher to check you in.": "間違いが続きました。先生にチェックインしてもらってください。", "Your teacher marked you absent. Ask them to change it.": "先生が欠席にしています。変更をお願いしてください。", "Check-in is closed for this class.": "このクラスのチェックインは終了しました。", "Show class code": "クラスコードを表示", "Hide code": "コードを隠す", "Could not load the code.": "コードを読み込めませんでした。", "Students type this in to check themselves in. It works from 15 minutes before class until 15 minutes after it ends.": "生徒はこれを入力して自分でチェックインします。開始15分前から終了15分後まで使えます。", "Self check-in": "セルフチェックイン"}
 

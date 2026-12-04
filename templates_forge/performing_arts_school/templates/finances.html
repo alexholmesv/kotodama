@@ -1,13 +1,13 @@
 {#
-  finances.html — Improvazilla Finances
+  finances.html — ImprovazApp Finances
   Route: vessel_engine/routes/finance.py::backstage_finances()
   Context: ledger, kpi, total_gross, total_expenses, net_balance,
   class_balances (list of {title,enrolled,per_student,gross,fees,net}),
-  show_balances (empty for Improvazilla — shows module off by default),
+  show_balances (empty for ImprovazApp — shows module off by default),
   filter_date_from, filter_date_to.
 #}
 {% extends "base.html" %}
-{% block title %}Improvazilla — Finances{% endblock %}
+{% block title %}{{ g.tenant.name }} — Finances{% endblock %}
 {% block content %}
 <h1 class="im-display" style="font-size:28px;margin:0 0 4px;">MONEY MAKES THE WORLD <span style="color:var(--im-red-600);">GO ROUND</span></h1>
 <p style="margin:0 0 20px;font-size:13px;color:var(--im-ink-500);">Yen in, yen out. Treat these numbers like the party's balance sheet.</p>

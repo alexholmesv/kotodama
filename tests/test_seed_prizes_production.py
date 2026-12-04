@@ -32,7 +32,7 @@ def test_no_bar_or_merchandise_and_not_test_tagged():
 def test_costs_follow_the_agreed_ladder():
     cost = {p[0]: p[2] for p in seed.PRIZES}
     assert cost["Half-price class"] == 15 and cost["Bring a friend free"] == 20 and cost["A class on the house"] == 40
-    assert cost["Free ticket to an Improvazilla show"] == 30
+    assert cost["Free ticket to an ImprovazApp show"] == 30
     assert all(c == 5 for t, c in cost.items() if t.startswith("Dare:"))
 
 

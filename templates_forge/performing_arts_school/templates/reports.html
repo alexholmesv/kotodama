@@ -1,5 +1,5 @@
 {#
-  reports.html — Improvazilla Reports & Analytics
+  reports.html — ImprovazApp Reports & Analytics
   Route: vessel_engine/routes/finance.py::backstage_reports() renders with
   minimal context (active_page only) — real numbers come client-side from
   /api/reports/seasonal-trends, /api/reports/show-efficiency,
@@ -9,7 +9,7 @@
   guessing their response shape under time pressure.
 #}
 {% extends "base.html" %}
-{% block title %}Improvazilla — Reports{% endblock %}
+{% block title %}{{ g.tenant.name }} — Reports{% endblock %}
 {% block content %}
 <h1 class="im-display" style="font-size:28px;margin:0;">THE NUMBERS NEVER LIE.</h1>
 <p class="im-display" style="font-size:16px;color:var(--im-red-700);margin:0 0 20px;">THE STAGE MANAGER MIGHT.</p>

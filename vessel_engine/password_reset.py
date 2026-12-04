@@ -12,7 +12,7 @@ import hashlib
 import secrets
 from datetime import datetime, timedelta, timezone
 
-MANUAL_RESET_ARCHETYPES = {'performing_arts_school'}   # Improvazilla
+MANUAL_RESET_ARCHETYPES = {'performing_arts_school'}   # ImprovazApp
 PUBLIC_RESET_TTL_MINUTES = 30
 MANUAL_RESET_TTL_MINUTES = 24 * 60   # arrives via a message chain, so give a day to open it
 
@@ -44,9 +44,9 @@ def mask_email(email: str) -> str:
 # --- the email itself -------------------------------------------------------------------------
 # A vessel may ship email/templates/password_reset.html (Tailwind, inlined by vessel_email). When it
 # does, the reset email uses it and the copy below, in the vessel's own voice. Vessels without one
-# fall back to the generic engine email. House rule (Alex, 2026-11-23): every Improvazilla email is
-# Improvazilla-styled AND written in improv voice.
-RESET_SUBJECT = "A new key to the Improvazilla stage"
+# fall back to the generic engine email. House rule (Alex, 2026-11-23): every ImprovazApp email is
+# ImprovazApp-styled AND written in improv voice.
+RESET_SUBJECT = "A new key to the ImprovazApp stage"
 RESET_HEADLINE = "Lost your keys?"
 RESET_BUTTON = "Set my password"
 RESET_INTRO = [

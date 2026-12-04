@@ -1,4 +1,4 @@
-/* im-slideover.js — Improvazilla
+/* im-slideover.js — ImprovazApp
    ─────────────────────────────────────────────────────────────
    Shared open/close logic for the .im-slideover right-edge panel
    pattern (see static/css/components.css). Originally written

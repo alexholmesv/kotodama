@@ -1,6 +1,6 @@
 """vessel_engine/db/session_rsvps.py — read side of externally synced class sessions.
 
-Sessions synced from an outside source (Improvazilla: Meetup, see
+Sessions synced from an outside source (ImprovazApp: Meetup, see
 scripts/scrape_improvazilla.py) carry rsvp_count / rsvp_limit / synced_at columns.
 Those columns only exist after a first sync, so every helper here checks for them
 and returns an empty result on vessels that never synced — callers need no guard.

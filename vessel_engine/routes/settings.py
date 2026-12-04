@@ -158,7 +158,7 @@ def _ensure_owner_client(tenant: dict, person: dict, target_role: str) -> None:
             (client_id, full_name, email, identity, 'Company_Player'), db=db
         )
 
-    # No volunteer flag here: Improvazilla has no volunteers, and previewing a role must not label the owner as one.
+    # No volunteer flag here: ImprovazApp has no volunteers, and previewing a role must not label the owner as one.
 
     # Enroll in all active classes when acting as student or teacher so they
     # can receive/deploy challenges in any class context.
@@ -493,7 +493,7 @@ def profile():
     shift_pts      = shifts_claimed * 20
     total_pts      = user.get('yes_and_points', 0)
 
-    # Additive keys for vessels that show the full points story (Improvazilla); other vessels' templates ignore them.
+    # Additive keys for vessels that show the full points story (ImprovazApp); other vessels' templates ignore them.
     redeemed_pts = showcases_attended = 0
     if student_id:
         if feature_enabled(g.tenant, 'promotions'):

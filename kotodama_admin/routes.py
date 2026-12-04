@@ -781,13 +781,15 @@ def inscribe_runes(slug):
 # ── Owner Provisioning ─────────────────────────────────────────────────────
 
 def _vessel_public_origin(tenant: dict) -> str:
-    """Public https origin of a vessel: <slug>.<BASE_DOMAIN>.
+    """Public https origin of a vessel: its custom domain when set, else <slug>.<BASE_DOMAIN>.
 
     The stored `subdomain` can carry a dev suffix (e.g. 'improvazilla.localhost'), which must never
     reach an email, so only its first label is used. Without BASE_DOMAIN (local setups) the stored
     value is used as it is, because a bare label would not resolve.
     """
     import os
+    if tenant.get('custom_domain'):
+        return f"https://{tenant['custom_domain']}"   # a renamed vessel's public address (2026-12-04)
     stored = tenant.get('subdomain') or tenant.get('vessel_slug') or ''
     base = os.environ.get('BASE_DOMAIN', '').strip()
     return f"https://{stored.split('.')[0]}.{base}" if base else f"https://{stored}"

@@ -128,6 +128,9 @@ def create_app() -> Flask:
         )
         if tenant:
             g.tenant = tenant
+            from vessel_engine.canonical_host import canonical_host_redirect
+            return canonical_host_redirect(tenant, host, request.path,
+                                           request.query_string, request.method)
 
     # -----------------------------------------------------------------------
     # Familiar hosting (FAMILIARS.md, Phase 6.5) — runs after resolve_tenant() so

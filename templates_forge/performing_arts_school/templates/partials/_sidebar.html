@@ -1,8 +1,8 @@
 {#
-  _sidebar.html — Improvazilla primary navigation sidebar (canonical, shared partial)
+  _sidebar.html — ImprovazApp primary navigation sidebar (canonical, shared partial)
   ============================================================
   Ported from BigYes's _sidebar.html (Phase 14.4) with the role-model change
-  from the "Improvazilla Design Standards" doc: BigYes's single "Stage
+  from the "ImprovazApp Design Standards" doc: BigYes's single "Stage
   Manager" sidebar is split into three groups -- Stage, Teaching, Backstage
   -- so a Teacher-only account can get just the Teaching group instead of a
   whole separate scene template. A Stage-Manager(+Teacher) account sees all
@@ -11,7 +11,7 @@
   Corrected 2026-11-04 against the real Design canvas mockup
   (StageManagerHome.dc.html): the mockup's .side-link items are plain
   text, no icons - first pass had carried over BigYes's per-link SVG
-  icon pattern, which isn't part of Improvazilla's actual design.
+  icon pattern, which isn't part of ImprovazApp's actual design.
 
   Context variables (injected by context_processor):
     request.path         — active-link detection
@@ -28,7 +28,7 @@
   {# ── Wordmark ── #}
   <div class="px-5 pt-6 pb-5">
     <a href="/" class="im-display im-wordmark" style="font-size:22px;color:var(--im-ink-900);text-decoration:none;line-height:1;">
-      IMPROVAZILLA
+      {{ g.tenant.name|upper }}
     </a>
     <div class="im-eyebrow mt-2">Studio Gokko</div>
   </div>

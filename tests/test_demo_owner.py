@@ -1,4 +1,4 @@
-"""The demo owner (Improvazilla's KamiSama) can run the whole showcase workflow through all three views."""
+"""The demo owner (ImprovazApp's KamiSama) can run the whole showcase workflow through all three views."""
 import pytest
 
 from vessel_engine.modules.showcases.tests.test_routes import (  # noqa: F401 - fixtures + helpers

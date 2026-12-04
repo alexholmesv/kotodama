@@ -1,4 +1,4 @@
-"""Browser confirm()/alert() must not creep back into the Improvazilla UI (app-native dialogs only)."""
+"""Browser confirm()/alert() must not creep back into the ImprovazApp UI (app-native dialogs only)."""
 import re
 from pathlib import Path
 

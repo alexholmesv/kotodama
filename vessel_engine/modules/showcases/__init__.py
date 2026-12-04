@@ -2,7 +2,7 @@
 
 Showcase units (a class's sessions grouped by date range, each with its own attendance
 requirement), student eligibility, showcase sign-up and the streak/eligibility points.
-Phase 16 in MASTER_PLAN.md; first built for Improvazilla (performing_arts_school archetype).
+Phase 16 in MASTER_PLAN.md; first built for ImprovazApp (performing_arts_school archetype).
 """
 from vessel_engine.modules.showcases.db import ensure_schema
 # Import routes to trigger @vessel_bp.route decorators and register HTTP endpoints

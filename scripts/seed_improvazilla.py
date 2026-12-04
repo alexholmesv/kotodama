@@ -1,7 +1,7 @@
 """
-seed_improvazilla.py — Seed LOCAL test data for the Improvazilla vessel.
+seed_improvazilla.py — Seed LOCAL test data for the ImprovazApp vessel.
 
-Fills every section that is live for Improvazilla: accounts (platform + vessel),
+Fills every section that is live for ImprovazApp: accounts (platform + vessel),
 classes, enrollments, class sessions, attendance, session/student notes,
 self-evaluations, challenges (+responses, ratings), trophies, inbox, member
 payments and the Wealth Tapestry. Shows, volunteer shifts and reports are
@@ -395,7 +395,7 @@ def run(args):
 
 def main():
     refuse_in_production()
-    parser = argparse.ArgumentParser(description='Seed Improvazilla local test data.')
+    parser = argparse.ArgumentParser(description='Seed ImprovazApp local test data.')
     parser.add_argument('--dry-run', action='store_true', help='Run everything, then roll back.')
     parser.add_argument('--no-force-change', action='store_true',
                         help='Seeded accounts do NOT have to change password at first login.')

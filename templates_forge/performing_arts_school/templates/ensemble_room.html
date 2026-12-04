@@ -1,5 +1,5 @@
 {#
-  ensemble_room.html — Improvazilla Ensemble Room (teacher home)
+  ensemble_room.html — ImprovazApp Ensemble Room (teacher home)
   Route: vessel_engine/routes/bigyes.py::ensemble_room() (/ensemble-room)
   Context (verified against the route): classes, active_classes,
   future_classes, past_classes, week_days (list of {day,short,date,date_num,
@@ -14,7 +14,7 @@
   a success.
 #}
 {% extends "base.html" %}
-{% block title %}Improvazilla — Ensemble Room{% endblock %}
+{% block title %}{{ g.tenant.name }} — Ensemble Room{% endblock %}
 {% block content %}
 <div style="max-width:1200px;margin:0 auto;">
   <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:20px;">

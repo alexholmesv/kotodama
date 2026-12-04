@@ -1,5 +1,5 @@
 {#
-  admin.html — Improvazilla Stage Manager Home + Performers + Shows & Bookings
+  admin.html — ImprovazApp Stage Manager Home + Performers + Shows & Bookings
   ============================================================
   Serves THREE real routes, exactly like BigYes's admin.html does:
     - vessel_engine/routes/settings.py::dashboard() → show_roster=False,
@@ -37,7 +37,7 @@
   tools.
 #}
 {% extends "base.html" %}
-{% block title %}{{ 'Performers' if show_roster else 'Dashboard' }} · Improvazilla{% endblock %}
+{% block title %}{{ 'Performers' if show_roster else 'Dashboard' }} · {{ g.tenant.name }}{% endblock %}
 
 {% block content %}
 <div class="flex flex-col" style="gap: 32px;">
@@ -48,7 +48,7 @@
       <h1 style="margin:0;font-family:var(--im-f-display);font-size:28px;color:var(--im-ink-900);">PERFORMERS</h1>
       {% else %}
       <h1 style="margin:0;font-family:var(--im-f-display);font-size:32px;color:var(--im-ink-900);">
-        YES, AND&hellip; <span style="color:var(--im-red-600);">IMPROVAZILLA</span>
+        YES, AND&hellip; <span style="color:var(--im-red-600);">{{ g.tenant.name|upper }}</span>
       </h1>
       <p class="im-eyebrow" style="margin:4px 0 0;">
         Studio Gokko &middot; Stage Manager &middot; {{ today_label | default('') }}

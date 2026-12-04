@@ -28,7 +28,7 @@ Unit editor box (`_showcase_units_editor.html`, `showcase-details.js`), class su
 student cards on Profile (`_showcase_student.html`) and ND flow "My showcases" (`_nd_student_home.html`). Styles: `showcases.css`.
 
 ## Tests
-`modules/showcases/tests/` (eligibility, progress, db, service, summary, routes). Student pages are verified in Chrome (the test vessel does not use the Improvazilla templates).
+`modules/showcases/tests/` (eligibility, progress, db, service, summary, routes). Student pages are verified in Chrome (the test vessel does not use the ImprovazApp templates).
 
 ## Added 2026-11-19 (late)
 - Student `/api/my/showcases` = `my_showcase_overview`: `{enabled, cards, summary:{attended, signed_up, points}, past}`; attended = signed up and show date <= today; `enabled` false hides the student section.

@@ -1,4 +1,4 @@
-"""Starter Prize Draw catalogue for Improvazilla PRODUCTION (and any fresh vessel). Safe to run twice.
+"""Starter Prize Draw catalogue for ImprovazApp PRODUCTION (and any fresh vessel). Safe to run twice.
 
     python scripts/seed_prizes_production.py            # create the missing prizes
     python scripts/seed_prizes_production.py --dry-run  # show what it would create, change nothing
@@ -36,9 +36,9 @@ PRIZES = [  # title, badge (<=24), cost, description (<=300), icon, limit_type, 
      "A friend joins any class for free. Yes, And... they're in.", "friend", "repeat", None),
     ("A class on the house", "FREE CLASS", 40,
      "One class, zero yen. The big one. Show this ticket to a Stage Manager to cash it in.", "gift", "repeat", None),
-    # ── Shows (Improvazilla runs professional performances) ──
-    ("Free ticket to an Improvazilla show", "FREE SHOW TICKET", 30,
-     "One free seat at an Improvazilla show. Watch the pros, then go be brilliant. Show this ticket to a Stage Manager.",
+    # ── Shows (ImprovazApp runs professional performances) ──
+    ("Free ticket to an ImprovazApp show", "FREE SHOW TICKET", 30,
+     "One free seat at an ImprovazApp show. Watch the pros, then go be brilliant. Show this ticket to a Stage Manager.",
      "ticket", "repeat", None),
     # ── Dare tickets (gentle, silly, nobody gets embarrassed on purpose) ──
     ("Dare: the nature documentary", "DARE TICKET", 5,

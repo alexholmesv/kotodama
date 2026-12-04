@@ -6,7 +6,7 @@ a teacher marking them present (+1 point, trophies); a teacher or owner can alwa
 MODULE_ID = "self_checkin"
 
 # ASSUMPTIONS (classes store only a start time, no end time or timezone) -- change here if wrong.
-TIMEZONE = "Asia/Tokyo"       # Improvazilla teaches in Tokyo
+TIMEZONE = "Asia/Tokyo"       # ImprovazApp teaches in Tokyo
 CLASS_MINUTES = 120           # no class end time is stored, so every class is assumed to last two hours
 
 WINDOW_BEFORE_MINUTES = 15    # check-in opens this long before the class starts

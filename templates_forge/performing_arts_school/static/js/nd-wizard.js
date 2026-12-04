@@ -4,7 +4,7 @@
  * Generic, content-agnostic: it does NOT know what "Add Person" or
  * "Add Class" mean. Every right-side slide-over panel in this app
  * (".by-panel > .by-panel-inner" on BigYes, ".im-slideover > .im-slideover-inner"
- * on Improvazilla) shares the same three-part shape --
+ * on ImprovazApp) shares the same three-part shape --
  * a header, a scrollable body whose direct children are naturally
  * one logical field-group each (name+email, password, role type, ...),
  * and a footer with Cancel + the real submit button. That shared shape

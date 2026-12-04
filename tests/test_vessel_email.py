@@ -1,4 +1,4 @@
-"""Per-vessel Tailwind emails: render, inline, isolation between vessels, real Improvazilla template."""
+"""Per-vessel Tailwind emails: render, inline, isolation between vessels, real ImprovazApp template."""
 import os
 import shutil
 

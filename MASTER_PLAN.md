@@ -3640,7 +3640,7 @@ Confirmed decisions are in SESSION_STATE.md (2026-11-20, "Trophies & points sche
 
 - [x] Finances (Improvazilla): class table rebuilt per session with period filter (2026-11-20). Open: ND finance view, show revenue in period cards.
 
-## Phase 19 — Client demo fixes (Improvazilla), 2026-11-27
+## Phase 19 — Client demo fixes (ImprovazApp, then called Improvazilla), 2026-11-27
 
 - [x] 19.1 Demo owner (KamiSama) enrolled in every active class and teacher of every class; automated showcase flow through all three views (`tests/test_demo_owner.py`).
 - [x] 19.2 Browser walk-through of the showcase workflow on staging (standard, ND, JA, 390px), 2026-11-28; found rough edges fixed (live roll call counts, one-step enable, requirement reset, ND teacher showcases button).
@@ -3659,9 +3659,11 @@ Confirmed decisions are in SESSION_STATE.md (2026-11-20, "Trophies & points sche
 
 ---
 
-## Phase 20 — Improvazilla quality, client demos and documentation (Alex, 2026-11-30) — NOT SCOPED YET
+## Phase 20 — ImprovazApp quality, client demos and documentation (Alex, 2026-11-30) — NOT SCOPED YET
+**Name (Alex, 2026-12-04):** the app is now **ImprovazApp** (was Improvazilla). Only what people see changed: slug, folders, database file, `--im-` prefix and `IMPROVAZILLA_DESIGN.md` keep the old name. Dated entries above keep the old name.
+- [~] 20.0 Rename to ImprovazApp (2026-12-04): page titles, logo, emails, EN + JA catalogs, engine strings, school template shows each vessel's own name; new address improvazapp.kotodamaapp.com (`vessels.custom_domain`), old address redirects in production (`vessel_engine/canonical_host.py`); `scripts/set_vessel_identity.py`; `tests/test_vessel_identity.py`. Local DB done. **Production pending with the 19.3 release:** run `python scripts/set_vessel_identity.py improvazilla --name ImprovazApp --custom-domain improvazapp.kotodamaapp.com --dry-run`, then without `--dry-run`, then open https://improvazapp.kotodamaapp.com and the old address (must redirect). Meetup group/event names are Meetup's own and still say Improvazilla.
 Starts after the 19.3 release. Scope each item with Alex and split into atomic microsteps before building.
-- [ ] 20.1 Bug sweep and test coverage across Improvazilla (start from "seen, not fixed" in SESSION_STATE and 19.4).
+- [ ] 20.1 Bug sweep and test coverage across ImprovazApp (start from "seen, not fixed" in SESSION_STATE and 19.4).
 - [ ] 20.2 Simplify performers and Meetup linking (client was confused): design first, then build.
 - [ ] 20.3 Client demos available in production (demo data only, nothing real changed).
 - [ ] 20.4 Manuals and documentation: add a student, mark attendance, showcases.

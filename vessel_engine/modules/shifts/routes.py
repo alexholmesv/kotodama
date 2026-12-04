@@ -4,7 +4,7 @@ All HTTP endpoints for this module are registered here, all gated by
 @require_feature('shifts') (added 2026-11-08 — the two page views were
 previously auth-only by design, matching their pre-migration behavior, but
 that left them reachable by direct URL on any vessel regardless of whether
-shifts is enabled in that vessel's Runes. Improvazilla explicitly drops this
+shifts is enabled in that vessel's Runes. ImprovazApp explicitly drops this
 feature; this closes the gap for every vessel, not just that one.)
 
 Covers:

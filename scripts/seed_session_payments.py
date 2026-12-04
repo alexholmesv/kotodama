@@ -1,5 +1,5 @@
 """
-seed_session_payments.py — Seed LOCAL per-session payments + room expenses for Improvazilla.
+seed_session_payments.py — Seed LOCAL per-session payments + room expenses for ImprovazApp.
 
 Fees are paid per session (owner, 2026-11-20). For every counted attendance (present/late) in the
 last 6 weeks this adds a payment of the class fee for about 3 in 4 students, comps one in twelve,

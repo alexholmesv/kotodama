@@ -1,4 +1,4 @@
-"""Every JS string in the Improvazilla dictionary must exist in messages.pot (else it never gets translated)."""
+"""Every JS string in the ImprovazApp dictionary must exist in messages.pot (else it never gets translated)."""
 import os
 import re
 

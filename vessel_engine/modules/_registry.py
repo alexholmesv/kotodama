@@ -55,7 +55,7 @@ MODULES = {
         # page views are now ALSO gated via @require_feature('shifts'), same as the
         # API endpoints — previously they were auth-only by design, which left them
         # reachable by direct URL on any vessel regardless of the Runes flag (found
-        # via a real leak on Improvazilla, which explicitly drops this feature).
+        # via a real leak on ImprovazApp, which explicitly drops this feature).
         # default_enabled=True preserves existing behavior for vessels that already
         # have it on (e.g. BigYes) — this does not newly turn anything off for them.
         "default_enabled": True,
@@ -125,8 +125,8 @@ MODULES = {
             "Showcase units per class, attendance-based eligibility, showcase "
             "sign-up, and streak/eligibility points"
         ),
-        # Phase 16 (2026-11-19). Built for Improvazilla; only offered to the
-        # performing_arts_school archetype. Existing Improvazilla vessels need
+        # Phase 16 (2026-11-19). Built for ImprovazApp; only offered to the
+        # performing_arts_school archetype. Existing ImprovazApp vessels need
         # `python scripts/enable_module.py improvazilla showcases` (local + production).
         "archetypes": ["performing_arts_school"],
         "default_enabled": True,
@@ -138,8 +138,8 @@ MODULES = {
             "Staff-defined prizes that students win with Yes-And points on a random draw; "
             "winners get a ticket they can save or print"
         ),
-        # Phase 17 (2026-11-20). Built for Improvazilla; only offered to the
-        # performing_arts_school archetype. Existing Improvazilla vessels need
+        # Phase 17 (2026-11-20). Built for ImprovazApp; only offered to the
+        # performing_arts_school archetype. Existing ImprovazApp vessels need
         # `python scripts/enable_module.py improvazilla promotions` (local + production).
         "archetypes": ["performing_arts_school"],
         "default_enabled": True,
@@ -151,8 +151,8 @@ MODULES = {
             "Points-bearing trophy catalog: classes, streaks, Iron Attendance, showcases and "
             "challenges, each awarded once; replaces the classic trophy loop on that vessel"
         ),
-        # Phase 18.2/18.3 (2026-11-23). Built for Improvazilla; only offered to the
-        # performing_arts_school archetype. Existing Improvazilla vessels need
+        # Phase 18.2/18.3 (2026-11-23). Built for ImprovazApp; only offered to the
+        # performing_arts_school archetype. Existing ImprovazApp vessels need
         # `python scripts/enable_module.py improvazilla trophy_scheme` (local + production);
         # enabling takes a one-time baseline so nobody is back-paid for past progress.
         "archetypes": ["performing_arts_school"],
@@ -162,7 +162,7 @@ MODULES = {
     "self_checkin": {
         "name": "Self check-in",
         "description": "Students check themselves in to class with a teacher-shown 4-digit code, inside a window around class time",
-        # Phase 18.7 (2026-11-24). Improvazilla only. Existing vessels need
+        # Phase 18.7 (2026-11-24). ImprovazApp only. Existing vessels need
         # `python scripts/enable_module.py improvazilla self_checkin` (local + production).
         "archetypes": ["performing_arts_school"],
         "default_enabled": True,

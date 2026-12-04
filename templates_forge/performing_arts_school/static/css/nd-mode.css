@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════════
-   ND MODE — Improvazilla
+   ND MODE — ImprovazApp
    ═══════════════════════════════════════════════════════════════
    Ported from instances/bigyes/static/css/nd-mode.css (2026-11-07),
    as part of fixing the Add Performer drawer + discovering this
@@ -19,10 +19,10 @@
    wrapper for non-dashboard pages, #inbox-panel ND sizing). All of
    that is keyed to BigYes-specific DOM ids/JS (admin.html sets
    data-nd-declutter="1" on <body>, builds #nd-chrome-controls,
-   etc.) that Improvazilla's admin.html/base.html don't have at all.
+   etc.) that ImprovazApp's admin.html/base.html don't have at all.
    Porting it means building that markup+JS first, not just this
    CSS — a real follow-up, not done here. Until then, ND mode on
-   Improvazilla gives calm visuals + the step wizard, but pages keep
+   ImprovazApp gives calm visuals + the step wizard, but pages keep
    their normal sidebar/layout instead of BigYes's floating-card
    declutter treatment.
    ═══════════════════════════════════════════════════════════════ */
@@ -45,7 +45,7 @@
 }
 
 /* ── Calm visuals: soften, keep brand (same decision as BigYes's
-   Phase 7.4b, applied to Improvazilla's own token set) ──────────── */
+   Phase 7.4b, applied to ImprovazApp's own token set) ──────────── */
 [data-mode="nd"] {
   --im-gold-500: #C99A3F;
   --im-gold-700: #A98530;
@@ -66,7 +66,7 @@
 }
 
 /* ── Type ramp: bump every named size up a notch for readability.
-   Improvazilla's sizes are CSS custom properties consumed directly
+   ImprovazApp's sizes are CSS custom properties consumed directly
    (font-size: var(--im-t-body) in components.css), not Tailwind
    arbitrary classes like BigYes — so this is a handful of variable
    overrides instead of dozens of per-class selector overrides. ── */
@@ -142,7 +142,7 @@
 
 /* ── Slide-over panels become centered modals under ND mode —
    same "no sliding menus, everything in a central modal" rule as
-   BigYes's .by-panel-inner override, applied to Improvazilla's own
+   BigYes's .by-panel-inner override, applied to ImprovazApp's own
    .im-slideover-inner (see admin.html's modal-add-person). ── */
 [data-mode="nd"] .im-slideover-inner {
   position: fixed !important;

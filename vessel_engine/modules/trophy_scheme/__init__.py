@@ -1,6 +1,6 @@
 """Feature module: trophy_scheme.
 
-The points-bearing trophy catalog for the performing-arts archetype (Improvazilla): open trophies
+The points-bearing trophy catalog for the performing-arts archetype (ImprovazApp): open trophies
 for classes, streaks, Iron Attendance, showcases and challenges, each awarded once with points.
 Phase 18 in MASTER_PLAN.md. When enabled it replaces the classic BigYes trophy loop for that vessel.
 """

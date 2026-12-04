@@ -2,7 +2,7 @@
 
 Staff-defined prizes (badge, icon, points cost, limits) that students win by spending
 Yes-And points on a random draw from the prizes they can afford. Phase 17 in MASTER_PLAN.md;
-first built for Improvazilla (performing_arts_school archetype).
+first built for ImprovazApp (performing_arts_school archetype).
 """
 from vessel_engine.modules.promotions.db import ensure_schema
 # Import routes to trigger @vessel_bp.route decorators and register HTTP endpoints
