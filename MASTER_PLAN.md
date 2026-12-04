@@ -3644,7 +3644,7 @@ Confirmed decisions are in SESSION_STATE.md (2026-11-20, "Trophies & points sche
 
 - [x] 19.1 Demo owner (KamiSama) enrolled in every active class and teacher of every class; automated showcase flow through all three views (`tests/test_demo_owner.py`).
 - [x] 19.2 Browser walk-through of the showcase workflow on staging (standard, ND, JA, 390px), 2026-11-28; found rough edges fixed (live roll call counts, one-step enable, requirement reset, ND teacher showcases button).
-- [ ] 19.3 Release staging -> main and repeat the walk-through in production as KamiSama.
+- [ ] 19.3 Release staging -> main and repeat the walk-through in production as KamiSama. (2026-12-04: NOT done. Production = 0ca4d51; the merge bccd549 sits unpushed on the 2021 Mac's local `main`. See SESSION_STATE START HERE.)
 - [ ] 19.4 Collect and fix the remaining demo bugs (list pending from Alex).
 - [x] 19.5 Class enrollment (2026-11-28): Students manager (one or many, bulk remove, over-capacity warning) from the Classes table, Edit Class, class summary and ND card; EN + JA; `tests/test_class_students.py`.
 - [x] 19.6 Browser check of 19.5 in Alex's Chrome (standard, ND, JA, 390px), 2026-11-28; phone-width name wrapping fixed.
@@ -3679,6 +3679,7 @@ Starts after the 19.3 release. Scope each item with Alex and split into atomic m
 ### Agreed with Alex
 - Two workspaces: plan and discuss in the claude.ai Project chat; build and test in Claude Code running locally on the Mac.
 - Alex still commits and pushes, with ONE command. Rule 0 unchanged. No Claude/Anthropic lines in commits or PRs.
+  (Superseded 2026-12-02: Claude Code commits to `staging` after the test hook passes and runs the push, which Alex accepts or declines. See GIT_WORKFLOW.md Rule 0.)
 - Unfinished or failing work goes to a separate `wip/` branch, never `staging` or `main`.
 - Order: safety fixes (21.1-21.4) first, then automation. Suggested (not yet confirmed by Alex): finish 21.1-21.4 before the 19.3 release.
 
@@ -3696,7 +3697,7 @@ Starts after the 19.3 release. Scope each item with Alex and split into atomic m
 
 ### Automation
 - [ ] 21.5 `scripts/sync.sh`: fetch, then fast-forward only, parent and vessels on `staging`. Skip with a stated reason on: uncommitted tracked changes, diverged history, other branch, git operation or lock present, offline. Vessels stay on their branch (no detached HEAD); report if the pinned SHA differs. Reinstall packages when `requirements*.txt` changed. Write a git-ignored status file (`.sync/status.json`: time, Mac, SHAs, result, reason).
-- [ ] 21.6 Claude Code session-start hook running 21.5 and showing its result (verify the hook configuration format in current docs).
+- [x] 21.6 Claude Code session-start hook (done 2026-12-02, `.claude/settings.json`; runs `scripts/session-start.sh`, which pulls, reports the other Mac's WIP and, since 2026-12-04, missing Python packages). Re-point it at 21.5 if `sync.sh` is built. Also built: Stop hook saves WIP, pre-commit test hook, ask before push.
 - [ ] 21.7 macOS background job per Mac (login + every few minutes) so chat sessions also see current code. Installed copy lives outside the repo; its git calls run with repo hooks disabled. Verify SSH access from the background job on both Macs before relying on it.
 - [ ] 21.8 `scripts/ship.sh` (run by Alex): `staging` mode = show files, run tests, ask y/N, commit and push vessel then parent, refuse never-stage paths; `wip` mode = same to `wip/<name>` branches without requiring green tests; `resume` mode = pick up a wip branch on the other Mac. Never targets `main`. Deleting a wip branch needs Alex's yes.
 - [ ] 21.9 `scripts/release.sh` (run by Alex, explicit confirmation): require green CI for the exact staging commit, merge per GIT_WORKFLOW.md section 4, push, run `scripts/smoke_test.py` with `--expect-sha`.

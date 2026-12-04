@@ -8,6 +8,24 @@
 
 ---
 
+## ▶ START HERE (2026-12-04) — next chat: Improvazilla. Read only this block, then the files it names.
+**Session setup is automatic in Claude Code:** the SessionStart hook runs `scripts/session-start.sh` (pull, which Mac, other Mac's WIP, missing Python packages). Report what it flags; a missing-package warning goes at the very top of your first message. Still read `Claude.md`, `GIT_WORKFLOW.md` Rule 0 and `AI_LAWS.md` (Claude.md Step 0). Do not re-read the older entries below unless a task needs them.
+
+**Git (Rule 0, amended 2026-12-02):** Claude Code commits to `staging` itself when a task is finished and verified (hook runs the suite in parallel, ~50 s, and blocks on failure); then runs `git push origin staging` itself and Alex accepts or declines the prompt. Vessel first, then parent. No Claude/Anthropic lines in commit messages. Never `main` without the release steps in GIT_WORKFLOW.md section 4.
+
+**State at handoff:** parent `staging` = `origin/staging` = 427d1fa, clean (only the usual never-stage untracked files). improvazilla `staging` = `origin/staging` = 3ac9a10. Both Macs set up; mac2025 must run `venv/bin/python -m pip install -r requirements-dev.txt` once (its session-start will say so).
+
+**⚠ Production is NOT on the latest release (checked 2026-12-04):** `https://kotodamaapp.com/health` = `0ca4d51` = `origin/main`. The release merge `bccd549` ("Familiar hidden-file fix, Improvazilla attendance and showcase work", 2026-12-01) exists only on the 2021 Mac's LOCAL `main` and was never pushed. So the attendance module (19.7-19.14), class enrollment (19.5), demo owner/showcase fixes and the Familiar `.git` exposure fix (6.5.17) are not live. Why the push did not happen is unknown: ask Alex. Note `bccd549` is also on `staging`, so `main` would need a fresh merge from today's `staging` (it now also carries the workflow commits).
+
+**Next, in order (ask Alex to confirm the order first):**
+1. **Release 19.3** (MASTER_PLAN Phase 19). Before pushing `main`: fix the push guard 21.1 (it never blocks, see Phase 21) or at least check vessel SHAs by hand; confirm Render `GITHUB_TOKEN` reads private vessel repos (21.4, Alex's dashboard); production DB backup step (21.4). Then the release steps from the 2026-11-24 handoff below: production email sending (Resend or Gmail SMTP, `premailer` in requirements), enable modules in production (`python scripts/enable_module.py improvazilla promotions|trophy_scheme|self_checkin`), `scripts/seed_prizes_production.py --dry-run` then for real, `showcases` module check. Then repeat the walk-through in production as KamiSama (demo data only). Do NOT run `scripts/push_production.sh` (21.2: it pushes `main` unasked).
+2. **Phase 20** (scope each item with Alex first): 20.1 bug sweep (start from the "Seen, NOT fixed" list in the 2026-11-30 attendance entry below and 19.4), 20.2 simplify performers + Meetup linking, 20.3 client demos in production, 20.4 manuals, 20.5 videos.
+- Not Improvazilla, do not start unasked: RayFitness deletion (needs itemised list + explicit yes), DojoDesk (parked), Phase 21 automation, `session-start.sh` gap (an unpushed real commit on the other Mac is not reported).
+
+**Improvazilla rules (from the 2026-11-24 handoff, still valid):** every new view checked at ~390px and readable (stacked cards, no sideways tables); no dark mode; ND mode on every new view; every string via i18n (EN + JA; JVn blocks in `scripts/i18n/improvazilla_ja.py`, `python scripts/i18n_add_strings.py <json>`, JS strings in `_i18n_js.html`, msgids appended to `messages.pot`); emails Improvazilla-styled, improv voice; no public password reset. Local server: `source venv/bin/activate && KOTODAMA_DEV_LOGIN=1 python app.py` (port 5004, no reloader: restart after Python/template changes). Local QA accounts `zz-qa-*@example.com` (cleanup only with Alex's yes). Never stage: `Claude outputs/`, `_sync_tmp_dir/`, `pending_vessel_assets/`, `sites/`, `scripts/.seed_promotions_state.json`, `OVERVIEW.md`/`PORTFOLIO_DEMOS.md` (Alex's untracked drafts), `.env`, `*.db`.
+
+---
+
 ## 2026-12-04 — Missing-package alert at session start (Claude Code, mac2021) — DONE
 - `scripts/session-start.sh` now checks, after pulling, that the venv has every `name==version` pin from `requirements-dev.txt` (which includes `requirements.txt`). Missing or wrong-version packages are flagged with `venv/bin/python -m pip install -r requirements-dev.txt`. It runs automatically through the SessionStart hook, so Claude sees it at the start of every Claude Code session.
 - `Claude.md` Step 0: Claude must put a missing-package warning at the very top of its first message (Alex's request).
@@ -42,7 +60,7 @@
 
 ---
 
-## 2026-12-01 — Familiar hidden-file fix (6.5.17) (Claude) — TESTED, UNCOMMITTED (commit commands handed over)
+## 2026-12-01 — Familiar hidden-file fix (6.5.17) (Claude) — COMMITTED dc12ebd on staging; release merge bccd549 on local `main` only, NOT pushed, NOT live (see START HERE)
 - Report: "Sync from Git" gave a 403 for the new Familiar. Likely cause: private `job-hunt-portfolio` (Lodestar) is not in the `kotodama-render` token's repo list (checked on GitHub). The error text and the Scrying Pool were not seen.
 - Found while checking: Familiars served `.git/` and other hidden files. Reproduced locally; NOT confirmed on production (one `/.git/HEAD` request to live Caelorum loaded no page, possibly a download).
 - Fix: `_is_private_path()` in `vessel_engine/familiars_bp.py`; 11 new test cases; FAMILIARS.md 1.8.

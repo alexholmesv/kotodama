@@ -53,7 +53,9 @@ Read this before any git operations or troubleshooting lock issues.
 ## Step 3 — Read SESSION_STATE.md
 
 `SESSION_STATE.md` tells you exactly where the last session ended and what comes next.
-Find the current phase and microstep before reading any code files.
+It is over 10,000 lines: read only the **▶ START HERE** block at the top (e.g. `sed -n 1,60p SESSION_STATE.md`)
+and older entries only when that block or the task points to them. Find the current phase and microstep
+before reading any code files. When handing off, rewrite the START HERE block (do not add a second one).
 
 ## Step 4 — Read MASTER_PLAN.md (current phase only)
 
