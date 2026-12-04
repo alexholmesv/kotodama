@@ -14,7 +14,7 @@
 
 **Git (Rule 0, amended 2026-12-02):** Claude Code commits to `staging` itself when a task is finished and verified (hook runs the suite in parallel, ~50 s, and blocks on failure); then runs `git push origin staging` itself and Alex accepts or declines the prompt. Vessel first, then parent. No Claude/Anthropic lines in commit messages. Never `main` without the release steps in GIT_WORKFLOW.md section 4.
 
-**State at handoff:** parent `staging` = `origin/staging` = 427d1fa, clean (only the usual never-stage untracked files). improvazilla `staging` = `origin/staging` = 3ac9a10. Both Macs set up; mac2025 must run `venv/bin/python -m pip install -r requirements-dev.txt` once (its session-start will say so).
+**State at handoff:** parent `staging` = `origin/staging` (rules files + `ai_memory/` added 2026-12-04, see the audit entry below), clean (only the usual never-stage untracked files). improvazilla `staging` = `origin/staging` = 3ac9a10. Both Macs set up; mac2025 must run `venv/bin/python -m pip install -r requirements-dev.txt` once (its session-start will say so).
 
 **⚠ Production is NOT on the latest release (checked 2026-12-04):** `https://kotodamaapp.com/health` = `0ca4d51` = `origin/main`. The release merge `bccd549` ("Familiar hidden-file fix, Improvazilla attendance and showcase work", 2026-12-01) exists only on the 2021 Mac's LOCAL `main` and was never pushed. So the attendance module (19.7-19.14), class enrollment (19.5), demo owner/showcase fixes and the Familiar `.git` exposure fix (6.5.17) are not live. Why the push did not happen is unknown: ask Alex. Note `bccd549` is also on `staging`, so `main` would need a fresh merge from today's `staging` (it now also carries the workflow commits).
 
