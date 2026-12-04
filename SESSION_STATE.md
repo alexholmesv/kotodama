@@ -9,6 +9,7 @@
 ---
 
 ## ▶ START HERE (2026-12-04) — next chat: Improvazilla. Read only this block, then the files it names.
+**Read `KOTODAMA_CRITICAL_RULES.md` (repo root, since 2026-12-04).** On mac2021 `gh` = `git push` (oh-my-zsh alias): use `command gh`.
 **Session setup is automatic in Claude Code:** the SessionStart hook runs `scripts/session-start.sh` (pull, which Mac, other Mac's WIP, missing Python packages). Report what it flags; a missing-package warning goes at the very top of your first message. Still read `Claude.md`, `GIT_WORKFLOW.md` Rule 0 and `AI_LAWS.md` (Claude.md Step 0). Do not re-read the older entries below unless a task needs them.
 
 **Git (Rule 0, amended 2026-12-02):** Claude Code commits to `staging` itself when a task is finished and verified (hook runs the suite in parallel, ~50 s, and blocks on failure); then runs `git push origin staging` itself and Alex accepts or declines the prompt. Vessel first, then parent. No Claude/Anthropic lines in commit messages. Never `main` without the release steps in GIT_WORKFLOW.md section 4.
@@ -23,6 +24,18 @@
 - Not Improvazilla, do not start unasked: RayFitness deletion (needs itemised list + explicit yes), DojoDesk (parked), Phase 21 automation, `session-start.sh` gap (an unpushed real commit on the other Mac is not reported).
 
 **Improvazilla rules (from the 2026-11-24 handoff, still valid):** every new view checked at ~390px and readable (stacked cards, no sideways tables); no dark mode; ND mode on every new view; every string via i18n (EN + JA; JVn blocks in `scripts/i18n/improvazilla_ja.py`, `python scripts/i18n_add_strings.py <json>`, JS strings in `_i18n_js.html`, msgids appended to `messages.pot`); emails Improvazilla-styled, improv voice; no public password reset. Local server: `source venv/bin/activate && KOTODAMA_DEV_LOGIN=1 python app.py` (port 5004, no reloader: restart after Python/template changes). Local QA accounts `zz-qa-*@example.com` (cleanup only with Alex's yes). Never stage: `Claude outputs/`, `_sync_tmp_dir/`, `pending_vessel_assets/`, `sites/`, `scripts/.seed_promotions_state.json`, `OVERVIEW.md`/`PORTFOLIO_DEMOS.md` (Alex's untracked drafts), `.env`, `*.db`.
+
+---
+
+## 2026-12-04 — Old folder vs new folder audit (Claude Code, mac2021) — DONE
+- Alex flagged that the move to `~/Developer/kotodama` (2026-11-30) was never checked for files git does not carry. Compared every file in `~/Documents/Coding/kotodama` with the new folder (skipping venv, caches, `.git`).
+- Same in both: `.env`, every `*.db` (`kotodama.db`, all vessel DBs, all of `backups/`), `sites/`, `Claude outputs/`, `pending_vessel_assets/`, `_sync_tmp_dir/`, `.claudecode.json`, `.vscode/`. The 13 files that differ are all newer in the new folder (later commits; `HUMAN_GIT_GUIDE.md` is gitignored and newer).
+- Only in the old folder, NOT copied (junk or by design): `_to_delete/` (~185 old snapshots, lock files, pytest debris), `instances/bigyes/_to_delete/bigyes_tw_build.tar.gz`, `logs/error_log.txt` (written by `backup_cron.py` when the local server ran from the OLD folder on 2026-12-01 12:48), `MOVED_READ_THIS.md`, 179 `.fuse_hidden*` files (32 KB opaque blobs from 2026-11-10/11, FUSE mount leftovers), uncommitted old-folder edits (bigyes `messages.pot` date line, an unresolved dojodesk `tokens.css` merge conflict, the "moved" notes in Claude.md/SESSION_STATE).
+- Git stashes do not travel with a clone. Copied both into the new clones as local refs (not pushed): parent `refs/backup/old-folder-stash-20261029` (its content already reached staging, checked line by line) and improvazilla `refs/backup/chatgpt-contamination-stash-20261108` (the ChatGPT Tailwind backup from the 2026-11-09 entry; ask Alex before dropping). View with `git stash show --stat <ref>`.
+- Old folder left untouched.
+- **`KOTODAMA_CRITICAL_RULES.md` found and moved into the repo (Alex's choice).** It was never in either project folder: it lived only in the Claude app's Cowork space memory on mac2021 (`~/Library/Application Support/Claude/local-agent-mode-sessions/.../spaces/af54b625-.../memory/`). Now tracked at the repo root as the master copy (header note added, old-folder `sudo find` path corrected); the app copy got a "MOVED" pointer at the top. Claude.md Step 0 points to the repo copy. Development only: repo is private (anonymous GitHub API 404) and the app serves only `static/` dirs, never repo-root files.
+- Same app memory folder holds other notes Claude Code cannot see: `feedback_vessel_safety.md`, `feedback_ask_clarifying_questions.md`, `kotodama_theming_philosophy.md`, `phase5_complete.md`, `phase6_start.md`, `project_kotodama_current_state.md`, `MEMORY.md`. Not moved; ask Alex.
+- **Shell trap:** on mac2021, `gh` is an oh-my-zsh alias for `git push`. A `gh repo view` call ran `git push` and failed on an option (nothing pushed). For the GitHub CLI use `command gh`.
 
 ---
 

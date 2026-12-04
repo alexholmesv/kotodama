@@ -12,7 +12,7 @@ Read these three before any other file, command or answer, and say so in your fi
 
 1. `Claude.md` (this file)
 2. `GIT_WORKFLOW.md` — especially **Rule 0** (who commits) at the top
-3. The project's critical-rules memory file `KOTODAMA_CRITICAL_RULES.md` (Projects/memory)
+3. `KOTODAMA_CRITICAL_RULES.md` (repo root; master copy since 2026-12-04, development only, never copy it anywhere public)
 
 **Doc rule (Alex, 2026-11-20):** after every finished task and every commit block handed over, update `SESSION_STATE.md` (and MASTER_PLAN checkboxes) in the same turn so a new chat can always continue from the docs.
 
