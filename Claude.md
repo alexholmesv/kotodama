@@ -23,7 +23,10 @@ other work, find out which one this is and say so in your first message:
 - Claude Code sessions: `cat ~/.kotodama-machine` (written by `scripts/install-wip-agent.sh`).
 Then run `bash scripts/session-start.sh` (or ask Alex to) and report anything it flags: unpushed commits, being
 behind, or unfinished work waiting on the other Mac's `wip/mac20xx` branch. Never apply the other Mac's WIP
-unless Alex asks.
+unless Alex asks. **If it flags missing or outdated Python packages (Alex, 2026-12-04), say so at the very
+top of your first message, before anything else, with the command to run:
+`venv/bin/python -m pip install -r requirements-dev.txt`.** This happens on the Mac that did not add the
+package (e.g. `pytest-xdist` on mac2025).
 
 **Rule 0, in one line (amended 2026-12-02):** Claude Code in this repo may `git commit` on `staging`
 (a hook runs the full test suite first and blocks the commit on failure); every `git push` waits for

@@ -8,6 +8,14 @@
 
 ---
 
+## 2026-12-04 — Missing-package alert at session start (Claude Code, mac2021) — DONE
+- `scripts/session-start.sh` now checks, after pulling, that the venv has every `name==version` pin from `requirements-dev.txt` (which includes `requirements.txt`). Missing or wrong-version packages are flagged with `venv/bin/python -m pip install -r requirements-dev.txt`. It runs automatically through the SessionStart hook, so Claude sees it at the start of every Claude Code session.
+- `Claude.md` Step 0: Claude must put a missing-package warning at the very top of its first message (Alex's request).
+- Tested on mac2021: all installed → "all pinned packages installed"; a test requirements file with a wrong version and an unknown package → both flagged with the install command. `KOTODAMA_REQ_FILE` overrides the file, for testing only.
+- Expected on mac2025's next session: `pytest-xdist (not installed, want 3.6.1)`.
+
+---
+
 ## 2026-12-02 — Faster tests: parallel pytest (Claude Code, mac2021) — DONE
 - Added `pytest-xdist==3.6.1` to `requirements-dev.txt`; the pre-commit hook now runs `pytest -q -x -n auto` when xdist is installed, otherwise the old serial run.
 - mac2021 (10 cores): 901 passed in 46-52 s over 3 runs (serial was 6-8 min); no stray files left behind. Hook re-tested: real suite passes in 47 s, failing sample blocks (exit 2), other commands pass.

@@ -67,6 +67,50 @@ for rel in "${REPOS[@]}"; do
     done < <(git for-each-ref --format='%(refname:short)' refs/remotes/origin/wip/)
 done
 
+# Python packages: after the pull, check this Mac's venv has every pinned package at its pinned
+# version (requirements-dev.txt includes requirements.txt). A new dependency added on the other Mac
+# shows up here the first time this Mac starts a session.
+echo "== Python packages (venv)"
+REQ_FILE="${KOTODAMA_REQ_FILE:-$ROOT/requirements-dev.txt}"
+VENV_PY="$ROOT/venv/bin/python"
+if [ ! -x "$VENV_PY" ]; then
+    warn "no venv at venv/ — see GIT_WORKFLOW.md, 'Setting up a Mac'"
+else
+    missing="$("$VENV_PY" - "$REQ_FILE" <<'PY'
+import os, re, sys
+from importlib.metadata import version, PackageNotFoundError
+
+def pinned(path, seen=set()):
+    """Yield (name, version) for every `name==version` line, following `-r other.txt`."""
+    path = os.path.abspath(path)
+    if path in seen or not os.path.exists(path):
+        return
+    seen.add(path)
+    for line in open(path):
+        line = line.split("#", 1)[0].strip()
+        if line.startswith("-r "):
+            yield from pinned(os.path.join(os.path.dirname(path), line[3:].strip()))
+        elif match := re.fullmatch(r"([A-Za-z0-9_.\-]+)==([^\s;]+)", line):
+            yield match.groups()
+
+for name, wanted in pinned(sys.argv[1]):
+    try:
+        installed = version(name)
+    except PackageNotFoundError:
+        print(f"{name} (not installed, want {wanted})")
+        continue
+    if installed != wanted:
+        print(f"{name} (have {installed}, want {wanted})")
+PY
+)"
+    if [ -n "$missing" ]; then
+        while read -r pkg; do warn "package $pkg"; done <<< "$missing"
+        echo "  INSTALL NOW, from the repo root:  venv/bin/python -m pip install -r requirements-dev.txt"
+    else
+        echo "  all pinned packages installed"
+    fi
+fi
+
 echo
 if [ "$WARN" -eq 0 ]; then echo "ALL CLEAR — nothing unpushed, nothing waiting."
 else echo "$WARN item(s) need your attention (above)."; fi
