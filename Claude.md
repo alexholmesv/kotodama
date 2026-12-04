@@ -8,11 +8,12 @@
 
 ## Step 0 — Mandatory reads at the START OF EVERY CHAT (before anything else, no exceptions)
 
-Read these three before any other file, command or answer, and say so in your first message:
+Read these before any other file, command or answer, and say so in your first message:
 
 1. `Claude.md` (this file)
 2. `GIT_WORKFLOW.md` — especially **Rule 0** (who commits) at the top
 3. `KOTODAMA_CRITICAL_RULES.md` (repo root; master copy since 2026-12-04, development only, never copy it anywhere public)
+4. `ai_memory/` (moved from the Claude app memory, 2026-12-04): read `feedback_vessel_safety.md`, `feedback_ask_clarifying_questions.md` and `kotodama_theming_philosophy.md`; the phase notes are history, index in `ai_memory/MEMORY.md`. Development only.
 
 **Doc rule (Alex, 2026-11-20):** after every finished task and every commit block handed over, update `SESSION_STATE.md` (and MASTER_PLAN checkboxes) in the same turn so a new chat can always continue from the docs.
 

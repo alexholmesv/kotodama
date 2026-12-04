@@ -9,7 +9,7 @@
 ---
 
 ## ▶ START HERE (2026-12-04) — next chat: Improvazilla. Read only this block, then the files it names.
-**Read `KOTODAMA_CRITICAL_RULES.md` (repo root, since 2026-12-04).** On mac2021 `gh` = `git push` (oh-my-zsh alias): use `command gh`.
+**Read `KOTODAMA_CRITICAL_RULES.md` (repo root) and the three feedback/theming notes in `ai_memory/` (since 2026-12-04).** On mac2021 `gh` = `git push` (oh-my-zsh alias): use `command gh`.
 **Session setup is automatic in Claude Code:** the SessionStart hook runs `scripts/session-start.sh` (pull, which Mac, other Mac's WIP, missing Python packages). Report what it flags; a missing-package warning goes at the very top of your first message. Still read `Claude.md`, `GIT_WORKFLOW.md` Rule 0 and `AI_LAWS.md` (Claude.md Step 0). Do not re-read the older entries below unless a task needs them.
 
 **Git (Rule 0, amended 2026-12-02):** Claude Code commits to `staging` itself when a task is finished and verified (hook runs the suite in parallel, ~50 s, and blocks on failure); then runs `git push origin staging` itself and Alex accepts or declines the prompt. Vessel first, then parent. No Claude/Anthropic lines in commit messages. Never `main` without the release steps in GIT_WORKFLOW.md section 4.
@@ -34,7 +34,7 @@
 - Git stashes do not travel with a clone. Copied both into the new clones as local refs (not pushed): parent `refs/backup/old-folder-stash-20261029` (its content already reached staging, checked line by line) and improvazilla `refs/backup/chatgpt-contamination-stash-20261108` (the ChatGPT Tailwind backup from the 2026-11-09 entry; ask Alex before dropping). View with `git stash show --stat <ref>`.
 - Old folder left untouched.
 - **`KOTODAMA_CRITICAL_RULES.md` found and moved into the repo (Alex's choice).** It was never in either project folder: it lived only in the Claude app's Cowork space memory on mac2021 (`~/Library/Application Support/Claude/local-agent-mode-sessions/.../spaces/af54b625-.../memory/`). Now tracked at the repo root as the master copy (header note added, old-folder `sudo find` path corrected); the app copy got a "MOVED" pointer at the top. Claude.md Step 0 points to the repo copy. Development only: repo is private (anonymous GitHub API 404) and the app serves only `static/` dirs, never repo-root files.
-- Same app memory folder holds other notes Claude Code cannot see: `feedback_vessel_safety.md`, `feedback_ask_clarifying_questions.md`, `kotodama_theming_philosophy.md`, `phase5_complete.md`, `phase6_start.md`, `project_kotodama_current_state.md`, `MEMORY.md`. Not moved; ask Alex.
+- The other seven notes in that app memory folder (`MEMORY.md`, `feedback_vessel_safety.md`, `feedback_ask_clarifying_questions.md`, `kotodama_theming_philosophy.md`, `project_kotodama_current_state.md`, `phase5_complete.md`, `phase6_start.md`) moved to `ai_memory/` in the repo (Alex's yes). Each app copy got a "MOVED" pointer; Claude.md Step 0 now lists them. Development only.
 - **Shell trap:** on mac2021, `gh` is an oh-my-zsh alias for `git push`. A `gh repo view` call ran `git push` and failed on an option (nothing pushed). For the GitHub CLI use `command gh`.
 
 ---
