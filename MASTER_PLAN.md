@@ -3736,7 +3736,7 @@ Port ideas and wording, not code: the old app is Flask-SQLAlchemy and breaks AI_
 
 ### 22.1 Branches (dojos inside one vessel) — engine
 - [x] 22.1.1 Schema (2026-12-16): new module `vessel_engine/modules/multi_branch/` (registry entry, dojo archetype): `{p}_branches` (name, unique slug, federation, city, logo_path, watermark, active; deactivated, never deleted), `{p}_branch_members` and `{p}_branch_staff` (both keyed by `{p}_clients.id`, since staff have client rows too: keeps every key in the vessel DB). `db.py` CRUD, `membership.py` links, `validation.py`, `MODULE.md`; 19 tests. Not yet enabled on the local DojoDesk DB: see 22.2.0.
-- [ ] 22.1.2 Current-branch resolution: session choice, default to the member's only branch; staff limited to their branches, owner sees all. Switcher route + context var. Tests (access across branches denied).
+- [x] 22.1.2 Access (2026-12-16): `multi_branch/access.py` (owner sees/runs all active dojos; staff = `manager`/`stage_manager` by real identity type run their `branch_staff` dojos and also see where they train; others see where they train), `web.py` (current dojo from session `branch:<slug>`, else first allowed; `require_branch_manager` 403), routes `GET /api/branches/mine`, `POST /branch/switch` (403 across dojos, safe `next`), `branch_context` in every page while the feature is on (`renderer.py`). 37 module tests. Found: `/api/person/create` accepts only student/teacher/stage_manager, not `manager`: decide in 22.2.3 how DojoDesk Admin maps (likely `stage_manager`).
 - [ ] 22.1.3 Owner screen: create/edit/deactivate dojos, assign staff to dojos. Activity log entries.
 
 ### 22.2 Users and roles

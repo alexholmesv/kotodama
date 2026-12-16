@@ -232,6 +232,9 @@ def render_vessel_template(template_name: str, **context) -> str:
     context.setdefault('current_person', person)
     context.setdefault('current_identity', identity)
     context.setdefault('nd_mode', is_nd_mode(person))
+    if identity and _feature_enabled(g.tenant, 'multi_branch'):
+        from vessel_engine.modules.multi_branch.web import branch_context
+        context.setdefault('branch_context', branch_context())
 
     # ── User identity defaults ──────────────────────────────────────────────
     full_name = (person['full_name'] if person else '') or ''
