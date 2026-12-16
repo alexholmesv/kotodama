@@ -159,6 +159,15 @@ MODULES = {
         "default_enabled": True,
         "gated": True,
     },
+    "multi_branch": {
+        "name": "Several branches",
+        "description": "Several branches (DojoDesk: dojos) inside one vessel: members train in one or more, managers run the ones assigned to them",
+        # Phase 22.1 (2026-12-16). Built for DojoDesk. Existing vessels need
+        # `python scripts/enable_module.py <slug> multi_branch` (local + production).
+        "archetypes": ["dojo"],
+        "default_enabled": True,
+        "gated": True,
+    },
     "self_checkin": {
         "name": "Self check-in",
         "description": "Students check themselves in to class with a teacher-shown 4-digit code, inside a window around class time",
