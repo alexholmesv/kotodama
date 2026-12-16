@@ -88,7 +88,7 @@ def volunteer_shifts():
 
     # --- Resolve stage manager email for the "message SM" button ---
     sm_row = fetch_one(
-        f"SELECT email FROM {p}_clients WHERE identity = 'stage_manager' LIMIT 1",
+        f"SELECT email FROM {p}_clients WHERE identity IN ('manager', 'stage_manager') LIMIT 1",
         db=db,
     )
     sm_email = sm_row['email'] if sm_row else ''

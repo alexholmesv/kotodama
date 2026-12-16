@@ -23,9 +23,9 @@ def _client_id(flask_app, tenant, email):
 
 @pytest.fixture()
 def world(owner, flask_app, provisioned_vessel):
-    """Owner signed in; karate + jojutsu; Aya trains in karate only; a stage manager runs jojutsu."""
+    """Owner signed in; karate + jojutsu; Aya trains in karate only; a manager (Admin) runs jojutsu."""
     tenant = provisioned_vessel[0]
-    for email, name, identity in ((STUDENT, "Aya Sato", "student"), (STAFF, "Sora Ito", "stage_manager")):
+    for email, name, identity in ((STUDENT, "Aya Sato", "student"), (STAFF, "Sora Ito", "manager")):
         assert _post(owner, "/api/person/create", name=name, email=email, identity=identity,
                      password=PASSWORD).status_code == 200
     with flask_app.app_context():

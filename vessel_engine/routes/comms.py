@@ -53,6 +53,7 @@ from vessel_engine.db import (
 from vessel_engine.renderer import render_vessel_template
 from vessel_engine.routes import vessel_bp
 from vessel_engine.routes._helpers import _actor
+from vessel_engine.staff_roles import is_admin
 from vessel_engine.teaching import teaches
 
 
@@ -233,7 +234,7 @@ def api_comms_send_blast():
         except Exception:
             current_app.logger.exception(f"[callboard blast] Failed to deliver to {email}")
 
-    identity = (g.current_identity.get('identity', 'stage_manager') if g.current_identity else 'stage_manager')
+    identity = (g.current_identity or {}).get('identity_type') or 'manager'
     log_id = save_callboard_log(
         g.tenant,
         sender_email=s_email, sender_name=s_name, sender_identity=identity,
@@ -386,7 +387,7 @@ def api_comms_inbox_activity():
     """
     _id       = g.current_identity or {}
     _real     = getattr(g, 'original_identity_type', _id.get('identity_type', ''))
-    if not (_id.get('is_owner') or _real == 'stage_manager' or _id.get('can_view_finances')):
+    if not (is_admin(_id, _real) or _id.get('can_view_finances')):
         return jsonify({"ok": False, "error": "Forbidden"}), 403
     return jsonify({"ok": True, "messages": get_inbox_activity(g.tenant, limit=300)})
 
@@ -407,7 +408,7 @@ def api_comms_inbox_bulk_delete():
     """
     _id   = g.current_identity or {}
     _real = getattr(g, 'original_identity_type', _id.get('identity_type', ''))
-    if not (_id.get('is_owner') or _real == 'stage_manager' or _id.get('can_view_finances')):
+    if not (is_admin(_id, _real) or _id.get('can_view_finances')):
         return jsonify({"ok": False, "error": "Forbidden"}), 403
 
     data        = request.get_json(silent=True) or {}
@@ -438,7 +439,7 @@ def api_comms_email_log():
     """
     _id   = g.current_identity or {}
     _real = getattr(g, 'original_identity_type', _id.get('identity_type', ''))
-    if not (_id.get('is_owner') or _real == 'stage_manager' or _id.get('can_view_finances')):
+    if not (is_admin(_id, _real) or _id.get('can_view_finances')):
         return jsonify({"ok": False, "error": "Forbidden"}), 403
     return jsonify({"ok": True, "logs": get_email_logs(g.tenant, limit=200)})
 

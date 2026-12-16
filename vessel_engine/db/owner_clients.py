@@ -13,8 +13,8 @@ from database import fetch_all
 
 from vessel_engine.db._helpers import _db, _p
 from vessel_engine.db.schedule import get_classes
+from vessel_engine.staff_roles import admin_identity
 
-OWNER_IDENTITY = "stage_manager"
 OWNER_ROLE_TYPE = "Company_Player"
 MEMBER_VIEWS = ("student", "teacher")   # views whose name is also the roster identity
 
@@ -34,7 +34,7 @@ def ensure_owner_listed(tenant: dict, person: dict) -> bool:
     db.execute(
         f"INSERT INTO {p}_clients (id, full_name, email, identity, role_type, is_volunteer, points, "
         f"must_change_password, is_active, created_at) VALUES (?, ?, ?, ?, ?, 0, 0, 0, 1, CURRENT_TIMESTAMP)",
-        (str(uuid.uuid4()), name, email, OWNER_IDENTITY, OWNER_ROLE_TYPE))
+        (str(uuid.uuid4()), name, email, admin_identity(tenant), OWNER_ROLE_TYPE))
     db.commit()
     return True
 
@@ -62,7 +62,7 @@ def ensure_demo_member(tenant: dict, person: dict, view_role: str | None = None)
         return 0
     _revive(db, p, row[0])
     if view_role:
-        identity = view_role if view_role in MEMBER_VIEWS else OWNER_IDENTITY
+        identity = view_role if view_role in MEMBER_VIEWS else admin_identity(tenant)
         db.execute(f"UPDATE {p}_clients SET identity = ? WHERE id = ?", (identity, row[0]))
     added = _enrol_in_all_classes(tenant, row[0])
     db.commit()

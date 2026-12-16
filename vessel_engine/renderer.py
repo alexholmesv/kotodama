@@ -9,6 +9,7 @@ import json
 from datetime import date
 from jinja2 import FileSystemLoader, ChoiceLoader
 from flask import current_app, g
+from vessel_engine.staff_roles import is_admin_type
 from database import fetch_one
 
 # ── Character Avatars ────────────────────────────────────────────────────────
@@ -277,13 +278,13 @@ def render_vessel_template(template_name: str, **context) -> str:
     # The original identity type (before any view-switch override) lets us keep
     # scene-switcher visible when an SM is previewing teacher/student view.
     original_type = getattr(g, 'original_identity_type', active_role)
-    is_sm_admin = is_owner or original_type == 'stage_manager'
+    is_sm_admin = is_owner or is_admin_type(original_type)
     context.setdefault('current_user_identity', active_role)
     context.setdefault('current_role', active_role)
     context.setdefault('is_owner', is_owner)
-    context.setdefault('is_stage_manager', active_role == 'stage_manager')
+    context.setdefault('is_stage_manager', is_admin_type(active_role))
     # Owners and stage managers can switch views; preserve that flag while previewing
-    context.setdefault('is_sm_user', active_role == 'stage_manager' or is_sm_admin)
+    context.setdefault('is_sm_user', is_admin_type(active_role) or is_sm_admin)
     # What the CURRENT view should show. is_sm_user stays true while an owner/SM previews
     # teacher/student (so the switcher keeps working); view_as_sm follows the previewed role,
     # so menus and buttons match exactly what that user type sees.

@@ -9,6 +9,7 @@ from datetime import datetime, timedelta, timezone
 
 from database import fetch_one, fetch_all, execute
 from vessel_engine.db._helpers import _db, _p, _table_exists, _ensure_soft_delete_cols
+from vessel_engine.staff_roles import is_admin_type
 
 
 # ── Clients / Members / Students ────────────────────────────────────────────
@@ -182,7 +183,7 @@ def get_clients_as_users(tenant: dict, include_inactive: bool = False) -> list[d
         )
         identity = row.get('identity') or 'student'
         role_type = row.get('role_type') or 'Patron'
-        if identity == 'stage_manager':
+        if is_admin_type(identity):
             level, team = 'SM', 'Admin'
         elif identity == 'teacher':
             level, team = 'INST', 'Teacher'

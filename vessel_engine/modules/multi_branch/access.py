@@ -11,9 +11,10 @@ callers pass the identity and client id, so the rules are easy to test. Request 
 """
 from vessel_engine.modules.multi_branch import db as bdb
 from vessel_engine.modules.multi_branch import membership as m
+from vessel_engine.staff_roles import ADMIN_TYPES
 
-# DojoDesk "Admin" is a manager; stage_manager is the same staff role in other vessels.
-STAFF_IDENTITIES = frozenset({"manager", "stage_manager"})
+# Admin staff, from the engine's one list (DojoDesk shows `manager` as "Admin").
+STAFF_IDENTITIES = ADMIN_TYPES
 
 
 def is_owner(identity: dict) -> bool:

@@ -52,6 +52,7 @@ from vessel_engine.renderer import render_vessel_template
 from vessel_engine.routes import vessel_bp
 from vessel_engine.routes._helpers import _actor, _can_switch_view
 from vessel_engine.test_accounts import is_demo_owner
+from vessel_engine.staff_roles import MEMBER_TYPES, admin_identity
 
 # ---------------------------------------------------------------------------
 # Role-switch constants
@@ -125,14 +126,9 @@ def _ensure_owner_client(tenant: dict, person: dict, target_role: str) -> None:
     email = person['email']
     full_name = person.get('full_name') or email.split('@')[0].replace('.', ' ').title()
 
-    # Map scene-switcher role names to by_clients identity values
-    identity_map = {
-        'student':       'student',
-        'teacher':       'teacher',
-        'stage_manager': 'stage_manager',
-        'owner':         'stage_manager',  # owner falls back to SM identity
-    }
-    identity = identity_map.get(target_role, 'stage_manager')
+    # Member views keep their own name; owner and admin views use the vessel's admin identity
+    # (manager; stage_manager only where the vessel already uses it).
+    identity = target_role if target_role in MEMBER_TYPES else admin_identity(tenant)
 
     import uuid as _uuid
 
@@ -313,7 +309,7 @@ def session_import():
 def backstage_activity_log():
     """Render the activity audit log with optional name/role/date filters.
 
-    Only accessible to stage_manager and owner roles via require_vessel_auth.
+    Only accessible to admin staff and owners via require_vessel_auth.
     Query params:
         name      – substring match on actor name or email
         role      – exact match on actor_role

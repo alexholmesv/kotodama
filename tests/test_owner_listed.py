@@ -14,7 +14,7 @@ def test_owner_gets_one_roster_row_on_first_visit(client, vessel_owner, provisio
     _, _, pw = vessel_owner
     client.post('/login', data={'email': OWNER, 'password': pw}, headers=HOST)
     assert client.get('/api/scenes', headers=HOST).status_code in (200, 403)   # any authenticated vessel request
-    assert _rows(flask_app, tenant) == [('stage_manager', 1)]
+    assert _rows(flask_app, tenant) == [('manager', 1)]   # new vessel: generic admin identity
     client.get('/api/scenes', headers=HOST)
     assert len(_rows(flask_app, tenant)) == 1                                   # idempotent
 
@@ -39,4 +39,4 @@ def test_a_stage_manager_visit_lists_owners_who_never_logged_in(client, vessel_o
     with flask_app.app_context():
         assert ensure_vessel_owners_listed(tenant) == 1
         assert ensure_vessel_owners_listed(tenant) == 0                         # idempotent
-    assert _rows(flask_app, tenant) == [('stage_manager', 1)]
+    assert _rows(flask_app, tenant) == [('manager', 1)]   # new vessel: generic admin identity

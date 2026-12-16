@@ -59,6 +59,7 @@ from vessel_engine.renderer import render_vessel_template
 from vessel_engine.routes import vessel_bp
 from vessel_engine.routes._helpers import _actor
 from vessel_engine.teaching import teaches
+from vessel_engine.staff_roles import ROSTER_TYPES
 from vessel_engine.vessel_clock import vessel_today
 
 
@@ -83,7 +84,7 @@ def classes():
     schedule    = get_schedule_by_day(g.tenant)
 
     all_users    = get_clients_as_users(g.tenant)
-    all_students = [u for u in all_users if u['identity'] in ('student', 'teacher', 'stage_manager')]
+    all_students = [u for u in all_users if u['identity'] in ROSTER_TYPES]
     all_teachers = [u for u in all_users if u['identity'] == 'teacher']
 
     # enrollment map: class_id → enrolled users
@@ -303,7 +304,7 @@ def class_new():
     all_classes  = get_classes(g.tenant)
     schedule     = get_schedule_by_day(g.tenant)
     all_users    = get_clients_as_users(g.tenant)
-    all_students = [u for u in all_users if u['identity'] in ('student', 'teacher', 'stage_manager')]
+    all_students = [u for u in all_users if u['identity'] in ROSTER_TYPES]
     all_teachers = [u for u in all_users if u['identity'] == 'teacher']
     return render_vessel_template(
         template, classes=all_classes, schedule_by_day=schedule,
@@ -349,7 +350,7 @@ def class_edit(class_id):
     all_classes  = get_classes(g.tenant)
     schedule     = get_schedule_by_day(g.tenant)
     all_users    = get_clients_as_users(g.tenant)
-    all_students = [u for u in all_users if u['identity'] in ('student', 'teacher', 'stage_manager')]
+    all_students = [u for u in all_users if u['identity'] in ROSTER_TYPES]
     all_teachers = [u for u in all_users if u['identity'] == 'teacher']
     return render_vessel_template(
         template, classes=all_classes, schedule_by_day=schedule,

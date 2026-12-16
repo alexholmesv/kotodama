@@ -19,6 +19,7 @@ from vessel_engine.modules import require_feature
 from vessel_engine.modules.class_tracker.routes import _is_staff, _teacher_owns_class
 from vessel_engine.modules.self_checkin import service as svc
 from vessel_engine.modules.self_checkin.config import MODULE_ID
+from vessel_engine.staff_roles import is_admin
 
 _STATUS = {svc.NOT_AVAILABLE: 403, svc.NO_SESSION: 400, svc.TOO_EARLY: 400, svc.TOO_LATE: 400,
            svc.WRONG_CODE: 400, svc.LOCKED: 429, svc.ALREADY: 409, svc.MARKED_ABSENT: 409}
@@ -35,8 +36,7 @@ def _ip():
 
 
 def _is_manager() -> bool:
-    ident = g.current_identity or {}
-    return bool(ident.get("is_owner")) or (ident.get("identity_type") or "").lower() == "stage_manager"
+    return is_admin(g.current_identity)
 
 
 @vessel_bp.route("/api/my/checkin", methods=["GET"])

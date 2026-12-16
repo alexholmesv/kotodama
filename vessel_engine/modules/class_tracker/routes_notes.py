@@ -12,6 +12,7 @@ edited/deleted only by its author, or by a stage manager / owner.
 from flask import g, jsonify, request
 
 from vessel_engine.auth import require_vessel_auth
+from vessel_engine.staff_roles import is_admin
 from vessel_engine.db import log_action
 from vessel_engine.modules import require_feature
 from vessel_engine.modules.class_tracker.notes_crud import (
@@ -29,7 +30,7 @@ from vessel_engine.routes._helpers import _actor
 
 def _unrestricted() -> bool:
     identity = g.current_identity or {}
-    return bool(identity.get('is_owner')) or (identity.get('identity_type') or '').lower() == 'stage_manager'
+    return is_admin(identity)
 
 
 def _may_modify(note: dict | None) -> bool:
