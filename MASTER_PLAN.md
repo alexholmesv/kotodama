@@ -3731,11 +3731,11 @@ Port ideas and wording, not code: the old app is Flask-SQLAlchemy and breaks AI_
 - [ ] 22.0.1 Alex: rotate the password hard-coded in the old repo's `seed_production.py` wherever it is still used (it is in git history; repo private).
 - [x] 22.0.2 `vessel-dojodesk` had only `main` (`29dd748`): `staging` created from it and pushed 2026-12-16; submodule checked out on `staging`.
 - [x] 22.0.3 Removed 116 old files from the vessel's `staging` with Alex's yes (2026-12-16, vessel `c05b136`): 38 old templates, 69 old uploads (`static/uploads/`), 9 junk files. Kept `.gitignore`, `DOJODESK_DESIGN.md`, `config.json`, `tokens.css`, `overrides.css`, `tailwind.config.js`. `dojodesk.db` untouched. The vessel has no pages until 22.2.
-- [ ] 22.0.4 Rewrite `instances/dojodesk/DOJODESK_DESIGN.md` + `tokens.css` from the old `shared/base.html` look (colours, type, radii, pill nav, drawer); belt colours as tokens, not Python constants.
+- [x] 22.0.4 `DOJODESK_DESIGN.md` + `tokens.css` rewritten from the old `shared/base.html` dark look (2026-12-16): single `--dd-*` namespace, belt colours + text/accent as tokens (all ≥ 4.5:1), button gradient deepened for contrast, ND token block. `overrides.css` emptied (old rules targeted removed templates), `tailwind.config.js` mapped to `--dd-*`. Added to 22.1.1: dojo record gets a watermark-kanji field (old app hard-coded 空手道).
 - [ ] 22.0.5 Vessel Runes: kyu/dan rank list (9 kyu → 5 dan, labels, belt colour token names) replacing the colour-belt list in `config.json`; features on: news, events, belts, finances, inactivity, multi_branch.
 
 ### 22.1 Branches (dojos inside one vessel) — engine
-- [ ] 22.1.1 Schema: `{p}_branches` (name, slug, federation, city, logo, active), `{p}_branch_members` (client ↔ branch, many-to-many), `{p}_branch_staff` (identity ↔ branch for managers). Tests.
+- [ ] 22.1.1 Schema: `{p}_branches` (name, slug, federation, city, logo, watermark text, active), `{p}_branch_members` (client ↔ branch, many-to-many), `{p}_branch_staff` (identity ↔ branch for managers). Tests.
 - [ ] 22.1.2 Current-branch resolution: session choice, default to the member's only branch; staff limited to their branches, owner sees all. Switcher route + context var. Tests (access across branches denied).
 - [ ] 22.1.3 Owner screen: create/edit/deactivate dojos, assign staff to dojos. Activity log entries.
 
