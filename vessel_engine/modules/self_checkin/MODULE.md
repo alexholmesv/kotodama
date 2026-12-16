@@ -18,7 +18,7 @@ Students check themselves in to class with an improv word the teacher shows (4 d
 ## API
 - `GET /api/my/checkin`: today's classes whose window is open now, the student's own first, the rest flagged `walk_in`. `POST /api/my/checkin {class_id, code}`: refusal codes not_available, no_session_today, too_early, too_late, wrong_code (+tries_left), locked, already_checked_in, marked_absent.
 - `GET /api/class/<id>/checkin-code`: teacher of that class / stage manager / owner.
-- `GET /api/checkin-codes/today`: staff dashboard list, until check-in closes. Teachers: their classes; stage managers/owners: all, their own first (`mine`, by `vessel_engine/teaching.py`: the demo owner, i.e. ImprovazApp's KamiSama login, teaches every class). Each: state later|staff_only|open, code (null while later), shows_at, opens_at, closes_at.
+- `GET /api/checkin-codes/today`: staff dashboard list, until check-in closes. Teachers: their classes; stage managers/owners: all, their own first (`mine`, instructor name; ImprovazApp's KamiSama super user sees every class and is never `mine`). Each: state later|staff_only|open, code (null while later), shows_at, opens_at, closes_at.
 - `GET /api/attendance-sheet/self?class_id=&date=`: who checked in on their own and when (IP only for stage managers/owners).
 
 ## UI (ImprovazApp)

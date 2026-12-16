@@ -54,13 +54,13 @@ def test_students_get_nothing(school, flask_app):
 
 
 
-def test_demo_owner_sees_every_class_as_their_own(school, flask_app, vessel_owner, monkeypatch):
-    """ImprovazApp's KamiSama owner login is the demo owner: it counts as teacher of every class (teaching.py)."""
+def test_kamisama_sees_every_class_but_teaches_none(school, flask_app, vessel_owner, monkeypatch):
+    """ImprovazApp's KamiSama (demo owner) is a super user: sees every class, never "YOUR CLASS" (Alex, 2026-12-16)."""
     monkeypatch.setenv("TEST_ACCOUNT_EMAILS", OWNER_EMAIL)
     client = flask_app.test_client()
     client.post("/login", data={"email": OWNER_EMAIL, "password": vessel_owner[2]}, headers=HOST)
     rows = client.get("/api/checkin-codes/today", headers=HOST).get_json()["classes"]
-    assert {c["class_id"] for c in rows} == {school["mine"], school["sams"]} and all(c["mine"] for c in rows)
+    assert {c["class_id"] for c in rows} == {school["mine"], school["sams"]} and not any(c["mine"] for c in rows)
 
 
 def test_plain_owner_sees_every_class_but_none_as_their_own(school, flask_app, vessel_owner):

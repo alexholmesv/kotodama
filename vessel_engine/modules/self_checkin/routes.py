@@ -82,9 +82,14 @@ def api_class_checkin_code(class_id):
 
 
 def _teaches(cls: dict) -> bool:
-    """True when the signed-in person teaches the class (by name; the demo owner teaches every class)."""
-    from vessel_engine.teaching import teaches
-    return teaches(cls, g.current_person or {}, g.current_identity)
+    """True when the signed-in person is the class's instructor, by name. ImprovazApp's KamiSama (the demo owner)
+    is a super user who sees every class but teaches none (Alex, 2026-12-16), so it never gets "YOUR CLASS"."""
+    from vessel_engine.test_accounts import is_demo_owner
+    person = g.current_person or {}
+    if is_demo_owner(person, g.current_identity):
+        return False
+    me = (person.get("full_name") or "").strip().lower()
+    return bool(me) and (cls.get("instructor") or "").strip().lower() == me
 
 
 @vessel_bp.route("/api/checkin-codes/today", methods=["GET"])
