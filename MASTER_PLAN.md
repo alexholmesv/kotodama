@@ -3708,7 +3708,7 @@ Starts after the 19.3 release. Scope each item with Alex and split into atomic m
 
 ---
 
-## Phase 22 — DojoDesk MVP inside Kotodama (Alex, 2026-12-16) — PLANNED, NOT STARTED
+## Phase 22 — DojoDesk MVP inside Kotodama (Alex, 2026-12-16) — IN PROGRESS (setup, dojos, layout, dashboard done; features not started)
 Source: `github.com/alexholmesv/dojodesk` (`db72d2a`) + `~/Documents/Coding/Old projects/dojodesk-old`.
 Full review and mapping: `DOJODESK_REVIEW.md`. ImprovazApp is paused while this runs (Alex).
 Port ideas and wording, not code: the old app is Flask-SQLAlchemy and breaks AI_LAWS size limits.
