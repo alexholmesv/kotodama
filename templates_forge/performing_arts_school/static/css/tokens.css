@@ -1,12 +1,12 @@
 /* ═════════════════════════════════════════════════════════════
-   IMPROVAZILLA DESIGN TOKENS
+   IMPROVAZAPP DESIGN TOKENS
    ═════════════════════════════════════════════════════════════
    CSS custom properties for the performing_arts_school archetype
-   (Improvazilla). Single --im-* prefixed namespace, matching the
+   (ImprovazApp). Single --im-* prefixed namespace, matching the
    --by-* convention already established for BigYes (static/css/tokens.css).
    No component rules — only :root / [data-theme="night"] variables.
 
-   Source: "Improvazilla Design Standards" (Claude Doc, 2026-10-31).
+   Source: "ImprovazApp Design Standards" (Claude Doc, 2026-10-31).
    Day (Marquee) is the default theme; Night (Blackout) is an opt-in
    dark variant, same pattern as BigYes's [data-mode="nd"] override
    block in nd-mode.css — switched by a [data-theme="night"] attribute

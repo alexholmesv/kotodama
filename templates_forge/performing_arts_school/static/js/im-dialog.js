@@ -1,4 +1,4 @@
-/* im-dialog.js — Improvazilla
+/* im-dialog.js — ImprovazApp
  * App-native replacements for window.confirm / window.alert.
  *   const yes = await imConfirm({ title, message, okLabel, cancelLabel, danger });  // true | false
  *   await imAlert({ title, message, okLabel });

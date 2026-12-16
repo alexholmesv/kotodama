@@ -17,7 +17,7 @@ REAL_EMAIL_DIR = os.path.join(os.path.dirname(__file__), *[".."] * 4, "instances
 
 @pytest.fixture()
 def world(provisioned_vessel, flask_app, tmp_path):
-    """A vessel whose own email/ folder is a copy of Improvazilla's real Tailwind email files."""
+    """A vessel whose own email/ folder is a copy of ImprovazApp's real Tailwind email files."""
     from vessel_engine.db import create_client
     if not os.path.isdir(REAL_EMAIL_DIR):
         pytest.skip("improvazilla vessel not checked out")

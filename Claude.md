@@ -4,17 +4,36 @@
 
 ---
 
+**Working folder (2026-11-30):** `~/Developer/kotodama`, one clone per Mac, synced only through git. The copy under `~/Documents/Coding/kotodama` is retired: do not work or commit there. See `GIT_WORKFLOW.md`, "Working folder".
+
 ## Step 0 — Mandatory reads at the START OF EVERY CHAT (before anything else, no exceptions)
 
-Read these three before any other file, command or answer, and say so in your first message:
+Read these before any other file, command or answer, and say so in your first message:
 
 1. `Claude.md` (this file)
 2. `GIT_WORKFLOW.md` — especially **Rule 0** (who commits) at the top
-3. The project's critical-rules memory file `KOTODAMA_CRITICAL_RULES.md` (Projects/memory)
+3. `KOTODAMA_CRITICAL_RULES.md` (repo root; master copy since 2026-12-04, development only, never copy it anywhere public)
+4. `ai_memory/` (moved from the Claude app memory, 2026-12-04): read `feedback_vessel_safety.md`, `feedback_ask_clarifying_questions.md` and `kotodama_theming_philosophy.md`; the phase notes are history, index in `ai_memory/MEMORY.md`. Development only.
 
-**Rule 0, in one line:** the AI never runs `git commit`/`git push` unless Alex explicitly asks
-(he asks only from mobile; on his Mac he commits). Every commit handoff block begins with
-`bash scripts/git-clean.sh`. "Let's commit now" means "give me the commands".
+**Doc rule (Alex, 2026-11-20):** after every finished task and every commit block handed over, update `SESSION_STATE.md` (and MASTER_PLAN checkboxes) in the same turn so a new chat can always continue from the docs.
+
+**Which Mac? (2026-12-02, Alex):** Alex works from two Macs and alternates. At the start of every chat, before any
+other work, find out which one this is and say so in your first message:
+- Chat sessions: call `get_device_info`; `deviceName` `macbookpro-home` = the **2021** Mac (`mac2021`),
+  `alexs-macbook-pro-local` = the **2025** Mac (`mac2025`). Any other name: ask Alex, do not guess.
+- Claude Code sessions: `cat ~/.kotodama-machine` (written by `scripts/install-wip-agent.sh`).
+Then run `bash scripts/session-start.sh` (or ask Alex to) and report anything it flags: unpushed commits, being
+behind, or unfinished work waiting on the other Mac's `wip/mac20xx` branch. Never apply the other Mac's WIP
+unless Alex asks. **If it flags missing or outdated Python packages (Alex, 2026-12-04), say so at the very
+top of your first message, before anything else, with the command to run:
+`venv/bin/python -m pip install -r requirements-dev.txt`.** This happens on the Mac that did not add the
+package (e.g. `pytest-xdist` on mac2025).
+
+**Rule 0, in one line (amended 2026-12-02):** Claude Code in this repo may `git commit` on `staging`
+(a hook runs the full test suite first and blocks the commit on failure); every `git push` waits for
+Alex's approval. Every other AI never runs `git commit`/`git push` unless Alex explicitly asks (only
+from mobile). Every commit handoff block begins with `bash scripts/git-clean.sh`. "Let's commit now"
+means "give me the commands".
 
 ---
 
@@ -35,7 +54,9 @@ Read this before any git operations or troubleshooting lock issues.
 ## Step 3 — Read SESSION_STATE.md
 
 `SESSION_STATE.md` tells you exactly where the last session ended and what comes next.
-Find the current phase and microstep before reading any code files.
+It is over 10,000 lines: read only the **▶ START HERE** block at the top (e.g. `sed -n 1,60p SESSION_STATE.md`)
+and older entries only when that block or the task points to them. Find the current phase and microstep
+before reading any code files. When handing off, rewrite the START HERE block (do not add a second one).
 
 ## Step 4 — Read MASTER_PLAN.md (current phase only)
 
@@ -73,10 +94,11 @@ Vessel submodules under `instances/`:
 | bigyes | github.com/alexholmesv/vessel-bigyes |
 | dojodesk | github.com/alexholmesv/vessel-dojodesk |
 | rayfitness | github.com/alexholmesv/vessel-rayfitness |
+| improvazilla | github.com/alexholmesv/vessel-improvazilla |
 
 ## Git Rules — Non-Negotiable
 
-**Rule 0 (see `GIT_WORKFLOW.md`): the AI hands Alex the commit/push commands (first line `bash scripts/git-clean.sh`); it never runs `git commit`/`git push` unless he explicitly asks.**
+**Rule 0 (see `GIT_WORKFLOW.md`, amended 2026-12-02): Claude Code may commit to `staging` after the test hook passes; `git push` always waits for Alex. Any other AI hands Alex the commit/push commands (first line `bash scripts/git-clean.sh`) and never runs `git commit`/`git push` unless he explicitly asks.**
 
 Full rules and the release procedure live in `GIT_WORKFLOW.md`. Read that file
 for anything git-related. The two laws every AI must know from memory:

@@ -1,6 +1,6 @@
 # self_checkin
 
-Students check themselves in to class with a 4-digit code the teacher shows. Phase 18.7 (Improvazilla). Gated feature id: `self_checkin`. Enable per vessel: `python scripts/enable_module.py improvazilla self_checkin` (production too; stored in the DB, a push does not do it).
+Students check themselves in to class with a 4-digit code the teacher shows. Phase 18.7 (ImprovazApp). Gated feature id: `self_checkin`. Enable per vessel: `python scripts/enable_module.py improvazilla self_checkin` (production too; stored in the DB, a push does not do it).
 
 ## Rules
 - Any registered student with a student record. The class must be running (not deleted or stopped) and have a real session today (`is_real_session`).
@@ -19,7 +19,7 @@ Students check themselves in to class with a 4-digit code the teacher shows. Pha
 - `GET /api/class/<id>/checkin-code`: teacher of that class / stage manager / owner.
 - `GET /api/attendance-sheet/self?class_id=&date=`: who checked in on their own and when (IP only for stage managers/owners).
 
-## UI (Improvazilla)
+## UI (ImprovazApp)
 Profile "CHECK IN" card, ND student "Check in to class" task, Ensemble Room "CLASS CODE" panel, ND teacher "Show class code" task, "Self check-in" tag on the Attendance page. JA strings: JV28/JV29/JV32.
 
 ## Tests

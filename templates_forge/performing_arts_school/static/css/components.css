@@ -1,5 +1,5 @@
 /* ═════════════════════════════════════════════════════════════
-   IMPROVAZILLA COMPONENTS
+   IMPROVAZAPP COMPONENTS
    ═════════════════════════════════════════════════════════════
    Reusable component classes and form-control resets. Loaded after
    tokens.css, before layout.css, in base.html's CSS chain.
@@ -12,7 +12,7 @@
    shadow on every button/card/badge/modal — is structurally BigYes's
    own .by-panel/.by-hard-shadow recipe with different hex values
    dropped in (the "Moved from..." line above is almost certainly
-   literal copy-paste from BigYes's own file history; Improvazilla
+   literal copy-paste from BigYes's own file history; ImprovazApp
    didn't exist in July 2026). Fixed below:
      - Hard offset shadows (--im-shadow-md/-lg as a default "lift")
        are GONE from this file. Replaced with --im-ambient, a soft
@@ -192,7 +192,7 @@ input[type="checkbox"]:not(.sr-only):hover:not(:checked) {
    ─────────────────────────────────────────────────────────────
    First pass ported BigYes's own nav-item shape verbatim: an SVG
    icon per link, a gold left-border active indicator, hover tint.
-   That's BigYes's device, not Improvazilla's — the mockup has no
+   That's BigYes's device, not ImprovazApp's — the mockup has no
    icons at all (plain text links) and marks the active item with a
    solid ink-900 pill + gold-300 text, not a border accent. Rebuilt
    to match the mockup exactly rather than BigYes's pattern.

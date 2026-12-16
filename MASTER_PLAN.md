@@ -3640,11 +3640,11 @@ Confirmed decisions are in SESSION_STATE.md (2026-11-20, "Trophies & points sche
 
 - [x] Finances (Improvazilla): class table rebuilt per session with period filter (2026-11-20). Open: ND finance view, show revenue in period cards.
 
-## Phase 19 — Client demo fixes (Improvazilla), 2026-11-27
+## Phase 19 — Client demo fixes (ImprovazApp, then called Improvazilla), 2026-11-27
 
 - [x] 19.1 Demo owner (KamiSama) enrolled in every active class and teacher of every class; automated showcase flow through all three views (`tests/test_demo_owner.py`).
 - [x] 19.2 Browser walk-through of the showcase workflow on staging (standard, ND, JA, 390px), 2026-11-28; found rough edges fixed (live roll call counts, one-step enable, requirement reset, ND teacher showcases button).
-- [ ] 19.3 Release staging -> main and repeat the walk-through in production as KamiSama.
+- [ ] 19.3 Release staging -> main and repeat the walk-through in production as KamiSama. (2026-12-04: NOT done. Production = 0ca4d51; the merge bccd549 sits unpushed on the 2021 Mac's local `main`. See SESSION_STATE START HERE.)
 - [ ] 19.4 Collect and fix the remaining demo bugs (list pending from Alex).
 - [x] 19.5 Class enrollment (2026-11-28): Students manager (one or many, bulk remove, over-capacity warning) from the Classes table, Edit Class, class summary and ND card; EN + JA; `tests/test_class_students.py`.
 - [x] 19.6 Browser check of 19.5 in Alex's Chrome (standard, ND, JA, 390px), 2026-11-28; phone-width name wrapping fixed.
@@ -3659,9 +3659,11 @@ Confirmed decisions are in SESSION_STATE.md (2026-11-20, "Trophies & points sche
 
 ---
 
-## Phase 20 — Improvazilla quality, client demos and documentation (Alex, 2026-11-30) — NOT SCOPED YET
+## Phase 20 — ImprovazApp quality, client demos and documentation (Alex, 2026-11-30) — NOT SCOPED YET
+**Name (Alex, 2026-12-04):** the app is now **ImprovazApp** (was Improvazilla). Only what people see changed: slug, folders, database file, `--im-` prefix and `IMPROVAZILLA_DESIGN.md` keep the old name. Dated entries above keep the old name.
+- [~] 20.0 Rename to ImprovazApp (2026-12-04): page titles, logo, emails, EN + JA catalogs, engine strings, school template shows each vessel's own name; new address improvazapp.kotodamaapp.com (`vessels.custom_domain`), old address redirects in production (`vessel_engine/canonical_host.py`); `scripts/set_vessel_identity.py`; `tests/test_vessel_identity.py`. Local DB done. **Production pending with the 19.3 release:** run `python scripts/set_vessel_identity.py improvazilla --name ImprovazApp --custom-domain improvazapp.kotodamaapp.com --dry-run`, then without `--dry-run`, then open https://improvazapp.kotodamaapp.com and the old address (must redirect). Meetup group/event names are Meetup's own and still say Improvazilla.
 Starts after the 19.3 release. Scope each item with Alex and split into atomic microsteps before building.
-- [ ] 20.1 Bug sweep and test coverage across Improvazilla (start from "seen, not fixed" in SESSION_STATE and 19.4).
+- [ ] 20.1 Bug sweep and test coverage across ImprovazApp (start from "seen, not fixed" in SESSION_STATE and 19.4).
 - [ ] 20.2 Simplify performers and Meetup linking (client was confused): design first, then build.
 - [ ] 20.3 Client demos available in production (demo data only, nothing real changed).
 - [ ] 20.4 Manuals and documentation: add a student, mark attendance, showcases.
@@ -3679,6 +3681,7 @@ Starts after the 19.3 release. Scope each item with Alex and split into atomic m
 ### Agreed with Alex
 - Two workspaces: plan and discuss in the claude.ai Project chat; build and test in Claude Code running locally on the Mac.
 - Alex still commits and pushes, with ONE command. Rule 0 unchanged. No Claude/Anthropic lines in commits or PRs.
+  (Superseded 2026-12-02: Claude Code commits to `staging` after the test hook passes and runs the push, which Alex accepts or declines. See GIT_WORKFLOW.md Rule 0.)
 - Unfinished or failing work goes to a separate `wip/` branch, never `staging` or `main`.
 - Order: safety fixes (21.1-21.4) first, then automation. Suggested (not yet confirmed by Alex): finish 21.1-21.4 before the 19.3 release.
 
@@ -3696,7 +3699,7 @@ Starts after the 19.3 release. Scope each item with Alex and split into atomic m
 
 ### Automation
 - [ ] 21.5 `scripts/sync.sh`: fetch, then fast-forward only, parent and vessels on `staging`. Skip with a stated reason on: uncommitted tracked changes, diverged history, other branch, git operation or lock present, offline. Vessels stay on their branch (no detached HEAD); report if the pinned SHA differs. Reinstall packages when `requirements*.txt` changed. Write a git-ignored status file (`.sync/status.json`: time, Mac, SHAs, result, reason).
-- [ ] 21.6 Claude Code session-start hook running 21.5 and showing its result (verify the hook configuration format in current docs).
+- [x] 21.6 Claude Code session-start hook (done 2026-12-02, `.claude/settings.json`; runs `scripts/session-start.sh`, which pulls, reports the other Mac's WIP and, since 2026-12-04, missing Python packages). Re-point it at 21.5 if `sync.sh` is built. Also built: Stop hook saves WIP, pre-commit test hook, ask before push.
 - [ ] 21.7 macOS background job per Mac (login + every few minutes) so chat sessions also see current code. Installed copy lives outside the repo; its git calls run with repo hooks disabled. Verify SSH access from the background job on both Macs before relying on it.
 - [ ] 21.8 `scripts/ship.sh` (run by Alex): `staging` mode = show files, run tests, ask y/N, commit and push vessel then parent, refuse never-stage paths; `wip` mode = same to `wip/<name>` branches without requiring green tests; `resume` mode = pick up a wip branch on the other Mac. Never targets `main`. Deleting a wip branch needs Alex's yes.
 - [ ] 21.9 `scripts/release.sh` (run by Alex, explicit confirmation): require green CI for the exact staging commit, merge per GIT_WORKFLOW.md section 4, push, run `scripts/smoke_test.py` with `--expect-sha`.

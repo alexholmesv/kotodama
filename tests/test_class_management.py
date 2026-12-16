@@ -1,4 +1,4 @@
-"""Edit / deactivate / delete a class (Improvazilla class CRUD)."""
+"""Edit / deactivate / delete a class (ImprovazApp class CRUD)."""
 import pytest
 
 HOST = {'Host': 'testschool.localhost'}

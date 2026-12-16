@@ -250,7 +250,7 @@ def classes():
             for u in all_students
         ]),
         'all_teachers_json': json.dumps([{'id': u['id'], 'name': u['name']} for u in all_teachers]),
-        # classes_json: minimal per-class field set for the Improvazilla
+        # classes_json: minimal per-class field set for the ImprovazApp
         # Edit Class slide-over to populate its form client-side without a
         # second round-trip (added 2026-11-08, alongside that feature).
         'classes_json': json.dumps([
@@ -605,7 +605,7 @@ def api_class_update(class_id):
     """Update editable class fields from either caller.
 
     Originally capacity-only (BigYes's SM class panel, still the only field
-    it sends). Extended 2026-11-08 for Improvazilla's Edit Class slide-over,
+    it sends). Extended 2026-11-08 for ImprovazApp's Edit Class slide-over,
     which also needs name/instructor/day/time — all optional, only fields
     actually present in the JSON body are touched, so BigYes's existing
     capacity-only calls are unaffected.
@@ -896,7 +896,7 @@ def _scraper(tenant=None):
     """Lazy import of a scraper module from scripts/.
 
     With a tenant, uses scripts/scrape_<vessel_slug>.py when that file exists
-    (Improvazilla syncs from Meetup via scrape_improvazilla.py); otherwise, and
+    (ImprovazApp syncs from Meetup via scrape_improvazilla.py); otherwise, and
     for callers that pass no tenant, the BigYes scraper.
 
     Dynamically adds the project-root scripts/ directory to sys.path so the

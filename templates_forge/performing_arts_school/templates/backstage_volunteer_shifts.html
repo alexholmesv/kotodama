@@ -1,16 +1,16 @@
 {#
-  backstage_volunteer_shifts.html — Improvazilla Volunteer Shifts (stage manager admin)
+  backstage_volunteer_shifts.html — ImprovazApp Volunteer Shifts (stage manager admin)
   Route: vessel_engine/modules/shifts/routes.py::backstage_volunteer_shifts()
   (/backstage/volunteer-shifts)
   Context (verified via _build_bigyes_context + the route's override):
   shows (ordered ASC by date for this page), shifts (vs.* + student_name,
   fields include id, show_id, role, status, student_id, student_name),
   users, roster_json, active_page.
-  Improvazilla has no shows/shifts seeded by default — this renders its
+  ImprovazApp has no shows/shifts seeded by default — this renders its
   real empty state until shows exist, not a stub.
 #}
 {% extends "base.html" %}
-{% block title %}Volunteer Shifts · Improvazilla{% endblock %}
+{% block title %}Volunteer Shifts · {{ g.tenant.name }}{% endblock %}
 {% block content %}
 <div style="max-width:1100px;margin:0 auto;">
   <h1 class="im-display" style="font-size:28px;margin:0 0 20px;">VOLUNTEER SHIFTS</h1>

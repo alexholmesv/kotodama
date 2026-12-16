@@ -1,7 +1,7 @@
 """
-Sync Improvazilla classes, sessions and RSVP counts from the Meetup group
+Sync ImprovazApp classes, sessions and RSVP counts from the Meetup group
 "The Improvazilla Improv Dojo" (tcs-in-the-moment-improv-program) into the
-Improvazilla vessel database.
+ImprovazApp vessel database.
 
 Same shape as scripts/scrape_bigyes.py (and wired through the same
 POST /api/backstage/sync-classes endpoint), different source: Meetup embeds the

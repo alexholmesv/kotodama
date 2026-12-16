@@ -1,4 +1,4 @@
-"""Improvazilla tables must scroll sideways inside a wrapper on phones, never squash or push the page."""
+"""ImprovazApp tables must scroll sideways inside a wrapper on phones, never squash or push the page."""
 import os
 import re
 import shutil

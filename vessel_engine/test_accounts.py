@@ -15,7 +15,7 @@ import os
 from vessel_engine.db._helpers import _db, _p
 
 
-# Demo/owner logins that are always test accounts. Improvazilla's KamiSama owner login lives here.
+# Demo/owner logins that are always test accounts. ImprovazApp's KamiSama owner login lives here.
 ALWAYS_TEST_EMAILS = ("admin@improvazilla.com",)
 
 
@@ -33,7 +33,7 @@ def is_configured_test_email(email: str | None) -> bool:
 
 
 def is_demo_owner(person: dict | None, identity: dict | None) -> bool:
-    """True for a vessel owner whose login is a registered test account (Improvazilla's KamiSama)."""
+    """True for a vessel owner whose login is a registered test account (ImprovazApp's KamiSama)."""
     return bool((identity or {}).get("is_owner")) and is_configured_test_email((person or {}).get("email"))
 
 

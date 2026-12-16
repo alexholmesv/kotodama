@@ -8,7 +8,84 @@
 
 ---
 
-## 2026-12-01 — Familiar hidden-file fix (6.5.17) (Claude) — TESTED, UNCOMMITTED (commit commands handed over)
+## ▶ START HERE (2026-12-04) — next chat: ImprovazApp (was Improvazilla). Read only this block, then the files it names.
+**Name (Alex, 2026-12-04): the app is ImprovazApp.** Everything people see says ImprovazApp / IMPROVAZAPP; slug, folders, DB file, `--im-` prefix, `IMPROVAZILLA_DESIGN.md` and the Meetup group/event names keep "improvazilla". New address improvazapp.kotodamaapp.com (old one redirects in production). Production step is part of the 19.3 release: MASTER_PLAN 20.0.
+**Read `KOTODAMA_CRITICAL_RULES.md` (repo root) and the three feedback/theming notes in `ai_memory/` (since 2026-12-04).** On mac2021 `gh` = `git push` (oh-my-zsh alias): use `command gh`.
+**Session setup is automatic in Claude Code:** the SessionStart hook runs `scripts/session-start.sh` (pull, which Mac, other Mac's WIP, missing Python packages). Report what it flags; a missing-package warning goes at the very top of your first message. Still read `Claude.md`, `GIT_WORKFLOW.md` Rule 0 and `AI_LAWS.md` (Claude.md Step 0). Do not re-read the older entries below unless a task needs them.
+
+**Git (Rule 0, amended 2026-12-02):** Claude Code commits to `staging` itself when a task is finished and verified (hook runs the suite in parallel, ~50 s, and blocks on failure); then runs `git push origin staging` itself and Alex accepts or declines the prompt. Vessel first, then parent. No Claude/Anthropic lines in commit messages. Never `main` without the release steps in GIT_WORKFLOW.md section 4.
+
+**State at handoff:** parent `staging` = `origin/staging` (rules files + `ai_memory/` added 2026-12-04, see the audit entry below), clean (only the usual never-stage untracked files). improvazilla `staging` = `origin/staging` = 5337833 (rename to ImprovazApp); parent b82e074. Both Macs set up; mac2025 must run `venv/bin/python -m pip install -r requirements-dev.txt` once (its session-start will say so).
+
+**⚠ Production is NOT on the latest release (checked 2026-12-04):** `https://kotodamaapp.com/health` = `0ca4d51` = `origin/main`. The release merge `bccd549` ("Familiar hidden-file fix, Improvazilla attendance and showcase work", 2026-12-01) exists only on the 2021 Mac's LOCAL `main` and was never pushed. So the attendance module (19.7-19.14), class enrollment (19.5), demo owner/showcase fixes and the Familiar `.git` exposure fix (6.5.17) are not live. Why the push did not happen is unknown: ask Alex. Note `bccd549` is also on `staging`, so `main` would need a fresh merge from today's `staging` (it now also carries the workflow commits).
+
+**Next, in order (ask Alex to confirm the order first):**
+1. **Release 19.3** (MASTER_PLAN Phase 19). Before pushing `main`: fix the push guard 21.1 (it never blocks, see Phase 21) or at least check vessel SHAs by hand; confirm Render `GITHUB_TOKEN` reads private vessel repos (21.4, Alex's dashboard); production DB backup step (21.4). Then run the 20.0 rename in production (`scripts/set_vessel_identity.py`, dry run first). Then the release steps from the 2026-11-24 handoff below: production email sending (Resend or Gmail SMTP, `premailer` in requirements), enable modules in production (`python scripts/enable_module.py improvazilla promotions|trophy_scheme|self_checkin`), `scripts/seed_prizes_production.py --dry-run` then for real, `showcases` module check. Then repeat the walk-through in production as KamiSama (demo data only). Do NOT run `scripts/push_production.sh` (21.2: it pushes `main` unasked).
+2. **Phase 20** (scope each item with Alex first): 20.1 bug sweep (start from the "Seen, NOT fixed" list in the 2026-11-30 attendance entry below and 19.4), 20.2 simplify performers + Meetup linking, 20.3 client demos in production, 20.4 manuals, 20.5 videos.
+- Not Improvazilla, do not start unasked: RayFitness deletion (needs itemised list + explicit yes), DojoDesk (parked), Phase 21 automation, `session-start.sh` gap (an unpushed real commit on the other Mac is not reported).
+
+**Improvazilla rules (from the 2026-11-24 handoff, still valid):** every new view checked at ~390px and readable (stacked cards, no sideways tables); no dark mode; ND mode on every new view; every string via i18n (EN + JA; JVn blocks in `scripts/i18n/improvazilla_ja.py`, `python scripts/i18n_add_strings.py <json>`, JS strings in `_i18n_js.html`, msgids appended to `messages.pot`); emails Improvazilla-styled, improv voice; no public password reset. Local server: `source venv/bin/activate && KOTODAMA_DEV_LOGIN=1 python app.py` (port 5004, no reloader: restart after Python/template changes). Local QA accounts `zz-qa-*@example.com` (cleanup only with Alex's yes). Never stage: `Claude outputs/`, `_sync_tmp_dir/`, `pending_vessel_assets/`, `sites/`, `scripts/.seed_promotions_state.json`, `OVERVIEW.md`/`PORTFOLIO_DEMOS.md` (Alex's untracked drafts), `.env`, `*.db`.
+
+---
+
+## 2026-12-04 — Rename to ImprovazApp (Claude Code, mac2021) — DONE locally, production pending (MASTER_PLAN 20.0)
+- Alex's choices: address improvazapp.kotodamaapp.com with the old one redirecting; text "ImprovazApp", logo "IMPROVAZAPP", Japanese keeps the Latin name; "landing" = the sign-in page; current docs only, dated history keeps the old name; school template made name-neutral.
+- Vessel (47 files): page titles, logo, sign-in page, footer, confirm dialog, email build comments, design doc note. EN catalog msgids + JA (`scripts/i18n/improvazilla_ja.py`, rebuilt with `scripts/build_ja_catalog.py`: 1214 translated, 0 missing; .mo compiled).
+- Engine: password reset subject "A new key to the ImprovazApp stage", prize seed "Free ticket to an ImprovazApp show", comments/docstrings, tests. Kept: Meetup group/event names ("The Improvazilla Improv Dojo", event titles), test email `Admin@Improvazilla.com`, `wrap_vessel_strings.py` skips both names.
+- `templates_forge/performing_arts_school`: visible name is now `{{ g.tenant.name }}` / `|upper`. Still says "Studio Gokko" in its footer (client-specific, not changed).
+- Emails' "Sent by" and page chrome read `vessels.name`, so the DB holds the name: new `shared_backend/services/vessel_identity_service.py` + `scripts/set_vessel_identity.py` (checks the domain is not used by another vessel or Familiar). Redirect: `vessel_engine/canonical_host.py` called from `resolve_tenant()` (301 for GET/HEAD, 308 otherwise, production only). Owner invite links use the custom domain (`_vessel_public_origin`). Signed-in users sign in once more after the move (cookies are per host).
+- Local DB updated (name ImprovazApp, custom_domain improvazapp.kotodamaapp.com). Tests: new `tests/test_vessel_identity.py` (11), full suite 912 passed. Browser: dashboard EN + JA show IMPROVAZAPP and "· ImprovazApp" titles; sign-in page title/wordmark checked by HTML. 390px not re-checked: the Chrome window would not resize (logo text is one letter shorter than before).
+- Seen, not fixed: the dashboard tab title ("Dashboard · ImprovazApp") is not translated (was already so). `vessels.instance_path` for improvazilla/rayfitness/testgym in the local DB still points to the retired `~/Documents` folder (unused by the app; only tests read that column).
+
+---
+
+## 2026-12-04 — Old folder vs new folder audit (Claude Code, mac2021) — DONE
+- Alex flagged that the move to `~/Developer/kotodama` (2026-11-30) was never checked for files git does not carry. Compared every file in `~/Documents/Coding/kotodama` with the new folder (skipping venv, caches, `.git`).
+- Same in both: `.env`, every `*.db` (`kotodama.db`, all vessel DBs, all of `backups/`), `sites/`, `Claude outputs/`, `pending_vessel_assets/`, `_sync_tmp_dir/`, `.claudecode.json`, `.vscode/`. The 13 files that differ are all newer in the new folder (later commits; `HUMAN_GIT_GUIDE.md` is gitignored and newer).
+- Only in the old folder, NOT copied (junk or by design): `_to_delete/` (~185 old snapshots, lock files, pytest debris), `instances/bigyes/_to_delete/bigyes_tw_build.tar.gz`, `logs/error_log.txt` (written by `backup_cron.py` when the local server ran from the OLD folder on 2026-12-01 12:48), `MOVED_READ_THIS.md`, 179 `.fuse_hidden*` files (32 KB opaque blobs from 2026-11-10/11, FUSE mount leftovers), uncommitted old-folder edits (bigyes `messages.pot` date line, an unresolved dojodesk `tokens.css` merge conflict, the "moved" notes in Claude.md/SESSION_STATE).
+- Git stashes do not travel with a clone. Copied both into the new clones as local refs (not pushed): parent `refs/backup/old-folder-stash-20261029` (its content already reached staging, checked line by line) and improvazilla `refs/backup/chatgpt-contamination-stash-20261108` (the ChatGPT Tailwind backup from the 2026-11-09 entry; ask Alex before dropping). View with `git stash show --stat <ref>`.
+- Old folder left untouched.
+- **`KOTODAMA_CRITICAL_RULES.md` found and moved into the repo (Alex's choice).** It was never in either project folder: it lived only in the Claude app's Cowork space memory on mac2021 (`~/Library/Application Support/Claude/local-agent-mode-sessions/.../spaces/af54b625-.../memory/`). Now tracked at the repo root as the master copy (header note added, old-folder `sudo find` path corrected); the app copy got a "MOVED" pointer at the top. Claude.md Step 0 points to the repo copy. Development only: repo is private (anonymous GitHub API 404) and the app serves only `static/` dirs, never repo-root files.
+- The other seven notes in that app memory folder (`MEMORY.md`, `feedback_vessel_safety.md`, `feedback_ask_clarifying_questions.md`, `kotodama_theming_philosophy.md`, `project_kotodama_current_state.md`, `phase5_complete.md`, `phase6_start.md`) moved to `ai_memory/` in the repo (Alex's yes). Each app copy got a "MOVED" pointer; Claude.md Step 0 now lists them. Development only.
+- **Shell trap:** on mac2021, `gh` is an oh-my-zsh alias for `git push`. A `gh repo view` call ran `git push` and failed on an option (nothing pushed). For the GitHub CLI use `command gh`.
+
+---
+
+## 2026-12-04 — Missing-package alert at session start (Claude Code, mac2021) — DONE
+- `scripts/session-start.sh` now checks, after pulling, that the venv has every `name==version` pin from `requirements-dev.txt` (which includes `requirements.txt`). Missing or wrong-version packages are flagged with `venv/bin/python -m pip install -r requirements-dev.txt`. It runs automatically through the SessionStart hook, so Claude sees it at the start of every Claude Code session.
+- `Claude.md` Step 0: Claude must put a missing-package warning at the very top of its first message (Alex's request).
+- Tested on mac2021: all installed → "all pinned packages installed"; a test requirements file with a wrong version and an unknown package → both flagged with the install command. `KOTODAMA_REQ_FILE` overrides the file, for testing only.
+- Expected on mac2025's next session: `pytest-xdist (not installed, want 3.6.1)`.
+
+---
+
+## 2026-12-02 — Faster tests: parallel pytest (Claude Code, mac2021) — DONE
+- Added `pytest-xdist==3.6.1` to `requirements-dev.txt`; the pre-commit hook now runs `pytest -q -x -n auto` when xdist is installed, otherwise the old serial run.
+- mac2021 (10 cores): 901 passed in 46-52 s over 3 runs (serial was 6-8 min); no stray files left behind. Hook re-tested: real suite passes in 47 s, failing sample blocks (exit 2), other commands pass.
+- **TODO on mac2025** (once, after pulling): `venv/bin/python -m pip install -r requirements-dev.txt`. Until then its hook still works, just at the old speed.
+- CI (`.github/`) still runs the serial suite; unchanged.
+
+---
+
+## 2026-12-02 — Back on the 2021 Mac (Claude Code, mac2021)
+- FIXED: the Xcode licence blocker noted further down (Alex ran `sudo xcodebuild -license accept`). `/usr/bin/git` works, `session-start.sh` fetches, and the WIP launchd job now saves to `wip/mac2021`.
+- The 2025 Mac's commit e3eaf14 (entry below) was not yet on `origin/staging`; this Mac fast-forwarded to that exact commit (no duplicate) so it can be pushed from here. When the 2025 Mac next pulls, it will already have it.
+- Gap found in the new `session-start.sh`: a WIP branch pointing at the other Mac's real, unpushed commit (not a `wip(` snapshot) is now silently skipped, so "ALL CLEAR" can hide unpushed work on the other Mac. e3eaf14 was exactly that case. Not fixed yet; next step for the sync scripts.
+- `KOTODAMA_CRITICAL_RULES.md`: the Rule 0 amendment exists only in the 2021 Mac's Claude app memory copy; the 2025 Mac has no local copy (it lives in the Claude Project). Update the Project copy by hand if needed.
+
+---
+
+## 2026-12-02 — 2025 Mac checked against the 2021 Mac (Claude Code, mac2025) — DONE
+- Parent `staging` = `origin/staging` = 2e6fcd6 on this Mac; bigyes (7723f0e) and improvazilla (3ac9a10) equal their `origin/staging`. dojodesk and rayfitness sit on `main` (parked).
+- Shared rules are all in git, so both Macs read the same: Claude.md, AI_LAWS.md, GIT_WORKFLOW.md, `.claude/settings.json` + hooks, `.claudecode.json`. Per-Mac setup present here: `~/.kotodama-machine` = mac2025, WIP launchd agent loaded, pre-push hook current, `.env`, venv Python 3.11.18. The 2021 Mac's own per-Mac setup was not checked from here.
+- Fixed `scripts/session-start.sh`: it reported WIP branches already merged into staging as "unfinished" (bigyes 17, improvazilla 15 files: false alarms) and counted files staging already had. It now counts only real `wip(` snapshots, only files staging still lacks.
+- `scripts/wip-save.sh` no longer snapshots `scripts/.seed_promotions_state.json` (per-Mac runtime state).
+- Waiting on the 2021 Mac, NOT applied: `wip/mac2021` holds two uncommitted new docs, `OVERVIEW.md` and `PORTFOLIO_DEMOS.md`.
+- `KOTODAMA_CRITICAL_RULES.md` (Projects/memory) is not on disk on this Mac; it lives in the Claude Project, so Claude Code sessions cannot read it.
+
+---
+
+## 2026-12-01 — Familiar hidden-file fix (6.5.17) (Claude) — COMMITTED dc12ebd on staging; release merge bccd549 on local `main` only, NOT pushed, NOT live (see START HERE)
 - Report: "Sync from Git" gave a 403 for the new Familiar. Likely cause: private `job-hunt-portfolio` (Lodestar) is not in the `kotodama-render` token's repo list (checked on GitHub). The error text and the Scrying Pool were not seen.
 - Found while checking: Familiars served `.git/` and other hidden files. Reproduced locally; NOT confirmed on production (one `/.git/HEAD` request to live Caelorum loaded no page, possibly a download).
 - Fix: `_is_private_path()` in `vessel_engine/familiars_bp.py`; 11 new test cases; FAMILIARS.md 1.8.
@@ -10516,3 +10593,41 @@ Open question to verify: self check-in needs session start/end times and timezon
 ## 2026-11-24 — Correction to older notes (read this before the 2026-11-16/11-20 "STILL TO DO" lines)
 - DONE, verified in the repo: `improvazilla.db` / `-wal` are no longer tracked in the vessel repo (commit 68910d6) and the vessel `.gitignore` ignores `*.db` and `*.db-*`. Older lines saying "STILL TO DO: git rm --cached improvazilla.db" are outdated; ignore them.
 - UNKNOWN, only Alex can confirm (Render settings, not visible from the repo): the fine-grained `GITHUB_TOKEN` on Render must include the `vessel-improvazilla` repo (Contents: read). The 2026-11-11 note says not done yet; nothing records it being done. Ask Alex before the staging -> main merge.
+
+## 2026-12-01 — Two-Mac WIP automation (written, NOT yet installed or committed)
+- Decided with Alex: one WIP branch per Mac (`wip/mac2021`, `wip/mac2025`); covers parent, bigyes and improvazilla only (dojodesk/rayfitness excluded; rayfitness deletion and dojodesk rebuild are separate, not started, need Alex's explicit go-ahead).
+- New scripts: `scripts/wip-save.sh` (background snapshot to wip/<machine>, never touches worktree/index/staging, pushes only the wip branch with --no-verify), `scripts/session-start.sh` (pull staging, fetch WIP, report unpushed/behind/other-Mac WIP, applies nothing), `scripts/install-wip-agent.sh <mac2021|mac2025>` (writes ~/.kotodama-machine, installs launchd job every 5 min).
+- Tested only in a scratch repo, not yet on the real repo or launchd. Exception to Rule 4 (no extra branches): `wip/*` branches are allowed; they never deploy and are never merged into staging/main automatically.
+- Also today: `.claudecode.json` rewritten to match Rule 0/4 (it used to say commit and push to main automatically); improvazilla added to the vessel table in `Claude.md`.
+- Next: Alex commits the scripts (handoff block given), runs the installer on each Mac, then runs `bash scripts/session-start.sh` to check. Open: applying the other Mac's WIP is still manual (ask Claude).
+
+## DONE 2026-12-02 (see the entry right after this one) — Claude Code workplace setup
+Goal: make Claude Code sessions on either Mac follow the two-Mac workflow automatically. Workplace setup only; no vessel/product code.
+Decisions (Alex, 2026-12-02): config lives in the repo and is committed; git guard = commits allowed, `git push` asks Alex each time; WIP saved after every turn; pytest must run and pass before any commit.
+Read first: `Claude.md`, `GIT_WORKFLOW.md`, `AI_LAWS.md`, `scripts/session-start.sh`, `scripts/wip-save.sh`, `scripts/hooks/pre-push`.
+Build:
+1. `.claude/settings.json` (project, committed) with: a `SessionStart` hook running `bash scripts/session-start.sh`; a `Stop` hook running `bash scripts/wip-save.sh`; a `PreToolUse` hook on `Bash` that runs `.claude/hooks/pre-commit-tests.sh`; a permission rule so `Bash(git push:*)` asks every time.
+2. `.claude/hooks/pre-commit-tests.sh`: reads the hook JSON from stdin (use python3, do not assume jq), and only when `tool_input.command` contains `git commit` runs `venv/bin/python -m pytest -q -x` from the repo root; on failure print the failing output to stderr and exit 2 (blocks the commit); otherwise exit 0. Ignore every other command.
+3. Before writing any config, check the CURRENT Claude Code docs (hooks and permissions pages) for exact key names, matcher syntax, the name of the "ask" permission setting, whether SessionStart stdout is added to context, and the SessionEnd/Stop timing. Do not guess syntax. If the docs disagree with this note, follow the docs and say so.
+4. Make the scripts executable. Validate the JSON. Test the pre-commit hook by piping sample JSON on stdin (a `git commit` command with a passing and a failing suite, and an unrelated command), and run `bash scripts/session-start.sh` once.
+Do NOT: commit or push (Rule 0 text in `Claude.md` still says the AI never commits; Alex will decide whether to amend it), touch any vessel or `.env`/`*.db`, or run `git push`.
+Done when: files exist and tested, `SESSION_STATE.md` updated with what was built and the exact commit commands for Alex (first line `bash scripts/git-clean.sh`).
+Open note: Alex chose "commits allowed" for Claude Code, which conflicts with Rule 0 and `KOTODAMA_CRITICAL_RULES.md`; both need amending once he confirms.
+
+## 2026-12-02 — Claude Code workplace setup: BUILT and tested on mac2021, NOT committed
+Built (Claude Code session on the 2021 Mac):
+- `.claude/settings.json` (project, to be committed):
+  - `permissions.ask`: `Bash(git push *)` and `Bash(git -C * push *)`, so Claude Code asks Alex before every push. The docs write the space form; `git push:*` is an equivalent spelling. Rules match the command text, so other spellings (e.g. `cd x && git push`) are only caught by Claude Code's own compound-command checks.
+  - `SessionStart` hook, matcher `startup|resume`: `bash "${CLAUDE_PROJECT_DIR}"/scripts/session-start.sh`, timeout 120 s. Its stdout is added to Claude's context, so Claude sees the report.
+  - `Stop` hook: `bash scripts/wip-save.sh`, `async: true` (does not hold up the end of a turn). Per the docs Stop fires when Claude finishes a reply, NOT when Alex interrupts (Esc); the 5-minute launchd job still covers that.
+  - `PreToolUse` hook, matcher `Bash`: `.claude/hooks/pre-commit-tests.sh`, timeout 900 s (default is 600 s; the full suite takes ~6 min 11 s on mac2021).
+- `.claude/hooks/pre-commit-tests.sh` (executable): parses the hook JSON with the venv Python (falls back to Homebrew python3; `/usr/bin/python3` is the Xcode stub, see blocker). Only for commands containing `git commit` (also `git -C dir commit`, after `&&`/`;`) it runs `venv/bin/python -m pytest -q -x` from the repo root; failure or missing venv → last 60 lines on stderr, exit 2 (commit blocked). Every other command → exit 0.
+- Docs checked 2026-12-02 (code.claude.com/docs/en/hooks, /permissions): structure, `matcher`, exit-2 semantics, `permissions.ask`, deny→ask→allow order and `${CLAUDE_PROJECT_DIR}` all matched the plan. No disagreement with the task note.
+Tested: JSON valid; hook with an unrelated command (0), `git log` (0), commit + passing sample suite (0), `git -C` commit + failing sample suite (2, failure printed), no venv (2), commit against the real repo (full suite 901 passed, 0). `session-start.sh` run.
+
+**BLOCKER on mac2021 (Alex must fix, needs his password):** the Xcode licence is not accepted, so `/usr/bin/git` and `/usr/bin/python3` fail ("You have not agreed to the Xcode license agreements"). Effects: `session-start.sh` reports "fetch failed" for all three repos, and the launchd WIP job (`~/Library/LaunchAgents/com.kotodama.wip.plist`) logs "no HEAD, skipped", so NOTHING from this Mac has reached `wip/mac2021` yet. Fix: `sudo xcodebuild -license accept`. With Homebrew git first on PATH, `session-start.sh` works and reported: 9 uncommitted local files in the parent (the usual never-stage ones + this work); `wip/mac2025` holds 1 file in the parent (`scripts/.seed_promotions_state.json` only), 17 in bigyes (4 weeks old), 15 in improvazilla (2 days old). None applied.
+
+Open:
+- DONE same day (Alex confirmed): Rule 0 amended. Claude Code in this repo may `git commit` on `staging` once a task is finished and verified (git-clean.sh first, specific files, test hook must pass, never bypass it); every `git push` waits for Alex. All other AIs: unchanged, never commit/push unless he explicitly asks. Updated: `GIT_WORKFLOW.md` Rule 0 (full text, sections A/B), `Claude.md` (2 places), `AI_LAWS.md` header, `.claudecode.json`, `HUMAN_GIT_GUIDE.md` header (local-only file, mac2021 copy only; mac2025's copy still has the old line), and `KOTODAMA_CRITICAL_RULES.md` (Claude app memory on mac2021, outside the repo; backup of the old version in this session's scratchpad).
+- Check the hooks on mac2025 after it pulls (same venv path; suite time may differ, raise the 900 s timeout if needed).
+- The hooks take effect in Claude Code sessions started after these files exist (start a new session to pick them up).

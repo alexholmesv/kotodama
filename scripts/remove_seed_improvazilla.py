@@ -1,6 +1,6 @@
 """
 Remove the fake test data created by scripts/seed_improvazilla.py (and the QA rows made while
-testing) from the LOCAL Improvazilla databases. Real data is untouched: Meetup-synced classes
+testing) from the LOCAL ImprovazApp databases. Real data is untouched: Meetup-synced classes
 have ids like cls_xxxxxxxx, the owner/KamiSama account lives only in the platform DB, and the
 activity log + default terms are left alone.
 

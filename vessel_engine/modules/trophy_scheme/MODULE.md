@@ -1,6 +1,6 @@
 # trophy_scheme
 
-Points-bearing trophy catalog for the performing-arts archetype (Improvazilla). Phase 18.2/18.3.
+Points-bearing trophy catalog for the performing-arts archetype (ImprovazApp). Phase 18.2/18.3.
 
 - **One catalog:** `config.py::TROPHIES` (slug, name, description, unique icon, points, metric, target). The awarding code, and later the Backstage trophies page and the student "up for grabs" strip, read this list only.
 - **Awarded once:** `service.award_trophies(tenant, client_id)` inserts into `{p}_trophies` with `INSERT OR IGNORE` on `UNIQUE(client_email, slug)`; points are added only when that insert created a row. Never taken back. `points_awarded` is stored on the row.

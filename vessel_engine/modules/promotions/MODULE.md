@@ -1,6 +1,6 @@
 # promotions
 
-Staff-defined prizes that students win by spending Yes-And points on a **random draw**. Phase 17. Archetype: performing_arts_school (Improvazilla). Gated feature id: `promotions`.
+Staff-defined prizes that students win by spending Yes-And points on a **random draw**. Phase 17. Archetype: performing_arts_school (ImprovazApp). Gated feature id: `promotions`.
 
 ## Status
 Built: 17.1 schema/DB, 17.2 draw service, routes + student Redeem page, win notices (inbox + vessel-styled email, EN/JA), 17.5 maintainer page `/promotions` (Backstage "Prizes", SM only). Enable per vessel: `python scripts/enable_module.py improvazilla promotions` (production too).

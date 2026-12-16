@@ -1,5 +1,5 @@
 {#
-  profile.html — Improvazilla Student Profile
+  profile.html — ImprovazApp Student Profile
   Route: vessel_engine/routes/settings.py::profile()
   Context (checked against the route, not guessed): user, student_id,
   classes (list of {title,schedule,teacher_name,teacher_email}), shows_json,
@@ -12,7 +12,7 @@
   fabricated; flagged in SESSION_STATE as a deferred wire-up.
 #}
 {% extends "base.html" %}
-{% block title %}Improvazilla — Profile{% endblock %}
+{% block title %}{{ g.tenant.name }} — Profile{% endblock %}
 {% block content %}
 <div style="max-width:1080px;margin:0 auto;">
   <h1 class="im-display" style="font-size:30px;margin:0 0 20px;">PROFILE</h1>

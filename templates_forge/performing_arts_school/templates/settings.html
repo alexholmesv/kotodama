@@ -1,5 +1,5 @@
 {#
-  settings.html — Improvazilla Account + Config
+  settings.html — ImprovazApp Account + Config
   Route: vessel_engine/routes/settings.py::settings() — minimal context
   (active_page='settings' only); current_user_name/bio come from the shared
   base-template context processor. POSTs to the real
@@ -9,7 +9,7 @@
   below).
 #}
 {% extends "base.html" %}
-{% block title %}Improvazilla — Account + Config{% endblock %}
+{% block title %}{{ g.tenant.name }} — Account + Config{% endblock %}
 {% block content %}
 <div style="max-width:480px;margin:0 auto;">
   <h1 class="im-display" style="font-size:26px;margin:0 0 4px;">ACCOUNT + CONFIG</h1>

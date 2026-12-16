@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>{% block title %}Improvazilla{% endblock %}</title>
+  <title>{% block title %}{{ g.tenant.name }}{% endblock %}</title>
 
   <!-- Google Fonts: Anton · Mulish · JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -236,7 +236,7 @@
 
   <!-- ═══════════════════════════ MAIN CONTENT ═══════════════════════════ -->
   <!-- Sidebar lives here in base.html (not per-template like BigYes) so
-       every Improvazilla page gets it automatically. The fixed top header
+       every ImprovazApp page gets it automatically. The fixed top header
        above stays as the single global header (profile/inbox/role-switcher);
        the sidebar sits in its own left column below it, not replacing it
        (2026-11-07 decision). lg:grid matches _sidebar.html's own
@@ -257,7 +257,7 @@
     <div class="mx-auto max-w-7xl flex items-center justify-between flex-wrap gap-4"
          style="font-family: var(--im-f-mono); font-size: 11px; letter-spacing: 0.1em;
                 text-transform: uppercase; color: var(--im-ink-500);">
-      <span>&copy; 2026 Studio Gokko &middot; IMPROVAZILLA
+      <span>&copy; 2026 Studio Gokko &middot; {{ g.tenant.name|upper }}
         <span style="color: var(--im-ink-300);">v0.1.0 "Mainstage"</span>
       </span>
       <div class="flex items-center gap-4">
@@ -319,7 +319,7 @@
                 box-shadow:6px 6px 0 0 var(--im-ink-900);width:100%;max-width:420px;margin:0 16px;">
       <div style="background:var(--im-ink-900);padding:16px 20px;">
         <p style="font-family:var(--im-f-mono);font-size:10px;letter-spacing:.14em;
-                  text-transform:uppercase;color:var(--im-night-on);margin-bottom:4px;">IMPROVAZILLA · Confirm</p>
+                  text-transform:uppercase;color:var(--im-night-on);margin-bottom:4px;">{{ g.tenant.name|upper }} · Confirm</p>
         <h3 id="im-confirm-title"
             style="font-family:var(--im-f-display);font-size:20px;color:#fff;line-height:1.1;"></h3>
       </div>

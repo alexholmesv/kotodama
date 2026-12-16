@@ -1,6 +1,6 @@
 """
 Coverage for the Performers export / import-template endpoints and the XLSX/CSV bulk import
-(MASTER_PLAN Improvazilla QA, 2026-11-09).
+(MASTER_PLAN ImprovazApp QA, 2026-11-09).
 
 Regressions guarded:
   - EXPORT button was a disabled stub -> /api/person/export now serves XLSX and CSV.

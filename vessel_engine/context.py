@@ -35,7 +35,7 @@ def get_superadmin_emails(tenant: dict) -> set[str]:
     this vessel's own configured list, read from Runes
     (config['superadmin_emails'], see DEFAULT_CONFIG in
     shared_backend/services/tenant_service.py). New vessels (e.g.
-    Improvazilla) should add their admin accounts via
+    ImprovazApp) should add their admin accounts via
     update_tenant_config(slug, {"superadmin_emails": [...]}) rather than
     editing this hardcoded set.
 

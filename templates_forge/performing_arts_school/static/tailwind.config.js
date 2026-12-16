@@ -1,5 +1,5 @@
 /** @type {import('tailwindcss').Config} */
-// Canonical Improvazilla (performing_arts_school) Tailwind config.
+// Canonical ImprovazApp (performing_arts_school) Tailwind config.
 // Generated 2026-11-03 (Phase 14.4) from static/css/tokens.css, following the
 // same pattern as instances/bigyes/tailwind.config.js (one canonical config,
 // never hand-drifted inline blocks per template -- that was the exact bug

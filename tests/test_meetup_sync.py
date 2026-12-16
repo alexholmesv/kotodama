@@ -1,5 +1,5 @@
 """
-Meetup -> Improvazilla class/session/RSVP sync (scripts/scrape_improvazilla.py).
+Meetup -> ImprovazApp class/session/RSVP sync (scripts/scrape_improvazilla.py).
 
 The page payload below is SYNTHETIC but mirrors the shape observed on the real group page
 (2026-11-09): Apollo state inside <script id="__NEXT_DATA__">, Event nodes with dateTime

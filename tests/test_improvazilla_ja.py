@@ -1,4 +1,4 @@
-"""Improvazilla Japanese catalog: complete, compiled, and covering the English template strings."""
+"""ImprovazApp Japanese catalog: complete, compiled, and covering the English template strings."""
 from pathlib import Path
 import os
 from babel.messages.mofile import read_mo
@@ -22,7 +22,7 @@ def test_mo_is_compiled_and_translates():
 
 def test_brand_names_stay_in_english():
     cat = read_mo(open(os.path.join(JA, 'messages.mo'), 'rb'))
-    assert cat.get('Improvazilla').string == 'Improvazilla'
+    assert cat.get('ImprovazApp').string == 'ImprovazApp'
     assert cat.get('STUDIO GOKKO PRESENTS').string == 'STUDIO GOKKO PRESENTS'
 
 

@@ -67,7 +67,7 @@ def _can_switch_view(identity: dict) -> bool:
 
 # ---------------------------------------------------------------------------
 # Role preview: an owner / stage manager previewing "Teacher" or "Student" sees only the
-# pages that role really has (Improvazilla). Everything else bounces to that role's home.
+# pages that role really has (ImprovazApp). Everything else bounces to that role's home.
 # ---------------------------------------------------------------------------
 _PREVIEW_COMMON = ('/login', '/logout', '/forgot-password', '/reset-password', '/privacy', '/privacy-policy',
                    '/set-locale', '/switch-role', '/switch-view', '/profile', '/settings', '/static')

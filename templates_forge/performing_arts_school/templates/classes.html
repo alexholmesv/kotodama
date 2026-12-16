@@ -1,5 +1,5 @@
 {#
-  classes.html — Improvazilla Classes & Cohorts (week + month view)
+  classes.html — ImprovazApp Classes & Cohorts (week + month view)
   Route: vessel_engine/routes/schedule.py::classes() (/classes, /schedule)
   Context (verified): classes, active_classes, past_classes, total_enrolled,
   terms, view_mode ('week'|'month').
@@ -22,7 +22,7 @@
   not a link, until that edit view is actually ported.
 #}
 {% extends "base.html" %}
-{% block title %}Classes & Cohorts · Improvazilla{% endblock %}
+{% block title %}Classes & Cohorts · {{ g.tenant.name }}{% endblock %}
 {% block content %}
 <div style="max-width:1200px;margin:0 auto;">
   <div class="flex items-center justify-between flex-wrap" style="gap:12px;margin-bottom:20px;">

@@ -1,11 +1,11 @@
 {#
-  activity_log.html — Improvazilla Activity Log
+  activity_log.html — ImprovazApp Activity Log
   Route: vessel_engine/routes/settings.py::backstage_activity_log()
   Context: entries (list of {timestamp, actor_name, actor_role, message}),
   filter_role, filter_name, filter_date_from, filter_date_to, active_page.
 #}
 {% extends "base.html" %}
-{% block title %}Improvazilla — Activity Log{% endblock %}
+{% block title %}{{ g.tenant.name }} — Activity Log{% endblock %}
 {% block content %}
 <h1 class="im-display" style="font-size:28px;margin:0 0 4px;">ACTIVITY LOG</h1>
 <p style="margin:0 0 20px;font-size:14px;color:var(--im-ink-500);">Every action, every stage &mdash; a live record of what's changed.</p>
