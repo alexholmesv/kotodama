@@ -13,6 +13,7 @@
 **Git state 2026-12-16 (mac2021):** back on `staging` (Alex's choice; the 19.3 release waits). Local **`main` is 20 commits ahead of `origin/main`**, top `a3f179d` "release 19.3 ..." (release merge, NOT pushed): leave it until Alex releases. `instances/dojodesk` is on `staging` `c05b136`.
 
 ### Paused ImprovazApp context (2026-12-04), still valid when it resumes
+**2026-12-16, one ImprovazApp task done at Alex's request despite the pause:** attendance code is now an improv word and shows on the staff dashboard (MASTER_PLAN 20.6, entry below). Not live until the 19.3 release.
 **Name (Alex, 2026-12-04): the app is ImprovazApp.** Everything people see says ImprovazApp / IMPROVAZAPP; slug, folders, DB file, `--im-` prefix, `IMPROVAZILLA_DESIGN.md` and the Meetup group/event names keep "improvazilla". New address improvazapp.kotodamaapp.com (old one redirects in production). Production step is part of the 19.3 release: MASTER_PLAN 20.0.
 **Read `KOTODAMA_CRITICAL_RULES.md` (repo root) and the three feedback/theming notes in `ai_memory/` (since 2026-12-04).** On mac2021 `gh` = `git push` (oh-my-zsh alias): use `command gh`.
 **Session setup is automatic in Claude Code:** the SessionStart hook runs `scripts/session-start.sh` (pull, which Mac, other Mac's WIP, missing Python packages). Report what it flags; a missing-package warning goes at the very top of your first message. Still read `Claude.md`, `GIT_WORKFLOW.md` Rule 0 and `AI_LAWS.md` (Claude.md Step 0). Do not re-read the older entries below unless a task needs them.
@@ -29,6 +30,15 @@
 - Not Improvazilla, do not start unasked: RayFitness deletion (needs itemised list + explicit yes), DojoDesk (parked), Phase 21 automation, `session-start.sh` gap (an unpushed real commit on the other Mac is not reported).
 
 **Improvazilla rules (from the 2026-11-24 handoff, still valid):** every new view checked at ~390px and readable (stacked cards, no sideways tables); no dark mode; ND mode on every new view; every string via i18n (EN + JA; JVn blocks in `scripts/i18n/improvazilla_ja.py`, `python scripts/i18n_add_strings.py <json>`, JS strings in `_i18n_js.html`, msgids appended to `messages.pot`); emails Improvazilla-styled, improv voice; no public password reset. Local server: `source venv/bin/activate && KOTODAMA_DEV_LOGIN=1 python app.py` (port 5004, no reloader: restart after Python/template changes). Local QA accounts `zz-qa-*@example.com` (cleanup only with Alex's yes). Never stage: `Claude outputs/`, `_sync_tmp_dir/`, `pending_vessel_assets/`, `sites/`, `scripts/.seed_promotions_state.json`, `OVERVIEW.md`/`PORTFOLIO_DEMOS.md` (Alex's untracked drafts), `.env`, `*.db`.
+
+---
+
+## 2026-12-16 — Attendance code clearer, improv-word codes (Claude Code, mac2021, worktree) — DONE (MASTER_PLAN 20.6)
+- Alex: Chris Wells (stage manager + teacher) could not find the class code. Choices: dashboard shows ALL of today's classes for stage managers (own first, "YOUR CLASS"); display only, no server refusal before the hour; card also at the top of Ensemble Room and Attendance page, ND task updated; code = improv word, any length, case-insensitive, no repeat within a rolling 6 months, school-wide.
+- Engine: `self_checkin/words.py`, `service.normalize/_fresh_word/class_start/staff_codes`, `db.codes_used_since/last_use_of_all`, `GET /api/checkin-codes/today`, config `STAFF_PREVIEW_MINUTES`, `NO_REPEAT_DAYS` (CODE_LENGTH gone). Tests: `self_checkin/tests` 36 (new `test_codes_route.py`).
+- Vessel: `_class_code_card.html` + `checkin-code.js` rewritten (states, 30 s refresh, full-screen "Show big"), included in `admin.html` (normal + ND action box), `ensemble_room.html` (moved to top), `attendance.html`; student inputs take words (`checkin-section.js`, `_nd_student_home.html`); JA block JV33 (13 strings), pot updated.
+- Browser (sandbox server on 5014 with COPIES of the local DBs, deleted afterwards; real local DBs untouched): dashboard, Attendance, Ensemble Room, JA, ND dashboard, ND task, student check-in typing "xylo phone" for XYLOPHONE. 390px NOT checked: Chrome would not resize and the app forbids framing; CSS wraps (flex-wrap, clamp font, overflow-wrap).
+- Seen, not fixed: classes have a `term_id` column (unused here); if real terms exist later, "no repeat per semester" could use them instead of 182 days.
 
 ---
 

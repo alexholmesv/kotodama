@@ -1,8 +1,10 @@
 """Self check-in endpoints (18.7). All gated by the self_checkin module.
 
   GET  /api/my/checkin                       student: today's classes whose check-in window is open now
-  POST /api/my/checkin   {class_id, code}    student: check in with the teacher's 4-digit code
+  POST /api/my/checkin   {class_id, code}    student: check in with the teacher's improv word (case-insensitive)
   GET  /api/class/<id>/checkin-code          teacher of that class / stage manager / owner: today's code + window
+  GET  /api/checkin-codes/today              staff dashboard: today's classes, each code from 1 hour before the start
+                                             until check-in closes (teachers: their classes; stage managers/owners: all)
   GET  /api/attendance-sheet/self?class_id=&date=   staff: who checked in on their own, when (stage managers/owners also get the IP)
 """
 from datetime import date
@@ -77,6 +79,23 @@ def api_class_checkin_code(class_id):
     w = svc.window(cls["schedule_time"], day)
     return jsonify({"ok": True, "date": day, "code": svc.get_or_create_code(g.tenant, class_id, day),
                     "opens_at": w[0].isoformat() if w else None, "closes_at": w[1].isoformat() if w else None})
+
+
+def _teaches(cls: dict) -> bool:
+    """True when the signed-in person is the class's instructor (by name, as class_tracker does)."""
+    me = ((g.current_person or {}).get("full_name") or "").strip().lower()
+    return bool(me) and (cls.get("instructor") or "").strip().lower() == me
+
+
+@vessel_bp.route("/api/checkin-codes/today", methods=["GET"])
+@require_vessel_auth
+@require_feature(MODULE_ID)
+def api_checkin_codes_today():
+    if not _is_staff():
+        return jsonify({"ok": False, "error": "Staff only."}), 403
+    see_all = _is_manager()
+    rows = svc.staff_codes(g.tenant, lambda c: see_all or _teaches(c), _teaches)
+    return jsonify({"ok": True, "classes": rows})
 
 
 @vessel_bp.route("/api/attendance-sheet/self", methods=["GET"])

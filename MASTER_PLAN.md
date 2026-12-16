@@ -3668,6 +3668,7 @@ Starts after the 19.3 release. Scope each item with Alex and split into atomic m
 - [ ] 20.3 Client demos available in production (demo data only, nothing real changed).
 - [ ] 20.4 Manuals and documentation: add a student, mark attendance, showcases.
 - [ ] 20.5 Videos for the same actions (after 20.2, so they show the final screens).
+- [x] 20.6 Attendance code made clear (Alex, 2026-12-16): the code is an improv word (`vessel_engine/modules/self_checkin/words.py`, 435 words), case/space/hyphen-insensitive, never reused school-wide within 182 days (rolling 6 months, Alex's choice). Staff "ATTENDANCE CODE" card (`GET /api/checkin-codes/today`) at the top of the stage manager dashboard (also ND), Ensemble Room and Attendance page, plus the ND "Show class code" task: each code shows from 1 hour before class, with its state (staff preview / open now / appears at HH:MM) and a full-screen "Show big". Students still have 15 min before start to 15 min after end. Server does NOT refuse the code to staff earlier (Alex: display only). Goes live with the next release + `enable_module.py improvazilla self_checkin` in production.
 
 ### Vessel portfolio (not started)
 - DojoDesk: being redone from `github.com/alexholmesv/dojodesk`, see Phase 22 (2026-12-16).

@@ -1,4 +1,5 @@
-"""Self check-in rules: the window, the class code, and the check-in itself."""
+"""Self check-in rules: the window, the class code (an improv word), and the check-in itself."""
+import re
 import secrets
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -7,6 +8,7 @@ from database import fetch_all, fetch_one
 from vessel_engine.db._helpers import _db, _p
 from vessel_engine.modules.self_checkin import config as cfg
 from vessel_engine.modules.self_checkin import db as cdb
+from vessel_engine.modules.self_checkin.words import WORDS
 
 # Refusal codes (the UI turns each into improv-voice copy).
 NOT_AVAILABLE, NO_SESSION, TOO_EARLY, TOO_LATE = "not_available", "no_session_today", "too_early", "too_late"
@@ -25,23 +27,73 @@ def now_local(now: datetime | None = None) -> datetime:
     return now.astimezone(tz) if now else datetime.now(tz)
 
 
-def window(schedule_time: str, day: str) -> tuple[datetime, datetime] | None:
-    """(opens, closes) for a class on `day`, or None when the class has no usable start time."""
+def class_start(schedule_time: str, day: str) -> datetime | None:
+    """The class's start on `day` in the school's timezone, or None when it has no usable start time."""
     try:
         hh, mm = (schedule_time or "").strip().split(":")[:2]
-        start = datetime.combine(date.fromisoformat(day), datetime.min.time()).replace(
+        return datetime.combine(date.fromisoformat(day), datetime.min.time()).replace(
             hour=int(hh), minute=int(mm), tzinfo=ZoneInfo(cfg.TIMEZONE))
     except (ValueError, AttributeError):
+        return None
+
+
+def window(schedule_time: str, day: str) -> tuple[datetime, datetime] | None:
+    """(opens, closes) of student check-in for a class on `day`, or None when the class has no usable start time."""
+    start = class_start(schedule_time, day)
+    if start is None:
         return None
     end = start + timedelta(minutes=cfg.CLASS_MINUTES)
     return start - timedelta(minutes=cfg.WINDOW_BEFORE_MINUTES), end + timedelta(minutes=cfg.WINDOW_AFTER_MINUTES)
 
 
+def normalize(code: str | None) -> str:
+    """What a typed code is compared on: letters and digits only, upper case ("yes-and " == "YES AND")."""
+    return re.sub(r"[^A-Z0-9]", "", (code or "").upper())
+
+
+def _fresh_word(tenant: dict, day: str) -> str:
+    """A random improv word not handed out (to any class) within NO_REPEAT_DAYS of `day`. If every word was used
+    that recently, the one whose last use is oldest."""
+    since = (date.fromisoformat(day) - timedelta(days=cfg.NO_REPEAT_DAYS)).isoformat()
+    recent = {normalize(r["code"]) for r in cdb.codes_used_since(tenant, since)}
+    pool = [w for w in WORDS if normalize(w) not in recent]
+    if pool:
+        return secrets.choice(pool)
+    last = {normalize(c): d for c, d in cdb.last_use_of_all(tenant).items()}
+    return min(WORDS, key=lambda w: last.get(normalize(w), ""))
+
+
 def get_or_create_code(tenant: dict, class_id: str, day: str) -> str:
-    """The 4-digit code for this class day (made on first ask, then stable all day)."""
+    """The improv word for this class day (made on first ask, then stable all day)."""
     cdb.ensure_schema(tenant)
-    return cdb.get_code(tenant, class_id, day) or cdb.put_code(
-        tenant, class_id, day, "".join(str(secrets.randbelow(10)) for _ in range(cfg.CODE_LENGTH)))
+    return cdb.get_code(tenant, class_id, day) or cdb.put_code(tenant, class_id, day, _fresh_word(tenant, day))
+
+
+def staff_codes(tenant: dict, visible, teaches, now: datetime | None = None) -> list[dict]:
+    """Today's classes for a staff dashboard, until student check-in closes.
+
+    `visible(class_row)` says whether this staff member may see the class's code, `teaches(class_row)` whether
+    they teach it (those come first). The code is included from STAFF_PREVIEW_MINUTES before the start; before
+    that the entry only says when it will appear. `state`: later (no code yet), staff_only (code shown, students
+    cannot use it yet), open (students can check in now).
+    """
+    from vessel_engine.modules.class_tracker.session_dates import is_real_session
+    local = now_local(now)
+    day = local.date().isoformat()
+    out = []
+    for r in fetch_all(f"SELECT * FROM {_p(tenant)}_classes ORDER BY schedule_time, name", db=_db(tenant)):
+        if not _is_running(r) or not visible(r):
+            continue
+        start, w = class_start(r["schedule_time"], day), window(r["schedule_time"], day)
+        if not w or local > w[1] or not is_real_session(tenant, r["id"], day):
+            continue
+        shows_at = start - timedelta(minutes=cfg.STAFF_PREVIEW_MINUTES)
+        state = "later" if local < shows_at else ("staff_only" if local < w[0] else "open")
+        out.append({"class_id": r["id"], "name": r["name"], "time": r["schedule_time"], "date": day,
+                    "mine": bool(teaches(r)), "state": state,
+                    "code": None if state == "later" else get_or_create_code(tenant, r["id"], day),
+                    "shows_at": shows_at.isoformat(), "opens_at": w[0].isoformat(), "closes_at": w[1].isoformat()})
+    return sorted(out, key=lambda c: not c["mine"])
 
 
 def _is_running(cls: dict) -> bool:
@@ -113,7 +165,7 @@ def check_in(tenant: dict, client_id: str, class_id: str, code: str, ip: str | N
     if cdb.wrong_count(tenant, client_id, class_id, day) >= cfg.MAX_WRONG_CODES:
         raise CheckInError(LOCKED, "Too many wrong codes. Ask your teacher to check you in.")
     expected = get_or_create_code(tenant, class_id, day)
-    if not secrets.compare_digest((code or "").strip(), expected):
+    if not secrets.compare_digest(normalize(code), normalize(expected)):
         left = cfg.MAX_WRONG_CODES - cdb.add_wrong(tenant, client_id, class_id, day)
         raise CheckInError(WRONG_CODE, "That code is not right.", tries_left=max(left, 0))
     result = set_attendance(tenant, client_id, class_id, "present", day)
