@@ -279,7 +279,7 @@ def classes():
 
 @vessel_bp.route('/classes/new', methods=['GET', 'POST'])
 @vessel_bp.route('/schedule/new', methods=['GET', 'POST'])
-@require_vessel_auth
+@require_sm_access   # 2026-12-16: was any signed-in user, students included
 def class_new():
     """Create a new class/schedule entry."""
     from flask import flash
@@ -490,7 +490,7 @@ def belt_history():
 
 
 @vessel_bp.route('/belt_system/promote', methods=['GET', 'POST'])
-@require_vessel_auth
+@require_sm_access   # 2026-12-16: was any signed-in user, students included
 def belt_promote():
     """Record a belt promotion."""
     from flask import flash

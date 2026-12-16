@@ -33,6 +33,16 @@ def is_admin(identity, original_type=None) -> bool:
     return bool(identity.get("is_owner")) or is_admin_type(real)
 
 
+TEACHING_TYPES = frozenset({"teacher", "trainer"})
+
+
+def is_staff(identity, original_type=None) -> bool:
+    """True for owners, admin staff and teaching staff (teacher / trainer): people who may see the whole roster."""
+    identity = identity or {}
+    real = original_type if original_type is not None else identity.get("identity_type")
+    return is_admin(identity, real) or (real or "").strip().lower() in TEACHING_TYPES
+
+
 def admin_identity(tenant: dict) -> str:
     """The admin identity to write into this vessel's roster: ``stage_manager`` only where it is already used."""
     from vessel_engine.db._helpers import _db, _p   # here, not at the top: vessel_engine.db imports this module

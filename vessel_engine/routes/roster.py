@@ -46,7 +46,7 @@ from vessel_engine.db import (
 from vessel_engine.renderer import render_vessel_template
 from vessel_engine.routes import vessel_bp
 from vessel_engine.routes._helpers import _actor, _can_switch_view, _may_assign_identity
-from vessel_engine.staff_roles import ROSTER_TYPES, is_admin_type
+from vessel_engine.staff_roles import ROSTER_TYPES, is_admin_type, is_staff
 
 # ---------------------------------------------------------------------------
 # Private helpers (module-scoped)
@@ -196,7 +196,9 @@ def _link_meetup_alias(client_id: str, alias: str, name: str, row: dict, warning
 @vessel_bp.route('/clients')
 @require_vessel_auth
 def clients():
-    """Render the member roster list page (multi-archetype)."""
+    """Render the member roster list page (multi-archetype). Staff only: it lists everyone's contact details."""
+    if not is_staff(g.current_identity, getattr(g, 'original_identity_type', None)):
+        abort(403)
     archetype = g.tenant['elemental_affinity']
     template = 'members.html' if archetype == 'dojo' else 'students.html'
     if archetype == 'gym':
@@ -214,7 +216,7 @@ def clients():
 @vessel_bp.route('/students/new', methods=['GET', 'POST'])
 @vessel_bp.route('/members/new', methods=['GET', 'POST'])
 @vessel_bp.route('/clients/new', methods=['GET', 'POST'])
-@require_vessel_auth
+@require_sm_access   # 2026-12-16: was any signed-in user, students included
 def client_new():
     """Create a new member via the form or process a POST submission."""
     from flask import flash

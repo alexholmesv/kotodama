@@ -7,8 +7,8 @@ and Jinja2 filter registration (date_long, etc.).
 import os
 import json
 from datetime import date
-from jinja2 import FileSystemLoader, ChoiceLoader
-from flask import current_app, g
+from jinja2 import FileSystemLoader, ChoiceLoader, TemplateNotFound
+from flask import abort, current_app, g
 from vessel_engine.staff_roles import is_admin_type
 from database import fetch_one
 
@@ -412,4 +412,10 @@ def render_vessel_template(template_name: str, **context) -> str:
     context.setdefault('char_avatars_json', json.dumps(CHAR_AVATARS))
     context.setdefault('char_avatars', CHAR_AVATARS)
 
-    return env.get_template(template_name).render(**context)
+    try:
+        template = env.get_template(template_name)
+    except TemplateNotFound as missing:   # this vessel type has no such page: not found, not a crash
+        if missing.name != template_name:
+            raise
+        abort(404)
+    return template.render(**context)
