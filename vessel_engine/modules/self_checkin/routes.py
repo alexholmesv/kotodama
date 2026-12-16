@@ -82,9 +82,9 @@ def api_class_checkin_code(class_id):
 
 
 def _teaches(cls: dict) -> bool:
-    """True when the signed-in person is the class's instructor (by name, as class_tracker does)."""
-    me = ((g.current_person or {}).get("full_name") or "").strip().lower()
-    return bool(me) and (cls.get("instructor") or "").strip().lower() == me
+    """True when the signed-in person teaches the class (by name; the demo owner teaches every class)."""
+    from vessel_engine.teaching import teaches
+    return teaches(cls, g.current_person or {}, g.current_identity)
 
 
 @vessel_bp.route("/api/checkin-codes/today", methods=["GET"])

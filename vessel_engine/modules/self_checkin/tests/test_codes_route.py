@@ -51,3 +51,20 @@ def test_stage_manager_sees_every_class_with_their_own_first(school, flask_app):
 
 def test_students_get_nothing(school, flask_app):
     assert _get(flask_app, "aya").status_code == 403
+
+
+
+def test_demo_owner_sees_every_class_as_their_own(school, flask_app, vessel_owner, monkeypatch):
+    """ImprovazApp's KamiSama owner login is the demo owner: it counts as teacher of every class (teaching.py)."""
+    monkeypatch.setenv("TEST_ACCOUNT_EMAILS", OWNER_EMAIL)
+    client = flask_app.test_client()
+    client.post("/login", data={"email": OWNER_EMAIL, "password": vessel_owner[2]}, headers=HOST)
+    rows = client.get("/api/checkin-codes/today", headers=HOST).get_json()["classes"]
+    assert {c["class_id"] for c in rows} == {school["mine"], school["sams"]} and all(c["mine"] for c in rows)
+
+
+def test_plain_owner_sees_every_class_but_none_as_their_own(school, flask_app, vessel_owner):
+    client = flask_app.test_client()
+    client.post("/login", data={"email": OWNER_EMAIL, "password": vessel_owner[2]}, headers=HOST)
+    rows = client.get("/api/checkin-codes/today", headers=HOST).get_json()["classes"]
+    assert len(rows) == 2 and not any(c["mine"] for c in rows)
