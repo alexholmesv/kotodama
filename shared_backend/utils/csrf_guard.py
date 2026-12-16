@@ -15,7 +15,7 @@ import os
 from flask import Flask, g, jsonify, request
 from flask_wtf.csrf import CSRFError, CSRFProtect, generate_csrf
 
-DEFAULT_ENFORCED_VESSELS = 'improvazilla'
+DEFAULT_ENFORCED_VESSELS = 'improvazilla,dojodesk'  # dojodesk added 2026-12-16 (Phase 22)
 ENFORCED_VESSELS_ENV = 'CSRF_ENFORCED_VESSELS'
 SAFE_METHODS = frozenset({'GET', 'HEAD', 'OPTIONS', 'TRACE'})
 SCRIPT_URL = '/static/kotodama-csrf.js'
