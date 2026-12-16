@@ -5,6 +5,8 @@ The engine reads Runes (encrypted in the platform DB), not the vessel's config.j
 This script merges two parts of `<INSTANCES_DIR>/<slug>/config.json` into the Runes:
   - `default_config.features`: each flag listed there is set (others are kept)
   - `belt_ranks`: validated, then replaces the Runes grade list
+  - `archetype_templates` (true/false): whether the archetype's shared templates fill pages the
+    vessel has not built (false: such a page answers 404 instead of showing an unstyled screen)
 Nothing else in the Runes is touched (API keys, languages, superadmin emails stay).
 Run with --dry-run first: it prints what would change and writes nothing.
 
@@ -31,6 +33,7 @@ from shared_backend.services.tenant_service import (  # noqa: E402
     update_tenant_config,
 )
 from vessel_engine.belt_ranks import RUNES_KEY, validate_belt_ranks  # noqa: E402
+from vessel_engine.renderer import ARCHETYPE_TEMPLATES_KEY  # noqa: E402
 
 
 def load_vessel_config(slug: str) -> dict:
@@ -56,6 +59,8 @@ def build_updates(current: dict, vessel_config: dict) -> dict:
         updates['features'] = {**current.get('features', {}), **wanted}
     if vessel_config.get(RUNES_KEY):
         updates[RUNES_KEY] = validate_belt_ranks(vessel_config[RUNES_KEY])
+    if isinstance(vessel_config.get(ARCHETYPE_TEMPLATES_KEY), bool):
+        updates[ARCHETYPE_TEMPLATES_KEY] = vessel_config[ARCHETYPE_TEMPLATES_KEY]
     return updates
 
 
@@ -69,6 +74,8 @@ def describe_changes(current: dict, updates: dict) -> list[str]:
     if RUNES_KEY in updates and current.get(RUNES_KEY) != updates[RUNES_KEY]:
         ids = ', '.join(r['id'] for r in updates[RUNES_KEY])
         lines.append(f"{RUNES_KEY}: {len(updates[RUNES_KEY])} ranks ({ids})")
+    if ARCHETYPE_TEMPLATES_KEY in updates and current.get(ARCHETYPE_TEMPLATES_KEY, True) != updates[ARCHETYPE_TEMPLATES_KEY]:
+        lines.append(f"{ARCHETYPE_TEMPLATES_KEY}: {current.get(ARCHETYPE_TEMPLATES_KEY, True)} -> {updates[ARCHETYPE_TEMPLATES_KEY]}")
     return lines
 
 

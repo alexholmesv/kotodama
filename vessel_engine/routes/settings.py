@@ -191,6 +191,9 @@ def dashboard():
     All others (dojo, gym) render the generic dashboard.html with stats, belt
     distribution, and weekly calendar data.
     """
+    if g.tenant.get('elemental_affinity') == 'dojo':
+        from vessel_engine.dojo_dashboard import render_dashboard
+        return render_dashboard()
     config = get_tenant_config(g.tenant)
     stats = get_dashboard_stats(g.tenant)
     clients = get_clients(g.tenant)

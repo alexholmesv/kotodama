@@ -79,6 +79,15 @@ def _get_vessel_supported_locales(slug: str) -> list:
     return sorted(locales)
 
 
+ARCHETYPE_TEMPLATES_KEY = 'archetype_templates'   # Runes: False = no archetype fallback pages
+
+
+def _uses_archetype_templates(tenant: dict) -> bool:
+    """False when the vessel's Runes switch off the archetype's shared templates (default: on)."""
+    from shared_backend.services.tenant_service import get_tenant_config
+    return get_tenant_config(tenant).get(ARCHETYPE_TEMPLATES_KEY, True) is not False
+
+
 def render_vessel_template(template_name: str, **context) -> str:
     """Render a Jinja2 template with vessel-aware loader priority and context injection.
 
@@ -117,6 +126,8 @@ def render_vessel_template(template_name: str, **context) -> str:
         os.path.join(root, 'templates_forge', archetype, 'templates'),
         os.path.join(root, 'templates_forge', 'base', 'templates'),
     ]
+    if not _uses_archetype_templates(g.tenant):   # the vessel ports its own pages (DojoDesk)
+        candidates.pop(1)
     loaders = [FileSystemLoader(p) for p in candidates if os.path.isdir(p)]
 
     if not loaders:

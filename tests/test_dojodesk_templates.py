@@ -13,7 +13,7 @@ STYLED = TEMPLATES + sorted((VESSEL / 'static' / 'css').glob('*.css')) + sorted(
 
 def test_vessel_has_base_and_dashboard():
     names = {p.name for p in TEMPLATES}
-    assert {'base.html', 'dashboard.html'} <= names
+    assert {'base.html', 'dashboard.html', 'macros.html', 'login.html'} <= names
 
 
 @pytest.mark.parametrize('path', TEMPLATES, ids=lambda p: p.name)
@@ -33,4 +33,20 @@ def test_css_uses_only_defined_tokens():
     used = set()
     for path in STYLED:
         used |= set(re.findall(r'var\((--dd-[a-z0-9-]+)', path.read_text(encoding='utf-8')))
+    used = {name for name in used if not name.endswith('-')}   # var(--dd-belt-{{ belt }}): built from a belt key
     assert used - defined == set()
+
+
+def test_every_belt_in_the_rank_list_has_its_tokens():
+    import json
+    tokens = (VESSEL / 'static' / 'css' / 'tokens.css').read_text(encoding='utf-8')
+    belts = {r['belt'] for r in json.loads((VESSEL / 'config.json').read_text(encoding='utf-8'))['belt_ranks']} | {'none'}
+    for belt in belts:
+        for suffix in ('', '-fg', '-accent'):
+            assert f'--dd-belt-{belt}{suffix}:' in tokens, f'--dd-belt-{belt}{suffix}'
+
+
+def test_vessel_skips_archetype_templates():
+    """DojoDesk ports its own pages: an unported page is 404, never an unstyled shared dojo page."""
+    import json
+    assert json.loads((VESSEL / 'config.json').read_text(encoding='utf-8'))['archetype_templates'] is False
