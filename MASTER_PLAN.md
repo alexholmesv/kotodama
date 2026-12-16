@@ -3670,7 +3670,7 @@ Starts after the 19.3 release. Scope each item with Alex and split into atomic m
 - [ ] 20.5 Videos for the same actions (after 20.2, so they show the final screens).
 
 ### Vessel portfolio (not started)
-- DojoDesk: parked; to be redone from a different GitHub repository.
+- DojoDesk: being redone from `github.com/alexholmesv/dojodesk`, see Phase 22 (2026-12-16).
 - [ ] RayFitness: delete completely. Needs an itemised list and Alex's explicit yes before anything is removed. Remove it from `.gitmodules` and the parent repo BEFORE its GitHub repo goes, or CI and Render submodule fetches are likely to fail.
 - [ ] Later: new public demo vessel created through the engine, to show the functionality to recruiters.
 
@@ -3704,6 +3704,79 @@ Starts after the 19.3 release. Scope each item with Alex and split into atomic m
 - [ ] 21.8 `scripts/ship.sh` (run by Alex): `staging` mode = show files, run tests, ask y/N, commit and push vessel then parent, refuse never-stage paths; `wip` mode = same to `wip/<name>` branches without requiring green tests; `resume` mode = pick up a wip branch on the other Mac. Never targets `main`. Deleting a wip branch needs Alex's yes.
 - [ ] 21.9 `scripts/release.sh` (run by Alex, explicit confirmation): require green CI for the exact staging commit, merge per GIT_WORKFLOW.md section 4, push, run `scripts/smoke_test.py` with `--expect-sha`.
 - [ ] 21.10 Docs: GIT_WORKFLOW.md and Claude.md Step 0 (read the sync status first and report it); keep CI (`.github/workflows/tests.yml`) as the gate.
+
+---
+
+## Phase 22 — DojoDesk MVP inside Kotodama (Alex, 2026-12-16) — PLANNED, NOT STARTED
+Source: `github.com/alexholmesv/dojodesk` (`db72d2a`) + `~/Documents/Coding/Old projects/dojodesk-old`.
+Full review and mapping: `DOJODESK_REVIEW.md`. ImprovazApp is paused while this runs (Alex).
+Port ideas and wording, not code: the old app is Flask-SQLAlchemy and breaks AI_LAWS size limits.
+
+### Decided with Alex (2026-12-16)
+- **One `dojodesk` vessel with several dojos inside** (e.g. Ranai Karate, Ranai Jojutsu), with a dojo
+  switcher, like the old app. Engine side stays vessel-agnostic: a generic "branches" concept
+  (Runes `multi_branch`), shown as "Dojo" in DojoDesk's own templates.
+- **Start clean**: no member data imported. Seed demo data only. The old local DB is reference only.
+- **MVP scope**: user management (four roles), belts (kyu/dan + history), news & announcements with
+  comments and reactions, events with RSVP, monthly fees & finances, inactivity periods.
+  Later: HDKI passport, WhatsApp, public registration (off), billing plans.
+- **Look**: port the old dark purple/indigo DojoDesk theme and bottom pill nav into `tokens.css`.
+- Role mapping: superadmin → KamiSama (Scrying Pool, no vessel panel); sensei → `owner`/`manager`
+  with `can_view_finances` and access to chosen dojos; admin → `manager` without finances;
+  student → `student` + `dd_clients`.
+- Usual vessel rules: no public password reset unless decided, ND mode on every view, every view
+  readable at ~390px, every string via i18n (EN + ES first; CA and JA from the old `.po` files).
+
+### 22.0 Preparation
+- [ ] 22.0.1 Alex: rotate the password hard-coded in the old repo's `seed_production.py` wherever it is still used (it is in git history; repo private).
+- [ ] 22.0.2 `vessel-dojodesk` has only `main` (`29dd748`): create `staging` from it and check the submodule out on `staging` (Alex approves the push).
+- [ ] 22.0.3 Itemised list of the current vessel files (old raw template copy under `templates/admin|auth|student|superadmin|shared`, `.bak` files) to remove from the vessel's `staging`; Alex's explicit yes; remove with `git rm` in the vessel only (history keeps them). `dojodesk.db` holds only `dd_activity_log`; leave it.
+- [ ] 22.0.4 Rewrite `instances/dojodesk/DOJODESK_DESIGN.md` + `tokens.css` from the old `shared/base.html` look (colours, type, radii, pill nav, drawer); belt colours as tokens, not Python constants.
+- [ ] 22.0.5 Vessel Runes: kyu/dan rank list (9 kyu → 5 dan, labels, belt colour token names) replacing the colour-belt list in `config.json`; features on: news, events, belts, finances, inactivity, multi_branch.
+
+### 22.1 Branches (dojos inside one vessel) — engine
+- [ ] 22.1.1 Schema: `{p}_branches` (name, slug, federation, city, logo, active), `{p}_branch_members` (client ↔ branch, many-to-many), `{p}_branch_staff` (identity ↔ branch for managers). Tests.
+- [ ] 22.1.2 Current-branch resolution: session choice, default to the member's only branch; staff limited to their branches, owner sees all. Switcher route + context var. Tests (access across branches denied).
+- [ ] 22.1.3 Owner screen: create/edit/deactivate dojos, assign staff to dojos. Activity log entries.
+
+### 22.2 Users and roles
+- [ ] 22.2.1 Profile fields missing from `dd_clients`: date of birth, address, emergency contact name/phone (migration, encrypted at rest if `SECURITY.md` requires it for personal data).
+- [ ] 22.2.2 Members list per dojo (search, active/inactive, belt badge), stacked cards at 390px, ND variant.
+- [ ] 22.2.3 Add/edit/deactivate member; set role (owner → manager → student, never upward for yourself); add a member to a second dojo.
+- [ ] 22.2.4 Student profile + edit own profile + change password + avatar (existing upload path).
+- [ ] 22.2.5 Excel/CSV import and export of members via `routes/roster_io.py` (check column format against the old bulk upload).
+
+### 22.3 Belts
+- [ ] 22.3.1 Promotion with kyu/dan rank list from Runes, awarded date, awarded by; history per member (reuse `record_promotion` / `get_belt_promotions`). Per dojo (a member can hold a different grade in karate and jojutsu).
+- [ ] 22.3.2 Validation (validated by/at) and diploma upload (Supabase storage, private).
+- [ ] 22.3.3 Belt overview: members by grade per dojo; current belt badge on profile and lists (colours from tokens).
+
+### 22.4 News and announcements — new engine module `news`
+- [ ] 22.4.1 Module scaffold + schema `{p}_news_posts` (branch, title, body, header image, pinned, published_at, author). Tests.
+- [ ] 22.4.2 Staff: create/edit/pin/delete posts (sanitised rich text or markdown), header image upload.
+- [ ] 22.4.3 Feed for members (pinned first) + post page; dashboard card with latest posts.
+- [ ] 22.4.4 Comments (`{p}_news_comments`) and emoji reactions (`{p}_news_reactions`, one per emoji per user); staff can delete comments.
+
+### 22.5 Events with RSVP — new engine module `events`
+- [ ] 22.5.1 Schema `{p}_events`, `{p}_event_registrations` (rsvp, attended, paid, free), `{p}_event_costs`. Tests.
+- [ ] 22.5.2 Staff: create/edit events (paid/free, fee, location, expected attendance), cost items, cost per attendee.
+- [ ] 22.5.3 Student RSVP + list of upcoming/past events.
+- [ ] 22.5.4 Roster: mark attended / paid / free; CSV export. Event income and costs flow into the Wealth Tapestry.
+
+### 22.6 Monthly fees and finances (owner + `can_view_finances` only)
+- [ ] 22.6.1 Check existing member payments + Wealth Tapestry against the old monthly grid (who paid which month); fill gaps only.
+- [ ] 22.6.2 Monthly fee grid per dojo: mark paid/unpaid, amount captured at payment, method; respects inactivity "will not pay".
+- [ ] 22.6.3 Manual expenses with "recurrent" reminder; finance overview (income, expenses, balance per month) + CSV.
+
+### 22.7 Inactivity periods
+- [ ] 22.7.1 Schema + student screen (add/delete period, reason, still pays) + staff view on member profile and in the fee grid.
+
+### 22.8 Close
+- [ ] 22.8.1 Demo seed script (two demo dojos, demo members/belts/news/events/payments; `@example.com` only).
+- [ ] 22.8.2 ES (+ CA/JA) catalogs seeded from the old `.po` files; babel sync; EN/ES walk-through.
+- [ ] 22.8.3 Browser walk-through as owner, manager, student: standard, ND, 390px. Fix what is found.
+- [ ] 22.8.4 Docs (module MODULE.md files, DOJODESK_DESIGN.md), then release with the GIT_WORKFLOW section 4 steps.
+- [ ] 22.9 Later (not MVP): WhatsApp connection (design with Alex first), HDKI passport, billing plans.
 
 ---
 

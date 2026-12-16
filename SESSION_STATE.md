@@ -8,7 +8,11 @@
 
 ---
 
-## ▶ START HERE (2026-12-04) — next chat: ImprovazApp (was Improvazilla). Read only this block, then the files it names.
+## ▶ START HERE (2026-12-16) — next chat: DojoDesk MVP (Phase 22). ImprovazApp is PAUSED (Alex). Read only this block, then the files it names.
+**Focus (Alex, 2026-12-16):** rebuild DojoDesk inside Kotodama from `github.com/alexholmesv/dojodesk` (old local copy: `~/Documents/Coding/Old projects/dojodesk-old`). Review + mapping: `DOJODESK_REVIEW.md`. Plan: MASTER_PLAN **Phase 22** (decisions locked there: one `dojodesk` vessel with dojos inside via a generic engine "branches" concept; start clean, demo data only; MVP = users/roles, kyu/dan belts, news with comments/reactions, events with RSVP, monthly fees & finances, inactivity; port the old dark purple look; WhatsApp later). **Next step: 22.0.1–22.0.3** (Alex rotates the password found in the old repo's `seed_production.py`; create `staging` on `vessel-dojodesk`, which has only `main`; itemised removal list of the old raw template copy in the vessel, Alex's yes first).
+**Git state 2026-12-16 (mac2021):** back on `staging` (Alex's choice; the 19.3 release waits). Local **`main` is 20 commits ahead of `origin/main`**, top `a3f179d` "release 19.3 ..." (release merge, NOT pushed): leave it until Alex releases. `instances/dojodesk` is on `main` `29dd748` (no `staging` on its remote yet, see 22.0.2).
+
+### Paused ImprovazApp context (2026-12-04), still valid when it resumes
 **Name (Alex, 2026-12-04): the app is ImprovazApp.** Everything people see says ImprovazApp / IMPROVAZAPP; slug, folders, DB file, `--im-` prefix, `IMPROVAZILLA_DESIGN.md` and the Meetup group/event names keep "improvazilla". New address improvazapp.kotodamaapp.com (old one redirects in production). Production step is part of the 19.3 release: MASTER_PLAN 20.0.
 **Read `KOTODAMA_CRITICAL_RULES.md` (repo root) and the three feedback/theming notes in `ai_memory/` (since 2026-12-04).** On mac2021 `gh` = `git push` (oh-my-zsh alias): use `command gh`.
 **Session setup is automatic in Claude Code:** the SessionStart hook runs `scripts/session-start.sh` (pull, which Mac, other Mac's WIP, missing Python packages). Report what it flags; a missing-package warning goes at the very top of your first message. Still read `Claude.md`, `GIT_WORKFLOW.md` Rule 0 and `AI_LAWS.md` (Claude.md Step 0). Do not re-read the older entries below unless a task needs them.
