@@ -201,6 +201,10 @@ def dashboard():
 
     # Vessels with a custom admin.html use it as their main dashboard
     if _has_instance_template('admin.html'):
+        # admin.html is the staff dashboard. A student's dashboard is their own page (Alex, 2026-12-17):
+        # login sends everyone but stage managers here, so a student must be passed on, never shown staff stats.
+        if (g.current_identity or {}).get('identity_type') == 'student':
+            return redirect(ROLE_REDIRECT['student'])
         ctx = _build_bigyes_context(
             g.tenant,
             show_roster=False,
