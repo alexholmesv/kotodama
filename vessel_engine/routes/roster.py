@@ -46,6 +46,7 @@ from vessel_engine.db import (
 from vessel_engine.renderer import render_vessel_template
 from vessel_engine.routes import vessel_bp
 from vessel_engine.routes._helpers import _actor, _can_switch_view, _may_assign_identity
+from vessel_engine.staff_roles import ROSTER_TYPES, is_admin_type, is_staff
 
 # ---------------------------------------------------------------------------
 # Private helpers (module-scoped)
@@ -65,7 +66,7 @@ def _provision_platform_person(
         tenant:        Active vessel dict (must contain vessel_slug).
         full_name:     Display name.
         email:         Normalised e-mail (already stripped by the caller).
-        identity_type: One of student / teacher / stage_manager.
+        identity_type: One of student / teacher / manager (stage_manager in theatre vessels).
         raw_password:  Plaintext passphrase or None (falls back to env var).
     """
     import os
@@ -195,7 +196,9 @@ def _link_meetup_alias(client_id: str, alias: str, name: str, row: dict, warning
 @vessel_bp.route('/clients')
 @require_vessel_auth
 def clients():
-    """Render the member roster list page (multi-archetype)."""
+    """Render the member roster list page (multi-archetype). Staff only: it lists everyone's contact details."""
+    if not is_staff(g.current_identity, getattr(g, 'original_identity_type', None)):
+        abort(403)
     archetype = g.tenant['elemental_affinity']
     template = 'members.html' if archetype == 'dojo' else 'students.html'
     if archetype == 'gym':
@@ -213,7 +216,7 @@ def clients():
 @vessel_bp.route('/students/new', methods=['GET', 'POST'])
 @vessel_bp.route('/members/new', methods=['GET', 'POST'])
 @vessel_bp.route('/clients/new', methods=['GET', 'POST'])
-@require_vessel_auth
+@require_sm_access   # 2026-12-16: was any signed-in user, students included
 def client_new():
     """Create a new member via the form or process a POST submission."""
     from flask import flash
@@ -463,7 +466,7 @@ def api_person_delete():
     identity   = getattr(g, 'current_identity', None) or {}
     is_owner   = bool(identity.get('is_owner'))
     has_finance = bool(identity.get('can_view_finances'))
-    is_sm      = identity.get('identity_type') == 'stage_manager'
+    is_sm      = is_admin_type(identity.get('identity_type'))
     if not (is_owner or has_finance or is_sm):
         return jsonify({"ok": False, "error": "Permission denied."}), 403
 
@@ -553,7 +556,7 @@ def api_person_create():
     Args (JSON body):
         name (str):     Full display name. Required.
         email (str):    Login e-mail. Required.
-        identity (str): student | teacher | stage_manager. Default: student.
+        identity (str): student | teacher | manager (or stage_manager). Default: student.
         role_type (str): Patron | Company_Player | Mocatriz | Stage_Manager.
         password (str): Optional initial passphrase.
     """
@@ -568,10 +571,10 @@ def api_person_create():
     raw_pw    = (data.get('password') or '').strip() or None
     identity  = data.get('identity') or 'student'
     role_type = data.get('role_type') or 'Patron'
-    if identity not in {'student', 'teacher', 'stage_manager'}:
+    if identity not in ROSTER_TYPES:
         identity = 'student'
     if not _may_assign_identity(identity):
-        return jsonify({"ok": False, "error": "Only the vessel owner can add a Stage Manager."}), 403
+        return jsonify({"ok": False, "error": "Only the vessel owner can add an admin."}), 403
 
     client_id = create_client(g.tenant, full_name=name, email=email)
     update_client_extended(g.tenant, client_id,
@@ -677,7 +680,7 @@ def api_person_set_role():
 
     Args (JSON body):
         user_id / person_id (str).
-        identity  (str, optional): student | teacher | stage_manager.
+        identity  (str, optional): student | teacher | manager (or stage_manager).
         role_type (str, optional): Patron | Company_Player | Mocatriz | Stage_Manager.
     """
     data      = request.get_json(silent=True) or {}
@@ -688,14 +691,14 @@ def api_person_set_role():
         return jsonify({"ok": False, "error": "user_id required"}), 400
 
     fields = {}
-    if identity in {'student', 'teacher', 'stage_manager'}:
+    if identity in ROSTER_TYPES:
         fields['identity'] = identity
     if role_type:
         fields['role_type'] = role_type
     if fields:
         update_client_extended(g.tenant, user_id, **fields)
 
-    if identity in {'student', 'teacher', 'stage_manager'}:
+    if identity in ROSTER_TYPES:
         from vessel_engine.db import _p, _db
         p_prefix, vdb = _p(g.tenant), _db(g.tenant)
         email_row     = fetch_one(
@@ -815,7 +818,7 @@ def api_person_send_reset_link():
     if not identity:
         return jsonify({"ok": False, "error": "This person has no login on this vessel yet."}), 404
     kind = identity['identity_type']
-    if kind not in {'student', 'teacher', 'stage_manager'}:
+    if kind not in ROSTER_TYPES:
         return jsonify({"ok": False, "error": "Owner passwords are not reset from here."}), 403
     if not _may_assign_identity(kind):
         return jsonify({"ok": False, "error": "Only the vessel owner can reset a Stage Manager."}), 403
@@ -931,12 +934,12 @@ def api_person_bulk_upload():
             skipped.append({"row": row, "reason": "Missing name"}); continue
         if not email:
             skipped.append({"row": row, "reason": "Missing email (needed for login)"}); continue
-        if row['identity'] not in {'student', 'teacher', 'stage_manager'}:
+        if row['identity'] not in ROSTER_TYPES:
             skipped.append({"row": row, "reason": f"Unknown identity '{row['identity']}' "
-                                                  "(use student, teacher or stage_manager)"}); continue
+                                                  "(use student, teacher or manager)"}); continue
 
         if not _may_assign_identity(row['identity']):
-            skipped.append({"row": row, "reason": "Only the vessel owner can add a Stage Manager"}); continue
+            skipped.append({"row": row, "reason": "Only the vessel owner can add an admin"}); continue
 
         if email.lower() in seen_emails:
             skipped.append({"row": row, "reason": f"Email already exists: {email}"}); continue

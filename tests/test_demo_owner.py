@@ -44,8 +44,9 @@ class TestEnrolment:
     def test_each_view_switch_sets_the_identity_and_picks_up_new_classes(self, demo, owner, class_id, flask_app,
                                                                         provisioned_vessel):
         tenant = provisioned_vessel[0]
-        for role, identity in (("student", "student"), ("teacher", "teacher"), ("stage_manager", "stage_manager"),
-                               ("owner", "stage_manager")):
+        # A new vessel has no stage_manager rows, so admin views store the generic "manager" (Phase 22.2.0c).
+        for role, identity in (("student", "student"), ("teacher", "teacher"), ("stage_manager", "manager"),
+                               ("owner", "manager")):
             added = _new_class(flask_app, tenant, f"Added before {role}")
             _view(owner, role)
             _, now, active, classes = _member(flask_app, tenant)

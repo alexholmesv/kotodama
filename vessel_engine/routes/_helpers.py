@@ -5,13 +5,14 @@ a single canonical implementation rather than duplicating it.
 """
 
 from flask import g
+from vessel_engine.staff_roles import ADMIN_TYPES
 
 # ─────────────────────────────────────────────────────────────
 # Role-switch constants
 # ─────────────────────────────────────────────────────────────
-_CAN_SWITCH: set[str] = {'owner', 'stage_manager'}
-# Roles only a vessel owner may hand out (a stage manager cannot create another one)
-OWNER_ONLY_IDENTITIES: set[str] = {'stage_manager'}
+_CAN_SWITCH: set[str] = {'owner'} | ADMIN_TYPES
+# Roles only a vessel owner may hand out (a manager cannot create another one)
+OWNER_ONLY_IDENTITIES: set[str] = set(ADMIN_TYPES)
 
 
 def _actor() -> tuple[str, str, str]:
@@ -36,7 +37,7 @@ def _actor() -> tuple[str, str, str]:
 def _may_assign_identity(identity_type: str) -> bool:
     """Return True if the signed-in user may create members with this identity.
 
-    Student and teacher can be created by owners and stage managers; stage_manager
+    Student and teacher can be created by owners and admin staff; an admin (manager)
     only by an owner. Checks the real owner flag, which a role preview never clears.
     """
     if identity_type in OWNER_ONLY_IDENTITIES:

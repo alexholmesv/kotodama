@@ -3668,9 +3668,10 @@ Starts after the 19.3 release. Scope each item with Alex and split into atomic m
 - [ ] 20.3 Client demos available in production (demo data only, nothing real changed).
 - [ ] 20.4 Manuals and documentation: add a student, mark attendance, showcases.
 - [ ] 20.5 Videos for the same actions (after 20.2, so they show the final screens).
+- [x] 20.6 Attendance code made clear (Alex, 2026-12-16): the code is an improv word (435 words, in the vessel since 2026-12-17: `instances/improvazilla/checkin_words.json`; the engine reads it, a vessel without one gets 4 digits), case/space/hyphen-insensitive, never reused school-wide within 182 days (rolling 6 months, Alex's choice). Staff "ATTENDANCE CODE" card (`GET /api/checkin-codes/today`) at the top of the stage manager dashboard (also ND), Ensemble Room and Attendance page, plus the ND "Show class code" task: each code shows from 1 hour before class, with its state (staff preview / open now / appears at HH:MM) and a full-screen "Show big". Students still have 15 min before start to 15 min after end. Server does NOT refuse the code to staff earlier (Alex: display only). Checked at 390px 2026-12-17. Goes live with the next release + `enable_module.py improvazilla self_checkin` in production.
 
 ### Vessel portfolio (not started)
-- DojoDesk: parked; to be redone from a different GitHub repository.
+- DojoDesk: being redone from `github.com/alexholmesv/dojodesk`, see Phase 22 (2026-12-16).
 - [ ] RayFitness: delete completely. Needs an itemised list and Alex's explicit yes before anything is removed. Remove it from `.gitmodules` and the parent repo BEFORE its GitHub repo goes, or CI and Render submodule fetches are likely to fail.
 - [ ] Later: new public demo vessel created through the engine, to show the functionality to recruiters.
 
@@ -3704,6 +3705,84 @@ Starts after the 19.3 release. Scope each item with Alex and split into atomic m
 - [ ] 21.8 `scripts/ship.sh` (run by Alex): `staging` mode = show files, run tests, ask y/N, commit and push vessel then parent, refuse never-stage paths; `wip` mode = same to `wip/<name>` branches without requiring green tests; `resume` mode = pick up a wip branch on the other Mac. Never targets `main`. Deleting a wip branch needs Alex's yes.
 - [ ] 21.9 `scripts/release.sh` (run by Alex, explicit confirmation): require green CI for the exact staging commit, merge per GIT_WORKFLOW.md section 4, push, run `scripts/smoke_test.py` with `--expect-sha`.
 - [ ] 21.10 Docs: GIT_WORKFLOW.md and Claude.md Step 0 (read the sync status first and report it); keep CI (`.github/workflows/tests.yml`) as the gate.
+
+---
+
+## Phase 22 — DojoDesk MVP inside Kotodama (Alex, 2026-12-16) — IN PROGRESS (setup, dojos, layout, dashboard done; features not started)
+Source: `github.com/alexholmesv/dojodesk` (`db72d2a`) + `~/Documents/Coding/Old projects/dojodesk-old`.
+Full review and mapping: `DOJODESK_REVIEW.md`. ImprovazApp is paused while this runs (Alex).
+Port ideas and wording, not code: the old app is Flask-SQLAlchemy and breaks AI_LAWS size limits.
+
+### Decided with Alex (2026-12-16)
+- **One `dojodesk` vessel with several dojos inside** (e.g. Ranai Karate, Ranai Jojutsu), with a dojo
+  switcher, like the old app. Engine side stays vessel-agnostic: a generic "branches" concept
+  (Runes `multi_branch`), shown as "Dojo" in DojoDesk's own templates.
+- **Start clean**: no member data imported. Seed demo data only. The old local DB is reference only.
+- **MVP scope**: user management (four roles), belts (kyu/dan + history), news & announcements with
+  comments and reactions, events with RSVP, monthly fees & finances, inactivity periods.
+  Later: HDKI passport, WhatsApp, public registration (off), billing plans.
+- **Look**: port the old dark purple/indigo DojoDesk theme and bottom pill nav into `tokens.css`.
+- Role mapping: superadmin → KamiSama (Scrying Pool, no vessel panel); sensei → `owner`/`manager`
+  with `can_view_finances` and access to chosen dojos; admin → `manager` without finances;
+  student → `student` + `dd_clients`.
+- Usual vessel rules: no public password reset unless decided, ND mode on every view, every view
+  readable at ~390px, every string via i18n (EN + ES first; CA and JA from the old `.po` files).
+
+### 22.0 Preparation
+- [ ] 22.0.1 Alex: rotate the password hard-coded in the old repo's `seed_production.py` wherever it is still used (it is in git history; repo private).
+- [x] 22.0.2 `vessel-dojodesk` had only `main` (`29dd748`): `staging` created from it and pushed 2026-12-16; submodule checked out on `staging`.
+- [x] 22.0.3 Removed 116 old files from the vessel's `staging` with Alex's yes (2026-12-16, vessel `c05b136`): 38 old templates, 69 old uploads (`static/uploads/`), 9 junk files. Kept `.gitignore`, `DOJODESK_DESIGN.md`, `config.json`, `tokens.css`, `overrides.css`, `tailwind.config.js`. `dojodesk.db` untouched. The vessel has no pages until 22.2.
+- [x] 22.0.4 `DOJODESK_DESIGN.md` + `tokens.css` rewritten from the old `shared/base.html` dark look (2026-12-16): single `--dd-*` namespace, belt colours + text/accent as tokens (all ≥ 4.5:1), button gradient deepened for contrast, ND token block. `overrides.css` emptied (old rules targeted removed templates), `tailwind.config.js` mapped to `--dd-*`. Added to 22.1.1: dojo record gets a watermark-kanji field (old app hard-coded 空手道).
+- [x] 22.0.5 Runes (2026-12-16): `instances/dojodesk/config.json` v2.0.0 holds the kyu/dan list (9 kyu → 1 kyu, Shodan → 5 dan; each names a `belt` key for `--dd-belt-*`, no hex), features (multi_branch, belt_system, news, events, wealth_tapestry, member_payments, inactivity on; public_registration off) and MVP nav; roles owner/manager/student. The engine reads Runes, not config.json, so new `scripts/apply_vessel_runes.py <slug> [--dry-run]` copies features + `belt_ranks` into the Runes (validated, other Runes kept); new `vessel_engine/belt_ranks.py` (`get_belt_ranks`, `get_belt_rank`, default colour list when Runes have none); `tests/test_belt_ranks.py` (15). Applied to the local DB. **Production:** run `python scripts/apply_vessel_runes.py dojodesk --dry-run`, then without it, when DojoDesk is released. The existing `/belt_system` routes still use their hard-coded colour list: switch them to `get_belt_ranks` in 22.3.1.
+
+### 22.1 Branches (dojos inside one vessel) — engine
+- [x] 22.1.1 Schema (2026-12-16): new module `vessel_engine/modules/multi_branch/` (registry entry, dojo archetype): `{p}_branches` (name, unique slug, federation, city, logo_path, watermark, active; deactivated, never deleted), `{p}_branch_members` and `{p}_branch_staff` (both keyed by `{p}_clients.id`, since staff have client rows too: keeps every key in the vessel DB). `db.py` CRUD, `membership.py` links, `validation.py`, `MODULE.md`; 19 tests. Not yet enabled on the local DojoDesk DB: see 22.2.0.
+- [x] 22.1.2 Access (2026-12-16): `multi_branch/access.py` (owner sees/runs all active dojos; staff = `manager`/`stage_manager` by real identity type run their `branch_staff` dojos and also see where they train; others see where they train), `web.py` (current dojo from session `branch:<slug>`, else first allowed; `require_branch_manager` 403), routes `GET /api/branches/mine`, `POST /branch/switch` (403 across dojos, safe `next`), `branch_context` in every page while the feature is on (`renderer.py`). 37 module tests. Found: `/api/person/create` accepts only student/teacher/stage_manager, not `manager`: decide in 22.2.3 how DojoDesk Admin maps (likely `stage_manager`).
+- [ ] 22.1.3 Owner screen: create/edit/deactivate dojos, assign staff to dojos. Activity log entries.
+
+### 22.2 Users and roles
+- [x] 22.2.0 Local `dojodesk.db` initialised (2026-12-16): backup `backups/dojodesk/dojodesk_before_init_20261216.db`, `init_tenant_db('dojodesk','dd')` (additive), `enable_module.py dojodesk multi_branch`. Local QA data: `zz-qa-dd-owner@example.com` (owner), `zz-qa-dd-student@example.com` (student in both), dojos "Demo Karate" / "Demo Jojutsu" (platform DB backup `backups/kotodama_before_dd_qa_20261216.db`). Production: same check before the DojoDesk release.
+- [x] 22.2.0b DojoDesk layout (2026-12-16): `base.html`, first `dashboard.html`, `components.css`, `layout.css`, `nd-mode.css`, `static/js/dojodesk.js`; `tests/test_dojodesk_templates.py` (templates compile, no hex outside tokens, every `var(--dd-*)` defined). Chrome: desktop, phone layout, drawer, ND, student view. Fixed: watermark wrapped into two columns. CSRF now enforced for dojodesk (`DEFAULT_ENFORCED_VESSELS` in `shared_backend/utils/csrf_guard.py`; if production sets `CSRF_ENFORCED_VESSELS` itself, add dojodesk there too). The old generic dojo pages (members, belt_system, schedule…) still render through the forge templates without their Tailwind, so they look broken until replaced; they are not linked.
+- [x] 22.2.0c **Generic staff role in the engine (Alex, 2026-12-16), done 2026-12-16:** new `vessel_engine/staff_roles.py` is the one list: `ADMIN_TYPES = {manager, stage_manager}`, `is_admin_type`, `is_admin(identity, original_type)`, `ROSTER_TYPES`, `admin_identity(tenant)`. `manager` now has every right `stage_manager` had: `require_sm_access`, the role-preview switch, `/api/person/create` and the other roster role lists (owner-only to add, like before), class tracker, self check-in, attendance sheet, showcases, comms inbox, staff seat exemption, enrolment and schedule lists, roster level "Admin", "message the admin" lookup. Owner roster rows use `admin_identity`: `stage_manager` only in a vessel whose roster already has it (locally only ImprovazApp; BigYes's roster already stores `manager`), otherwise `manager`. Tests: `tests/test_staff_roles.py` (12); multi_branch HTTP tests now use `manager`; three owner-row tests now expect `manager` in a new vessel. Local `dojodesk.db`: the two admin rows converted to `manager` (backup `backups/dojodesk/dojodesk_before_manager_20261216.db`). **At the DojoDesk release:** run the same on production (`UPDATE dd_clients SET identity='manager' WHERE identity IN ('stage_manager','owner')`) after a backup. Left as is on purpose: the theatre landing (a `stage_manager` signing in lands on Performers), schema defaults and docstrings in the activity/callboard tables, the CSV importer's `sm` shortcut. Later, separately: rename engine-internal `sm` names (`require_sm_access`, `is_sm_user`, `view_as_sm`).
+- [x] 22.2.0d **Faithful port of the real DojoDesk UI (Alex, 2026-12-16: "port faithfully"; the 22.2.0b layout was a loose redesign and is replaced).** Source = `~/Documents/Coding/Old projects/dojodesk-old/app/templates` (= github `alexholmesv/dojodesk` main, the code behind dojodesk.onrender.com). Ported: `shared/base.html` → `base.html` + `static/css/dojodesk.css` (original rules, `--dd-` prefix, hex → tokens) + `static/js/dojodesk.js`, `dojodesk-pickers.js` (flatpickr); `shared/macros.html` → `macros.html` (`avatar_img`, `grade_badge` with belt tokens, `dd_ready` = ported pages); `shared/dashboard.html` → `dashboard.html` + `dojodesk-dashboard.js`, data from new `vessel_engine/dojo_dashboard.py` (grade from latest promotion + Runes ranks, belt distribution of the current dojo for staff; finance/passport/events/news cards show their original empty states until 22.4–22.6); `auth/login.html` → `login.html`; `forgot_password.html`, `reset_password.html` in the same card. `tokens.css` = original palette value for value. Engine: Runes key `archetype_templates` (false = no shared archetype templates; an unported page is 404, never an unstyled screen), carried by `scripts/apply_vessel_runes.py`; DojoDesk config.json sets it false (applied locally; **production: run `apply_vessel_runes.py dojodesk` at the release**). Old-page audit and staff-only gates: see SESSION_STATE. Tests: `tests/test_dojo_dashboard.py`, `tests/test_dojodesk_templates.py` (extended). **Rule from now on: every DojoDesk screen in 22.2.1–22.7 starts by porting the original template for it** (list in `DOJODESK_DESIGN.md`, "Ported so far").
+- [x] 22.2.0e **English, Spanish, Catalan (Alex, 2026-12-16: "this app in particular needs to be working in English, Spanish, and Catalan").** `scripts/i18n/dojodesk_catalog.py` (every DojoDesk string, ES + CA; 33 taken from the old app's catalogs) → `scripts/i18n/build_dojodesk_catalogs.py` writes `instances/dojodesk/translations/{es,ca}` (.po + .mo). Switcher order English, Español, Català; engine sign-in/reset messages shown via `_(error)`. `allow_multilang: true` in config.json, carried by `apply_vessel_runes.py` (now also copies `allow_multilang`). Test: `tests/test_dojodesk_i18n.py`. **Every later DojoDesk step adds its strings to the catalog in the same change.** 2026-12-17 (Alex: "make it karate English and Spanish"): the engine's theatre-flavoured password messages are reworded in karate terms for DojoDesk in EN/ES/CA (`DOJO_VOICE`, English via `translations/en`); the engine's own wording is unchanged for the theatre vessels.
+- [ ] 22.2.1 Profile fields missing from `dd_clients`: date of birth, address, emergency contact name/phone (migration, encrypted at rest if `SECURITY.md` requires it for personal data).
+- [ ] 22.2.2 Members list per dojo (search, active/inactive, belt badge), stacked cards at 390px, ND variant.
+- [ ] 22.2.3 Add/edit/deactivate member; set role (owner → manager → student, never upward for yourself); add a member to a second dojo.
+- [ ] 22.2.4 Student profile + edit own profile + change password + avatar (existing upload path).
+- [ ] 22.2.5 Excel/CSV import and export of members via `routes/roster_io.py` (check column format against the old bulk upload).
+
+### 22.3 Belts
+- [ ] 22.3.1 Promotion with kyu/dan rank list from Runes, awarded date, awarded by; history per member (reuse `record_promotion` / `get_belt_promotions`). Per dojo (a member can hold a different grade in karate and jojutsu).
+- [ ] 22.3.2 Validation (validated by/at) and diploma upload (Supabase storage, private).
+- [ ] 22.3.3 Belt overview: members by grade per dojo; current belt badge on profile and lists (colours from tokens).
+
+### 22.4 News and announcements — new engine module `news`
+- [ ] 22.4.1 Module scaffold + schema `{p}_news_posts` (branch, title, body, header image, pinned, published_at, author). Tests.
+- [ ] 22.4.2 Staff: create/edit/pin/delete posts (sanitised rich text or markdown), header image upload.
+- [ ] 22.4.3 Feed for members (pinned first) + post page; dashboard card with latest posts.
+- [ ] 22.4.4 Comments (`{p}_news_comments`) and emoji reactions (`{p}_news_reactions`, one per emoji per user); staff can delete comments.
+
+### 22.5 Events with RSVP — new engine module `events`
+- [ ] 22.5.1 Schema `{p}_events`, `{p}_event_registrations` (rsvp, attended, paid, free), `{p}_event_costs`. Tests.
+- [ ] 22.5.2 Staff: create/edit events (paid/free, fee, location, expected attendance), cost items, cost per attendee.
+- [ ] 22.5.3 Student RSVP + list of upcoming/past events.
+- [ ] 22.5.4 Roster: mark attended / paid / free; CSV export. Event income and costs flow into the Wealth Tapestry.
+
+### 22.6 Monthly fees and finances (owner + `can_view_finances` only)
+- [ ] 22.6.1 Check existing member payments + Wealth Tapestry against the old monthly grid (who paid which month); fill gaps only.
+- [ ] 22.6.2 Monthly fee grid per dojo: mark paid/unpaid, amount captured at payment, method; respects inactivity "will not pay".
+- [ ] 22.6.3 Manual expenses with "recurrent" reminder; finance overview (income, expenses, balance per month) + CSV.
+
+### 22.7 Inactivity periods
+- [ ] 22.7.1 Schema + student screen (add/delete period, reason, still pays) + staff view on member profile and in the fee grid.
+
+### 22.8 Close
+- [ ] 22.8.1 Demo seed script (two demo dojos, demo members/belts/news/events/payments; `@example.com` only).
+- [ ] 22.8.2 Language walk-through EN/ES/CA of every screen (catalogs exist since 22.2.0e; each step adds its own strings). No Japanese (Alex: EN, ES, CA).
+- [ ] 22.8.3 Browser walk-through as owner, manager, student: standard, ND, 390px. Fix what is found.
+- [ ] 22.8.4 Docs (module MODULE.md files, DOJODESK_DESIGN.md), then release with the GIT_WORKFLOW section 4 steps.
+- [ ] 22.9 Later (not MVP): WhatsApp connection (design with Alex first), HDKI passport, billing plans.
 
 ---
 

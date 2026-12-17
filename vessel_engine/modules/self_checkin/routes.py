@@ -1,8 +1,10 @@
 """Self check-in endpoints (18.7). All gated by the self_checkin module.
 
   GET  /api/my/checkin                       student: today's classes whose check-in window is open now
-  POST /api/my/checkin   {class_id, code}    student: check in with the teacher's 4-digit code
+  POST /api/my/checkin   {class_id, code}    student: check in with the teacher's code (case-insensitive)
   GET  /api/class/<id>/checkin-code          teacher of that class / stage manager / owner: today's code + window
+  GET  /api/checkin-codes/today              staff dashboard: today's classes, each code from 1 hour before the start
+                                             until check-in closes (teachers: their classes; stage managers/owners: all)
   GET  /api/attendance-sheet/self?class_id=&date=   staff: who checked in on their own, when (stage managers/owners also get the IP)
 """
 from datetime import date
@@ -17,6 +19,7 @@ from vessel_engine.modules import require_feature
 from vessel_engine.modules.class_tracker.routes import _is_staff, _teacher_owns_class
 from vessel_engine.modules.self_checkin import service as svc
 from vessel_engine.modules.self_checkin.config import MODULE_ID
+from vessel_engine.staff_roles import is_admin
 
 _STATUS = {svc.NOT_AVAILABLE: 403, svc.NO_SESSION: 400, svc.TOO_EARLY: 400, svc.TOO_LATE: 400,
            svc.WRONG_CODE: 400, svc.LOCKED: 429, svc.ALREADY: 409, svc.MARKED_ABSENT: 409}
@@ -33,8 +36,7 @@ def _ip():
 
 
 def _is_manager() -> bool:
-    ident = g.current_identity or {}
-    return bool(ident.get("is_owner")) or (ident.get("identity_type") or "").lower() == "stage_manager"
+    return is_admin(g.current_identity)
 
 
 @vessel_bp.route("/api/my/checkin", methods=["GET"])
@@ -77,6 +79,28 @@ def api_class_checkin_code(class_id):
     w = svc.window(cls["schedule_time"], day)
     return jsonify({"ok": True, "date": day, "code": svc.get_or_create_code(g.tenant, class_id, day),
                     "opens_at": w[0].isoformat() if w else None, "closes_at": w[1].isoformat() if w else None})
+
+
+def _teaches(cls: dict) -> bool:
+    """True when the signed-in person is the class's instructor, by name. A vessel's demo owner (super user) sees
+    every class but teaches none (Alex, 2026-12-16), so it never gets "YOUR CLASS"."""
+    from vessel_engine.test_accounts import is_demo_owner
+    person = g.current_person or {}
+    if is_demo_owner(person, g.current_identity):
+        return False
+    me = (person.get("full_name") or "").strip().lower()
+    return bool(me) and (cls.get("instructor") or "").strip().lower() == me
+
+
+@vessel_bp.route("/api/checkin-codes/today", methods=["GET"])
+@require_vessel_auth
+@require_feature(MODULE_ID)
+def api_checkin_codes_today():
+    if not _is_staff():
+        return jsonify({"ok": False, "error": "Staff only."}), 403
+    see_all = _is_manager()
+    rows = svc.staff_codes(g.tenant, lambda c: see_all or _teaches(c), _teaches)
+    return jsonify({"ok": True, "classes": rows})
 
 
 @vessel_bp.route("/api/attendance-sheet/self", methods=["GET"])

@@ -20,13 +20,14 @@ from vessel_engine.modules.class_tracker.session_dates import NOT_A_SESSION, is_
 from vessel_engine.routes import vessel_bp
 from vessel_engine.routes._helpers import _actor
 from vessel_engine.db import log_action
+from vessel_engine.staff_roles import is_admin
 from vessel_engine.vessel_clock import vessel_today
 
 
 def _my_class_ids():
-    """None = all classes (Stage Manager / owner); a set of ids for a teacher."""
+    """None = all classes (admin staff / owner); a set of ids for a teacher."""
     identity = g.current_identity or {}
-    if identity.get('is_owner') or (identity.get('identity_type') or '').lower() == 'stage_manager':
+    if is_admin(identity):
         return None
     from vessel_engine.db import get_classes
     return {c['id'] for c in get_classes(g.tenant) if _teacher_owns_class(c['id'])}

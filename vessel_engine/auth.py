@@ -4,6 +4,7 @@ Enforces active identity validation, vessel ownership checks, and finance access
 """
 import logging
 from functools import wraps
+from vessel_engine.staff_roles import is_admin
 from flask import session, g, redirect, url_for, request, abort
 from database import fetch_one
 from shared_backend.auth.permissions import is_kamisama
@@ -24,7 +25,7 @@ def require_vessel_auth(f):
     - Sets g.current_person (persons row)
     - Sets g.current_identity (identities row)
     - Sets g.original_identity_type (for renderer to detect role overrides)
-    - Applies vessel_active_role override if owner or stage_manager
+    - Applies vessel_active_role override if owner or admin staff (manager)
 
     Returns:
         Decorated function. Returns 401 JSON or login redirect if auth fails.
@@ -77,8 +78,7 @@ def require_vessel_auth(f):
         g.original_identity_type = identity.get('identity_type', '')
         active_role = session.get('vessel_active_role')
         # Apply session role override for owners AND stage managers (BigYes admins)
-        if active_role and (identity.get('is_owner')
-                            or identity.get('identity_type') == 'stage_manager'):
+        if active_role and is_admin(identity):
             identity['identity_type'] = active_role
             # Previewing a non-admin role: money (and other admin-only data) must be hidden
             # exactly as for a real teacher/student, even though the real account is the owner.
@@ -164,7 +164,7 @@ def require_finance_access(f):
 
 
 def require_sm_access(f):
-    """Restrict route access to vessel owners and stage managers.
+    """Restrict route access to vessel owners and admin staff (manager; stage_manager in theatre vessels).
 
     Stacks on require_vessel_auth. Added 2026-11-08 after a role-access audit
     found several mutating CRUD endpoints (/api/person/create, /api/class/create,
@@ -188,7 +188,7 @@ def require_sm_access(f):
     def decorated(*args, **kwargs):
         identity = g.current_identity
         original_type = getattr(g, 'original_identity_type', identity.get('identity_type'))
-        if not (identity.get('is_owner') or original_type == 'stage_manager'):
+        if not is_admin(identity, original_type):
             abort(403)
         return f(*args, **kwargs)
     return decorated

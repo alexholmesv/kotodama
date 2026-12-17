@@ -7,8 +7,9 @@ and Jinja2 filter registration (date_long, etc.).
 import os
 import json
 from datetime import date
-from jinja2 import FileSystemLoader, ChoiceLoader
-from flask import current_app, g
+from jinja2 import FileSystemLoader, ChoiceLoader, TemplateNotFound
+from flask import abort, current_app, g
+from vessel_engine.staff_roles import is_admin_type
 from database import fetch_one
 
 # ── Character Avatars ────────────────────────────────────────────────────────
@@ -78,6 +79,15 @@ def _get_vessel_supported_locales(slug: str) -> list:
     return sorted(locales)
 
 
+ARCHETYPE_TEMPLATES_KEY = 'archetype_templates'   # Runes: False = no archetype fallback pages
+
+
+def _uses_archetype_templates(tenant: dict) -> bool:
+    """False when the vessel's Runes switch off the archetype's shared templates (default: on)."""
+    from shared_backend.services.tenant_service import get_tenant_config
+    return get_tenant_config(tenant).get(ARCHETYPE_TEMPLATES_KEY, True) is not False
+
+
 def render_vessel_template(template_name: str, **context) -> str:
     """Render a Jinja2 template with vessel-aware loader priority and context injection.
 
@@ -116,6 +126,8 @@ def render_vessel_template(template_name: str, **context) -> str:
         os.path.join(root, 'templates_forge', archetype, 'templates'),
         os.path.join(root, 'templates_forge', 'base', 'templates'),
     ]
+    if not _uses_archetype_templates(g.tenant):   # the vessel ports its own pages (DojoDesk)
+        candidates.pop(1)
     loaders = [FileSystemLoader(p) for p in candidates if os.path.isdir(p)]
 
     if not loaders:
@@ -232,6 +244,9 @@ def render_vessel_template(template_name: str, **context) -> str:
     context.setdefault('current_person', person)
     context.setdefault('current_identity', identity)
     context.setdefault('nd_mode', is_nd_mode(person))
+    if identity and _feature_enabled(g.tenant, 'multi_branch'):
+        from vessel_engine.modules.multi_branch.web import branch_context
+        context.setdefault('branch_context', branch_context())
 
     # ── User identity defaults ──────────────────────────────────────────────
     full_name = (person['full_name'] if person else '') or ''
@@ -274,13 +289,13 @@ def render_vessel_template(template_name: str, **context) -> str:
     # The original identity type (before any view-switch override) lets us keep
     # scene-switcher visible when an SM is previewing teacher/student view.
     original_type = getattr(g, 'original_identity_type', active_role)
-    is_sm_admin = is_owner or original_type == 'stage_manager'
+    is_sm_admin = is_owner or is_admin_type(original_type)
     context.setdefault('current_user_identity', active_role)
     context.setdefault('current_role', active_role)
     context.setdefault('is_owner', is_owner)
-    context.setdefault('is_stage_manager', active_role == 'stage_manager')
+    context.setdefault('is_stage_manager', is_admin_type(active_role))
     # Owners and stage managers can switch views; preserve that flag while previewing
-    context.setdefault('is_sm_user', active_role == 'stage_manager' or is_sm_admin)
+    context.setdefault('is_sm_user', is_admin_type(active_role) or is_sm_admin)
     # What the CURRENT view should show. is_sm_user stays true while an owner/SM previews
     # teacher/student (so the switcher keeps working); view_as_sm follows the previewed role,
     # so menus and buttons match exactly what that user type sees.
@@ -408,4 +423,10 @@ def render_vessel_template(template_name: str, **context) -> str:
     context.setdefault('char_avatars_json', json.dumps(CHAR_AVATARS))
     context.setdefault('char_avatars', CHAR_AVATARS)
 
-    return env.get_template(template_name).render(**context)
+    try:
+        template = env.get_template(template_name)
+    except TemplateNotFound as missing:   # this vessel type has no such page: not found, not a crash
+        if missing.name != template_name:
+            raise
+        abort(404)
+    return template.render(**context)

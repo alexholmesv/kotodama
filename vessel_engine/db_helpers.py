@@ -6,6 +6,7 @@ All parameter bindings use positional ? placeholders exclusively.
 import uuid
 from datetime import datetime, timedelta, timezone
 from database import get_tenant_db, fetch_one, fetch_all, execute
+from vessel_engine.staff_roles import is_admin_type
 
 
 def _db(tenant: dict):
@@ -869,7 +870,7 @@ def get_clients_as_users(tenant: dict, include_inactive: bool = False) -> list[d
         )
         identity = row.get('identity') or 'student'
         role_type = row.get('role_type') or 'Patron'
-        if identity == 'stage_manager':
+        if is_admin_type(identity):
             level, team = 'SM', 'Admin'
         elif identity == 'teacher':
             level, team = 'INST', 'Teacher'
@@ -2584,7 +2585,7 @@ def get_students_for_messaging(
         if r['email'] in _hidden:
             continue
         person = {'email': r['email'], 'name': r['full_name'], 'identity': r['identity']}
-        if r['identity'] in ('teacher', 'stage_manager'):
+        if r['identity'] == 'teacher' or is_admin_type(r['identity']):
             teachers.append(person)
         else:
             # If classmate filtering is active, only include students who share a class

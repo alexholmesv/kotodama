@@ -26,6 +26,18 @@ def get_code(tenant: dict, class_id: str, day: str):
     return row["code"] if row else None
 
 
+def codes_used_since(tenant: dict, since_day: str) -> list[dict]:
+    """Every code handed out for a session on or after `since_day` (any class): code, last_day."""
+    return fetch_all(f"SELECT code, MAX(session_date) AS last_day FROM {_p(tenant)}_checkin_codes "
+                     f"WHERE session_date >= ? GROUP BY code", (since_day,), db=_db(tenant))
+
+
+def last_use_of_all(tenant: dict) -> dict:
+    """{code: last session_date} over the whole table (fallback when every word was used recently)."""
+    return {r["code"]: r["last_day"] for r in fetch_all(
+        f"SELECT code, MAX(session_date) AS last_day FROM {_p(tenant)}_checkin_codes GROUP BY code", db=_db(tenant))}
+
+
 def put_code(tenant: dict, class_id: str, day: str, code: str) -> str:
     """Store the code unless one exists already (two teachers opening the page get the same code); return the winner."""
     execute(f"INSERT OR IGNORE INTO {_p(tenant)}_checkin_codes (class_id, session_date, code) VALUES (?, ?, ?)",

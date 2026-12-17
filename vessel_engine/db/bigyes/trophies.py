@@ -11,6 +11,7 @@ from database import fetch_one, fetch_all, execute
 from vessel_engine.db._helpers import _db, _p, _table_exists
 from vessel_engine.db.schedule import _ensure_terms_schema
 from vessel_engine.db.comms import send_inbox_message
+from vessel_engine.staff_roles import is_admin_type
 from vessel_engine.db.bigyes.challenges import _ensure_challenge_schema
 
 
@@ -504,7 +505,7 @@ def get_students_for_messaging(tenant: dict, current_email: str,
         if r['email'] in _hidden:
             continue
         person = {'email': r['email'], 'name': r['full_name'], 'identity': r['identity']}
-        if r['identity'] in ('teacher', 'stage_manager'):
+        if r['identity'] == 'teacher' or is_admin_type(r['identity']):
             teachers.append(person)
         else:
             if classmate_ids is not None and r['id'] not in classmate_ids:

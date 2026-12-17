@@ -43,21 +43,22 @@ from vessel_engine.modules.class_tracker.db import (
 from vessel_engine.renderer import render_vessel_template
 from vessel_engine.routes import vessel_bp
 from vessel_engine.routes._helpers import _actor
+from vessel_engine.staff_roles import is_admin, is_admin_type
 
 
 def _is_staff() -> bool:
-    """True if the current identity is teacher/stage_manager/owner."""
+    """True if the current identity is teacher, admin staff or owner."""
     identity = g.current_identity or {}
     if identity.get('is_owner'):
         return True
-    return (identity.get('identity_type') or '').strip().lower() in ('teacher', 'stage_manager')
+    return (identity.get('identity_type') or '').strip().lower() == 'teacher' or is_admin_type(identity.get('identity_type'))
 
 
 def _teacher_owns_class(class_id: str) -> bool:
     """True if the current teacher is the instructor for class_id (staff
-    other than plain teachers — stage_manager/owner — are unrestricted)."""
+    other than plain teachers — admin staff and owners — are unrestricted)."""
     identity = g.current_identity or {}
-    if identity.get('is_owner') or (identity.get('identity_type') or '').lower() == 'stage_manager':
+    if is_admin(identity):
         return True
     if (identity.get('identity_type') or '').lower() != 'teacher':
         return False
@@ -272,7 +273,7 @@ def class_reports():
         abort(403)
 
     identity = g.current_identity or {}
-    is_unrestricted = identity.get('is_owner') or (identity.get('identity_type') or '').lower() == 'stage_manager'
+    is_unrestricted = is_admin(identity)
     teacher_name = (g.current_person.get('full_name') or '').strip().lower()
 
     all_classes = get_classes(g.tenant, include_inactive=True)

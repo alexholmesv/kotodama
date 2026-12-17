@@ -56,10 +56,98 @@ def test_window_is_15_min_before_start_to_15_after_a_two_hour_class():
     assert svc.window("", DAY) is None and svc.window("later", DAY) is None
 
 
-def test_code_is_four_digits_and_stable_all_day(world):
+WORDS = ("YES AND", "CALLBACK", "FREEZE TAG", "SPOTLIGHT", "ENCORE")
+
+
+def _ship_words(tenant, words=WORDS):
+    """Write the vessel's word file where `svc.vessel_words` looks for it (the words belong to the vessel)."""
+    import json
+    import os
+    from flask import current_app
+    folder = os.path.join(current_app.root_path, current_app.config.get("INSTANCES_DIR", "instances"),
+                          tenant.get("vessel_slug") or tenant.get("slug"))
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, "checkin_words.json"), "w", encoding="utf-8") as fh:
+        json.dump({"words": list(words)}, fh)
+
+
+def test_vessel_without_a_word_list_gets_4_digits(world):
     tenant, class_id, *_ = world
     c = code(tenant, class_id)
     assert len(c) == 4 and c.isdigit() and code(tenant, class_id) == c
+
+
+def test_code_is_a_word_from_the_vessel_list_and_stable_all_day(world):
+    tenant, class_id, *_ = world
+    _ship_words(tenant)
+    c = code(tenant, class_id)
+    assert c in WORDS and code(tenant, class_id) == c
+
+
+def test_typed_word_ignores_case_spaces_and_hyphens(world):
+    tenant, class_id, student, _ = world
+    from vessel_engine.modules.self_checkin import db as cdb
+    cdb.put_code(tenant, class_id, DAY, "YES AND")
+    s = student()
+    assert svc.check_in(tenant, s, class_id, "  yes-and ", now=at(19, 20))["class_id"] == class_id
+    assert svc.normalize("Yes And!") == svc.normalize("yesand") == "YESAND"
+
+
+def _seed_used(tenant, words, day):
+    from vessel_engine.db import _db, _p
+    db = _db(tenant)
+    for i, w in enumerate(words):
+        db.execute(f"INSERT INTO {_p(tenant)}_checkin_codes (class_id, session_date, code) VALUES (?, ?, ?)",
+                   (f"old-{i}", day, w))
+    db.commit()
+
+
+def test_a_word_is_not_reused_within_six_months_school_wide(world):
+    tenant, class_id, *_ = world
+    _ship_words(tenant)
+    _seed_used(tenant, WORDS[1:], "2026-06-01")          # 162 days before DAY: every word but the first is taken
+    assert code(tenant, class_id) == WORDS[0]
+
+
+def test_a_word_comes_back_after_six_months(world):
+    tenant, class_id, *_ = world
+    _ship_words(tenant)
+    _seed_used(tenant, WORDS[1:], "2026-05-01")          # 193 days before DAY: all free again
+    _seed_used(tenant, [WORDS[0]], "2026-11-03")         # ...except the first, used last week
+    assert code(tenant, class_id) != WORDS[0]
+
+
+def test_when_every_word_was_used_recently_the_oldest_comes_back(world):
+    tenant, class_id, *_ = world
+    _ship_words(tenant)
+    _seed_used(tenant, WORDS[:-1], "2026-11-01")
+    _seed_used(tenant, [WORDS[-1]], "2026-09-01")
+    assert code(tenant, class_id) == WORDS[-1]
+
+
+@pytest.mark.parametrize("hh,mm,state", [(18, 29, "later"), (18, 30, "staff_only"), (19, 14, "staff_only"),
+                                         (19, 15, "open"), (21, 45, "open"), (21, 46, None)])
+def test_staff_see_the_code_from_an_hour_before_until_check_in_closes(world, hh, mm, state):
+    tenant, class_id, *_ = world
+    rows = svc.staff_codes(tenant, lambda c: True, lambda c: False, now=at(hh, mm))
+    if state is None:
+        assert rows == []
+        return
+    (row,) = rows
+    assert row["state"] == state and row["shows_at"].startswith("2026-11-10T18:30")
+    assert (row["code"] is None) == (state == "later")
+    if row["code"]:
+        assert row["code"] == code(tenant, class_id)
+
+
+def test_staff_codes_filter_by_visibility_and_list_own_classes_first(world):
+    from vessel_engine.db import create_class
+    tenant, class_id, *_ = world
+    other = create_class(tenant, name="Tuesday Short Form", schedule_day="Tuesday", schedule_time="19:00")
+    rows = svc.staff_codes(tenant, lambda c: True, lambda c: c["id"] == class_id, now=at(18, 45))
+    assert [(r["class_id"], r["mine"]) for r in rows] == [(class_id, True), (other, False)]
+    assert rows[0]["code"] != rows[1]["code"]
+    assert svc.staff_codes(tenant, lambda c: c["id"] == other, lambda c: False, now=at(18, 45))[0]["class_id"] == other
 
 
 def test_check_in_marks_present_with_the_usual_point_and_flags_it(world):
@@ -225,4 +313,5 @@ def test_module_off_means_no_front_row_but_check_in_still_works(world, monkeypat
 
 def test_routes_are_registered(flask_app):
     rules = {r.rule for r in flask_app.url_map.iter_rules()}
-    assert {"/api/my/checkin", "/api/class/<class_id>/checkin-code", "/api/attendance-sheet/self"} <= rules
+    assert {"/api/my/checkin", "/api/class/<class_id>/checkin-code", "/api/attendance-sheet/self",
+            "/api/checkin-codes/today"} <= rules

@@ -2,10 +2,11 @@
 import uuid
 
 from vessel_engine.db._helpers import _db, _p
+from vessel_engine.staff_roles import ROSTER_TYPES
 from vessel_engine.db.roster import get_clients_as_users
 
 # Who can be put into a class (the same people the Classes page offers).
-ENROLLABLE_IDENTITIES = ('student', 'teacher', 'stage_manager')
+ENROLLABLE_IDENTITIES = ROSTER_TYPES
 
 
 # ── Reads ────────────────────────────────────────────────────

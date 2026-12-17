@@ -5,17 +5,18 @@ import vessel_engine.modules._registry as registry
 from vessel_engine.modules.showcases.config import MODULE_ID
 from vessel_engine.modules.showcases.db import find_unit_for_day, get_has_showcases
 from vessel_engine.modules.showcases.overview import unit_overview
+from vessel_engine.staff_roles import is_admin
 
 STUDENT_KEYS = ("attended", "required", "to_go", "status", "overridden", "signed_up")
 
 
 def _can_override() -> bool:
-    """Owner or stage manager, and not while previewing a teacher/student view (same rule as finances)."""
+    """Owner or admin staff, and not while previewing a teacher/student view (same rule as finances)."""
     identity = g.current_identity or {}
     if identity.get("previewing"):
         return False
     original = getattr(g, "original_identity_type", identity.get("identity_type"))
-    return bool(identity.get("is_owner")) or original == "stage_manager"
+    return is_admin(identity, original)
 
 
 def class_showcase_summary(tenant: dict, class_id: str, day: str, today: str | None = None) -> dict | None:

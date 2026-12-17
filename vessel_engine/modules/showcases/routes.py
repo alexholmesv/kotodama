@@ -29,8 +29,9 @@ from vessel_engine.modules.showcases.progress import describe_unit
 from vessel_engine.modules.showcases.validation import ShowcaseNotFoundError, ShowcaseUnitError
 from vessel_engine.routes import vessel_bp
 from vessel_engine.routes._helpers import _actor
+from vessel_engine.staff_roles import ADMIN_TYPES
 
-STAFF_IDENTITIES = ("teacher", "stage_manager")
+STAFF_IDENTITIES = frozenset({"teacher"}) | ADMIN_TYPES
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
