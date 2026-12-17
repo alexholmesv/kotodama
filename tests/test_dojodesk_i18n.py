@@ -27,11 +27,13 @@ def test_every_template_string_has_spanish_and_catalan():
     assert build.missing_translations() == []
     for msgid, pair in {**catalog.TEMPLATE_STRINGS, **catalog.ENGINE_MESSAGES}.items():
         assert len(pair) == 2 and all(text.strip() for text in pair), msgid
+    for msgid, triple in catalog.DOJO_VOICE.items():
+        assert len(triple) == 3 and all(text.strip() for text in triple), msgid
 
 
 def test_compiled_catalogs_are_up_to_date():
     """Run scripts/i18n/build_dojodesk_catalogs.py after changing a template or the catalog."""
-    for locale in catalog.LOCALES:
+    for locale in build.ALL_LOCALES:
         with open(VESSEL / 'translations' / locale / 'LC_MESSAGES' / 'messages.mo', 'rb') as handle:
             compiled = {m.id: m.string for m in read_mo(handle) if m.id}
         expected = {m.id: m.string for m in build.build_catalog(locale) if m.id}
@@ -44,8 +46,18 @@ def test_engine_messages_still_exist_in_the_engine():
     source = ((ROOT / 'vessel_engine' / 'routes' / 'auth.py').read_text(encoding='utf-8')
               + (ROOT / 'vessel_engine' / 'password_policy.py').read_text(encoding='utf-8')
               .replace('{MIN_LENGTH}', str(MIN_LENGTH)))
-    for msgid in catalog.ENGINE_MESSAGES:
+    for msgid in {**catalog.ENGINE_MESSAGES, **catalog.DOJO_VOICE}:
         assert msgid in source, msgid
+
+
+def test_password_messages_speak_karate_not_theatre():
+    """DojoDesk rewords the engine's theatre jokes in every language, English included."""
+    english = build.catalog_entries('en')
+    for msgid in catalog.DOJO_VOICE:
+        assert english[msgid] != msgid
+        for locale in build.ALL_LOCALES:
+            text = build.catalog_entries(locale)[msgid].lower()
+            assert 'ensemble' not in text and 'house password' not in text
 
 
 def test_language_switcher_is_on():

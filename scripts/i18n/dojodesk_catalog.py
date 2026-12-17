@@ -89,13 +89,26 @@ ENGINE_MESSAGES = {
         'Este enlace no es válido o ha caducado. Pide uno nuevo.',
         'Aquest enllaç no és vàlid o ha caducat. Demana-ne un de nou.'),
     'Passwords do not match.': ('Las contraseñas no coinciden.', 'Les contrasenyes no coincideixen.'),
-    'Password must be at least 8 characters.': ('La contraseña debe tener al menos 8 caracteres.',
-                                                'La contrasenya ha de tenir com a mínim 8 caràcters.'),
-    'Password must mix letters and numbers, like a good ensemble.': (
-        'La contraseña debe combinar letras y números.', 'La contrasenya ha de combinar lletres i números.'),
-    'That is the house password, and everyone knows it. Pick one only you know.': (
-        'Esa es la contraseña por defecto y todo el mundo la conoce. Elige una que solo sepas tú.',
-        "Aquesta és la contrasenya per defecte i tothom la coneix. Tria'n una que només sàpigues tu."),
 }
 
-LOCALES = ('es', 'ca')
+# Engine messages DojoDesk rewords in its own karate voice, English included (Alex, 2026-12-17:
+# "make it karate English and Spanish"). msgid -> (English, Spanish, Catalan). The engine's own
+# wording (theatre jokes) stays for the theatre vessels; DojoDesk's English catalog replaces it.
+DOJO_VOICE = {
+    'Password must be at least 8 characters.': (
+        'Password must be at least 8 characters. There are no shortcuts in the dojo.',
+        'La contraseña debe tener al menos 8 caracteres. En el dojo no hay atajos.',
+        'La contrasenya ha de tenir com a mínim 8 caràcters. Al dojo no hi ha dreceres.'),
+    'Password must mix letters and numbers, like a good ensemble.': (
+        'Password must mix letters and numbers, like kihon and kata.',
+        'La contraseña debe combinar letras y números, como el kihon y el kata.',
+        'La contrasenya ha de combinar lletres i números, com el kihon i el kata.'),
+    'That is the house password, and everyone knows it. Pick one only you know.': (
+        "That is the dojo's default password, and even the white belts know it. Pick one only you know.",
+        'Esa es la contraseña por defecto del dojo y hasta los cinturones blancos la conocen. '
+        'Elige una que solo sepas tú.',
+        'Aquesta és la contrasenya per defecte del dojo i fins i tot els cinturons blancs la coneixen. '
+        "Tria'n una que només sàpigues tu."),
+}
+
+LOCALES = ('es', 'ca')          # full catalogs; English needs only DOJO_VOICE

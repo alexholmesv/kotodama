@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Write DojoDesk's Spanish and Catalan catalogs (.po + .mo) from scripts/i18n/dojodesk_catalog.py.
+"""Write DojoDesk's catalogs (.po + .mo) from scripts/i18n/dojodesk_catalog.py.
 
-Reads every _() string in instances/dojodesk/templates, adds the engine messages the templates
-translate at runtime, and writes instances/dojodesk/translations/<es|ca>/LC_MESSAGES/messages.{po,mo}.
+Spanish and Catalan: every _() string in instances/dojodesk/templates plus the engine messages the
+templates translate at runtime. English: only the engine messages DojoDesk rewords (DOJO_VOICE).
+Writes instances/dojodesk/translations/<en|es|ca>/LC_MESSAGES/messages.{po,mo}.
 Strings without a translation are listed and the script exits 1 (nothing is written).
 Restart the server afterwards to load the new .mo files.
 
@@ -19,7 +20,9 @@ from babel.messages.pofile import write_po
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from dojodesk_catalog import ENGINE_MESSAGES, LOCALES, TEMPLATE_STRINGS  # noqa: E402
+from dojodesk_catalog import DOJO_VOICE, ENGINE_MESSAGES, LOCALES, TEMPLATE_STRINGS  # noqa: E402
+
+ALL_LOCALES = ('en',) + LOCALES
 
 VESSEL = ROOT / 'instances' / 'dojodesk'
 
@@ -38,19 +41,27 @@ def missing_translations() -> list:
     return sorted(template_msgids() - TEMPLATE_STRINGS.keys())
 
 
+def catalog_entries(locale: str) -> dict:
+    """msgid -> translation for one locale ('en' holds only DojoDesk's rewordings)."""
+    column = ALL_LOCALES.index(locale)
+    entries = {msgid: texts[column] for msgid, texts in DOJO_VOICE.items()}
+    if locale == 'en':
+        return entries
+    plain = {msgid: TEMPLATE_STRINGS[msgid] for msgid in template_msgids()} | ENGINE_MESSAGES
+    return {msgid: texts[column - 1] for msgid, texts in plain.items()} | entries
+
+
 def build_catalog(locale: str) -> Catalog:
-    """A catalog for one locale holding the template strings in use plus the engine messages."""
-    column = LOCALES.index(locale)
+    """A Babel catalog for one locale."""
     catalog = Catalog(locale=locale, project='DojoDesk', charset='utf-8')
-    wanted = {msgid: TEMPLATE_STRINGS[msgid] for msgid in template_msgids()} | ENGINE_MESSAGES
-    for msgid in sorted(wanted):
-        catalog.add(msgid, wanted[msgid][column])
+    for msgid, text in sorted(catalog_entries(locale).items()):
+        catalog.add(msgid, text)
     return catalog
 
 
 def write_catalogs() -> None:
     """Write .po and .mo for every DojoDesk locale."""
-    for locale in LOCALES:
+    for locale in ALL_LOCALES:
         folder = VESSEL / 'translations' / locale / 'LC_MESSAGES'
         folder.mkdir(parents=True, exist_ok=True)
         catalog = build_catalog(locale)
