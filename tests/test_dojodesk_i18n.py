@@ -64,3 +64,11 @@ def test_password_messages_speak_karate_not_theatre():
 
 def test_language_switcher_is_on():
     assert json.loads((VESSEL / 'config.json').read_text(encoding='utf-8'))['allow_multilang'] is True
+
+
+def test_date_picker_follows_the_page_language():
+    """Calendar month and day names in Spanish and Catalan (flatpickr calls Catalan "cat")."""
+    base = (VESSEL / 'templates' / 'base.html').read_text(encoding='utf-8')
+    pickers = (VESSEL / 'static' / 'js' / 'dojodesk-pickers.js').read_text(encoding='utf-8')
+    assert "{'es': 'es', 'ca': 'cat'}" in base and 'flatpickr/dist/l10n/' in base
+    assert "{ es: 'es', ca: 'cat' }" in pickers and 'flatpickr.localize' in pickers
