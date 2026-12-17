@@ -128,6 +128,18 @@ def _write_familiar_readme(folder_path: str, slug: str, familiar_name: str, proj
         f.write(content)
 
 
+def _own_repo_env() -> dict:
+    """The environment for git commands that must act on the Familiar's own new repo, nowhere else.
+
+    Inside a git hook (e.g. the pre-push hook that runs the test suite), git exports GIT_DIR and friends
+    pointing at the Kotodama repo. Without removing them, `git init` here re-initialises THAT repo
+    (from a worktree it sets core.bare = true and breaks every checkout; seen 2026-12-17) and
+    `git add` / `git commit` would write into it. Author/committer identity is kept.
+    """
+    keep = ('GIT_AUTHOR_', 'GIT_COMMITTER_')
+    return {k: v for k, v in os.environ.items() if not k.startswith('GIT_') or k.startswith(keep)}
+
+
 def _create_familiar_folder(slug: str, familiar_name: str, project_name: str) -> str:
     """Create familiars/<slug>/ with a placeholder index.html, README, and a plain git repo.
 
@@ -154,12 +166,13 @@ def _create_familiar_folder(slug: str, familiar_name: str, project_name: str) ->
 
     _write_familiar_readme(folder_path, slug, familiar_name, project_name)
 
+    env = _own_repo_env()
     try:
-        subprocess.run(['git', 'init'], cwd=folder_path, capture_output=True, check=True)
-        subprocess.run(['git', 'add', '-A'], cwd=folder_path, capture_output=True, check=True)
+        subprocess.run(['git', 'init'], cwd=folder_path, capture_output=True, check=True, env=env)
+        subprocess.run(['git', 'add', '-A'], cwd=folder_path, capture_output=True, check=True, env=env)
         subprocess.run(
             ['git', 'commit', '-m', f'Initial Familiar scaffold: {slug}'],
-            cwd=folder_path, capture_output=True, check=True,
+            cwd=folder_path, capture_output=True, check=True, env=env,
         )
     except (subprocess.CalledProcessError, FileNotFoundError) as exc:
         print(f"[familiar_service] WARNING: git init failed for '{slug}' ({exc}). Skipping.")
