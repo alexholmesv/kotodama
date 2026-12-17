@@ -10,6 +10,9 @@ from babel.messages.mofile import read_mo
 
 ROOT = Path(__file__).resolve().parent.parent
 VESSEL = ROOT / 'instances' / 'dojodesk'
+# Engine files whose messages DojoDesk pages show (see ENGINE_MESSAGES in the catalog).
+ENGINE_SOURCES = ('routes/auth.py', 'password_policy.py', 'dojo_profile.py', 'db/member_profile.py',
+                  'own_password.py')
 
 
 def _load(name):
@@ -43,9 +46,8 @@ def test_compiled_catalogs_are_up_to_date():
 def test_engine_messages_still_exist_in_the_engine():
     """The templates translate these at runtime: a reworded engine message would stay English."""
     from vessel_engine.password_policy import MIN_LENGTH
-    source = ((ROOT / 'vessel_engine' / 'routes' / 'auth.py').read_text(encoding='utf-8')
-              + (ROOT / 'vessel_engine' / 'password_policy.py').read_text(encoding='utf-8')
-              .replace('{MIN_LENGTH}', str(MIN_LENGTH)))
+    source = ''.join((ROOT / 'vessel_engine' / path).read_text(encoding='utf-8') for path in ENGINE_SOURCES)
+    source = source.replace('{MIN_LENGTH}', str(MIN_LENGTH))
     for msgid in {**catalog.ENGINE_MESSAGES, **catalog.DOJO_VOICE}:
         assert msgid in source, msgid
 

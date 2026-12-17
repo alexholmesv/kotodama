@@ -64,17 +64,29 @@ def belt_distribution(tenant: dict, branch: dict | None) -> list[dict]:
     return rows
 
 
-def dashboard_context(tenant: dict, branch: dict | None, client_id: str) -> dict:
-    """Everything the dojo dashboard template reads."""
+def member_grade(tenant: dict, client_id: str) -> dict | None:
+    """The member's current grade (see _grade), or None."""
+    if not client_id:
+        return None
+    ranks = {r["id"]: r for r in get_belt_ranks(tenant)}
+    promo = _latest_promotions(tenant).get(client_id)
+    return _grade(ranks.get((promo or {}).get("to_belt")), promo)
+
+
+def viewer_role() -> tuple[str, bool]:
+    """(role name for the badge, is staff) for the signed-in person."""
     identity = getattr(g, "current_identity", None) or {}
     staff = is_admin(identity, getattr(g, "original_identity_type", None))
-    ranks = {r["id"]: r for r in get_belt_ranks(tenant)}
-    promo = _latest_promotions(tenant).get(client_id) if client_id else None
-    role = "owner" if identity.get("is_owner") else (identity.get("identity_type") or "student")
+    return ("owner" if identity.get("is_owner") else (identity.get("identity_type") or "student")), staff
+
+
+def dashboard_context(tenant: dict, branch: dict | None, client_id: str) -> dict:
+    """Everything the dojo dashboard template reads."""
+    role, staff = viewer_role()
     return {
         "dd_role": role,
         "dd_is_staff": staff,
-        "dd_grade": _grade(ranks.get((promo or {}).get("to_belt")), promo),
+        "dd_grade": member_grade(tenant, client_id),
         "belt_distribution": belt_distribution(tenant, branch) if staff else [],
         "student_finance": None,      # 22.6 monthly fees
         "finance_data": None,         # 22.6 finances

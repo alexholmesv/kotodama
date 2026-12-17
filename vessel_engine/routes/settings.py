@@ -362,6 +362,9 @@ def backstage_activity_log():
 @require_vessel_auth
 def profile():
     """Render the current user's profile page."""
+    if g.tenant.get('elemental_affinity') == 'dojo':
+        from vessel_engine.dojo_profile import render_profile
+        return render_profile()
     from vessel_engine.db import _p, _db, _check_and_award_trophies
 
     person = g.current_person
@@ -582,10 +585,23 @@ def settings():
     return render_vessel_template('settings.html', active_page='settings')
 
 
-@vessel_bp.route('/profile/edit')
+@vessel_bp.route('/profile/edit', methods=['GET', 'POST'])
 @require_vessel_auth
 def profile_edit():
-    """Profile editing — redirect to settings page (universal handler)."""
+    """Profile editing: a dojo vessel's own form; elsewhere the settings page (universal handler)."""
+    if g.tenant.get('elemental_affinity') == 'dojo':
+        from vessel_engine.dojo_profile import profile_edit as dojo_profile_edit
+        return dojo_profile_edit()
+    return redirect(url_for('vessel.settings'))
+
+
+@vessel_bp.route('/profile/password', methods=['GET', 'POST'])
+@require_vessel_auth
+def profile_password():
+    """Change password: a dojo vessel's own form; elsewhere the settings page handles it."""
+    if g.tenant.get('elemental_affinity') == 'dojo':
+        from vessel_engine.dojo_profile import change_password
+        return change_password()
     return redirect(url_for('vessel.settings'))
 
 
@@ -739,38 +755,17 @@ def api_profile_change_password():
         JSON {ok: false, error: "..."} on validation failure.
     """
     data = request.get_json(silent=True) or {}
-    current_pw = data.get('current_password') or data.get('current') or ''
-    new_pw = (data.get('new_password') or data.get('new') or '').strip()
-
-    if not current_pw or not new_pw:
-        return jsonify({"ok": False, "error": "Both current and new password are required."}), 400
-    problem = check_new_password(new_pw)
+    from vessel_engine.own_password import change_own_password
+    problem = change_own_password(
+        g.tenant, g.current_person,
+        data.get('current_password') or data.get('current') or '',
+        data.get('new_password') or data.get('new') or '',
+    )
     if problem:
-        return jsonify({"ok": False, "code": problem[0], "error": problem[1]}), 400
-
-    person = g.current_person
-    if not bcrypt.checkpw(current_pw.encode(), person['password_hash'].encode()):
-        return jsonify({"ok": False, "error": "Current password is incorrect."}), 400
-
-    new_hash = bcrypt.hashpw(new_pw.encode(), bcrypt.gensalt(rounds=12)).decode()
-
-    from database import open_platform_db
-    db = open_platform_db()
-    db.execute("UPDATE persons SET password_hash = ? WHERE id = ?", (new_hash, person['id']))
-    db.commit()
-    db.close()
-
-    # A real password was just chosen (policy-checked above), so a pending forced-change
-    # flag is satisfied; otherwise the blocking modal would linger until next login.
-    from vessel_engine.db import _p, _db as _vdb, execute as _vexec
-    try:
-        _vexec(
-            f"UPDATE {_p(g.tenant)}_clients SET must_change_password = 0 WHERE email = ?",
-            (person['email'],), db=_vdb(g.tenant)
-        )
-    except Exception:
-        pass
-
+        body = {"ok": False, "error": problem[1]}
+        if problem[0] not in ('missing', 'wrong_current'):
+            body["code"] = problem[0]
+        return jsonify(body), 400
     return jsonify({"ok": True})
 
 
