@@ -1,14 +1,16 @@
-"""Self check-in rules: the window, the class code (an improv word), and the check-in itself."""
+"""Self check-in rules: the window, the class code, and the check-in itself."""
+import json
+import os
 import re
 import secrets
 from datetime import date, datetime, timedelta
+from functools import lru_cache
 from zoneinfo import ZoneInfo
 
 from database import fetch_all, fetch_one
 from vessel_engine.db._helpers import _db, _p
 from vessel_engine.modules.self_checkin import config as cfg
 from vessel_engine.modules.self_checkin import db as cdb
-from vessel_engine.modules.self_checkin.words import WORDS
 
 # Refusal codes (the UI turns each into improv-voice copy).
 NOT_AVAILABLE, NO_SESSION, TOO_EARLY, TOO_LATE = "not_available", "no_session_today", "too_early", "too_late"
@@ -51,22 +53,44 @@ def normalize(code: str | None) -> str:
     return re.sub(r"[^A-Z0-9]", "", (code or "").upper())
 
 
-def _fresh_word(tenant: dict, day: str) -> str:
-    """A random improv word not handed out (to any class) within NO_REPEAT_DAYS of `day`. If every word was used
-    that recently, the one whose last use is oldest."""
+def vessel_words(tenant: dict) -> tuple[str, ...]:
+    """The vessel's own code words (`instances/<vessel>/checkin_words.json`, {"words": [...]}), or () when it ships
+    none. The words belong to the vessel, never to the engine (ImprovazApp: improv words)."""
+    from flask import current_app
+    slug = tenant.get("vessel_slug") or tenant.get("slug")
+    path = os.path.join(current_app.root_path, current_app.config.get("INSTANCES_DIR", "instances"), slug,
+                        cfg.WORDS_FILENAME)
+    if not os.path.isfile(path):
+        return ()
+    return _read_words(path, os.path.getmtime(path))
+
+
+@lru_cache(maxsize=16)
+def _read_words(path: str, _mtime: float) -> tuple[str, ...]:
+    """Parsed once per file version (the mtime is part of the cache key, so an edit is picked up)."""
+    with open(path, encoding="utf-8") as fh:
+        return tuple(w for w in json.load(fh).get("words", []) if normalize(w))
+
+
+def _fresh_code(tenant: dict, day: str) -> str:
+    """A random word from the vessel's list not handed out (to any class) within NO_REPEAT_DAYS of `day`; if every
+    word was used that recently, the one whose last use is oldest. A vessel without a list gets 4 random digits."""
+    words = vessel_words(tenant)
+    if not words:
+        return "".join(str(secrets.randbelow(10)) for _ in range(cfg.DIGITS))
     since = (date.fromisoformat(day) - timedelta(days=cfg.NO_REPEAT_DAYS)).isoformat()
     recent = {normalize(r["code"]) for r in cdb.codes_used_since(tenant, since)}
-    pool = [w for w in WORDS if normalize(w) not in recent]
+    pool = [w for w in words if normalize(w) not in recent]
     if pool:
         return secrets.choice(pool)
     last = {normalize(c): d for c, d in cdb.last_use_of_all(tenant).items()}
-    return min(WORDS, key=lambda w: last.get(normalize(w), ""))
+    return min(words, key=lambda w: last.get(normalize(w), ""))
 
 
 def get_or_create_code(tenant: dict, class_id: str, day: str) -> str:
-    """The improv word for this class day (made on first ask, then stable all day)."""
+    """The code for this class day (made on first ask, then stable all day)."""
     cdb.ensure_schema(tenant)
-    return cdb.get_code(tenant, class_id, day) or cdb.put_code(tenant, class_id, day, _fresh_word(tenant, day))
+    return cdb.get_code(tenant, class_id, day) or cdb.put_code(tenant, class_id, day, _fresh_code(tenant, day))
 
 
 def staff_codes(tenant: dict, visible, teaches, now: datetime | None = None) -> list[dict]:

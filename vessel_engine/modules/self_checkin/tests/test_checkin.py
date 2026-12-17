@@ -56,17 +56,32 @@ def test_window_is_15_min_before_start_to_15_after_a_two_hour_class():
     assert svc.window("", DAY) is None and svc.window("later", DAY) is None
 
 
-def test_code_is_an_improv_word_and_stable_all_day(world):
-    from vessel_engine.modules.self_checkin.words import WORDS
+WORDS = ("YES AND", "CALLBACK", "FREEZE TAG", "SPOTLIGHT", "ENCORE")
+
+
+def _ship_words(tenant, words=WORDS):
+    """Write the vessel's word file where `svc.vessel_words` looks for it (the words belong to the vessel)."""
+    import json
+    import os
+    from flask import current_app
+    folder = os.path.join(current_app.root_path, current_app.config.get("INSTANCES_DIR", "instances"),
+                          tenant.get("vessel_slug") or tenant.get("slug"))
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, "checkin_words.json"), "w", encoding="utf-8") as fh:
+        json.dump({"words": list(words)}, fh)
+
+
+def test_vessel_without_a_word_list_gets_4_digits(world):
     tenant, class_id, *_ = world
     c = code(tenant, class_id)
+    assert len(c) == 4 and c.isdigit() and code(tenant, class_id) == c
+
+
+def test_code_is_a_word_from_the_vessel_list_and_stable_all_day(world):
+    tenant, class_id, *_ = world
+    _ship_words(tenant)
+    c = code(tenant, class_id)
     assert c in WORDS and code(tenant, class_id) == c
-
-
-def test_word_list_has_no_duplicates_once_normalized():
-    from vessel_engine.modules.self_checkin.words import WORDS
-    keys = [svc.normalize(w) for w in WORDS]
-    assert all(keys) and len(keys) == len(set(keys)) and len(keys) >= 300
 
 
 def test_typed_word_ignores_case_spaces_and_hyphens(world):
@@ -88,23 +103,23 @@ def _seed_used(tenant, words, day):
 
 
 def test_a_word_is_not_reused_within_six_months_school_wide(world):
-    from vessel_engine.modules.self_checkin.words import WORDS
     tenant, class_id, *_ = world
+    _ship_words(tenant)
     _seed_used(tenant, WORDS[1:], "2026-06-01")          # 162 days before DAY: every word but the first is taken
     assert code(tenant, class_id) == WORDS[0]
 
 
 def test_a_word_comes_back_after_six_months(world):
-    from vessel_engine.modules.self_checkin.words import WORDS
     tenant, class_id, *_ = world
+    _ship_words(tenant)
     _seed_used(tenant, WORDS[1:], "2026-05-01")          # 193 days before DAY: all free again
     _seed_used(tenant, [WORDS[0]], "2026-11-03")         # ...except the first, used last week
     assert code(tenant, class_id) != WORDS[0]
 
 
 def test_when_every_word_was_used_recently_the_oldest_comes_back(world):
-    from vessel_engine.modules.self_checkin.words import WORDS
     tenant, class_id, *_ = world
+    _ship_words(tenant)
     _seed_used(tenant, WORDS[:-1], "2026-11-01")
     _seed_used(tenant, [WORDS[-1]], "2026-09-01")
     assert code(tenant, class_id) == WORDS[-1]

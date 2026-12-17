@@ -1,7 +1,7 @@
 """Self check-in endpoints (18.7). All gated by the self_checkin module.
 
   GET  /api/my/checkin                       student: today's classes whose check-in window is open now
-  POST /api/my/checkin   {class_id, code}    student: check in with the teacher's improv word (case-insensitive)
+  POST /api/my/checkin   {class_id, code}    student: check in with the teacher's code (case-insensitive)
   GET  /api/class/<id>/checkin-code          teacher of that class / stage manager / owner: today's code + window
   GET  /api/checkin-codes/today              staff dashboard: today's classes, each code from 1 hour before the start
                                              until check-in closes (teachers: their classes; stage managers/owners: all)
@@ -82,8 +82,8 @@ def api_class_checkin_code(class_id):
 
 
 def _teaches(cls: dict) -> bool:
-    """True when the signed-in person is the class's instructor, by name. ImprovazApp's KamiSama (the demo owner)
-    is a super user who sees every class but teaches none (Alex, 2026-12-16), so it never gets "YOUR CLASS"."""
+    """True when the signed-in person is the class's instructor, by name. A vessel's demo owner (super user) sees
+    every class but teaches none (Alex, 2026-12-16), so it never gets "YOUR CLASS"."""
     from vessel_engine.test_accounts import is_demo_owner
     person = g.current_person or {}
     if is_demo_owner(person, g.current_identity):
