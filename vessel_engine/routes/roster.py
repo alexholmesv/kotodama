@@ -623,39 +623,23 @@ def api_person_update_details():
     if 'bio' in data:
         fields['bio'] = (data['bio'] or '').strip()
 
-    new_email = None
+    if fields:
+        update_client_extended(g.tenant, user_id, **fields)
+
     if 'email' in data and caller_is_sa:
-        new_email = (data['email'] or '').strip().lower()
-        if not new_email:
+        # One shared path for every email change (vessel_engine/email_change.py). The old inline code read the
+        # "old" email after overwriting it, so the sign-in address never changed (fixed 2026-12-17).
+        from vessel_engine import email_change as ec
+        current = ec.client_email(g.tenant, user_id)
+        wanted = (data['email'] or '').strip().lower()
+        if not wanted:
             return jsonify({"ok": False, "error": "email cannot be empty"}), 400
-        fields['email'] = new_email
-
-    update_client_extended(g.tenant, user_id, **fields)
-
-    if new_email:
-        from vessel_engine.db import _p, _db
-        p_prefix, vdb = _p(g.tenant), _db(g.tenant)
-        old_email_row = fetch_one(
-            f"SELECT email FROM {p_prefix}_clients WHERE id = ?", (user_id,), db=vdb
-        )
-        old_email    = (old_email_row['email'] if old_email_row else None) or new_email
-        platform_db  = get_platform_db()
-        try:
-            platform_db.execute(
-                "UPDATE persons SET email = ? WHERE LOWER(email) = LOWER(?)",
-                (new_email, old_email)
-            )
-            platform_db.execute(
-                "UPDATE identities SET person_id = ("
-                "  SELECT id FROM persons WHERE LOWER(email) = LOWER(?)"
-                ") WHERE person_id = ("
-                "  SELECT id FROM persons WHERE LOWER(email) = LOWER(?)"
-                ")",
-                (new_email, old_email)
-            )
-            platform_db.commit()
-        finally:
-            platform_db.close()
+        if wanted != current:
+            try:
+                change = ec.change_email(g.tenant, user_id, wanted)
+            except ec.EmailChangeError as exc:
+                return jsonify({"ok": False, "code": exc.code, "error": exc.message}), 400
+            ec.notify_changed(g.tenant, change, by_staff=True, vessel_config=_vessel_config())
 
     user = next((u for u in get_clients_as_users(g.tenant, include_inactive=True)
                  if u['id'] == user_id), None)
@@ -668,6 +652,54 @@ def api_person_update_details():
         "bio":   user['bio']   if user else '',
         "email": user['email'] if user else '',
     })
+
+
+def _vessel_config():
+    try:
+        return get_tenant_config(g.tenant)
+    except Exception:
+        return None
+
+
+def _may_change_email_of(target_identities: list[dict]) -> bool:
+    """Admin staff may change students' and teachers' emails; the owner also admin staff's. Never an owner's."""
+    from vessel_engine.staff_roles import is_admin_type
+    if any(t["is_owner"] for t in target_identities):
+        return False
+    caller_is_owner = bool((g.current_identity or {}).get('is_owner'))
+    return caller_is_owner or not any(is_admin_type(t["identity_type"]) for t in target_identities)
+
+
+@vessel_bp.route('/api/person/change-email', methods=['POST'])
+@limiter.limit("60 per hour")
+@require_sm_access
+def api_person_change_email():
+    """Admin staff change a member's email (their sign-in name). Takes effect at once; the old and the new
+    address both get a notice (Alex, 2026-12-17).
+
+    Args (JSON body): person_id (vessel client row id), email (new address).
+    Returns: JSON {ok, email} or {ok: false, code, error}.
+    """
+    from vessel_engine import email_change as ec
+    from vessel_engine.context import is_superadmin_email
+    data = request.get_json(silent=True) or {}
+    client_id = (data.get('person_id') or data.get('user_id') or '').strip()
+    current = ec.client_email(g.tenant, client_id) if client_id else None
+    if current is None:
+        return jsonify({"ok": False, "code": ec.NOT_FOUND, "error": "That person is not on this roster."}), 404
+    if is_superadmin_email(g.tenant, current) or not _may_change_email_of(ec.identity_types(g.tenant, current)):
+        return jsonify({"ok": False, "code": "not_allowed",
+                        "error": "You can change the email of performers and teachers only."}), 403
+    try:
+        change = ec.change_email(g.tenant, client_id, data.get('email'))
+    except ec.EmailChangeError as exc:
+        return jsonify({"ok": False, "code": exc.code, "error": exc.message}), 400
+    ec.notify_changed(g.tenant, change, by_staff=True, vessel_config=_vessel_config())
+    ae, an, ar = _actor()
+    log_action(g.tenant, ae, an, ar, 'email_changed',
+               f"Changed email of {change['name'] or client_id} from {change['old']} to {change['new']}",
+               request.remote_addr)
+    return jsonify({"ok": True, "email": change['new']})
 
 
 @vessel_bp.route('/api/person/set-role', methods=['POST'])

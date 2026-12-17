@@ -20,6 +20,7 @@ import bcrypt
 from flask import Response, abort, g, jsonify, redirect, request, session, url_for
 
 from database import fetch_one, fetch_all, get_platform_db
+from extensions import limiter
 from shared_backend.services.tenant_service import get_tenant_config
 from vessel_engine.auth import require_vessel_auth
 from vessel_engine.password_policy import check_new_password
@@ -771,6 +772,53 @@ def api_profile_change_password():
         pass
 
     return jsonify({"ok": True})
+
+
+@vessel_bp.route('/api/profile/change-email', methods=['POST'])
+@limiter.limit("10 per hour")
+@require_vessel_auth
+def api_profile_change_email():
+    """Change the signed-in person's own email (their sign-in name) after re-entering their password.
+
+    Expects JSON: {new_email, current_password}. Takes effect at once; the old and the new address both get a
+    notice (Alex, 2026-12-17). Platform superadmins and the demo owner are refused (their address is configuration).
+
+    Returns:
+        JSON {ok: true, email} or {ok: false, code, error}.
+    """
+    from vessel_engine import email_change as ec
+    from vessel_engine.db import _db, _p, log_action
+    data = request.get_json(silent=True) or {}
+    current_pw = data.get('current_password') or ''
+    person = g.current_person
+    if not person:
+        return jsonify({"ok": False, "error": "Not authenticated"}), 401
+    try:
+        pw_ok = bool(current_pw) and bcrypt.checkpw(current_pw.encode(), (person.get('password_hash') or '').encode())
+    except ValueError:                       # no usable hash stored (e.g. an account that never set a password)
+        pw_ok = False
+    if not pw_ok:
+        return jsonify({"ok": False, "code": "wrong_password", "error": "Current password is incorrect."}), 400
+    if is_superadmin_email(g.tenant, person.get('email', '')) or is_demo_owner(person, g.current_identity):
+        return jsonify({"ok": False, "code": "not_allowed",
+                        "error": "This account's email is set by Kotodama support."}), 403
+    old = (person.get('email') or '').strip().lower()
+    client = fetch_one(f"SELECT id FROM {_p(g.tenant)}_clients WHERE LOWER(email) = ?", (old,), db=_db(g.tenant))
+    if not client:
+        return jsonify({"ok": False, "code": ec.NOT_FOUND, "error": "You are not on this school's roster."}), 404
+    try:
+        change = ec.change_email(g.tenant, client['id'], data.get('new_email'))
+    except ec.EmailChangeError as exc:
+        return jsonify({"ok": False, "code": exc.code, "error": exc.message}), 400
+    try:
+        vessel_config = get_tenant_config(g.tenant)
+    except Exception:
+        vessel_config = None
+    ec.notify_changed(g.tenant, change, by_staff=False, vessel_config=vessel_config)
+    ae, an, ar = _actor()
+    log_action(g.tenant, change['new'], an, ar, 'email_changed',
+               f"Changed own email from {change['old']} to {change['new']}", request.remote_addr)
+    return jsonify({"ok": True, "email": change['new']})
 
 
 @vessel_bp.route('/api/profile/forced-password-change', methods=['POST'])
