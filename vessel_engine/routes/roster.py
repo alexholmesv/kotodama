@@ -197,17 +197,19 @@ def _link_meetup_alias(client_id: str, alias: str, name: str, row: dict, warning
 @require_vessel_auth
 def clients():
     """Render the member roster list page (multi-archetype). Staff only: it lists everyone's contact details."""
+    if g.tenant.get('elemental_affinity') == 'dojo':
+        from vessel_engine.dojo_members import render_members
+        return render_members()
     if not is_staff(g.current_identity, getattr(g, 'original_identity_type', None)):
         abort(403)
     archetype = g.tenant['elemental_affinity']
-    template = 'members.html' if archetype == 'dojo' else 'students.html'
     if archetype == 'gym':
         all_clients = get_clients_with_payment_info(g.tenant, include_inactive=True)
     else:
         all_clients = get_clients(g.tenant, include_inactive=True)
     all_trainers = get_trainers(g.tenant) if archetype == 'gym' else []
     return render_vessel_template(
-        template,
+        'students.html',
         students=all_clients, members=all_clients, all_m=all_clients,
         trainers=all_trainers, active_page='students',
     )
@@ -272,7 +274,7 @@ def client_new():
 @vessel_bp.route('/students/<client_id>', methods=['GET', 'POST'])
 @vessel_bp.route('/members/<client_id>', methods=['GET', 'POST'])
 @vessel_bp.route('/clients/<client_id>', methods=['GET', 'POST'])
-@require_vessel_auth
+@require_sm_access   # 2026-12-19: was any signed-in user, students included
 def client_edit(client_id):
     """Edit or deactivate an existing member record."""
     from flask import flash
@@ -345,7 +347,7 @@ def trainers():
 
 
 @vessel_bp.route('/trainers/new', methods=['GET', 'POST'])
-@require_vessel_auth
+@require_sm_access   # 2026-12-19: was any signed-in user, students included
 def trainer_new():
     """Create a new trainer record."""
     from flask import flash
@@ -369,7 +371,7 @@ def trainer_new():
 
 
 @vessel_bp.route('/trainers/<trainer_id>', methods=['GET', 'POST'])
-@require_vessel_auth
+@require_sm_access   # 2026-12-19: was any signed-in user, students included
 def trainer_edit(trainer_id):
     """Edit an existing trainer record."""
     from flask import flash

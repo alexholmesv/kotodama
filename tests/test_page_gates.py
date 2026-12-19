@@ -3,6 +3,7 @@
 Before, /members/new, /classes/new and /belt_system/promote (and their aliases) only
 required a sign-in, so a student could add members, create classes and record belt
 promotions, and the roster list showed every member's contact details to students.
+2026-12-19: editing or deactivating a member or trainer (/members/<id>, /trainers/<id>) had the same gap.
 """
 import pytest
 
@@ -15,6 +16,11 @@ STAFF_ONLY_GET = ['/members', '/clients', '/students', '/members/new', '/clients
                   '/classes/new', '/schedule/new', '/belt_system/promote']
 STAFF_ONLY_POST = {
     '/members/new': {'full_name': 'Sneaky Add'},
+    '/members/any-id': {'full_name': 'Sneaky Edit', 'deactivate': '1'},
+    '/students/any-id': {'full_name': 'Sneaky Edit'},
+    '/trainers/new': {'full_name': 'Sneaky Trainer'},
+    '/trainers/any-id': {'full_name': 'Sneaky Edit'},
+    '/members/any-id/active': {'active': '0'},
     '/classes/new': {'name': 'Sneaky Class'},
     '/belt_system/promote': {'client_id': 'x', 'to_belt': 'Black'},
 }

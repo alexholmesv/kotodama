@@ -22,10 +22,10 @@ def _latest_promotions(tenant: dict) -> dict:
     try:
         rows = fetch_all(
             f"SELECT client_id, to_belt, promoted_at, instructor FROM {p}_belt_promotions "
-            f"WHERE id IN (SELECT MAX(id) FROM {p}_belt_promotions GROUP BY client_id)", db=_db(tenant))
+            f"ORDER BY promoted_at, rowid", db=_db(tenant))
     except Exception:   # vessel without the belt table: nobody has a grade yet
         return {}
-    return {r["client_id"]: r for r in rows}
+    return {r["client_id"]: r for r in rows}   # oldest first, so the newest promotion wins
 
 
 def _grade(rank: dict | None, promo: dict | None) -> dict | None:
@@ -64,13 +64,15 @@ def belt_distribution(tenant: dict, branch: dict | None) -> list[dict]:
     return rows
 
 
+def current_grades(tenant: dict) -> dict:
+    """client_id → current grade (see _grade), or None when the stored belt is not in the rank list."""
+    ranks = {r["id"]: r for r in get_belt_ranks(tenant)}
+    return {cid: _grade(ranks.get(promo["to_belt"]), promo) for cid, promo in _latest_promotions(tenant).items()}
+
+
 def member_grade(tenant: dict, client_id: str) -> dict | None:
     """The member's current grade (see _grade), or None."""
-    if not client_id:
-        return None
-    ranks = {r["id"]: r for r in get_belt_ranks(tenant)}
-    promo = _latest_promotions(tenant).get(client_id)
-    return _grade(ranks.get((promo or {}).get("to_belt")), promo)
+    return current_grades(tenant).get(client_id) if client_id else None
 
 
 def viewer_role() -> tuple[str, bool]:
@@ -82,12 +84,15 @@ def viewer_role() -> tuple[str, bool]:
 
 def dashboard_context(tenant: dict, branch: dict | None, client_id: str) -> dict:
     """Everything the dojo dashboard template reads."""
+    from vessel_engine.dojo_members import runs_current_dojo
+    runs_dojo = runs_current_dojo()
     role, staff = viewer_role()
     return {
         "dd_role": role,
         "dd_is_staff": staff,
         "dd_grade": member_grade(tenant, client_id),
-        "belt_distribution": belt_distribution(tenant, branch) if staff else [],
+        "dd_runs_dojo": runs_dojo,
+        "belt_distribution": belt_distribution(tenant, branch) if runs_dojo else [],
         "student_finance": None,      # 22.6 monthly fees
         "finance_data": None,         # 22.6 finances
         "passport_regs": [],          # 22.5 events (attended)

@@ -11,7 +11,7 @@ from babel.messages.mofile import read_mo
 ROOT = Path(__file__).resolve().parent.parent
 VESSEL = ROOT / 'instances' / 'dojodesk'
 # Engine files whose messages DojoDesk pages show (see ENGINE_MESSAGES in the catalog).
-ENGINE_SOURCES = ('routes/auth.py', 'password_policy.py', 'dojo_profile.py', 'db/member_profile.py',
+ENGINE_SOURCES = ('routes/auth.py', 'password_policy.py', 'dojo_profile.py', 'dojo_members.py', 'db/member_profile.py',
                   'own_password.py')
 
 

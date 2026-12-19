@@ -54,6 +54,7 @@ from vessel_engine.routes import (  # noqa: E402, F401
     auth,
     roster,
     roster_io,
+    dojo_members,
     meetup_signups,
     class_summary,
     attendance_sheet,

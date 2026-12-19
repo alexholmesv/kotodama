@@ -113,12 +113,31 @@ TEMPLATE_STRINGS = {
     'Sensei': ('Sensei', 'Sensei'),
     'Street, City, Postcode': ('Calle, Ciudad, Código postal', 'Carrer, Ciutat, Codi postal'),
     'or drag and drop · JPG, PNG, GIF': ('o arrastra y suelta · JPG, PNG, GIF', 'o arrossega i deixa anar · JPG, PNG, GIF'),
+    # Members list (22.2.2; filter words from the old app)
+    '%(shown)s of %(total)s members': ('%(shown)s de %(total)s miembros', '%(shown)s de %(total)s membres'),
+    'Active': ('Activo', 'Actiu'),
+    'Active members': ('Miembros activos', 'Membres actius'),
+    'All grades': ('Todos los grados', 'Tots els graus'),
+    'All statuses': ('Todos los estados', 'Tots els estats'),
+    'Clear filters': ('Quitar filtros', 'Treure filtres'),
+    'Inactive': ('Inactivo', 'Inactiu'),
+    'Inactive members': ('Miembros inactivos', 'Membres inactius'),
+    'Mark %(name)s as active': ('Marcar a %(name)s como activo', 'Marcar %(name)s com a actiu'),
+    'Mark %(name)s as inactive': ('Marcar a %(name)s como inactivo', 'Marcar %(name)s com a inactiu'),
+    'No members match these filters.': ('Ningún miembro coincide con estos filtros.',
+                                        'Cap membre coincideix amb aquests filtres.'),
+    'No members yet.': ('Todavía no hay miembros.', 'Encara no hi ha membres.'),
+    'Search': ('Buscar', 'Cercar'),
+    'Search name, surname, email…': ('Buscar nombre, apellidos, correo…', 'Cercar nom, cognoms, correu…'),
+    'Status': ('Estado', 'Estat'),
 }
 
 # Messages the engine passes to DojoDesk pages: sign-in / reset `error` values (shown through
 # _(error)) and the messages the dojo profile pages translate with gettext(). Keep in step with
 # the files listed in tests/test_dojodesk_i18n.py (ENGINE_SOURCES).
 ENGINE_MESSAGES = {
+    '%(name)s is now active.': ('%(name)s ahora está activo.', '%(name)s ara està actiu.'),
+    '%(name)s is now inactive.': ('%(name)s ahora está inactivo.', '%(name)s ara està inactiu.'),
     'Access denied.': ('Acceso denegado.', 'Accés denegat.'),
     'No access to this vessel.': ('No tienes acceso a esta aplicación.', 'No tens accés a aquesta aplicació.'),
     'Invalid credentials.': ('Correo o contraseña incorrectos.', 'Correu o contrasenya incorrectes.'),
