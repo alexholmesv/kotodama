@@ -11,6 +11,13 @@
 ## ▶ START HERE (2026-12-17). Read only this block, then the files it names.
 **Each vessel has its own section below. The vessels are completely separate (Alex, 2026-12-16): never put one vessel's notes, rules or status in another vessel's section or chat.** Current focus: DojoDesk MVP (Phase 22). ImprovazApp is paused except tasks Alex asks for.
 
+### Kinkfession (new vessel, started 2026-12-31)
+**Opens Friday 2027-01-08** (date read from "next Friday"). Art installation for a sexology academic project, Chile, Spanish UI. Visitors scan a QR code and type a kink anonymously (typing only, no dictation).
+**Decided (Alex, 2026-12-31):** a vessel named `kinkfession`, own private repo `vessel-kinkfession`; no content filter; a hide button on a private logged-in page; projection = many confessions drifting with a central one taking the main stage and changing over time; dark, minimal, confession-booth look.
+**Proposed, not yet confirmed:** vessel-agnostic engine module for confessions, enabled by feature flag; 18+ confirmation and "no names" line.
+**Must do before promising anonymity:** stop `gunicorn.conf.py` logging address/browser for the confession pages and check what Render logs.
+**Next:** Alex creates the repo and provisions the vessel; then `KINKFESSION_DESIGN.md`, then the module with tests. Before release: add `vessel-kinkfession` to Render's `GITHUB_TOKEN`.
+
 ### All vessels (engine, git, server)
 **Read `KOTODAMA_CRITICAL_RULES.md` (repo root) and the three feedback/theming notes in `ai_memory/` (since 2026-12-04).** On mac2021 `gh` = `git push` (oh-my-zsh alias): use `command gh`.
 **Session setup is automatic in Claude Code:** the SessionStart hook runs `scripts/session-start.sh` (pull, which Mac, other Mac's WIP, missing Python packages). Report what it flags; a missing-package warning goes at the very top of your first message. Still read `Claude.md`, `GIT_WORKFLOW.md` Rule 0 and `AI_LAWS.md` (Claude.md Step 0). Do not re-read the older entries below unless a task needs them.
