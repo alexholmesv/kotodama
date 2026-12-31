@@ -33,6 +33,7 @@ keepalive = 5       # seconds to keep idle connections alive
 # ---------------------------------------------------------------------------
 # Logging — write to stdout/stderr so Render captures them in the log stream
 # ---------------------------------------------------------------------------
+logger_class = "shared_backend.utils.anonymous_logging.AnonymousAwareLogger"
 accesslog = "-"
 errorlog  = "-"
 loglevel  = "info"

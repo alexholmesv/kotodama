@@ -177,6 +177,13 @@ MODULES = {
         "default_enabled": True,
         "gated": True,
     },
+    "confessions": {
+        "name": "Confessions",
+        "description": "Anonymous visitor texts projected on a screen, with a hide control",
+        "archetypes": [],
+        "default_enabled": False,
+        "gated": True,
+    },
     "shows": {
         "name": "Shows",
         "description": "Show scheduling, cast assignment, and ticket tiers",

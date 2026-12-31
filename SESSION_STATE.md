@@ -16,7 +16,11 @@
 **Decided (Alex, 2026-12-31):** a vessel named `kinkfession`, own private repo `vessel-kinkfession`; no content filter; a hide button on a private logged-in page; projection = many confessions drifting with a central one taking the main stage and changing over time; dark, minimal, confession-booth look.
 **Proposed, not yet confirmed:** vessel-agnostic engine module for confessions, enabled by feature flag; 18+ confirmation and "no names" line.
 **Must do before promising anonymity:** stop `gunicorn.conf.py` logging address/browser for the confession pages and check what Render logs.
-**Next:** Alex creates the repo and provisions the vessel; then `KINKFESSION_DESIGN.md`, then the module with tests. Before release: add `vessel-kinkfession` to Render's `GITHUB_TOKEN`.
+**Done 2026-12-31:** repo, vessel and submodule (parent `1d4b7dc`); `KINKFESSION_DESIGN.md` v0 (uncommitted in the vessel).
+**Built 2026-12-31 (uncommitted):** engine module `confessions` (`/confesar`, `/pantalla`, `/moderar`), vessel pages, access-log skip.
+**Rules from Alex:** all Spanish; app name never shown; entries deleted after the exhibit (backups must not keep them).
+Checked in a cloud copy: module + CSRF + backup tests pass; full suite 1113 passed, 23 DojoDesk tests fail with or without this change. Browser run of send/screen/hide/delete passed.
+**Next:** Alex tries it locally, commit (vessel, then parent), release with his yes, check Render logs and disk snapshots, QR is ready. Before release: add `vessel-kinkfession` to Render's `GITHUB_TOKEN`.
 
 ### All vessels (engine, git, server)
 **Read `KOTODAMA_CRITICAL_RULES.md` (repo root) and the three feedback/theming notes in `ai_memory/` (since 2026-12-04).** On mac2021 `gh` = `git push` (oh-my-zsh alias): use `command gh`.

@@ -19,6 +19,7 @@ KEEP_SNAPSHOTS = 5
 SNAPSHOT_DIRNAME = 'predeploy_snapshots'
 PLATFORM_SNAPSHOT_SUBDIR = '_platform'
 SNAPSHOT_TIMESTAMP_FORMAT = '%Y%m%d_%H%M%S'
+NO_BACKUP_MARKER = '.no-backup'  # vessel whose data must not outlive deletion
 
 
 def find_vessel_databases(instances_dir: Path) -> dict[str, list[Path]]:
@@ -27,6 +28,8 @@ def find_vessel_databases(instances_dir: Path) -> dict[str, list[Path]]:
     if not instances_dir.is_dir():
         return found
     for vessel_dir in sorted(p for p in instances_dir.iterdir() if p.is_dir()):
+        if (vessel_dir / NO_BACKUP_MARKER).exists():
+            continue
         dbs = sorted(vessel_dir.glob('*.db'))
         if dbs:
             found[vessel_dir.name] = dbs

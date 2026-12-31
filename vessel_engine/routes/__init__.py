@@ -85,3 +85,4 @@ import vessel_engine.modules.promotions  # noqa: E402, F401
 import vessel_engine.modules.trophy_scheme  # noqa: E402, F401
 import vessel_engine.modules.self_checkin  # noqa: E402, F401
 import vessel_engine.modules.multi_branch  # noqa: E402, F401
+import vessel_engine.modules.confessions  # noqa: E402, F401
